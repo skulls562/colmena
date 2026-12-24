@@ -182,6 +182,20 @@ CREATE TABLE assistant_chats (
 	data TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 ) STRICT;
+`, `
+CREATE TABLE minecraft_updates (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX minecraft_updates_instance ON minecraft_updates(instance_id, created_at);
+CREATE TABLE minecraft_staging (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

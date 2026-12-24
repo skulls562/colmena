@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -45,6 +46,10 @@ const (
 	ReasonManual     Reason = "manual"
 	ReasonScheduled  Reason = "scheduled"
 	ReasonPreRestore Reason = "pre_restore"
+	// ReasonPreUpdate es la que se hace antes de actualizar un servidor (ver Take).
+	ReasonPreUpdate Reason = "pre_update"
+	// ReasonStaging es la de paso con la que se crea una instancia de pruebas.
+	ReasonStaging Reason = "staging"
 )
 
 const (
@@ -54,6 +59,8 @@ const (
 	defaultKeep   = 10
 	defaultFreeMB = 1024
 	keepFailed    = 5
+	// keepPreUpdate acota las previas a actualizar, que son del servidor entero y se hacen solas.
+	keepPreUpdate = 5
 	maxWarnings   = 100
 	storeTimeout  = 10 * time.Second
 	systemUser    = "(colmena)"
@@ -130,6 +137,10 @@ type Options struct {
 type Service struct {
 	Options
 	open func(dir string) (Destination, error)
+
+	mu sync.Mutex
+	// holds cuenta quién necesita cada copia: mientras, ni se borra ni caduca (ver Hold).
+	holds map[string]int
 }
 
 // New prepara el servicio y su carpeta por defecto.
@@ -140,7 +151,7 @@ func New(o Options) (*Service, error) {
 	if o.HookSecond == 0 {
 		o.HookSecond = time.Second
 	}
-	return &Service{Options: o, open: openLocal}, nil
+	return &Service{Options: o, open: openLocal, holds: map[string]int{}}, nil
 }
 
 func now() time.Time { return time.Now().UTC().Truncate(time.Millisecond) }
@@ -266,7 +277,7 @@ func (s *Service) Delete(ctx context.Context, instanceID, id string) (Backup, er
 }
 
 func (s *Service) inUse(instanceID, id string) bool {
-	return slices.ContainsFunc(s.Tasks.List(instanceID), func(t task.Task) bool { return t.Ref == id && !t.Finished() })
+	return s.held(id) || slices.ContainsFunc(s.Tasks.List(instanceID), func(t task.Task) bool { return t.Ref == id && !t.Finished() })
 }
 
 func (s *Service) remove(ctx context.Context, r record) error {
@@ -412,11 +423,15 @@ func (s *Service) prune(ctx context.Context, instanceID string, keep int, protec
 		case r.Status != StatusReady || r.Pinned || keep == 0:
 			continue
 		default:
-			if ready[r.Reason]++; ready[r.Reason] <= keep {
+			limit := keep
+			if r.Reason == ReasonPreUpdate {
+				limit = min(keep, keepPreUpdate)
+			}
+			if ready[r.Reason]++; ready[r.Reason] <= limit {
 				continue
 			}
 		}
-		if slices.Contains(protect, r.ID) {
+		if slices.Contains(protect, r.ID) || s.held(r.ID) {
 			continue
 		}
 		err := s.remove(ctx, r)
