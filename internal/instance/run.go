@@ -41,6 +41,7 @@ type run struct {
 	reported      *int // jugadores según el propio juego, si lo dice
 	playersMax    int
 	metrics       *console.Metrics
+	question      *question // pregunta callada en marcha (ver Ask), nil si no hay
 }
 
 // start enciende la instancia. manual distingue a una persona de un reintento.
@@ -177,6 +178,9 @@ func (i *Instance) onLine(r *run, text string, whole bool) {
 	facts := r.parser.Parse(text, whole)
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if whole && facts.Level != console.LevelChat && r.question.answered(text) {
+		return // es para Colmena: enseñarla llenaría la consola de respuestas que nadie pidió
+	}
 	line := i.redactor.Replace(text)
 	i.hub.PublishLine(console.Line{TS: time.Now().UnixMilli(), Level: facts.Level, Text: line, Whole: whole})
 	if facts.Level != console.LevelChat && whole {
