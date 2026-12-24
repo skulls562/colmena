@@ -1,0 +1,47 @@
+name: Error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. **No pegues contraseñas, claves ni datos personales.** Si es un fallo de seguridad, no uses este
+        formulario: mira SECURITY.md.
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasó
+      description: Qué esperabas y qué ocurrió en cambio.
+    validations: {required: true}
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo
+      placeholder: |
+        1. ...
+        2. ...
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Colmena
+      description: Salida de `colmena version`.
+      placeholder: colmena 0.1.0 windows/amd64
+    validations: {required: true}
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options: [Windows 11, Windows 10, "Linux (systemd)", "Linux (sin systemd)", Otro]
+    validations: {required: true}
+  - type: dropdown
+    id: instalacion
+    attributes:
+      label: Cómo la instalaste
+      options: [Instalador de Windows, install.ps1, Versión portable, install.sh, Paquete .deb o .rpm, Compilada desde el código]
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro o capturas
+      description: Líneas del registro de Colmena (`journalctl -u colmena` o la terminal) y capturas si ayudan. Revísalas antes de pegarlas.
+      render: text

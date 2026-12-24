@@ -1,0 +1,153 @@
+﻿# Compila Colmena y deja en dist\ todo lo que se publica en una release:
+#   - binarios: Windows amd64, Linux amd64/arm64 y, si compilan, macOS arm64/amd64
+#   - la versión portable de Windows (zip)
+#   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
+#   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
+#   - con -Instalador, el instalador de Windows (necesita Inno Setup 6)
+#   - con -Paquetes, los .deb y .rpm (necesita nfpm)
+#   - SHA256SUMS con la huella de todo lo anterior
+#
+# Uso: scripts\build.ps1 [-Version 0.1.0] [-Instalador] [-Paquetes] [-Salida dist]
+# Si web\build existe, la interfaz va incluida; si no, sale con la página de reserva.
+param(
+    [ValidatePattern('^[A-Za-z0-9.+-]+$')][string]$Version = '0.1.0-dev',
+    [switch]$Instalador,
+    [switch]$Paquetes,
+    [string]$Salida = 'dist'
+)
+$ErrorActionPreference = 'Stop'
+$raiz = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$entorno = $env:CGO_ENABLED, $env:GOOS, $env:GOARCH
+Push-Location $raiz
+try {
+    if (-not (Test-Path 'web/build/index.html')) { Write-Warning 'No hay web/build; se incluye la página de reserva.' }
+    New-Item -ItemType Directory -Force $Salida | Out-Null
+    $dist = (Resolve-Path $Salida).Path
+    $producidos = [System.Collections.Generic.List[string]]::new()
+
+    # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
+    $env:CGO_ENABLED = '0'
+    foreach ($objetivo in 'windows/amd64', 'linux/amd64', 'linux/arm64', 'darwin/arm64', 'darwin/amd64') {
+        $env:GOOS, $env:GOARCH = $objetivo -split '/'
+        $nombre = "colmena-$env:GOOS-$env:GOARCH" + $(if ($env:GOOS -eq 'windows') { '.exe' })
+        # go escribe los errores en stderr; con 'Stop' PowerShell 5.1 los trataría como excepciones.
+        $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
+        $codigo = $LASTEXITCODE
+        $ErrorActionPreference = $antes
+        if ($codigo -eq 0) {
+            $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
+        } elseif ($env:GOOS -eq 'darwin') {
+            Write-Warning "macOS ($env:GOARCH) todavía no compila y se omite: $(($registro | Select-Object -First 1))"
+            Remove-Item -LiteralPath (Join-Path $dist $nombre) -Force -ErrorAction SilentlyContinue
+        } else {
+            $registro | ForEach-Object { Write-Host $_ }
+            throw "falló la compilación para $objetivo"
+        }
+    }
+    # El relay solo se publica para servidores Linux.
+    foreach ($arch in 'amd64', 'arm64') {
+        $env:GOOS, $env:GOARCH = 'linux', $arch
+        $nombre = "colmena-relay-linux-$arch"
+        & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $dist $nombre) ./cmd/colmena-relay
+        if ($LASTEXITCODE -ne 0) { throw "falló la compilación del relay para linux/$arch" }
+        $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
+    }
+    $env:CGO_ENABLED, $env:GOOS, $env:GOARCH = $entorno
+
+    # 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
+    foreach ($f in 'packaging/linux/install.sh', 'packaging/linux/uninstall.sh', 'packaging/linux/colmena.service',
+                   'packaging/windows/install.ps1', 'packaging/windows/uninstall.ps1',
+                   'packaging/windows/integracion.ps1', 'packaging/windows/abrir-colmena.ps1', 'packaging/windows/colmena.ico') {
+        Copy-Item -LiteralPath $f -Destination $dist -Force
+        $producidos.Add((Split-Path $f -Leaf))
+    }
+    foreach ($par in @('install.sh', 'install-relay.sh'), @('uninstall.sh', 'uninstall-relay.sh'), @('colmena-relay.service', 'colmena-relay.service')) {
+        Copy-Item -LiteralPath (Join-Path 'packaging/relay' $par[0]) -Destination (Join-Path $dist $par[1]) -Force
+        $producidos.Add($par[1])
+    }
+
+    # 3. Versión portable de Windows.
+    $portable = "colmena-$Version-windows-amd64-portable"
+    $zip = Join-Path $dist "$portable.zip"
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ('colmena-' + [Guid]::NewGuid().ToString('N'))
+    $carpeta = Join-Path $stage $portable
+    New-Item -ItemType Directory -Path $carpeta | Out-Null
+    try {
+        Copy-Item (Join-Path $dist 'colmena-windows-amd64.exe') (Join-Path $carpeta 'colmena.exe')
+        Copy-Item 'packaging/windows/abrir-colmena.ps1', 'LICENSE', 'THIRD_PARTY_LICENSES.md' $carpeta
+        foreach ($f in 'Abrir-Colmena.cmd', 'LEEME.txt') { # los .cmd y .txt de Windows llevan CRLF
+            $texto = (Get-Content -Raw -Encoding UTF8 (Join-Path 'packaging/windows/portable' $f)) -replace "`r?`n", "`r`n"
+            [IO.File]::WriteAllText((Join-Path $carpeta $f), $texto, (New-Object Text.UTF8Encoding($false)))
+        }
+        if (Test-Path $zip) { Remove-Item $zip -Force }
+        # A mano: CreateFromDirectory de Windows PowerShell 5.1 guarda las rutas con «\», que otros sistemas no entienden.
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $archivo = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($f in Get-ChildItem $carpeta -File) {
+                [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archivo, $f.FullName, "$portable/$($f.Name)", [IO.Compression.CompressionLevel]::Optimal)
+            }
+        } finally {
+            $archivo.Dispose()
+        }
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $producidos.Add("$portable.zip"); Write-Host (Join-Path $Salida "$portable.zip")
+
+    # 4. Instalador de Windows (Inno Setup).
+    if ($Instalador) {
+        $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+        if (-not $iscc) {
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+                      "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+        }
+        if (-not $iscc) { throw 'No se encontró Inno Setup 6 (ISCC.exe). Instálalo desde https://jrsoftware.org/isdl.php o quita -Instalador.' }
+        $numerica = if ($Version -match '^(\d+)\.(\d+)\.(\d+)') { "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" } else { throw "La versión debe empezar por X.Y.Z: $Version" }
+        & $iscc "/DAppVersion=$Version" "/DAppVersionNum=$numerica" "/DSourceExe=$(Join-Path $dist 'colmena-windows-amd64.exe')" "/O$dist" 'packaging/windows/colmena.iss'
+        if ($LASTEXITCODE -ne 0) { throw 'Inno Setup falló' }
+        $producidos.Add("colmena-$Version-windows-amd64-setup.exe")
+    }
+
+    # 5. Paquetes .deb y .rpm.
+    if ($Paquetes) {
+        if (-not (Get-Command nfpm -ErrorAction SilentlyContinue)) { throw 'Falta nfpm (https://nfpm.goreleaser.com/install/); instálalo o quita -Paquetes.' }
+        $pkg = Join-Path ([IO.Path]::GetTempPath()) ('colmena-pkg-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $pkg | Out-Null
+        try {
+            $env:VERSION = $Version
+            $env:COLMENA_DIST = $dist
+            # Nombres con guion (no «~»): GitHub cambia algunos signos al subir un archivo y SHA256SUMS dejaría de coincidir.
+            foreach ($arch in 'amd64', 'arm64') {
+                $env:GOARCH = $arch
+                $rpmArch = if ($arch -eq 'amd64') { 'x86_64' } else { 'aarch64' }
+                foreach ($destino in @{ f = 'deb'; n = "colmena_${Version}_$arch.deb" }, @{ f = 'rpm'; n = "colmena-$Version.$rpmArch.rpm" }) {
+                    & nfpm package -f packaging/linux/nfpm.yaml -p $destino.f -t (Join-Path $pkg $destino.n) | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw "nfpm falló ($($destino.f), $arch)" }
+                }
+            }
+            Get-ChildItem $pkg -File | ForEach-Object {
+                Copy-Item $_.FullName $dist -Force
+                $producidos.Add($_.Name); Write-Host (Join-Path $Salida $_.Name)
+            }
+        } finally {
+            Remove-Item Env:VERSION, Env:COLMENA_DIST -ErrorAction SilentlyContinue
+            $env:CGO_ENABLED, $env:GOOS, $env:GOARCH = $entorno
+            Remove-Item -LiteralPath $pkg -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    # 6. Huellas SHA-256 («huella  nombre», como sha256sum -c), con saltos de línea LF.
+    $nombres = $producidos.ToArray()
+    [Array]::Sort($nombres, [StringComparer]::Ordinal)
+    $lineas = $nombres | ForEach-Object {
+        '{0}  {1}' -f (Get-FileHash -LiteralPath (Join-Path $dist $_) -Algorithm SHA256).Hash.ToLower(), $_
+    }
+    $sumas = Join-Path $dist 'SHA256SUMS'
+    [IO.File]::WriteAllText($sumas, (($lineas -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+    Write-Host (Join-Path $Salida 'SHA256SUMS')
+} finally {
+    $env:CGO_ENABLED, $env:GOOS, $env:GOARCH = $entorno
+    Pop-Location
+}

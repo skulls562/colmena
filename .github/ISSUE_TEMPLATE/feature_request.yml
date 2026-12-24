@@ -1,0 +1,25 @@
+name: Idea o mejora
+description: Propón una función nueva o un cambio
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué necesitas
+      description: Cuéntanos el problema o la situación, no solo la solución.
+    validations: {required: true}
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Cómo te gustaría que funcionara
+    validations: {required: false}
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que has pensado
+    validations: {required: false}
+  - type: markdown
+    attributes:
+      value: |
+        Recuerda que Colmena es un proyecto original: describe la idea con tus palabras y no pegues código, textos ni capturas
+        de otros gestores (ver docs/LEGAL.md).

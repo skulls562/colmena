@@ -1,0 +1,704 @@
+/* Tokens: docs/DISENO.md. Ajustes de contraste AA: --dim se aclara y el relleno primario usa --accent-fill.
+   Código de referencia copiado de Refero (solo se adaptan colores y tipografías a estos tokens):
+   Axiom 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (líder), OpenSea 61804dea-d56d-48b8-9e18-e4d14da6bb36,
+   Laravel Cloud ed5f286a-f231-4742-883f-44d032645db9, Linear 96a95e41-7c23-4cf7-85fd-2485e62dbe26,
+   Amie ee866469-1df9-47ec-a96c-ed90ca456084. Cada bloque lleva su UUID. */
+:root {
+	--canvas: #090b10;
+	--well: #0c0f15;
+	--card: #0f121a;
+	--control: #12161f;
+	--rule: #1b2030;
+	--edge: #262c3f;
+	--text: #f4f6fb;
+	--muted: #a4aabc;
+	--dim: #7c8398;
+	/* Marca «Paja» (assets/brand/): neutros cálidos. El acento de interfaz y el ámbar «listo» siguen siendo los de abajo. */
+	--brand: #ede8df;
+	--brand-ink: #1f1e1b;
+	--accent: #4c6bff;
+	--accent-hover: #1d3fd6;
+	--accent-fill: #3f5ff0;
+	--accent-text: #93a5ff;
+	--ready: #f5b32e;
+	--ok: #30a46c;
+	--bad: #e24756;
+	--bad-text: #ff7783;
+	--warn-text: #e8996f;
+
+	--r-ctl: 6px;
+	--r-card: 10px;
+	--r-tile: 8px;
+	--r-frame: 16px;
+
+	/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: movimiento. Controles 0.15 s y tarjetas 0.2 s con la misma curva
+	   cubic-bezier(.4,0,.2,1); revelado y «ping» con cubic-bezier(0,0,.2,1) (0.5 s y 1 s). */
+	--ease: cubic-bezier(0.4, 0, 0.2, 1);
+	--ease-out: cubic-bezier(0, 0, 0.2, 1);
+	--t: 150ms var(--ease);
+	--t-card: 200ms var(--ease);
+	--ctl-h: 36px;
+
+	/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: sombras (raised-card e illustration-halo). */
+	--shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+	--shadow-halo: 0 0 40px 20px rgba(0, 0, 0, 0.05);
+	--edge-hover: #343b55;
+
+	--font: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+
+	--z-nav: 20;
+	--z-pop: 40;
+	--z-toast: 60;
+}
+
+@media (pointer: coarse) {
+	:root {
+		--ctl-h: 44px;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+html {
+	background: var(--canvas);
+	color: var(--text);
+	font-family: var(--font);
+	font-size: 15px;
+	line-height: 1.5;
+	-webkit-text-size-adjust: 100%;
+	color-scheme: dark;
+}
+body {
+	margin: 0;
+	min-height: 100dvh;
+	font-weight: 400;
+	background: var(--canvas);
+}
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+}
+h1 {
+	font-size: 22px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	line-height: 1.25;
+}
+h2 {
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 1.3;
+}
+h3 {
+	font-size: 14px;
+	font-weight: 500;
+}
+a {
+	color: var(--accent-text);
+	text-decoration: none;
+}
+a:hover {
+	text-decoration: underline;
+}
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.mono {
+	font-family: var(--mono);
+	font-feature-settings: 'tnum' 1;
+}
+.muted {
+	color: var(--muted);
+}
+.dim {
+	color: var(--dim);
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+:focus {
+	outline: none;
+}
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: var(--r-ctl);
+}
+
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: botones de consola. 36 px (44 en táctil), radio 6,
+   gap 8, etiqueta 13/1.5 medium. Primario: relleno de acento, hover opacity .9, focus-visible con borde blanco,
+   active sin viaje. Secundario: degradado transparente -> control, borde rule, focus-visible borde neutro al 70 %. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: var(--ctl-h);
+	padding: 0 12px;
+	border-radius: var(--r-ctl);
+	border: 1px solid var(--rule);
+	background: linear-gradient(rgba(0, 0, 0, 0) 0%, var(--control) 100%);
+	color: var(--text);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.5;
+	white-space: nowrap;
+	cursor: pointer;
+	text-decoration: none;
+	transition: all var(--t);
+	touch-action: manipulation;
+}
+.btn:hover:not(:disabled) {
+	border-color: var(--edge-hover);
+	text-decoration: none;
+}
+.btn:focus-visible {
+	border-color: rgba(164, 170, 188, 0.7);
+}
+.btn:active:not(:disabled) {
+	transform: scale(1);
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+.btn.primary {
+	background: var(--accent-fill);
+	border-color: transparent;
+	color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+	opacity: 0.9;
+	background: var(--accent-fill);
+	border-color: transparent;
+}
+.btn.primary:focus-visible {
+	border-color: #fff;
+}
+/* Flecha mono a la derecha de la acción principal (Axiom, «Primary button»). */
+.btn .arr {
+	font-family: var(--mono);
+	font-weight: 400;
+	transition: transform var(--t);
+}
+.btn:hover:not(:disabled) .arr {
+	transform: translateX(2px);
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Arrow link», continuación de capítulo (32 px, radio 6, hover subrayado). */
+.arrow-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+	padding: 0 4px;
+	border: 1px solid transparent;
+	border-radius: var(--r-ctl);
+	background: transparent;
+	color: var(--accent-text);
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+	cursor: pointer;
+	transition: all var(--t);
+}
+.arrow-link:hover {
+	text-decoration: underline;
+}
+.arrow-link:focus-visible {
+	border-color: #fff;
+	background: rgba(255, 255, 255, 0.1);
+}
+.btn.danger {
+	border-color: rgba(226, 71, 86, 0.5);
+	color: var(--bad-text);
+}
+.btn.danger:hover:not(:disabled) {
+	background: rgba(226, 71, 86, 0.12);
+	border-color: var(--bad);
+}
+.btn.danger.solid {
+	background: #b3323f;
+	border-color: var(--bad);
+	color: #fff;
+}
+.btn.ghost {
+	background: transparent;
+	border-color: transparent;
+	color: var(--muted);
+}
+.btn.ghost:hover:not(:disabled) {
+	background: var(--control);
+	border-color: var(--rule);
+	color: var(--text);
+}
+.btn.sm {
+	min-height: 32px;
+	padding: 0 10px;
+	font-size: 13px;
+}
+@media (pointer: coarse) {
+	.btn.sm {
+		min-height: 44px;
+	}
+}
+.btn.icon {
+	width: var(--ctl-h);
+	padding: 0;
+}
+/* Refero 61804dea-d56d-48b8-9e18-e4d14da6bb36 – OpenSea: «Glass control». Fondo blanco al 2 %, borde blanco al 8 %,
+   blur; hover fondo 8 % y borde 12 %; active con escala .97. Se conserva el radio 6 de Colmena (OpenSea usa píldora). */
+.btn.glass {
+	background: rgba(255, 255, 255, 0.02);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	backdrop-filter: blur(16px);
+	-webkit-backdrop-filter: blur(16px);
+}
+.btn.glass:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.08);
+	border-color: rgba(255, 255, 255, 0.12);
+}
+.btn.glass:active:not(:disabled) {
+	transform: scale(0.97);
+}
+@media (prefers-reduced-transparency: reduce) {
+	.btn.glass {
+		background: rgba(12, 15, 21, 0.92);
+		backdrop-filter: none;
+	}
+}
+/* Refero 61804dea-d56d-48b8-9e18-e4d14da6bb36 – OpenSea: «Category chip» (32 px, vidrio, texto gris; seleccionado:
+   texto blanco medium, relleno blanco al 8 %, borde blanco al 12 %; focus-visible 2 px con desfase 2). */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 12px;
+	border-radius: var(--r-ctl);
+	background: rgba(255, 255, 255, 0.02);
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	color: var(--muted);
+	font-size: 14px;
+	line-height: 1.5;
+	cursor: pointer;
+	transition: all 0.2s ease-out;
+}
+.chip:hover {
+	background: rgba(255, 255, 255, 0.08);
+	border-color: rgba(255, 255, 255, 0.12);
+	color: var(--text);
+}
+.chip[aria-pressed='true'] {
+	background: rgba(255, 255, 255, 0.08);
+	border-color: rgba(255, 255, 255, 0.12);
+	color: var(--text);
+	font-weight: 500;
+}
+.chip:active {
+	transform: scale(0.97);
+}
+@media (pointer: coarse) {
+	.chip {
+		min-height: 44px;
+	}
+	.arrow-link {
+		min-height: 44px;
+	}
+}
+
+/* Campos */
+.field {
+	display: grid;
+	gap: 6px;
+	align-content: start;
+}
+.field > label,
+.field > .label {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--muted);
+}
+.hint {
+	font-size: 13px;
+	color: var(--dim);
+}
+.err {
+	font-size: 13px;
+	color: var(--bad-text);
+}
+.input {
+	width: 100%;
+	min-height: var(--ctl-h);
+	padding: 0 12px;
+	border-radius: var(--r-ctl);
+	border: 1px solid var(--edge);
+	background: var(--well);
+	color: var(--text);
+	font-size: 14px;
+	transition:
+		border-color var(--t),
+		box-shadow var(--t);
+}
+.input::placeholder {
+	color: var(--dim);
+}
+.input:hover {
+	border-color: #343b55;
+}
+.input:focus-visible {
+	outline: none;
+	border-color: var(--accent);
+	box-shadow: 0 0 0 3px rgba(76, 107, 255, 0.28);
+	border-radius: var(--r-ctl);
+}
+.input[aria-invalid='true'] {
+	border-color: var(--bad);
+}
+select.input {
+	appearance: none;
+	padding-right: 32px;
+	background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+	background-position:
+		calc(100% - 17px) 50%,
+		calc(100% - 12px) 50%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+}
+
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Raised card». Fondo card, borde del panel al 50 %, radio 10,
+   sombra de apoyo muy tenue; hover con el borde elevado (200 ms). Úsala solo para pruebas acotadas, no para cada párrafo. */
+.card {
+	background: var(--card);
+	border: 1px solid rgba(38, 44, 63, 0.5);
+	border-radius: var(--r-card);
+	box-shadow: var(--shadow-card);
+	transition:
+		border-color var(--t-card),
+		background-color var(--t-card);
+}
+a.card:hover,
+.card.hover:hover {
+	border-color: var(--edge-hover);
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Illustration shell» (marco doble 16 / inset 6 / 10).
+   Canvas, borde control, radio 16, relleno 6, halo suave; el hijo directo es el «well» de radio 10. */
+.frame {
+	padding: 6px;
+	border-radius: var(--r-frame);
+	border: 1px solid var(--control);
+	background: var(--canvas);
+	box-shadow: var(--shadow-halo);
+}
+.frame > * {
+	border-radius: var(--r-card);
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Illustration well» (interior del marco). */
+.well {
+	background: var(--well);
+	border: 1px solid var(--edge);
+	border-radius: var(--r-card);
+	overflow: hidden;
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Scene dissolve». Disolución inferior (to top) y de borde derecho
+   hacia el color del lienzo; pertenece a la escena, nunca al texto. */
+.dissolve {
+	position: relative;
+}
+.dissolve::after {
+	content: '';
+	position: absolute;
+	inset: auto 0 0 0;
+	height: var(--dissolve-h, 38%);
+	background: linear-gradient(to top, var(--dissolve-to, var(--canvas)) 0%, rgba(0, 0, 0, 0) 100%);
+	pointer-events: none;
+}
+.dissolve.dissolve-r::before {
+	content: '';
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: var(--dissolve-w, 18%);
+	background: linear-gradient(to left, var(--dissolve-to, var(--canvas)) 0%, rgba(0, 0, 0, 0) 100%);
+	pointer-events: none;
+	z-index: 1;
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Shared border matrix». Fondo rule, borde 1 px, radio 8,
+   gap 1 px, celdas de color tarjeta: un solo marco con divisores finos en vez de muchas tarjetas. */
+.matrix {
+	display: grid;
+	gap: 1px;
+	background: var(--rule);
+	border: 1px solid var(--rule);
+	border-radius: var(--r-tile);
+	overflow: hidden;
+}
+.matrix > * {
+	background: var(--card);
+}
+
+.matrix[hidden] {
+	display: none;
+}
+.matrix.cols2 {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.matrix.cols2 > :last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}
+@media (max-width: 760px) {
+	.matrix.cols2 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+/* Refero 61804dea-d56d-48b8-9e18-e4d14da6bb36 – OpenSea: «Object fade» sobre la portada de una tile (radio 8, texto
+   anclado abajo a la izquierda). El degradado llega al color de la superficie que hay debajo. */
+.tile-fade {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--r-tile);
+	background: linear-gradient(in oklab, rgba(0, 0, 0, 0) 0%, var(--fade-to, var(--well)) 100%);
+	pointer-events: none;
+}
+/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: entrada con curva ease-out (0.5 s, la de las palabras de la cita)
+   y escalonado por --i. Es jerarquía: lo primero de la lista llega primero. Con movimiento reducido no se aplica. */
+@media (prefers-reduced-motion: no-preference) {
+	.rise {
+		animation: rise 0.5s var(--ease-out) both;
+		animation-delay: calc(var(--i, 0) * 45ms);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
+	/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: estado operativo con «ping» de 1 s (solo estado real en vivo). */
+	.ping {
+		position: relative;
+	}
+	.ping::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: inherit;
+		animation: ping 1s var(--ease-out) infinite;
+	}
+	@keyframes ping {
+		75%,
+		100% {
+			transform: scale(2.2);
+			opacity: 0;
+		}
+	}
+}
+
+.page {
+	width: 100%;
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: 24px 20px 64px;
+}
+@media (max-width: 640px) {
+	.page {
+		padding: 16px 14px 56px;
+	}
+}
+
+/* Barra de estado lateral: el estado va como color + texto, nunca como puntito en píldora. */
+[data-state='running'] {
+	--state: var(--ok);
+}
+[data-state='starting'],
+[data-state='stopping'] {
+	--state: var(--accent);
+}
+[data-state='stopped'] {
+	--state: var(--edge);
+}
+[data-state='crashed'] {
+	--state: var(--bad);
+}
+
+@keyframes shimmer {
+	from {
+		background-position: 200% 0;
+	}
+	to {
+		background-position: -200% 0;
+	}
+}
+.skeleton {
+	border-radius: var(--r-tile);
+	background: linear-gradient(90deg, var(--card) 30%, #171c28 50%, var(--card) 70%);
+	background-size: 200% 100%;
+	animation: shimmer 1.6s linear infinite;
+	border: 1px solid var(--rule);
+}
+
+/* Control segmentado: varias opciones excluyentes en una sola barra. */
+.seg {
+	display: inline-flex;
+}
+.seg .btn {
+	background: transparent;
+	color: var(--muted);
+	border-radius: 0;
+	margin-left: -1px;
+}
+.seg .btn:first-child {
+	border-radius: var(--r-ctl) 0 0 var(--r-ctl);
+	margin-left: 0;
+}
+.seg .btn:last-child {
+	border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
+}
+.seg .btn.on {
+	background: var(--control);
+	color: var(--text);
+	border-color: #343b55;
+	position: relative;
+}
+
+/* Avisos dentro de la página: una línea de color a la izquierda, sin iconos grandes. */
+.note {
+	padding: 10px 14px;
+	border: 1px solid var(--rule);
+	border-left: 3px solid var(--accent);
+	border-radius: var(--r-ctl);
+	background: var(--well);
+	font-size: 13px;
+	color: var(--muted);
+}
+.note.warn {
+	border-left-color: var(--warn-text);
+}
+.note.bad {
+	border-left-color: var(--bad);
+	color: var(--bad-text);
+}
+.note strong {
+	color: var(--text);
+	font-weight: 500;
+}
+
+/* Barra de avance; sin total conocido se vuelve indeterminada. */
+.progress {
+	height: 4px;
+	border-radius: 2px;
+	background: var(--rule);
+	overflow: hidden;
+}
+.progress > i {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width 250ms var(--ease);
+}
+.progress.indet > i {
+	width: 35%;
+	animation: slide 1.3s var(--ease) infinite;
+}
+@keyframes slide {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(300%);
+	}
+}
+
+/* Casillas y conmutadores con zona táctil de 44 px. */
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-height: var(--ctl-h);
+	font-size: 14px;
+	cursor: pointer;
+}
+input[type='checkbox'] {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	accent-color: var(--accent-fill);
+	flex: none;
+	cursor: pointer;
+}
+input[type='checkbox']:disabled {
+	cursor: not-allowed;
+}
+textarea.input {
+	padding: 10px 12px;
+	min-height: 96px;
+	resize: vertical;
+	line-height: 1.5;
+}
+
+/* Tablas de datos: filas con línea fina, sin tarjetas repetidas. */
+.tbl {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+.tbl th {
+	text-align: left;
+	font-weight: 500;
+	font-size: 13px;
+	color: var(--dim);
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--rule);
+	white-space: nowrap;
+}
+.tbl td {
+	padding: 6px 12px;
+	border-bottom: 1px solid var(--rule);
+	vertical-align: middle;
+}
+.tbl tr:last-child td {
+	border-bottom: 0;
+}
+.tbl .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.progress.indet > i {
+		animation: none;
+		width: 100%;
+		opacity: 0.5;
+	}
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.001ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.001ms !important;
+		scroll-behavior: auto !important;
+	}
+	.skeleton {
+		animation: none;
+	}
+}

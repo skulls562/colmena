@@ -1,0 +1,285 @@
+// Package store guarda los datos de Colmena en SQLite: usuarios, sesiones, instancias,
+// métricas y auditoría. Es la única capa que escribe SQL.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"modernc.org/sqlite" // registra el controlador "sqlite" (sin CGO)
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+var (
+	// ErrNotFound indica que el registro no existe.
+	ErrNotFound = errors.New("no existe")
+	// ErrDuplicate indica que ya hay un registro con ese valor único.
+	ErrDuplicate = errors.New("ya existe")
+	// ErrLastAdmin protege al último administrador.
+	ErrLastAdmin = errors.New("debe quedar al menos un administrador")
+	// ErrAlreadySetup indica que ya hay usuarios.
+	ErrAlreadySetup = errors.New("ya hay usuarios")
+)
+
+// Store es el acceso a la base de datos. Se puede usar desde varias goroutines.
+type Store struct{ db *sql.DB }
+
+// Cada elemento lleva la base de la versión i a la i+1. Nunca se editan: se añaden.
+var migrations = []string{`
+CREATE TABLE users (
+	id TEXT PRIMARY KEY,
+	username TEXT NOT NULL UNIQUE,
+	password_hash TEXT NOT NULL,
+	role TEXT NOT NULL CHECK (role IN ('admin','operator','viewer')),
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE sessions (
+	token_hash TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	last_seen INTEGER NOT NULL
+) STRICT;
+CREATE INDEX sessions_user ON sessions(user_id);
+CREATE TABLE instances (
+	id TEXT PRIMARY KEY,
+	config TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE metrics (
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	ts INTEGER NOT NULL,
+	cpu REAL NOT NULL,
+	ram_mb INTEGER NOT NULL,
+	players INTEGER NOT NULL,
+	PRIMARY KEY (instance_id, ts)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX metrics_ts ON metrics(ts);
+CREATE TABLE audit (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	ts INTEGER NOT NULL,
+	user TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	action TEXT NOT NULL,
+	target TEXT NOT NULL,
+	detail TEXT NOT NULL,
+	ok INTEGER NOT NULL
+) STRICT;
+CREATE INDEX audit_ts ON audit(ts);
+`, `
+CREATE TABLE settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+) STRICT;
+CREATE TABLE totp (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	secret TEXT NOT NULL,
+	confirmed INTEGER NOT NULL,
+	last_step INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE recovery_codes (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	code_hash TEXT NOT NULL,
+	PRIMARY KEY (user_id, code_hash)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE backups (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX backups_instance ON backups(instance_id, created_at);
+CREATE TABLE backup_settings (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE schedules (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX schedules_instance ON schedules(instance_id, created_at);
+CREATE TABLE webhooks (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE schedule_runs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+	data TEXT NOT NULL
+) STRICT;
+CREATE INDEX schedule_runs_schedule ON schedule_runs(schedule_id, id);
+`, `
+CREATE TABLE access_allow (
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	approved_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (instance_id, name, ip)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE access_denied (
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (instance_id, name, ip)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE access_requests (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	via TEXT NOT NULL,
+	invite TEXT,
+	attempts INTEGER NOT NULL,
+	first_at INTEGER NOT NULL,
+	last_at INTEGER NOT NULL,
+	UNIQUE (instance_id, name, ip)
+) STRICT;
+CREATE TABLE access_sessions (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	ip TEXT NOT NULL,
+	via TEXT NOT NULL,
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER
+) STRICT;
+CREATE INDEX access_sessions_instance ON access_sessions(instance_id, started_at);
+CREATE TABLE access_invites (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	code_hash TEXT NOT NULL UNIQUE,
+	label TEXT NOT NULL,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,
+	used_at INTEGER
+) STRICT;
+CREATE INDEX access_invites_instance ON access_invites(instance_id, created_at);
+CREATE TABLE instance_tunnels (
+	instance_id TEXT PRIMARY KEY REFERENCES instances(id) ON DELETE CASCADE,
+	subdomain TEXT NOT NULL UNIQUE,
+	enabled INTEGER NOT NULL
+) STRICT;
+`, `
+CREATE TABLE assistant_chats (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
+`}
+
+// Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.
+func Open(path string) (*Store, error) {
+	pragmas := url.Values{"_pragma": {"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"},
+		"_txlock": {"immediate"}}
+	dsn := (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath(), RawQuery: pragmas.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("abrir la base de datos: %w", err)
+	}
+	// Una sola conexión evita bloqueos entre escrituras; la carga de un panel es pequeña.
+	db.SetMaxOpenConns(1)
+	s := &Store{db: db}
+	if err := s.migrate(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("preparar la base de datos: %w", err)
+	}
+	return s, nil
+}
+
+func (s *Store) migrate() error {
+	var version int
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version > len(migrations) {
+		return fmt.Errorf("la base es de una versión más nueva de Colmena (%d)", version)
+	}
+	for i := version; i < len(migrations); i++ {
+		err := s.tx(context.Background(), func(tx *sql.Tx) error {
+			if _, err := tx.Exec(migrations[i]); err != nil {
+				return err
+			}
+			_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1))
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("migración %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+// Close cierra la base de datos.
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // tras Commit no hace nada
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// mapError traduce los errores de SQLite a los de este paquete.
+func mapError(err error) error {
+	var se *sqlite.Error
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case errors.As(err, &se) && (se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY):
+		return ErrDuplicate
+	}
+	return err
+}
+
+func needRow(res sql.Result, err error) error {
+	if err != nil {
+		return mapError(err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
+}
+
+func toTime(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
+
+// Purge borra métricas, auditoría y sesiones vencidas.
+func (s *Store) Purge(ctx context.Context, metricsBefore, auditBefore, sessionsIdleSince, sessionsCreatedBefore time.Time) error {
+	steps := []struct {
+		query string
+		args  []any
+	}{
+		{"DELETE FROM metrics WHERE ts < ?", []any{metricsBefore.UnixMilli()}},
+		{"DELETE FROM audit WHERE ts < ?", []any{auditBefore.UnixMilli()}},
+		{"DELETE FROM sessions WHERE last_seen < ? OR created_at < ?", []any{sessionsIdleSince.UnixMilli(), sessionsCreatedBefore.UnixMilli()}},
+	}
+	var errs []error
+	for _, st := range steps {
+		if _, err := s.db.ExecContext(ctx, st.query, st.args...); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", strings.Fields(st.query)[2], err))
+		}
+	}
+	return errors.Join(errs...)
+}

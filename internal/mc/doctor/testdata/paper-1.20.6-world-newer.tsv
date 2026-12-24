@@ -1,0 +1,75 @@
+info	Downloading mojang_1.20.6.jar
+info	Applying patches
+info	Starting org.bukkit.craftbukkit.Main
+info	*** Warning, you've not updated in a while! ***
+info	*** Please download a new build as per instructions from https://papermc.io/downloads/paper ***
+info	System Info: Java 21 (OpenJDK 64-Bit Server VM 21.0.12.1+1-LTS) Host: Windows 11 10.0 (amd64)
+info	Loading libraries, please wait...
+info	WARN StatusConsoleListener Advanced terminal features are not available in this environment
+info	[10:22:15 INFO]: [ReobfServer] Remapping server...
+info	[10:22:20 INFO]: [ReobfServer] Done remapping server in 4502ms.
+info	[10:22:20 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+info	[10:22:22 INFO]: Loaded 1175 recipes
+info	[10:22:22 INFO]: Loaded 1276 advancements
+info	[10:22:22 INFO]: Starting minecraft server version 1.20.6
+info	[10:22:22 INFO]: Loading properties
+info	[10:22:22 INFO]: This server is running Paper version 1.20.6-151-ver/1.20.6@a4f0f5c (2024-10-30T19:13:22Z) (Implementing API version 1.20.6-R0.1-SNAPSHOT)
+info	[10:22:23 INFO]: Using 4 threads for Netty based IO
+info	[10:22:23 INFO]: Server Ping Player Sample Count: 12
+info	[10:22:23 INFO]: [ChunkTaskScheduler] Chunk system is using 1 I/O threads, 5 worker threads, and gen parallelism of 5 threads
+warn	[10:22:23 WARN]: [!] The timings profiler has been enabled but has been scheduled for removal from Paper in the future.
+warn	    We recommend installing the spark profiler as a replacement: https://spark.lucko.me/
+warn	    For more information please visit: https://github.com/PaperMC/Paper/issues/8948
+info	[10:22:23 INFO]: Default game type: SURVIVAL
+info	[10:22:23 INFO]: Generating keypair
+info	[10:22:23 INFO]: Starting Minecraft server on *:25797
+info	[10:22:23 INFO]: Using default channel type
+info	[10:22:23 INFO]: Paper: Using Java compression from Velocity.
+info	[10:22:23 INFO]: Paper: Using Java cipher from Velocity.
+warn	[10:22:23 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+warn	[10:22:23 WARN]: The server will make no attempt to authenticate usernames. Beware.
+warn	[10:22:23 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+warn	[10:22:23 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+info	[10:22:23 INFO]: Preparing level "world"
+info	[10:22:25 INFO]: Preparing start region for dimension minecraft:overworld
+warn	[10:22:25 WARN]: java.lang.RuntimeException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 3839
+warn	[10:22:25 WARN]: 	at net.minecraft.world.level.chunk.storage.ChunkSerializer.readInProgressChunkHolder(ChunkSerializer.java:150)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:338)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:307)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue$PrioritisedTask.executeInternal(PrioritisedThreadedTaskQueue.java:351)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue.executeTask(PrioritisedThreadedTaskQueue.java:118)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadPool$PrioritisedThread.pollTasks(PrioritisedThreadPool.java:274)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedQueueExecutorThread.run(PrioritisedQueueExecutorThread.java:62)
+warn	[10:22:25 WARN]: java.lang.RuntimeException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 3839
+warn	[10:22:25 WARN]: 	at net.minecraft.world.level.chunk.storage.ChunkSerializer.readInProgressChunkHolder(ChunkSerializer.java:150)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:338)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:307)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue$PrioritisedTask.executeInternal(PrioritisedThreadedTaskQueue.java:351)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue.executeTask(PrioritisedThreadedTaskQueue.java:118)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadPool$PrioritisedThread.pollTasks(PrioritisedThreadPool.java:274)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedQueueExecutorThread.run(PrioritisedQueueExecutorThread.java:50)
+warn	[10:22:25 WARN]: java.lang.RuntimeException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 3839
+warn	[10:22:25 WARN]: 	at net.minecraft.world.level.chunk.storage.ChunkSerializer.readInProgressChunkHolder(ChunkSerializer.java:150)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:338)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:307)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue$PrioritisedTask.executeInternal(PrioritisedThreadedTaskQueue.java:351)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue.executeTask(PrioritisedThreadedTaskQueue.java:118)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadPool$PrioritisedThread.pollTasks(PrioritisedThreadPool.java:274)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedQueueExecutorThread.run(PrioritisedQueueExecutorThread.java:62)
+warn	[10:22:25 WARN]: java.lang.RuntimeException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 3839
+warn	[10:22:25 WARN]: 	at net.minecraft.world.level.chunk.storage.ChunkSerializer.readInProgressChunkHolder(ChunkSerializer.java:150)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:338)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:307)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue$PrioritisedTask.executeInternal(PrioritisedThreadedTaskQueue.java:351)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue.executeTask(PrioritisedThreadedTaskQueue.java:118)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadPool$PrioritisedThread.pollTasks(PrioritisedThreadPool.java:274)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedQueueExecutorThread.run(PrioritisedQueueExecutorThread.java:50)
+warn	[10:22:25 WARN]: java.lang.RuntimeException: Server attempted to load chunk saved with newer version of minecraft! 4671 > 3839
+warn	[10:22:25 WARN]: 	at net.minecraft.world.level.chunk.storage.ChunkSerializer.readInProgressChunkHolder(ChunkSerializer.java:150)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:338)
+warn	[10:22:25 WARN]: 	at io.papermc.paper.chunk.system.scheduling.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:307)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue$PrioritisedTask.executeInternal(PrioritisedThreadedTaskQueue.java:351)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadedTaskQueue.executeTask(PrioritisedThreadedTaskQueue.java:118)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedThreadPool$PrioritisedThread.pollTasks(PrioritisedThreadPool.java:274)
+warn	[10:22:25 WARN]: 	at ca.spottedleaf.concurrentutil.executor.standard.PrioritisedQueueExecutorThread.run(PrioritisedQueueExecutorThread.java:50)
+info	[10:22:26 INFO]: Stopping main thread (Ignore any thread death message you see! - DO NOT REPORT THREAD DEATH TO PAPER)

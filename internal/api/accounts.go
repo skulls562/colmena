@@ -1,0 +1,278 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/skulls562/colmena/internal/auth"
+	"github.com/skulls562/colmena/internal/store"
+)
+
+const (
+	defaultAuditLimit = 100
+	maxAuditLimit     = 500
+	auditTimeout      = 5 * time.Second
+	unknownUser       = "(desconocido)"
+)
+
+type credentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type userView struct {
+	ID        string      `json:"id"`
+	Username  string      `json:"username"`
+	Role      store.Role  `json:"role"`
+	CreatedAt time.Time   `json:"created_at"`
+	TOTP      auth.Factor `json:"totp"`
+}
+
+func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
+	f, err := s.Auth.Factor(ctx, u)
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f}, err
+}
+
+func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
+	v, err := s.viewUser(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, status, v)
+	return nil
+}
+
+// record añade una entrada a la auditoría. detail no debe llevar secretos. Se guarda
+// aunque el cliente corte la conexión.
+func (s *Server) record(r *http.Request, user, action, target, detail string, err error) {
+	Audit(s.Store, s.Log, s.clientIP(r), user, action, target, detail, err)
+}
+
+// audited anota una acción del usuario de la petición.
+func (s *Server) audited(r *http.Request, action, target, detail string, err error) {
+	s.record(r, currentUser(r).Username, action, target, detail, err)
+}
+
+// recordAsync anota el final de algo que siguió después de responder.
+func (s *Server) recordAsync(user, action, target, detail string, err error) {
+	Audit(s.Store, s.Log, "", user, action, target, detail, err)
+}
+
+// Audit guarda una entrada en la auditoría. ip va vacía si no hay una petición delante.
+func Audit(db *store.Store, log *slog.Logger, ip, user, action, target, detail string, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), auditTimeout)
+	defer cancel()
+	entry := store.AuditEntry{TS: time.Now().UnixMilli(), User: user, IP: ip, Action: action, Target: target, Detail: detail, OK: err == nil}
+	if err := db.AddAudit(ctx, entry); err != nil {
+		log.Error("guardar la auditoría", "action", action, "error", err)
+	}
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
+	has, err := s.Store.HasUsers(r.Context())
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has})
+	return nil
+}
+
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
+	if has, err := s.Store.HasUsers(r.Context()); err != nil {
+		return err
+	} else if has {
+		return store.ErrAlreadySetup
+	}
+	var in struct {
+		credentials
+		SetupCode string `json:"setup_code"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	u, err := s.Auth.SetupWithCode(r.Context(), s.clientIP(r), in.SetupCode, in.Username, in.Password)
+	if errors.Is(err, auth.ErrSetupCode) {
+		s.record(r, unknownUser, "setup", "", "código de configuración incorrecto", err)
+	}
+	if err != nil {
+		return err
+	}
+	s.record(r, u.Username, "setup", u.Username, "", nil)
+	if s.OnSetup != nil {
+		s.OnSetup()
+	}
+	cookie, err := s.Auth.OpenSession(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	s.setSession(w, r, cookie)
+	return s.writeUser(w, r, http.StatusCreated, u)
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		credentials
+		Code string `json:"code"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	e, err := s.Auth.Login(r.Context(), s.clientIP(r), in.Username, in.Password, in.Code)
+	name := e.User.Username
+	if !e.Known {
+		// No se anota lo escrito: a veces alguien pone su contraseña en este campo.
+		name = unknownUser
+	} else if name == "" {
+		name = strings.ToLower(strings.TrimSpace(in.Username))
+	}
+	// Los intentos ya bloqueados no se anotan: llenarían la auditoría sin límite.
+	if detail, worth := loginDetail(e, err); worth {
+		s.record(r, name, "login", name, detail, err)
+	}
+	if err != nil {
+		return err
+	}
+	s.setSession(w, r, e.Cookie)
+	return s.writeUser(w, r, http.StatusOK, e.User)
+}
+
+// loginDetail dice si un intento de entrada merece quedar en la auditoría y con qué texto.
+func loginDetail(e auth.Entry, err error) (detail string, worth bool) {
+	switch {
+	case err == nil && e.Recovery:
+		return "con un código de recuperación", true
+	case errors.Is(err, auth.ErrBadCode):
+		return "contraseña correcta, código de verificación incorrecto", true
+	}
+	return "", err == nil || errors.Is(err, auth.ErrCredentials)
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return auth.ErrNoSession
+	}
+	if err := s.Auth.Logout(r.Context(), cookie.Value); err != nil {
+		return err
+	}
+	name := currentUser(r).Username
+	s.record(r, name, "logout", name, "", nil)
+	http.SetCookie(w, s.sessionCookie(r, "", -1))
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
+	return s.writeUser(w, r, http.StatusOK, currentUser(r))
+}
+
+func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
+	users, err := s.Store.Users(r.Context())
+	if err != nil {
+		return err
+	}
+	views := make([]userView, 0, len(users))
+	for _, u := range users {
+		v, err := s.viewUser(r.Context(), u)
+		if err != nil {
+			return err
+		}
+		views = append(views, v)
+	}
+	s.writeJSON(w, http.StatusOK, views)
+	return nil
+}
+
+func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		credentials
+		Role store.Role `json:"role"`
+		adminProof
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.Role == store.RoleAdmin { // un administrador nuevo da el mismo poder que quien lo crea
+		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
+			return err
+		}
+	}
+	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role)
+	if err != nil {
+		return err
+	}
+	s.record(r, currentUser(r).Username, "user.create", u.Username, "rol "+string(u.Role), nil)
+	return s.writeUser(w, r, http.StatusCreated, u)
+}
+
+func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Role     *store.Role `json:"role"`
+		Password *string     `json:"password"`
+		adminProof
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.Password != nil && r.PathValue("id") == currentUser(r).ID {
+		return errOwnAccount
+	}
+	if in.Role != nil || in.Password != nil { // con otra contraseña se entra en esa cuenta
+		target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		if err := s.confirmActor(r, in.adminProof, "user.update", target.Username); err != nil {
+			return err
+		}
+	}
+	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), in.Role, in.Password)
+	if err != nil {
+		return err
+	}
+	var changes []string
+	if in.Role != nil {
+		changes = append(changes, "rol "+string(*in.Role))
+	}
+	if in.Password != nil {
+		changes = append(changes, "contraseña")
+	}
+	s.record(r, currentUser(r).Username, "user.update", u.Username, strings.Join(changes, ", "), nil)
+	return s.writeUser(w, r, http.StatusOK, u)
+}
+
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	u, err := s.Store.UserByID(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
+		return err
+	}
+	s.record(r, currentUser(r).Username, "user.delete", u.Username, "", nil)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) audit(w http.ResponseWriter, r *http.Request) error {
+	limit := defaultAuditLimit
+	if text := r.URL.Query().Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 || n > maxAuditLimit {
+			return badRequest("limit", "limit debe estar entre 1 y "+strconv.Itoa(maxAuditLimit))
+		}
+		limit = n
+	}
+	entries, err := s.Store.Audit(r.Context(), limit)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, entries)
+	return nil
+}

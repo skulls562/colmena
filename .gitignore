@@ -1,0 +1,17 @@
+/bin/
+/dist/
+/data/
+*.exe
+*.db
+node_modules/
+web/build/
+web/.svelte-kit/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.log
+web/shots/
+codigo-inicial.txt

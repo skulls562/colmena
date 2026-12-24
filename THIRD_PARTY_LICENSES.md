@@ -1,0 +1,64 @@
+# Licencias de terceros
+
+Colmena es MIT ([LICENSE](LICENSE)). Usa las bibliotecas y recursos de abajo, que se enlazan en los ejecutables o se incluyen en la
+interfaz. **Ninguna es GPL ni AGPL**; todas son compatibles con distribuir Colmena bajo MIT. Los textos completos de cada licencia
+están en el repositorio de cada proyecto (y en su carpeta del módulo de Go o del paquete de npm). Esta lista se revisó para la versión
+`0.1.0-alpha`; se puede regenerar con `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/...` y con las
+licencias de `web/node_modules`.
+
+## Go (en los ejecutables `colmena` y `colmena-relay`)
+
+| Módulo | Versión | Licencia | Dónde |
+|---|---|---|---|
+| github.com/coder/websocket | v1.8.17 | ISC | https://github.com/coder/websocket |
+| github.com/dustin/go-humanize | v1.1.0 | MIT | https://github.com/dustin/go-humanize |
+| github.com/hashicorp/yamux | v0.1.2 | **MPL-2.0** | https://github.com/hashicorp/yamux |
+| github.com/klauspost/compress | v1.21.0 | BSD-3-Clause (con partes de Go) | https://github.com/klauspost/compress |
+| github.com/mattn/go-isatty | v0.0.24 | MIT | https://github.com/mattn/go-isatty |
+| github.com/ncruces/go-strftime | v1.1.0 | MIT | https://github.com/ncruces/go-strftime |
+| github.com/pires/go-proxyproto | v0.16.0 | Apache-2.0 | https://github.com/pires/go-proxyproto |
+| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | https://github.com/remyoudompheng/bigfft |
+| go.yaml.in/yaml/v3 | v3.0.6 | MIT y Apache-2.0 | https://github.com/yaml/go-yaml |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause | https://github.com/golang/crypto |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause | https://github.com/golang/sys |
+| golang.org/x/term | v0.49.0 | BSD-3-Clause | https://github.com/golang/term |
+| golang.org/x/time | v0.16.0 | BSD-3-Clause | https://github.com/golang/time |
+| modernc.org/libc | v1.80.1 | BSD-3-Clause | https://gitlab.com/cznic/libc |
+| modernc.org/mathutil | v1.7.1 | BSD-3-Clause | https://gitlab.com/cznic/mathutil |
+| modernc.org/memory | v1.12.1 | BSD-3-Clause | https://gitlab.com/cznic/memory |
+| modernc.org/sqlite | v1.64.0 | BSD-3-Clause (el SQLite que lleva es de dominio público) | https://gitlab.com/cznic/sqlite |
+
+### Sobre yamux (MPL-2.0)
+
+`github.com/hashicorp/yamux` se usa **sin modificar**, como biblioteca, en el túnel opcional. La MPL-2.0 es una licencia de copyleft
+**por archivo**: no afecta al resto de Colmena, que sigue siendo MIT. Su código fuente está disponible en
+<https://github.com/hashicorp/yamux> (versión `v0.1.2`) y su licencia en <https://www.mozilla.org/MPL/2.0/>. Si algún día se
+modificara, esos archivos modificados tendrían que publicarse bajo la MPL-2.0.
+
+## Interfaz web (SvelteKit; va dentro del ejecutable)
+
+| Paquete | Versión | Licencia |
+|---|---|---|
+| svelte y @sveltejs/kit (código que acompaña a la interfaz) | 5.63 / 3.7 | MIT |
+| phosphor-svelte (iconos «Phosphor») | 3.1.1 | MIT |
+| qrcode-generator | 2.0.4 | MIT |
+| @fontsource-variable/geist (tipografía Geist) | 5.3.1 | SIL OFL 1.1 |
+| @fontsource-variable/geist-mono (tipografía Geist Mono) | 5.3.1 | SIL OFL 1.1 |
+
+Las demás dependencias de `web/` (Vite, Vitest, TypeScript, svelte-check, axe-core, jsqr…) son **solo de desarrollo y pruebas**:
+no se distribuyen. Sus licencias son MIT, Apache-2.0, ISC, BSD-3-Clause y MPL-2.0 (axe-core y lightningcss, sin modificar). No hay
+GPL ni AGPL en ningún árbol de dependencias.
+
+## Fuentes e iconos
+
+- **Geist y Geist Mono** (Vercel): SIL Open Font License 1.1, a través de Fontsource.
+- **Young Serif** (The Young Serif Project Authors, <https://github.com/noirblancrouge/YoungSerif>): SIL Open Font License 1.1. Las letras
+  del logotipo salen de esta fuente convertida a contornos y modificada; **no se distribuye ningún archivo de la fuente**. El texto
+  de la licencia está en [assets/brand/OFL-YoungSerif.txt](assets/brand/OFL-YoungSerif.txt).
+- **Iconos de la interfaz:** Phosphor Icons, MIT, a través de `phosphor-svelte`.
+- **Marca «Paja»** (logotipo y símbolo de Colmena, `assets/brand/`): original del proyecto, MIT.
+
+## No se incluye ni se redistribuye
+
+Java (Eclipse Temurin), el servidor de Minecraft, Paper, Fabric, Forge, NeoForge, plugins, mods y modpacks **no forman parte de
+Colmena**: cada equipo los descarga de su fuente oficial con sus propias licencias y condiciones (ver [docs/LEGAL.md](docs/LEGAL.md)).

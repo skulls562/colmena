@@ -1,0 +1,318 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/files"
+	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/mc/java"
+	"github.com/skulls562/colmena/internal/mc/props"
+	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/versions"
+	"github.com/skulls562/colmena/internal/template"
+)
+
+// sourceTimeout acota lo que se espera a una fuente de Internet para contestar.
+const sourceTimeout = 25 * time.Second
+
+type softwareView struct {
+	ID           string `json:"id"`
+	Kind         string `json:"kind"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Loader       string `json:"loader,omitempty"`
+	Experimental bool   `json:"experimental"`
+	// RecommendedRAM es la memoria sugerida en este equipo.
+	RecommendedRAM int `json:"recommended_ram_mb"`
+}
+
+func (s *Server) minecraftSoftware(w http.ResponseWriter, _ *http.Request) error {
+	total := isolate.TotalRAMMB()
+	views := []softwareView{}
+	for _, x := range versions.Catalog() {
+		views = append(views, softwareView{x.ID, x.Kind, x.Name, x.Description, x.Loader, x.Experimental, java.Suggest(x.Kind == versions.KindMods, total)})
+	}
+	s.writeJSON(w, http.StatusOK, views)
+	return nil
+}
+
+type versionView struct {
+	ID         string     `json:"id"`
+	Stable     bool       `json:"stable"`
+	JavaMajor  int        `json:"java_major"`
+	ReleasedAt *time.Time `json:"released_at"`
+}
+
+func (s *Server) minecraftVersions(w http.ResponseWriter, r *http.Request) error {
+	software := r.URL.Query().Get("software")
+	if x, ok := versions.Find(software); !ok || x.Kind == versions.KindProxy {
+		return badRequest("software", "elige un software de la lista")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
+	defer cancel()
+	list, err := s.Minecraft.Releases.Versions(ctx, software)
+	if err != nil {
+		return err
+	}
+	views := []versionView{}
+	for _, v := range list.Versions {
+		view := versionView{ID: v.ID, Stable: v.Stable, JavaMajor: v.JavaMajor}
+		if !v.ReleasedAt.IsZero() {
+			at := v.ReleasedAt.UTC()
+			view.ReleasedAt = &at
+		}
+		views = append(views, view)
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"versions": views, "cached_at": list.CachedAt.UTC().Truncate(time.Second), "offline": list.Offline})
+	return nil
+}
+
+// minecraft busca una instancia hecha con el proveedor de Minecraft.
+func (s *Server) minecraft(r *http.Request) (*instance.Instance, server.Situation, error) {
+	inst, err := s.Manager.Get(r.PathValue("id"))
+	if err != nil {
+		return nil, server.Situation{}, err
+	}
+	step, ok := inst.Template().Provider()
+	if !ok || step.Name != template.MinecraftServer {
+		return nil, server.Situation{}, fault.NotFound("esta instancia no es un servidor de Minecraft")
+	}
+	params, err := inst.ProviderParams()
+	if err != nil {
+		return nil, server.Situation{}, err
+	}
+	now := server.Describe(inst.Dir(), inst.Online(), params, inst.View().Limits)
+	now.Gated = inst.Gate().On
+	if active, running := inst.ActiveGate(); running && active.On {
+		now.LocalPort = active.Port
+	}
+	return inst, now, nil
+}
+
+type checkView struct {
+	ID     string       `json:"id"`
+	State  server.State `json:"state"`
+	Title  string       `json:"title"`
+	Detail string       `json:"detail"`
+	Fix    string       `json:"fix,omitempty"`
+}
+
+func viewChecks(checks []server.Check) []checkView {
+	views := []checkView{}
+	for _, c := range checks {
+		views = append(views, checkView(c))
+	}
+	return views
+}
+
+type worldView struct {
+	Name       string `json:"name"`
+	Size       int64  `json:"size_bytes"`
+	Seed       string `json:"seed,omitempty"`
+	Difficulty string `json:"difficulty"`
+	Gamemode   string `json:"gamemode"`
+}
+
+type healthView struct {
+	RAMMB    int `json:"ram_mb"`
+	RAMMaxMB int `json:"ram_max_mb"`
+}
+
+type installedView struct {
+	ID        string `json:"id"`
+	MCVersion string `json:"mc_version"`
+	Build     string `json:"build"`
+}
+
+type overviewView struct {
+	World        worldView         `json:"world"`
+	Address      map[string]string `json:"address"`
+	Health       healthView        `json:"health"`
+	LastBackupAt *time.Time        `json:"last_backup_at"`
+	Preflight    []checkView       `json:"preflight"`
+	Software     installedView     `json:"software"`
+}
+
+func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error {
+	inst, now, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	sum, err := s.Minecraft.Inspector.Summary(r.Context(), now)
+	if err != nil {
+		return err
+	}
+	checks, err := s.Minecraft.Inspector.Preflight(r.Context(), now, false)
+	if err != nil {
+		return err
+	}
+	last, err := s.lastBackup(r.Context(), inst.ID())
+	if err != nil {
+		return err
+	}
+	view := overviewView{
+		World:        worldView{sum.World, sum.WorldSize, sum.Seed, sum.Difficulty, sum.Gamemode},
+		Address:      map[string]string{"java": sum.Address},
+		Health:       healthView{RAMMaxMB: java.Footprint(now.RAMMB)},
+		LastBackupAt: last, Preflight: viewChecks(checks),
+		Software: installedView{sum.Installed.Software, sum.Installed.MCVersion, sum.Installed.Build},
+	}
+	if sum.Installed.Software == "" {
+		view.Software = installedView{ID: now.Software, MCVersion: now.Version}
+	}
+	if now.LimitMB > 0 {
+		view.Health.RAMMaxMB = now.LimitMB
+	}
+	if m := inst.View().Metrics; m != nil {
+		view.Health.RAMMB = m.RAMMB
+	}
+	s.writeJSON(w, http.StatusOK, view)
+	return nil
+}
+
+func (s *Server) lastBackup(ctx context.Context, id string) (*time.Time, error) {
+	list, err := s.Backups.List(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var last *time.Time
+	for _, b := range list {
+		if b.Status == backup.StatusReady && (last == nil || b.CreatedAt.After(*last)) {
+			last = &b.CreatedAt
+		}
+	}
+	return last, nil
+}
+
+func (s *Server) minecraftPreflight(w http.ResponseWriter, r *http.Request) error {
+	_, now, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
+	defer cancel()
+	checks, err := s.Minecraft.Inspector.Preflight(ctx, now, true)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, viewChecks(checks))
+	return nil
+}
+
+type settingView struct {
+	Key         string   `json:"key"`
+	Label       string   `json:"label"`
+	Description string   `json:"description"`
+	Group       string   `json:"group"`
+	Type        string   `json:"type"`
+	Default     string   `json:"default"`
+	Min         *int     `json:"min,omitempty"`
+	Max         *int     `json:"max,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	Multiline   bool     `json:"multiline,omitempty"`
+	// Secret es una clave: su valor no sale en properties y Set dice si tiene alguno.
+	Secret bool   `json:"secret,omitempty"`
+	Set    bool   `json:"set,omitempty"`
+	Locked string `json:"locked,omitempty"`
+}
+
+type propertiesView struct {
+	Properties map[string]string `json:"properties"`
+	Settings   []settingView     `json:"settings"`
+	// RestartRequired son las claves recién cambiadas que esperan a que se reinicie.
+	RestartRequired []string `json:"restart_required"`
+}
+
+func viewProperties(mc string, f props.File, pending []string) propertiesView {
+	v := propertiesView{Properties: props.Public(mc, f), Settings: []settingView{}, RestartRequired: append([]string{}, pending...)}
+	for _, x := range props.Settings(mc, f) {
+		view := settingView{
+			Key: x.Key, Label: x.Label, Description: x.Description, Group: "advanced", Type: x.Type, Default: x.DefaultFor(mc),
+			Options: x.Options, Multiline: x.Lines, Secret: x.Secret, Locked: x.Locked,
+		}
+		if x.Simple {
+			view.Group = "simple"
+		}
+		if x.Type == props.TypeInt {
+			view.Min, view.Max = &x.Min, &x.Max
+		}
+		if x.Secret {
+			value, _ := f.Get(x.Key)
+			view.Set = value != ""
+		}
+		v.Settings = append(v.Settings, view)
+	}
+	return v
+}
+
+func (s *Server) getProperties(w http.ResponseWriter, r *http.Request) error {
+	_, now, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	return s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
+		mc, file, err := server.Properties(folder.Root(), now.Version)
+		if err != nil {
+			return err
+		}
+		s.writeJSON(w, http.StatusOK, viewProperties(mc, file, nil))
+		return nil
+	})
+}
+
+func (s *Server) putProperties(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Properties map[string]string `json:"properties"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if len(in.Properties) == 0 {
+		return badRequest("properties", "no hay ningún cambio")
+	}
+	inst, now, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	if inst.View().Install.Status != instance.InstallReady {
+		return fault.Conflict("espera a que termine la instalación")
+	}
+	var view propertiesView
+	var changed []string
+	err = s.use(r, true, func(_ *instance.Instance, folder *files.Folder) error {
+		mc, file, err := server.Properties(folder.Root(), now.Version)
+		if err != nil {
+			return err
+		}
+		next, keys, err := props.Change(mc, file, in.Properties)
+		if err != nil {
+			return err
+		}
+		if changed = keys; len(keys) > 0 {
+			if _, err := folder.WriteText(r.Context(), props.FileName, string(next.Bytes()), ""); err != nil {
+				return err
+			}
+		}
+		var pending []string
+		if now.Online {
+			pending = keys
+		}
+		view = viewProperties(mc, next, pending)
+		return nil
+	})
+	if err != nil || len(changed) > 0 {
+		// Solo los nombres: un valor puede ser una contraseña.
+		s.record(r, currentUser(r).Username, "minecraft.properties", inst.ID(), shorten(strings.Join(changed, ", ")), err)
+	}
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, view)
+	return nil
+}

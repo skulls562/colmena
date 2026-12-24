@@ -1,0 +1,51 @@
+# Colmena, gestor de servidores de juegos.
+# Instalado por packaging/linux/install.sh o por los paquetes .deb/.rpm.
+# Para cambiar cómo escucha, edita /etc/default/colmena (no este archivo, que se sobrescribe al actualizar).
+[Unit]
+Description=Colmena, gestor de servidores de juegos
+Documentation=https://github.com/skulls562/colmena
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=colmena
+Group=colmena
+# Valores por defecto; /etc/default/colmena los puede cambiar. Escucha solo en este equipo.
+Environment=COLMENA_LISTEN=127.0.0.1:8420
+EnvironmentFile=-/etc/default/colmena
+ExecStart=/usr/bin/colmena serve --data /var/lib/colmena --listen ${COLMENA_LISTEN} $COLMENA_ARGS
+WorkingDirectory=/var/lib/colmena
+
+Restart=on-failure
+RestartSec=5
+# Al parar, Colmena cierra uno a uno los servidores de juego (hasta 60 s); después systemd remata lo que quede.
+KillMode=mixed
+TimeoutStopSec=90
+LimitNOFILE=65536
+
+# Cgroups v2 para los límites de RAM y CPU de cada instancia: systemd delega su carpeta al usuario colmena.
+# (No se activan ProtectControlGroups ni ProtectKernelTunables: dejarían /sys/fs/cgroup de solo lectura.)
+Delegate=yes
+
+# Endurecimiento: Colmena y los juegos que lanza no necesitan más que su carpeta de datos.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+StateDirectory=colmena
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/colmena
+UMask=0077
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

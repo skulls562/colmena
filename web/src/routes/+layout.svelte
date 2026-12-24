@@ -1,0 +1,245 @@
+<script lang="ts">
+	import '@fontsource-variable/geist';
+	import '@fontsource-variable/geist-mono';
+	import '../app.css';
+	import IconContext from 'phosphor-svelte/lib/IconContext';
+	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
+	import Plus from 'phosphor-svelte/lib/Plus';
+	import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
+	import SignOut from 'phosphor-svelte/lib/SignOut';
+	import UserCircle from 'phosphor-svelte/lib/UserCircle';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { onMount } from 'svelte';
+	import { api, MOCK, setTotpSetupHandler, setUnauthorizedHandler } from '#lib/api.ts';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
+	import Logo from '#lib/components/Logo.svelte';
+	import Toasts from '#lib/components/Toasts.svelte';
+	import { t } from '#lib/i18n/index.ts';
+	import { can, loadSession, loadTemplates, refreshInstances, session, startPolling, stopPolling } from '#lib/stores.svelte.ts';
+
+	let { children } = $props();
+	let palette = $state(false);
+
+	onMount(() => {
+		setUnauthorizedHandler(() => {
+			session.status = 'anon';
+		});
+		// El rol exige la verificación en dos pasos y la cuenta no la tiene: solo sirve la página de la cuenta.
+		setTotpSetupHandler(() => {
+			if (session.user) session.user = { ...session.user, totp: { ...session.user.totp, required: true } };
+		});
+		loadSession();
+		return () => {
+			setUnauthorizedHandler(null);
+			setTotpSetupHandler(null);
+			stopPolling();
+		};
+	});
+
+	const authPage = $derived(page.url.pathname === '/login' || page.url.pathname === '/setup');
+
+	// Guardia de rutas según la sesión.
+	$effect(() => {
+		const path = page.url.pathname;
+		if (session.status === 'loading') return;
+		if (session.status === 'setup' && path !== '/setup') goto('/setup', { replace: true });
+		else if (session.status === 'anon' && path !== '/login' && path !== '/setup') goto('/login', { replace: true });
+		else if (session.status === 'authed' && (path === '/login' || path === '/setup')) goto('/', { replace: true });
+		else if (session.status === 'authed' && session.user?.totp.required && !session.user.totp.enabled && path !== '/cuenta') goto('/cuenta', { replace: true });
+	});
+
+	$effect(() => {
+		if (session.status === 'authed') {
+			refreshInstances();
+			loadTemplates();
+			startPolling();
+		} else stopPolling();
+	});
+
+	async function logout() {
+		await api.logout().catch(() => {});
+		session.user = null;
+		session.status = 'anon';
+	}
+
+	function onKey(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && session.status === 'authed') {
+			e.preventDefault();
+			palette = !palette;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={onKey} />
+<svelte:head><title>Colmena</title></svelte:head>
+
+<!-- Los iconos son decorativos: cada botón o enlace lleva su propio nombre accesible. -->
+<IconContext values={{ 'aria-hidden': 'true', weight: 'regular' }}>
+<a class="skip btn" href="#main">{t('nav.skip')}</a>
+
+{#if session.status === 'authed' && !authPage}
+	<header class="top">
+		<div class="in">
+			<a class="brand" href="/" aria-label={t('nav.home')}><Logo word size={26} /></a>
+			<nav aria-label={t('nav.main')}>
+				<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>{t('nav.library')}</a>
+			</nav>
+			<div class="end">
+				{#if MOCK}<span class="mock mono" title={t('nav.mockHint')}>{t('nav.mock')}</span>{/if}
+				<button class="btn sm glass search" onclick={() => (palette = true)} aria-label="{t('nav.search')} Ctrl K" aria-keyshortcuts="Control+K">
+					<MagnifyingGlass size={16} />
+					<span class="lbl">{t('nav.search')}</span>
+					<kbd class="mono">Ctrl K</kbd>
+				</button>
+				{#if can.admin}<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>{/if}
+				{#if can.admin}<a class="btn sm ghost who" href="/admin" aria-label={t('nav.admin')} aria-current={page.url.pathname === '/admin' ? 'page' : undefined}><ShieldCheck size={18} /><span class="lbl">{t('nav.admin')}</span></a>{/if}
+				<a class="btn sm ghost who" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={page.url.pathname === '/cuenta' ? 'page' : undefined}><UserCircle size={18} /><span class="lbl">{session.user?.username}</span></a>
+				<button class="btn sm ghost icon" onclick={logout} aria-label={t('nav.logout')} title="{t('nav.logout')} ({session.user?.username})"><SignOut size={18} /></button>
+			</div>
+		</div>
+	</header>
+{/if}
+
+<main id="main" tabindex="-1">
+	{#if session.status === 'loading'}
+		<div class="boot" role="status" aria-label={t('common.loading')}>
+			<Logo size={36} />
+		</div>
+	{:else}
+		{@render children()}
+	{/if}
+</main>
+
+{#if session.status === 'authed'}<CommandPalette bind:open={palette} />{/if}
+<Toasts />
+</IconContext>
+
+<style>
+	.skip {
+		position: fixed;
+		left: 12px;
+		top: -60px;
+		z-index: 100;
+	}
+	.skip:focus {
+		top: 12px;
+	}
+	/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Navigation». Pegajosa arriba, lienzo sólido, línea inferior
+	   al 50 %, tres zonas (marca, temas, acciones). Los temas usan 13 px / peso 450 y al pasar o enfocar rellenan con
+	   el borde del panel y texto blanco. */
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: var(--z-nav);
+		background: var(--canvas);
+		border-bottom: 1px solid rgba(27, 32, 48, 0.5);
+	}
+	.in {
+		max-width: 1280px;
+		margin: 0 auto;
+		height: 60px;
+		padding: 0 20px;
+		display: flex;
+		align-items: center;
+		gap: 20px;
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		color: var(--text);
+		font-weight: 500;
+		font-size: 16px;
+		letter-spacing: -0.01em;
+		min-height: 44px;
+	}
+	.brand:hover {
+		text-decoration: none;
+	}
+	.who[aria-current='page'] {
+		color: var(--text);
+		background: var(--control);
+	}
+	nav a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 36px;
+		padding: 4px 10px;
+		border-radius: var(--r-ctl);
+		color: var(--muted);
+		font-size: 13px;
+		font-weight: 450;
+		transition: background var(--t), color var(--t);
+	}
+	nav a:hover,
+	nav a:focus-visible {
+		background: var(--edge);
+		color: var(--text);
+		text-decoration: none;
+	}
+	nav a {
+		position: relative;
+	}
+	nav a[aria-current='page'] {
+		color: var(--text);
+	}
+	nav a[aria-current='page']::after {
+		content: '';
+		position: absolute;
+		left: 10px;
+		right: 10px;
+		bottom: -12px;
+		height: 2px;
+		background: var(--accent);
+	}
+	.end {
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.search kbd {
+		font-size: 11px;
+		color: var(--dim);
+		border: 1px solid var(--rule);
+		border-radius: 4px;
+		padding: 0 5px;
+	}
+	.mock {
+		font-size: 11px;
+		color: var(--muted);
+		border: 1px solid var(--edge);
+		border-radius: 4px;
+		padding: 2px 6px;
+	}
+	.boot {
+		min-height: 100dvh;
+		display: grid;
+		place-items: center;
+	}
+	@media (max-width: 720px) {
+		.in {
+			padding: 0 12px;
+			gap: 4px;
+		}
+		.end {
+			gap: 2px;
+		}
+		.lbl,
+		.search kbd,
+		.mock {
+			display: none;
+		}
+		.search,
+		.end .primary,
+		.end .who {
+			width: 44px;
+			min-height: 44px;
+			padding: 0;
+		}
+		nav {
+			display: none;
+		}
+	}
+</style>

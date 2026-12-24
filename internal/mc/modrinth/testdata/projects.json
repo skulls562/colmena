@@ -1,0 +1,164 @@
+[
+ {
+  "project_type": "mod",
+  "slug": "viafabric",
+  "title": "ViaFabric",
+  "description": "Allows to connect to older servers with older versions",
+  "categories": [
+   "utility"
+  ],
+  "versions": [
+   "oR4xVeHj",
+   "8NaOQVJH",
+   "9neCNn5A"
+  ],
+  "downloads": 2273669,
+  "client_side": "optional",
+  "server_side": "optional",
+  "environment": [
+   "client_or_server_prefers_both"
+  ],
+  "id": "YlKdE5VK",
+  "loaders": [
+   "fabric"
+  ],
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ]
+ },
+ {
+  "project_type": "mod",
+  "slug": "viarewind",
+  "title": "ViaRewind",
+  "description": "ViaVersion addon to allow 1.8.x and 1.7.x clients on newer server versions.",
+  "categories": [
+   "utility"
+  ],
+  "versions": [
+   "7QmmxS8Y",
+   "mri85zRo",
+   "uITeuadE"
+  ],
+  "downloads": 764025,
+  "client_side": "optional",
+  "server_side": "optional",
+  "environment": [
+   "client_or_server"
+  ],
+  "id": "TbHIxhx5",
+  "loaders": [
+   "bungeecord",
+   "fabric",
+   "folia",
+   "paper",
+   "sponge",
+   "velocity"
+  ],
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ]
+ },
+ {
+  "project_type": "mod",
+  "slug": "sodium",
+  "title": "Sodium",
+  "description": "A high-performance rendering engine replacement for Minecraft, which greatly improves frame rates and reduces micro-stutter.",
+  "categories": [
+   "optimization"
+  ],
+  "versions": [
+   "P6SEPTir",
+   "dlZOrj9H",
+   "Q5eO2uNw"
+  ],
+  "downloads": 269143083,
+  "client_side": "required",
+  "server_side": "unsupported",
+  "environment": [
+   "client_only"
+  ],
+  "id": "AANobbMI",
+  "loaders": [
+   "fabric",
+   "neoforge",
+   "quilt"
+  ],
+  "game_versions": [
+   "26.4",
+   "26.4-rc-2",
+   "26.4.1"
+  ]
+ },
+ {
+  "project_type": "mod",
+  "slug": "viabackwards",
+  "title": "ViaBackwards",
+  "description": "Allow older Java Edition clients to connect to newer servers.",
+  "categories": [
+   "utility"
+  ],
+  "versions": [
+   "GTVobauO",
+   "y6v93a85",
+   "KLnJg2mK"
+  ],
+  "downloads": 2569362,
+  "client_side": "optional",
+  "server_side": "optional",
+  "environment": [
+   "client_or_server"
+  ],
+  "id": "NpvuJQoq",
+  "loaders": [
+   "bungeecord",
+   "fabric",
+   "folia",
+   "paper",
+   "sponge",
+   "velocity"
+  ],
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ]
+ },
+ {
+  "project_type": "mod",
+  "slug": "viaversion",
+  "title": "ViaVersion",
+  "description": "Allow newer Java Edition clients to connect to older servers.",
+  "categories": [
+   "utility"
+  ],
+  "versions": [
+   "EFe6SrXS",
+   "Z4yYhzRd",
+   "P9tEU4or"
+  ],
+  "downloads": 3853705,
+  "client_side": "optional",
+  "server_side": "optional",
+  "environment": [
+   "client_or_server"
+  ],
+  "id": "P1OZGk5p",
+  "loaders": [
+   "bungeecord",
+   "fabric",
+   "folia",
+   "paper",
+   "sponge",
+   "velocity"
+  ],
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ]
+ }
+]

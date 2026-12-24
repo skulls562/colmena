@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Colmena
+Comment=Gestor de servidores de juegos
+Exec=xdg-open http://127.0.0.1:8420
+Icon=colmena
+Terminal=false
+Categories=Game;Utility;

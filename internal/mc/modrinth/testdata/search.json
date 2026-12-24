@@ -1,0 +1,94 @@
+{
+ "hits": [
+  {
+   "project_id": "P1OZGk5p",
+   "project_type": "mod",
+   "slug": "viaversion",
+   "author": "kennytv",
+   "title": "ViaVersion",
+   "description": "Allow newer Java Edition clients to connect to older servers.",
+   "categories": [
+    "bungeecord",
+    "fabric",
+    "folia",
+    "paper",
+    "sponge",
+    "utility",
+    "velocity"
+   ],
+   "versions": [
+    "26.3",
+    "26.4",
+    "26.4.1"
+   ],
+   "downloads": 3846879,
+   "latest_version": "P9tEU4or",
+   "client_side": "optional",
+   "server_side": "optional",
+   "environment": [
+    "client_or_server"
+   ]
+  },
+  {
+   "project_id": "NpvuJQoq",
+   "project_type": "mod",
+   "slug": "viabackwards",
+   "author": "kennytv",
+   "title": "ViaBackwards",
+   "description": "Allow older Java Edition clients to connect to newer servers.",
+   "categories": [
+    "bungeecord",
+    "fabric",
+    "folia",
+    "paper",
+    "sponge",
+    "utility",
+    "velocity"
+   ],
+   "versions": [
+    "26.3",
+    "26.4",
+    "26.4.1"
+   ],
+   "downloads": 2564711,
+   "latest_version": "y6v93a85",
+   "client_side": "optional",
+   "server_side": "optional",
+   "environment": [
+    "client_or_server"
+   ]
+  },
+  {
+   "project_id": "TbHIxhx5",
+   "project_type": "mod",
+   "slug": "viarewind",
+   "author": "kennytv",
+   "title": "ViaRewind",
+   "description": "ViaVersion addon to allow 1.8.x and 1.7.x clients on newer server versions.",
+   "categories": [
+    "bungeecord",
+    "fabric",
+    "folia",
+    "paper",
+    "sponge",
+    "utility",
+    "velocity"
+   ],
+   "versions": [
+    "26.3",
+    "26.4",
+    "26.4.1"
+   ],
+   "downloads": 763084,
+   "latest_version": "mri85zRo",
+   "client_side": "optional",
+   "server_side": "optional",
+   "environment": [
+    "client_or_server"
+   ]
+  }
+ ],
+ "offset": 0,
+ "limit": 3,
+ "total_hits": 67
+}

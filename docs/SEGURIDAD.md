@@ -1,0 +1,133 @@
+# Seguridad
+
+Este documento explica, sin jerga, de qué intenta protegerte Colmena, qué hace para lograrlo y, sobre todo, **qué no
+hace**. Si encuentras un fallo, mira [SECURITY.md](../SECURITY.md) para saber cómo reportarlo.
+
+Colmena gestiona programas ajenos (servidores de juegos) con permisos de tu equipo. Eso la convierte en un blanco
+interesante: quien controle Colmena controla esos programas. Por eso la regla de partida es **cerrado por defecto**.
+
+## Modelo de amenazas
+
+| ¿Quién o qué? | ¿Qué podría intentar? | ¿Qué hace Colmena? |
+|---|---|---|
+| Alguien de tu red | Abrir tu panel, adivinar contraseñas, quedarse con el primer administrador | Escucha solo en `127.0.0.1` salvo que tú lo cambies. El alta del primer administrador exige un **código de configuración inicial** que solo se muestra en la consola de Colmena y en un archivo de su carpeta de datos (`codigo-inicial.txt`, que solo lee su dueño y se borra al usarlo), también si llegas por un proxy. Límite de intentos de acceso (5 fallos por usuario y dirección, y 20 por dirección, cada 15 minutos). |
+| Una página web maliciosa abierta en tu navegador | Usar tu sesión de Colmena sin que lo notes (CSRF) o engañar al navegador para que trate a Colmena como un sitio ajeno (DNS rebinding) | Cookie de sesión `HttpOnly` y `SameSite=Strict`. Toda petición que cambia algo (y la apertura de la consola en vivo) exige un `Origin` igual a la dirección por la que entraste. Se rechazan `Host` que no sean `localhost` o una IP (o tu `--public-url`). Encabezados de seguridad y una política de contenido (CSP) estrictos; sin recursos externos. |
+| Una plantilla o un archivo descargado con malas intenciones | Ejecutar comandos en tu equipo, salirse de la carpeta de la instancia, hacer que Colmena llame a tu red interna | Los comandos salen **solo** de la plantilla, nunca de un valor que escribe el usuario, y nunca pasan por un shell (se prohíben `.bat`, `.cmd`, `.ps1`, `.sh` como programa). Las rutas se validan y los archivos se abren con `os.Root`, que impide salir de la carpeta incluso con enlaces simbólicos y zips trucados. Las descargas son solo HTTPS, con huella obligatoria y tope de tamaño; el destino se comprueba al conectar para que no apunte a tu equipo ni a tu red local (SSRF). |
+| Alguien que se queda con una sesión de administrador (un equipo desatendido, una cookie robada) | Crear cuentas de administrador que le dejen entrar después, o quitar el segundo factor de otra cuenta | Cada cuenta puede activar la **verificación en dos pasos** (TOTP con códigos de recuperación), y un administrador puede exigirla a roles enteros. Crear administradores, cambiar roles, cambiar la contraseña de otra cuenta y restablecer el segundo factor de otro usuario **piden otra vez la contraseña de quien actúa** y, si tiene 2FA, un código. Cambiar la contraseña, activar o quitar el 2FA propio también las piden. |
+| Un usuario con pocos permisos | Hacer más de lo que le toca | Tres roles: *viewer* (mira), *operator* (arranca, para, escribe en la consola) y *admin* (crea y borra instancias, gestiona usuarios y ve la auditoría). El rol se vuelve a comprobar en cada mensaje de la consola. No se puede degradar ni borrar al último administrador. |
+| Un servidor de juego que se porta mal | Gastar toda la RAM o CPU, quedarse colgado, dejar procesos huérfanos | Límites de RAM y CPU por instancia y cierre de **todo** el árbol de procesos (ver [aislamiento](#qué-hace-y-qué-no-el-aislamiento)). |
+| Un descuido tuyo | Contraseñas filtradas en el historial o en los registros | La contraseña nunca va como opción de línea de comandos. Los valores marcados como secretos no se devuelven por la API y se tapan en la consola y en el registro de auditoría. Las contraseñas se guardan con Argon2id. |
+
+Todo lo importante (entradas, salidas, creación de usuarios, comandos de consola) queda en un **registro de
+auditoría** que solo ve un administrador y se conserva 90 días.
+
+## Qué NO hace Colmena
+
+Conviene tenerlo claro para no confiarse de más:
+
+- **No cifra el tráfico por sí misma.** Escucha en HTTP. En `127.0.0.1` no hace falta; si lo abres a la red, tu
+  contraseña viaja en claro por ella. Para cifrar, pon delante un proxy con HTTPS ([INSTALACION.md](INSTALACION.md)) o
+  usa una VPN o un túnel SSH. No la expongas directamente a Internet.
+- **No te protege de un administrador malicioso.** Un administrador es de confianza: puede crear instancias, y un
+  operador puede escribir en la consola de cada juego. Si la consola de un juego permite ejecutar cosas en el sistema
+  (algunos juegos con plugins o RCON lo permiten), eso se ejecuta con los permisos del juego.
+- **No te protege de una plantilla maliciosa que tú mismo instales.** Una plantilla decide qué programa se lanza. Las
+  plantillas oficiales vienen dentro de Colmena; las de terceros (la carpeta `templates/` de tus datos) instálalas solo si
+  confías en su autor, y lee su `start` y sus pasos de `install` antes.
+- **No aísla los juegos como lo hace un contenedor o una máquina virtual.** Mira la sección siguiente.
+- **No garantiza que el binario que descargas sea el que publicó el equipo.** Los scripts comprueban las huellas contra
+  `SHA256SUMS`, lo que detecta descargas dañadas o alteradas en el camino, pero ese archivo viene del mismo sitio que
+  el binario. Los ejecutables y el instalador todavía **no van firmados** (por eso Windows SmartScreen avisa).
+- **Los secretos de plantilla no están cifrados en disco.** Se ocultan en la interfaz, en la consola y en el registro,
+  pero el valor vive en la base de datos de Colmena y, si la plantilla lo escribe en un archivo de configuración, también
+  en ese archivo. Protege la carpeta de datos como protegerías una contraseña.
+- **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
+  interfaz). Guarda también `colmena.db`.
+
+## Minecraft
+
+- **El EULA lo aceptas tú.** Sin marcarlo no se crea el servidor, no se descarga nada y no se escribe `eula.txt`. La auditoría
+  guarda quién lo aceptó.
+- **Solo fuentes conocidas.** Los servidores y Java se descargan de sus sitios oficiales, de una lista cerrada de direcciones, y con
+  la huella que publica cada uno (ver [ARQUITECTURA.md](ARQUITECTURA.md#fuentes-de-minecraft-y-java)).
+- **Log4Shell (CVE-2021-44228).** En Vanilla, Fabric y Quilt anteriores a 1.18.1 Colmena aplica las protecciones que publicó Mojang.
+  Los demás dependen de su propia compilación. Aun así, una versión antigua acumula otros fallos: no la abras a Internet.
+- **`online-mode=false`** deja entrar con el nombre de cualquiera, también de un operador. La comprobación previa lo avisa.
+- **Plugins y mods son programas** y hacen lo mismo que el usuario con que corre el servidor. Instala solo los de confianza.
+- **De dónde salen.** De Modrinth, Hangar o CurseForge, solo por HTTPS, de los servidores de archivos de cada tienda y comprobando la huella que publica. Eso
+  garantiza que llega lo que hay en la tienda, **no que sea inofensivo**. Un *operator* puede instalar y subir plugins y mods: equivale a dejarle ejecutar
+  programas en este equipo.
+- **Los jar se miran sin ejecutarlos**, con topes de tamaño y de memoria, para saber de quién son, qué necesitan y si son para otro servidor.
+- **Los modpacks son de desconocidos.** Antes de instalar uno se ve qué trae. Se rechaza entero si tiene rutas que salen de la carpeta, descargas de
+  sitios no permitidos (solo `cdn.modrinth.com`, `github.com`, `raw.githubusercontent.com` y `gitlab.com`, y en los de CurseForge, sus servidores) o archivos sin huella. No puede
+  poner operadores, lista blanca ni vetos, ni cambiar el servidor, su puerto, RCON o la comprobación de cuentas. **Sus guiones y programas no se instalan** salvo los
+  que confirmes tras leerlos, y Colmena no los ejecuta nunca. Los paquetes de servidor sueltos (`.zip`) y los jar que un pack trae dentro no tienen huella con la que compararlos.
+- **La clave de CurseForge** es tuya: se guarda cifrada con una clave derivada de `session.key`, solo viaja a `api.curseforge.com` y no se devuelve ni se anota.
+- **Deshacer un cambio** devuelve los jar, no lo que un plugin ya hiciera con su configuración o con el mundo.
+- **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* las ve tapadas y no puede descargar
+  archivos de estas instancias; los archivos de configuración de los plugins sí los puede leer.
+- **El asistente de IA está apagado hasta que un administrador lo enciende.** Con Ollama en tu equipo nada sale de él. Con un servicio de Internet le llegan, en cada pregunta: lo que escribes, el software y la versión, unos pocos ajustes, los nombres de tus
+  plugins o mods, los avisos del doctor y hasta 40 líneas de avisos y errores de la consola. **No van** el chat, las órdenes de los jugadores, la lista de quién juega ni ningún archivo entero. Antes se tapan IP, carpetas, correos, identificadores, las claves de
+  `server.properties` y todo lo que tiene forma de clave. Es un filtro por formas conocidas: **puede escaparse algo que un plugin escriba de una manera rara**, y los nombres de jugadores que salgan en un error no se tapan. Las órdenes con contraseña (`/login`, `/register`…) no se mandan.
+- **El modelo se da por engañado.** Cualquiera que pueda escribir en la consola (un jugador con su nombre, un plugin con el suyo) puede intentar darle órdenes, y un modelo puede obedecerlas: en las pruebas con uno real pasó. Por eso no tiene herramientas ni acceso a
+  nada: lo que contesta solo puede ser texto y propuestas de una lista cerrada, comprobadas otra vez, que alguien tiene que aplicar viendo el efecto exacto. No puede proponer nada sobre un jugador si tú no lo pides con su nombre, aceptar condiciones, abrir RCON, quitar
+  la comprobación de cuentas ni la lista blanca, ni instalar nada que no esté en Modrinth; lo poco usado y lo que molesta a quien juega también hay que pedirlo. Solo reconoce unas pocas frases directas y descarta lo demás: es un filtro más, y la barrera es que tú confirmas. **El texto sí puede llevar un mal consejo**: no pegues en la consola órdenes que no entiendas, y mira autor y descargas antes de instalar algo.
+- **La clave del servicio de IA** se guarda cifrada como la de CurseForge y atada a su dirección: si alguien cambia el servicio, la clave se borra en vez de viajar a otro sitio. No se siguen redirecciones y no se conecta a tu red local salvo que un administrador lo permita.
+- Las **opciones avanzadas de Java** son una lista cerrada de formas: no admiten agentes, rutas, archivos de opciones ni órdenes.
+
+## Portería, túnel y relay
+
+- **Un desconocido no llega al servidor.** La portería lee el saludo y el nombre, y solo une con el juego a las parejas de nombre y dirección aprobadas. A los demás les contesta lo mismo a todos: no se sabe si un nombre existe,
+  está aprobado desde otro sitio o fue rechazado. Lo que venga colado en la dirección (identidades de BungeeCord) se quita.
+- **La dirección es el control, y tiene límites.** Quien comparta la conexión de un amigo (su casa o, con CG-NAT, parte de su operador) comparte su dirección; en IPv6 se aprueba la red `/64`. Con `online-mode=true` además hace falta
+  la cuenta de Minecraft. **Con `online-mode=false` el nombre se falsifica** y la dirección es lo único que queda.
+- **Lo que no cubre:** los puertos que abran los plugins (mapas web, voz, Geyser), y los programas de este mismo equipo, que alcanzan el puerto interno.
+- **No uses `ban-ip`** con portería o túnel: el juego ve a todos como `127.0.0.1`.
+- **Límites por servidor:** 100 conexiones (30 reservadas a conocidos), 8 por dirección, 8 segundos por paquete inicial y 30 solicitudes pendientes. Frenan abusos; **no paran un DDoS** que llene la conexión.
+- **El relay es de confianza.** Le dice a Colmena de dónde viene cada jugador: quien lo administre puede fingir la dirección de un amigo aprobado y, con `online-mode=false`, entrar como él. También ve nombres, direcciones y, en ese modo, la
+  partida sin cifrar. Usa uno tuyo ([RELAY.md](RELAY.md)).
+- **La conexión con el relay** es TLS 1.3 con su clave fijada desde el emparejamiento. El código sirve una vez y vence; la credencial se guarda cifrada en Colmena y como huella en el relay.
+- **Las invitaciones** no aprueban a nadie: solo marcan la solicitud.
+- **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas. Se guardan 90 días como máximo.
+
+## Qué hace y qué no el aislamiento
+
+«Aislamiento» aquí significa: cómo se lanza cada servidor de juego y qué puede tocar. Hoy es distinto en cada sistema.
+
+| | Windows | Linux |
+|---|---|---|
+| Qué agrupa el servidor | Un **Job Object** de Windows por instancia | Un **grupo de procesos** y, si el sistema lo permite, un **cgroup v2** por instancia |
+| Límite de RAM | Sí (límite de memoria del Job) | Sí, si hay cgroups v2 delegados (`memory.max`) |
+| Límite de CPU | Sí (tope duro en % del equipo) | Sí, si hay cgroups v2 delegados (`cpu.max`) |
+| Cerrar el árbol entero de procesos | Sí. Si Colmena muere, Windows cierra el Job y con él al juego | Sí (grupo de procesos + cgroup). Si Colmena muere, el juego recibe `SIGKILL` |
+| Parada limpia (Ctrl+C) | Sí, con un pequeño ayudante que envía Ctrl+C a la consola del juego | Sí, señal de interrupción |
+| Detecta cuelgues por falta de memoria | Sí | Sí (OOM del cgroup) |
+| Con qué **usuario** corre el juego | **El tuyo** (el que ejecutó Colmena) | El usuario de sistema **`colmena`** (sin shell, sin contraseña) si usas el servicio; el tuyo si lo ejecutas a mano. **El mismo para todas las instancias** |
+| Qué archivos puede leer o cambiar | **Todos los que puedas tú**: documentos, claves, otras instancias | Con el servicio: solo `/var/lib/colmena` (el resto del sistema es de solo lectura y `/home` no se ve). **Todas las instancias comparten ese usuario y esa carpeta**, así que una puede tocar a las otras |
+| Aislamiento de red | No: puede conectarse a donde quiera y escuchar en cualquier puerto | No (aunque la unidad systemd evita escaladas de privilegios) |
+| Elevación de privilegios | Hereda lo que tenga tu usuario (si abres Colmena como administrador, el juego también) | `NoNewPrivileges`, sin capacidades, sin acceso a `sudo`/setuid |
+
+En pocas palabras:
+
+- **Windows** es una **cinta de seguridad contra accidentes**, no un muro: protege tu PC de un juego que se desboca
+  (memoria, CPU, procesos que no mueren), pero un juego malicioso podría leer o borrar tus archivos como si fuera tú.
+  **No ejecutes Colmena como administrador en Windows**, y úsala solo con servidores de juegos y plantillas en los que
+  confíes.
+- **Linux con el servicio** añade un **recinto**: el juego corre con un usuario sin privilegios y la unidad systemd le
+  quita casi todo lo que no necesita. Sigue sin haber contenedores: un juego malicioso podría estropear a otras
+  instancias de Colmena o usar la red.
+- **macOS** (experimental) solo agrupa los procesos para cerrarlos juntos: **no limita RAM ni CPU** y, si Colmena muere de
+  golpe, el juego puede seguir vivo. Colmena lo avisa en cada instancia. Corre con tu usuario, como en Windows.
+- Un **usuario por instancia** en Linux es una meta pendiente (ver [ARQUITECTURA.md](ARQUITECTURA.md#pendiente-explícito)).
+  **Hoy todas las instancias comparten el usuario `colmena`.** Hasta entonces, si necesitas aislamiento fuerte entre juegos que no se fían entre sí, usa una
+  máquina virtual o un contenedor por cada uno, o una instalación de Colmena por grupo de confianza.
+
+## Buenas prácticas
+
+1. Mantén Colmena en `127.0.0.1` y llega por un túnel SSH o una VPN. Si usas un proxy, que sea con HTTPS.
+2. Crea contraseñas largas y únicas (mínimo 10 caracteres). Da a cada persona el rol más bajo que le sirva.
+3. No ejecutes Colmena como administrador (Windows) ni como `root` (Linux).
+4. Instala solo plantillas que entiendas. Una plantilla con `download` sin una huella SHA-256 que tú verificaste es una
+   puerta abierta.
+5. Mantén el equipo, Colmena y los servidores de los juegos al día. Revisa el registro de auditoría de vez en cuando.
+6. Haz copias de tu carpeta de datos y guarda `session.key` y `colmena.db` como lo que son: material sensible.

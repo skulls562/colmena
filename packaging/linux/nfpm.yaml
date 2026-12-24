@@ -1,0 +1,58 @@
+# Paquetes .deb y .rpm de Colmena con nfpm (https://nfpm.goreleaser.com).
+#
+# Desde la raíz del repositorio, con los binarios ya compilados en dist/ (scripts/build.sh):
+#   COLMENA_DIST=dist VERSION=0.1.0 GOARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/
+#   COLMENA_DIST=dist VERSION=0.1.0 GOARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p rpm -t dist/
+# (scripts/build.sh --paquetes lo hace para amd64 y arm64.)
+name: colmena
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: games
+priority: optional
+maintainer: Colmena contributors <noreply@colmena.invalid>
+description: |
+  Colmena, gestor de servidores de juegos.
+  Un solo programa que crea servidores, muestra su consola, controla a los jugadores
+  y programa copias desde una interfaz web. Escucha por defecto solo en 127.0.0.1:8420.
+vendor: Colmena contributors
+homepage: https://github.com/skulls562/colmena
+license: MIT
+
+contents:
+  - src: ${COLMENA_DIST}/colmena-linux-${GOARCH}
+    dst: /usr/bin/colmena
+    expand: true
+    file_info:
+      mode: 0755
+  - src: packaging/linux/colmena.service
+    dst: /usr/lib/systemd/system/colmena.service
+    file_info:
+      mode: 0644
+  - src: packaging/linux/colmena.default
+    dst: /etc/default/colmena
+    type: config|noreplace
+    file_info:
+      mode: 0644
+  - src: assets/brand/colmena-icono.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/colmena.svg
+    file_info:
+      mode: 0644
+  - src: packaging/linux/colmena.desktop
+    dst: /usr/share/applications/colmena.desktop
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/colmena/LICENSE
+    file_info:
+      mode: 0644
+  - src: THIRD_PARTY_LICENSES.md
+    dst: /usr/share/doc/colmena/THIRD_PARTY_LICENSES.md
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: packaging/linux/scripts/postinstall.sh
+  preremove: packaging/linux/scripts/preremove.sh
+  postremove: packaging/linux/scripts/postremove.sh

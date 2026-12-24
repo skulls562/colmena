@@ -1,0 +1,75 @@
+{
+ "pagination": {
+  "count": 16,
+  "limit": 2,
+  "offset": 0
+ },
+ "result": [
+  {
+   "id": 12,
+   "name": "ViaBackwards",
+   "namespace": {
+    "owner": "ViaVersion",
+    "slug": "ViaBackwards"
+   },
+   "stats": {
+    "views": 1333189,
+    "downloads": 786767,
+    "recentViews": 33435,
+    "recentDownloads": 12014,
+    "stars": 292,
+    "watchers": 167
+   },
+   "description": "Allow Java Edition clients with older versions to connect to your Minecraft server",
+   "settings": {
+    "tags": [
+     "SUPPORTS_FOLIA",
+     "ADDON"
+    ]
+   },
+   "supportedPlatforms": {
+    "PAPER": [
+     "26.3",
+     "26.4",
+     "26.4.1"
+    ],
+    "WATERFALL": [
+     "1.19",
+     "1.20"
+    ],
+    "VELOCITY": [
+     "4.3.1",
+     "4.4.0",
+     "4.4.1"
+    ]
+   }
+  },
+  {
+   "id": 8163,
+   "name": "YuiMorph",
+   "namespace": {
+    "owner": "yui",
+    "slug": "YuiMorph"
+   },
+   "stats": {
+    "views": 181,
+    "downloads": 12,
+    "recentViews": 181,
+    "recentDownloads": 12,
+    "stars": 0,
+    "watchers": 0
+   },
+   "description": "Disguise as vanilla mobs or players on Folia/Paper 26.3 with PacketEvents and an optional Fabric UI mod",
+   "settings": {
+    "tags": [
+     "SUPPORTS_FOLIA"
+    ]
+   },
+   "supportedPlatforms": {
+    "PAPER": [
+     "26.3"
+    ]
+   }
+  }
+ ]
+}

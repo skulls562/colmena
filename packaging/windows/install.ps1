@@ -1,0 +1,122 @@
+﻿# Instala Colmena en Windows sin el instalador gráfico. No hace falta ser administrador.
+#
+#   irm https://github.com/skulls562/colmena/releases/latest/download/install.ps1 -OutFile install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Inicio] [-RedLocal] [-TodosLosUsuarios]
+#
+# Descarga la versión publicada, comprueba su huella SHA-256 contra el archivo SHA256SUMS de la
+# misma versión, copia colmena.exe, crea el acceso directo «Abrir Colmena» en el menú Inicio y, si lo
+# pides, el inicio automático al abrir sesión (tarea programada, no un servicio de Windows).
+[CmdletBinding()]
+param(
+    # «latest» o un número como 0.1.0.
+    [string]$Version = 'latest',
+    [string]$Repo = 'skulls562/colmena',
+    # Por defecto %LOCALAPPDATA%\Programs\Colmena (sin administrador); con -TodosLosUsuarios, Archivos de programa.
+    [string]$Destino = '',
+    [switch]$TodosLosUsuarios,
+    # Iniciar Colmena al abrir sesión.
+    [switch]$Inicio,
+    # Escuchar en toda la red local y abrir el puerto en el Firewall (solo redes privadas). Necesita administrador.
+    [switch]$RedLocal,
+    [ValidateRange(1024, 65535)][int]$Puerto = 8420,
+    # Usar un colmena.exe que ya tienes en lugar de descargarlo (no se comprueba la huella).
+    [string]$Binario = '',
+    # Para pruebas: otra carpeta o dirección con los archivos de la versión.
+    [string]$BaseUrl = ''
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # la barra de progreso hace muy lenta la descarga en PowerShell 5.1
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+function Test-Administrador {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+if ($env:PROCESSOR_ARCHITECTURE -notin 'AMD64', 'ARM64') { throw "Arquitectura no compatible: $env:PROCESSOR_ARCHITECTURE (solo 64 bits)." }
+if (($TodosLosUsuarios -or $RedLocal) -and -not (Test-Administrador)) {
+    throw '-TodosLosUsuarios y -RedLocal necesitan una consola de PowerShell abierta como administrador.'
+}
+if ($Version -ne 'latest' -and $Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.+-]+)?$') { throw "Versión no válida: $Version" }
+if ($Repo -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') { throw "Repositorio no válido: $Repo" }
+if (-not $Destino) {
+    $Destino = if ($TodosLosUsuarios) { Join-Path $env:ProgramFiles 'Colmena' } else { Join-Path $env:LOCALAPPDATA 'Programs\Colmena' }
+}
+
+if (-not $BaseUrl) {
+    $BaseUrl = if ($Version -eq 'latest') { "https://github.com/$Repo/releases/latest/download" } else { "https://github.com/$Repo/releases/download/v$Version" }
+}
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('colmena-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tmp | Out-Null
+
+try {
+    function Get-Archivo([string]$nombre) {
+        $salida = Join-Path $tmp $nombre
+        if ($BaseUrl -match '^https?://') { Invoke-WebRequest -Uri "$BaseUrl/$nombre" -OutFile $salida -UseBasicParsing }
+        else { Copy-Item -LiteralPath (Join-Path $BaseUrl $nombre) -Destination $salida }
+        $salida
+    }
+
+    # SHA256SUMS se descarga la primera vez que hace falta comprobar algo.
+    $sumas = $null
+    function Get-Verificado([string]$nombre) {
+        if ($null -eq $script:sumas) {
+            Write-Host 'Descargando SHA256SUMS...'
+            $script:sumas = @{}
+            foreach ($linea in Get-Content -LiteralPath (Get-Archivo 'SHA256SUMS')) {
+                if ($linea -match '^([0-9a-fA-F]{64}) [ *](.+)$') { $script:sumas[$Matches[2]] = $Matches[1].ToLower() }
+            }
+        }
+        if (-not $script:sumas.ContainsKey($nombre)) { throw "$nombre no aparece en SHA256SUMS; no se instala." }
+        $ruta = Get-Archivo $nombre
+        $real = (Get-FileHash -LiteralPath $ruta -Algorithm SHA256).Hash.ToLower()
+        if ($real -ne $script:sumas[$nombre]) { throw "La huella de $nombre no coincide (esperada $($script:sumas[$nombre]), real $real). No se instala." }
+        $ruta
+    }
+
+    # Los scripts de apoyo vienen de la misma versión; si ejecutas esto desde una copia del repositorio se usan los de al lado.
+    function Get-Apoyo([string]$nombre) {
+        if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot $nombre))) { return (Join-Path $PSScriptRoot $nombre) }
+        Get-Verificado $nombre
+    }
+
+    if ($Binario) {
+        if (-not (Test-Path -LiteralPath $Binario -PathType Leaf)) { throw "No existe $Binario" }
+        $exeOrigen = $Binario
+    } else {
+        Write-Host 'Descargando colmena.exe y comprobando su huella...'
+        $exeOrigen = Get-Verificado 'colmena-windows-amd64.exe'
+    }
+    $scripts = 'integracion.ps1', 'abrir-colmena.ps1', 'uninstall.ps1', 'colmena.ico' | ForEach-Object { @{ Nombre = $_; Ruta = (Get-Apoyo $_) } }
+
+    $exeDestino = Join-Path $Destino 'colmena.exe'
+    $enMarcha = Get-Process -Name colmena -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exeDestino }
+    if ($enMarcha) { throw "Colmena está en marcha desde $exeDestino. Para sus servidores desde el panel y ciérrala antes de actualizar." }
+
+    New-Item -ItemType Directory -Force -Path $Destino | Out-Null
+    Copy-Item -LiteralPath $exeOrigen -Destination $exeDestino -Force
+    foreach ($s in $scripts) { Copy-Item -LiteralPath $s.Ruta -Destination (Join-Path $Destino $s.Nombre) -Force }
+    Write-Host "Colmena instalada en $Destino"
+
+    $escucha = if ($RedLocal) { "0.0.0.0:$Puerto" } else { "127.0.0.1:$Puerto" }
+    $integracion = Join-Path $Destino 'integracion.ps1'
+
+    $menu = if ($TodosLosUsuarios) { [Environment]::GetFolderPath('CommonPrograms') } else { [Environment]::GetFolderPath('Programs') }
+    $atajo = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'Abrir Colmena.lnk'))
+    $atajo.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $atajo.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Destino 'abrir-colmena.ps1')`" -Puerto $Puerto -Escucha $escucha"
+    $atajo.IconLocation = Join-Path $Destino 'colmena.ico'
+    $atajo.Description = "Abre Colmena en http://127.0.0.1:$Puerto"
+    $atajo.Save()
+    Write-Host "Acceso directo «Abrir Colmena» creado en el menú Inicio."
+
+    if ($Inicio) { & $integracion -Accion CrearTarea -Exe $exeDestino -Argumentos "serve --listen $escucha" }
+    if ($RedLocal) { & $integracion -Accion CrearRegla -Exe $exeDestino -Puerto $Puerto }
+
+    Write-Host ''
+    Write-Host "Listo. Abre «Abrir Colmena» desde el menú Inicio o ve a http://127.0.0.1:$Puerto"
+    Write-Host 'La primera vez te pedirá crear el administrador (solo desde este equipo).'
+    Write-Host "Para desinstalar: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Destino 'uninstall.ps1')`""
+} finally {
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+}

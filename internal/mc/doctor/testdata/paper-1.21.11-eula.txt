@@ -1,0 +1,9 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-24T15:19:49.827096500Z ServerMain WARN Advanced terminal features are not available in this environment
+[10:19:50 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.12.1+1-LTS; Eclipse Adoptium Temurin-21.0.12.1+1) on Windows 11 10.0 (amd64)
+[10:19:50 INFO]: [bootstrap] Loading Paper 1.21.11-133-ver/1.21.11@55000b1 (2026-12-12T19:24:53Z) for Minecraft 1.21.11
+[10:19:50 INFO]: [PluginInitializerManager] Initializing plugins...
+[10:19:51 INFO]: [PluginInitializerManager] Initialized 0 plugins
+[10:19:51 INFO]: [ReobfServer] Remapping server...
+[10:19:56 INFO]: [ReobfServer] Done remapping server in 5002ms.
+[10:19:58 INFO]: You need to agree to the EULA in order to run the server. Go to eula.txt for more info.

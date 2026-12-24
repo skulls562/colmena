@@ -1,0 +1,53 @@
+# Relay de Colmena para Minecraft Java (docs/RELAY.md).
+# Instalado por packaging/relay/install.sh. Los puertos y los límites se cambian en
+# /var/lib/colmena-relay/relay.json, no aquí: este archivo se sobrescribe al actualizar.
+[Unit]
+Description=Relay de Colmena para Minecraft Java
+Documentation=https://github.com/skulls562/colmena/blob/main/docs/RELAY.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=colmena-relay
+Group=colmena-relay
+ExecStart=/usr/local/bin/colmena-relay serve --data /var/lib/colmena-relay
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+LimitNOFILE=65536
+# Un relay sano usa mucho menos; si algo se desboca, que no arrastre al servidor entero.
+MemoryMax=512M
+TasksMax=512
+
+# Endurecimiento: solo necesita su carpeta y la red.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+StateDirectory=colmena-relay
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

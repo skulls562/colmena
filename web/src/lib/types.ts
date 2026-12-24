@@ -1,0 +1,430 @@
+import type { MinecraftBackend } from './minecraft/types';
+
+export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
+export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill';
+/** `chat`, `command` y `system` los añade el servidor además de los niveles clásicos. */
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' | 'system';
+export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
+export type Role = 'viewer' | 'operator' | 'admin';
+
+export interface InstallInfo {
+	status: InstallStatus;
+	step: string;
+	error: string;
+}
+export interface PortInfo {
+	key: string;
+	label: string;
+	protocol: 'tcp' | 'udp' | 'both';
+	port: number;
+}
+export interface Limits {
+	ram_mb: number; // 0 = sin límite
+	cpu_percent: number; // 0 = sin límite
+}
+export interface RestartPolicy {
+	enabled: boolean;
+	max_attempts: number;
+	delay_s: number;
+}
+
+/** Modelo interno plano de una instancia; `fromApiInstance` (src/lib/model.ts) lo construye desde la API. */
+export interface Instance {
+	id: string;
+	name: string;
+	template: string;
+	template_name: string;
+	cover: string;
+	/** Semilla de la portada: la clave de la plantilla más el id, para que cada instancia tenga la suya. */
+	art: string;
+	state: InstanceState;
+	/** Puerto principal (el primero de la plantilla), 0 si no tiene. */
+	port: number;
+	ports: PortInfo[];
+	tags: string[];
+	players: number;
+	players_max: number;
+	/** Zona horaria IANA de las tareas programadas; `''` = la del sistema. */
+	timezone: string;
+	cpu: number;
+	ram_mb: number;
+	/** 0 = sin límite configurado. */
+	ram_max_mb: number;
+	limits: Limits;
+	restart: RestartPolicy;
+	autostart: boolean;
+	variables: Record<string, unknown>;
+	/** Claves de variables secretas que ya tienen valor (el valor nunca se devuelve). */
+	secrets_set: string[];
+	install: InstallInfo;
+	last_error: string;
+	exit_code: number | null;
+	warnings: string[];
+	player_names: string[];
+}
+
+export type VariableType = 'string' | 'int' | 'bool' | 'enum' | 'secret';
+export interface TemplateVariable {
+	key: string;
+	label: string;
+	description: string;
+	type: VariableType;
+	default?: unknown;
+	required: boolean;
+	min?: number;
+	max?: number;
+	pattern?: string;
+	options?: string[];
+}
+export interface Template {
+	id: string;
+	version: string;
+	name: string;
+	description: string;
+	cover: string;
+	category: string;
+	supported: boolean;
+	variables: TemplateVariable[];
+	ports: { key: string; label: string; protocol: 'tcp' | 'udp' | 'both'; default: number }[];
+	limits: Limits;
+	restart: RestartPolicy;
+	/** Únicos comandos que las tareas programadas pueden enviar. */
+	commands: TemplateCommand[];
+	/** Sucesos que pueden disparar una tarea programada. */
+	events: string[];
+	saves_before_backup: boolean;
+}
+export interface TemplateCommand {
+	key: string;
+	label: string;
+	description: string;
+	params: TemplateVariable[];
+}
+
+export interface CreateInstanceBody {
+	name: string;
+	template: string;
+	variables?: Record<string, unknown>;
+	ports?: Record<string, number>;
+	limits?: Partial<Limits>;
+	restart?: RestartPolicy;
+	autostart?: boolean;
+	tags?: string[];
+}
+export type PatchInstanceBody = Partial<Omit<CreateInstanceBody, 'template'>>;
+
+export interface MetricPoint {
+	ts: number;
+	cpu: number;
+	ram_mb: number;
+	players?: number;
+}
+export type MetricsRange = '24h' | '7d';
+export interface MetricsSeries {
+	range: MetricsRange;
+	step_s: number;
+	points: MetricPoint[];
+}
+
+export interface LogLine {
+	id: number;
+	ts: number;
+	level: LogLevel;
+	text: string;
+}
+
+export type ServerMessage =
+	| { type: 'line'; ts: number; level: LogLevel; text: string }
+	| { type: 'state'; state: InstanceState }
+	| { type: 'metrics'; cpu: number; ram_mb: number; ram_max_mb: number; players: number; players_max: number }
+	| { type: 'error'; code: string; message: string }
+	| { type: 'task'; task: Task };
+
+export interface TotpInfo {
+	enabled: boolean;
+	/** El rol de la cuenta exige la verificación en dos pasos. */
+	required: boolean;
+	recovery_codes_left: number;
+}
+export interface User {
+	id: string;
+	username: string;
+	role: Role;
+	created_at: string;
+	totp: TotpInfo;
+}
+
+export interface Credentials {
+	username: string;
+	password: string;
+	/** Segundo factor; solo en el acceso. */
+	code?: string;
+	/** Código de configuración inicial; solo en el primer arranque. */
+	setup_code?: string;
+}
+
+export interface Health {
+	status: string;
+	version: string;
+	setup_required: boolean;
+}
+
+/* ---------- Cuenta y administración ---------- */
+export interface TotpSetup {
+	secret: string;
+	otpauth_url: string;
+}
+export interface Security {
+	totp_required_roles: Role[];
+}
+export interface AuditEntry {
+	id: number;
+	ts: number;
+	user: string;
+	ip: string;
+	action: string;
+	target: string;
+	detail: string;
+	ok: boolean;
+}
+export interface Webhook {
+	id: string;
+	name: string;
+	host: string;
+	allow_private: boolean;
+	created_at: string;
+}
+/** Prueba de identidad de quien actúa (docs/API.md, «Prueba de identidad de quien actúa»). Va solo en el cuerpo de la petición. */
+export interface AdminProof {
+	admin_password: string;
+	/** Solo si la cuenta de quien actúa tiene verificación en dos pasos. */
+	admin_code?: string;
+}
+export interface CreateUserBody extends Partial<AdminProof> {
+	username: string;
+	password: string;
+	role: Role;
+}
+export interface PatchUserBody extends Partial<AdminProof> {
+	role?: Role;
+	password?: string;
+}
+
+/* ---------- Archivos y tareas ---------- */
+export type FileType = 'file' | 'dir' | 'link' | 'other';
+export interface FileEntry {
+	name: string;
+	path: string;
+	type: FileType;
+	size: number;
+	modified_at: string;
+}
+export interface Listing {
+	path: string;
+	truncated: boolean;
+	entries: FileEntry[];
+}
+export interface TextFile {
+	path: string;
+	content: string;
+	sha256: string;
+	size: number;
+	modified_at: string;
+	/** Hay valores secretos tapados con `***` (solo para el rol viewer). */
+	redacted: boolean;
+}
+export interface TrashEntry {
+	id: string;
+	path: string;
+	type: FileType;
+	size: number;
+	deleted_at: string;
+	deleted_by: string;
+}
+export type TaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled';
+export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore';
+export interface Task {
+	id: string;
+	kind: TaskKind | string;
+	status: TaskStatus;
+	step: string;
+	done: number;
+	total: number;
+	message: string;
+	error: string;
+	ref: string;
+	user: string;
+	created_at: string;
+	finished_at: string | null;
+}
+export interface FetchBody {
+	url: string;
+	to: string;
+	sha256?: string;
+	overwrite?: boolean;
+	allow_private?: boolean;
+}
+export interface UploadProgress {
+	loaded: number;
+	total: number;
+}
+export interface UploadHandle {
+	promise: Promise<FileEntry[]>;
+	abort(): void;
+}
+
+/* ---------- Copias ---------- */
+export type BackupReason = 'manual' | 'scheduled' | 'pre_restore';
+export interface Backup {
+	id: string;
+	name: string;
+	status: 'running' | 'ready' | 'failed';
+	reason: BackupReason;
+	format: string;
+	hot: boolean;
+	pinned: boolean;
+	size: number;
+	content_size: number;
+	files: number;
+	sha256: string;
+	warnings: string[];
+	error: string;
+	user: string;
+	created_at: string;
+	finished_at: string | null;
+	verified: { at: string; ok: boolean; error: string } | null;
+}
+export interface BackupSettings {
+	dir: string;
+	keep: number;
+	exclude: string[];
+	min_free_mb: number;
+}
+
+/* ---------- Programador ---------- */
+export type Trigger =
+	| { type: 'interval'; every_s: number }
+	| { type: 'cron'; cron: string }
+	| { type: 'event'; event: string; cooldown_s?: number; pattern?: string };
+export type Step =
+	| { action: 'start' | 'stop' | 'restart' | 'backup' }
+	| { action: 'wait'; seconds: number }
+	| { action: 'command'; command: string; args: Record<string, unknown> }
+	| { action: 'notify'; webhook: string; message: string };
+export interface Schedule {
+	id: string;
+	name: string;
+	enabled: boolean;
+	trigger: Trigger;
+	steps: Step[];
+	retry: { max_attempts: number; delay_s: number };
+	missed: 'skip' | 'run_once';
+	next_run_at: string | null;
+	running: boolean;
+	created_at: string;
+	updated_at: string;
+}
+export interface ScheduleBody {
+	name: string;
+	enabled?: boolean;
+	trigger: Trigger;
+	steps: Step[];
+	retry?: { max_attempts: number; delay_s: number };
+	missed?: 'skip' | 'run_once';
+}
+export interface Run {
+	id: number;
+	cause: string;
+	status: 'running' | 'ok' | 'failed' | 'canceled' | 'skipped';
+	step: number;
+	attempts: number;
+	error: string;
+	user: string;
+	started_at: string;
+	finished_at: string | null;
+}
+
+export type ConnectionStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
+/** Por qué se cerró para siempre la consola: sesión vencida o instancia borrada. */
+export type CloseReason = 'unauthorized' | 'deleted';
+
+export interface ConsoleHandlers {
+	onMessage(message: ServerMessage): void;
+	onStatus(status: ConnectionStatus): void;
+	onClosed?(reason: CloseReason): void;
+}
+export interface ConsoleConnection {
+	send(text: string): void;
+	close(): void;
+}
+
+/** Todo lo que la interfaz necesita del servidor. */
+export interface Backend extends MinecraftBackend {
+	health(): Promise<Health>;
+	setup(c: Credentials): Promise<User>;
+	login(c: Credentials): Promise<User>;
+	logout(): Promise<void>;
+	me(): Promise<User>;
+	listInstances(): Promise<Instance[]>;
+	getInstance(id: string): Promise<Instance>;
+	createInstance(body: CreateInstanceBody): Promise<Instance>;
+	patchInstance(id: string, body: PatchInstanceBody): Promise<Instance>;
+	deleteInstance(id: string): Promise<void>;
+	instanceAction(id: string, action: InstanceAction | 'install'): Promise<Instance>;
+	listTemplates(): Promise<Template[]>;
+	metrics(id: string, range: MetricsRange): Promise<MetricsSeries>;
+	openConsole(id: string, handlers: ConsoleHandlers): ConsoleConnection;
+
+	/* cuenta */
+	changePassword(b: { password: string; new_password: string; code?: string }): Promise<void>;
+	totpStart(password: string): Promise<TotpSetup>;
+	totpConfirm(code: string): Promise<string[]>;
+	totpDisable(b: { password: string; code: string }): Promise<void>;
+	totpRecovery(b: { password: string; code: string }): Promise<string[]>;
+	/* administración */
+	listUsers(): Promise<User[]>;
+	createUser(b: CreateUserBody): Promise<User>;
+	patchUser(id: string, b: PatchUserBody): Promise<User>;
+	deleteUser(id: string): Promise<void>;
+	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
+	audit(limit: number): Promise<AuditEntry[]>;
+	listWebhooks(): Promise<Webhook[]>;
+	createWebhook(b: { name: string; url: string; allow_private?: boolean }): Promise<Webhook>;
+	deleteWebhook(id: string): Promise<void>;
+	getSecurity(): Promise<Security>;
+	putSecurity(b: Security): Promise<Security>;
+	/* archivos */
+	listFiles(id: string, path: string): Promise<Listing>;
+	readFile(id: string, path: string): Promise<TextFile>;
+	writeFile(id: string, b: { path: string; content: string; sha256?: string }): Promise<FileEntry>;
+	trashFile(id: string, path: string): Promise<TrashEntry>;
+	mkdir(id: string, path: string): Promise<FileEntry>;
+	moveFile(id: string, b: { from: string; to: string; overwrite?: boolean }): Promise<FileEntry>;
+	copyFile(id: string, b: { from: string; to: string }): Promise<Task>;
+	compress(id: string, b: { paths: string[]; to: string }): Promise<Task>;
+	extract(id: string, b: { path: string; to?: string; overwrite?: boolean }): Promise<Task>;
+	fetchUrl(id: string, b: FetchBody): Promise<Task>;
+	upload(id: string, path: string, files: File[], overwrite: boolean, onProgress: (p: UploadProgress) => void): UploadHandle;
+	download(target: { kind: 'file'; id: string; path: string } | { kind: 'backup'; id: string; backup: string }): void;
+	listTrash(id: string): Promise<TrashEntry[]>;
+	restoreTrash(id: string, item: string): Promise<FileEntry>;
+	emptyTrash(id: string): Promise<Task>;
+	listTasks(id: string): Promise<Task[]>;
+	cancelTask(id: string, task: string): Promise<void>;
+	/* copias */
+	listBackups(id: string): Promise<Backup[]>;
+	createBackup(id: string, b: { name?: string; pinned?: boolean }): Promise<Task>;
+	getBackupSettings(id: string): Promise<BackupSettings>;
+	putBackupSettings(id: string, b: Partial<BackupSettings>): Promise<BackupSettings>;
+	patchBackup(id: string, backup: string, b: { name?: string; pinned?: boolean }): Promise<Backup>;
+	deleteBackup(id: string, backup: string): Promise<void>;
+	verifyBackup(id: string, backup: string): Promise<Task>;
+	restoreBackup(id: string, backup: string, b: { start_after?: boolean }): Promise<Task>;
+	/* programador */
+	listSchedules(id: string): Promise<Schedule[]>;
+	createSchedule(id: string, b: ScheduleBody): Promise<Schedule>;
+	patchSchedule(id: string, schedule: string, b: Partial<ScheduleBody>): Promise<Schedule>;
+	deleteSchedule(id: string, schedule: string): Promise<void>;
+	runSchedule(id: string, schedule: string): Promise<Run>;
+	listRuns(id: string, schedule: string): Promise<Run[]>;
+}

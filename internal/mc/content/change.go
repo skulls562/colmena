@@ -1,0 +1,240 @@
+package content
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/skulls562/colmena/internal/archive"
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/files"
+	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/task"
+)
+
+const (
+	privateDir = files.Private + "/content"
+	historyDir = privateDir + "/history"
+	changeFile = "change.json"
+	// keepChanges es cuántos cambios se pueden deshacer, uno detrás de otro.
+	keepChanges = 10
+	maxChange   = 16 << 20
+	// maxSkew es cuánto puede haberse atrasado el reloj desde un cambio.
+	maxSkew  = 24 * time.Hour
+	dirPerm  = 0o750
+	filePerm = 0o640
+)
+
+// Clases de cambio.
+const (
+	ActionInstall = "install"
+	ActionUpdate  = "update"
+	ActionRemove  = "remove"
+)
+
+// staged es un jar ya descargado y comprobado, a la espera de ir a su sitio.
+type staged struct{ tmp, file string }
+
+type moved struct {
+	File   string `json:"file"`
+	Stored string `json:"stored"`
+}
+
+// change es un cambio hecho, con lo necesario para deshacerlo: qué se añadió y dónde se guardó lo
+// que se quitó. Se escribe antes de tocar nada, así que también sirve si un corte lo deja a medias.
+type change struct {
+	Action string    `json:"action"`
+	User   string    `json:"user"`
+	At     time.Time `json:"at"`
+	Names  []string  `json:"names"`
+	Before []Entry   `json:"before"`
+	Added  []string  `json:"added"`
+	Moved  []moved   `json:"moved"`
+}
+
+// Undo es lo que desharía Rollback.
+type Undo struct {
+	ID     string    `json:"id"`
+	Action string    `json:"action"`
+	Names  []string  `json:"names"`
+	User   string    `json:"user"`
+	At     time.Time `json:"at"`
+}
+
+var changePattern = regexp.MustCompile(`^\d{13}-[a-z0-9]{10}$`)
+
+// apply cambia los jar y la lista anotada de una vez: si algo falla, deja todo como estaba.
+func apply(root *os.Root, c change, after []Entry, add []staged) error {
+	for _, s := range add {
+		_, err := root.Lstat(s.file)
+		if err == nil && !slices.ContainsFunc(c.Moved, func(m moved) bool { return fold(m.File) == fold(s.file) }) {
+			return fault.Conflict("ya hay un archivo %s que no está anotado; muévelo o bórralo antes", s.file)
+		}
+	}
+	dir := path.Join(historyDir, nextID(root, c.At))
+	if err := root.MkdirAll(dir, dirPerm); err != nil {
+		return files.Explain(err)
+	}
+	// Lo que alguien ya borró a mano no se puede guardar ni devolver.
+	c.Moved = slices.DeleteFunc(slices.Clone(c.Moved), func(m moved) bool { _, err := root.Lstat(m.File); return err != nil })
+	for i, m := range c.Moved {
+		c.Moved[i] = moved{m.File, path.Join(dir, strconv.Itoa(i)+jarSuffix)}
+	}
+	for _, s := range add {
+		c.Added = append(c.Added, s.file)
+	}
+	data, err := json.Marshal(c)
+	if err == nil {
+		err = root.WriteFile(path.Join(dir, changeFile), data, filePerm)
+	}
+	if err != nil {
+		return files.Explain(errors.Join(err, root.RemoveAll(dir)))
+	}
+	placed, err := swap(root, c, after, add)
+	if err != nil {
+		c.Added = placed // lo demás no es nuestro
+		return errors.Join(files.Explain(err), revert(root, c), root.RemoveAll(dir))
+	}
+	prune(root)
+	return nil
+}
+
+// nextID nombra un cambio de forma que ordene después de los que ya hay.
+func nextID(root *os.Root, at time.Time) string {
+	ms := at.UnixMilli()
+	if ids := history(root); len(ids) > 0 {
+		last, _ := strconv.ParseInt(ids[0][:13], 10, 64) // changePattern ya vio que es un número
+		ms = max(ms, last+1)
+	}
+	return fmt.Sprintf("%013d-%s", ms, task.NewID())
+}
+
+// swap hace el cambio y devuelve los jar que llegó a colocar.
+func swap(root *os.Root, c change, after []Entry, add []staged) (placed []string, err error) {
+	for _, m := range c.Moved {
+		if err := root.Rename(m.File, m.Stored); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	for _, s := range add {
+		if err := root.MkdirAll(path.Dir(s.file), dirPerm); err != nil {
+			return placed, err
+		}
+		if err := root.Rename(s.tmp, s.file); err != nil {
+			return placed, err
+		}
+		placed = append(placed, s.file)
+	}
+	return placed, server.WriteSections(root, map[string]any{keyContent: after})
+}
+
+// revert devuelve los jar y la lista a como estaban antes de c. Se puede repetir.
+func revert(root *os.Root, c change) error {
+	stored := map[string]bool{}
+	for _, m := range c.Moved {
+		if _, err := root.Lstat(m.Stored); err == nil {
+			stored[fold(m.File)] = true
+		}
+	}
+	for _, name := range c.Added {
+		// Lo que se añadió encima de algo quitado solo se borra si lo quitado sigue guardado: si no,
+		// ya se devolvió a su sitio.
+		replaced := slices.ContainsFunc(c.Moved, func(m moved) bool { return fold(m.File) == fold(name) })
+		if replaced && !stored[fold(name)] {
+			continue
+		}
+		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return files.Explain(err)
+		}
+	}
+	for _, m := range c.Moved {
+		if !stored[fold(m.File)] {
+			continue
+		}
+		if _, err := root.Lstat(m.File); err == nil {
+			return fault.Conflict("hay otro archivo en %s; muévelo para poder deshacer el cambio", m.File)
+		}
+		if err := root.Rename(m.Stored, m.File); err != nil {
+			return files.Explain(err)
+		}
+	}
+	return server.WriteSections(root, map[string]any{keyContent: c.Before})
+}
+
+// history devuelve los identificadores de los cambios guardados, el más nuevo primero. Los que
+// dicen ser del futuro no los hizo Colmena, y taparían a los de verdad.
+func history(root *os.Root) []string {
+	items, err := archive.ReadDir(root, historyDir)
+	if err != nil {
+		return nil // no hay ninguno, o no se deja leer: no hay nada que deshacer
+	}
+	var ids []string
+	limit := fmt.Sprintf("%013d", time.Now().Add(maxSkew).UnixMilli())
+	for _, i := range items {
+		if i.IsDir() && changePattern.MatchString(i.Name()) && i.Name()[:13] < limit {
+			ids = append(ids, i.Name())
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int { return cmp.Compare(b, a) })
+	return ids
+}
+
+func prune(root *os.Root) {
+	ids := history(root)
+	for _, id := range ids[min(len(ids), keepChanges):] {
+		_ = root.RemoveAll(path.Join(historyDir, id)) // si queda, se borra con el próximo cambio
+	}
+}
+
+// lastChange lee el último cambio. El juego puede escribir en la carpeta: se comprueba todo.
+func lastChange(root *os.Root, t Target) (id string, c change, ok bool) {
+	for _, id := range history(root) {
+		f, _, err := archive.OpenRegular(root, path.Join(historyDir, id, changeFile))
+		if err != nil {
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxChange))
+		f.Close()
+		var c change
+		if err != nil || json.Unmarshal(data, &c) != nil || !c.valid(id, t.Dir) {
+			continue
+		}
+		return id, c, true
+	}
+	return "", change{}, false
+}
+
+func (c change) valid(id, dir string) bool {
+	for _, name := range c.Added {
+		if !validFile(name, dir) {
+			return false
+		}
+	}
+	for i, m := range c.Moved {
+		if !validFile(m.File, dir) || m.Stored != path.Join(historyDir, id, strconv.Itoa(i)+jarSuffix) {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(c.Before, func(e Entry) bool { return !e.valid(dir) })
+}
+
+func undoOf(root *os.Root, t Target) *Undo {
+	id, c, ok := lastChange(root, t)
+	if !ok {
+		return nil
+	}
+	names := []string{}
+	for _, n := range c.Names[:min(len(c.Names), maxEntries)] {
+		names = append(names, tidy(n))
+	}
+	return &Undo{ID: id, Action: tidy(c.Action), Names: names, User: tidy(c.User), At: c.At}
+}

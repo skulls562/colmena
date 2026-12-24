@@ -1,0 +1,26 @@
+name: Pedir una plantilla de juego
+description: Quieres que Colmena soporte un juego
+labels: [plantilla]
+body:
+  - type: input
+    id: juego
+    attributes:
+      label: Juego
+    validations: {required: true}
+  - type: input
+    id: origen
+    attributes:
+      label: De dónde se descarga el servidor oficial
+      description: Dirección oficial. No subas ni enlaces copias no oficiales.
+    validations: {required: true}
+  - type: textarea
+    id: arranque
+    attributes:
+      label: Cómo se arranca y se apaga
+      description: Programa y opciones, puertos que usa, comando para parar, qué imprime al estar listo.
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: Colaboración
+      options:
+        - label: Puedo escribir la plantilla yo (ver docs/PLANTILLAS.md)

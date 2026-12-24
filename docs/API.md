@@ -1,0 +1,1171 @@
+# API de Colmena (v0)
+
+Contrato entre el servidor (`internal/api`) y cualquier cliente. Todo cuelga de `/api`. Cuerpos y respuestas en JSON
+UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del servidor no aparece aquí.
+
+## Reglas generales
+
+- **Sesión**: cookie `colmena_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` si se sirve por HTTPS). No hay
+  token que guardar en JavaScript: usa `fetch` normal (mismo origen).
+- **Origen**: `POST`, `PUT`, `PATCH`, `DELETE` y la apertura del WebSocket exigen el encabezado `Origin` y que coincida con el
+  servidor. El navegador lo envía solo. Con `curl` hay que añadir `-H "Origin: http://127.0.0.1:8420"`.
+  Con el proxy de desarrollo de Vite basta `proxy: {'/api': {target: 'http://127.0.0.1:8420', ws: true}}` sin
+  `changeOrigin`.
+- **Host**: solo se atienden `localhost`, direcciones IP y los nombres permitidos con `--public-url` (evita DNS rebinding).
+- **Cuerpos**: `Content-Type: application/json`, máximo 64 KiB (salvo donde se indique), campos desconocidos rechazados.
+  Las órdenes `POST` sin datos no necesitan cuerpo; donde se documenta uno, manda al menos `{}`.
+- **Fechas**: RFC 3339 en UTC en los recursos; `ts` en milisegundos Unix (entero) en consola y métricas.
+- **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, archivos, copias) < `admin` (crear, editar, borrar,
+  usuarios, tareas programadas, restaurar). Quien puede cambiar los archivos de una instancia puede cambiar los programas
+  que ejecuta: da el rol `operator` solo a gente de confianza.
+- **`sesión`**: basta con haber entrado, aunque falte activar la verificación en dos pasos que exige el rol.
+
+### Errores
+
+Cualquier respuesta 4xx/5xx tiene esta forma. `message` está en español y se puede mostrar tal cual; `field` solo
+aparece cuando el error es de un campo concreto.
+
+```json
+{"error": {"code": "invalid_request", "message": "el puerto debe estar entre 1024 y 65535", "field": "ports.game"}}
+```
+
+| HTTP | `code` | Cuándo |
+|---|---|---|
+| 400 | `invalid_request` | Cuerpo o parámetros no válidos |
+| 401 | `unauthorized` | Sin sesión, sesión vencida o credenciales incorrectas |
+| 401 | `totp_required` | Al entrar: la contraseña es buena y falta `code` |
+| 401 | `totp_invalid` | Al entrar: el código no es válido o ya se usó |
+| 403 | `forbidden` | El rol no alcanza |
+| 403 | `bad_origin` | `Origin` no permitido |
+| 403 | `setup_code_invalid` | Falta el código de configuración inicial o no es el que se mostró |
+| 403 | `totp_setup_required` | El rol exige verificación en dos pasos y la cuenta no la tiene: solo valen las rutas `sesión` |
+| 404 | `not_found` | No existe |
+| 409 | `conflict` | Estado incompatible (p. ej. encender algo encendido), puerto ocupado, ya hay usuarios, otra tarea en marcha, el archivo ya existe o está en uso |
+| 413 | `too_large` | Cuerpo demasiado grande |
+| 415 | `unsupported_media_type` | Falta `Content-Type: application/json` (o `multipart/form-data` al subir) |
+| 415 | `not_text` | El archivo no es texto UTF-8; hay que descargarlo |
+| 421 | `bad_host` | `Host` no permitido |
+| 429 | `too_many_requests` | Demasiados intentos; mira `Retry-After` (segundos) |
+| 500 | `internal` | Error del servidor (el detalle queda en su registro) |
+| 503 | `unavailable` | No responde un servicio de Internet del que se depende (Mojang, PaperMC…) y no hay nada guardado |
+| 507 | `no_space` | No cabe en el disco |
+
+## Rutas
+
+| Método y ruta | Rol mínimo | Respuesta |
+|---|---|---|
+| `GET /api/health` | público | `200` Health |
+| `POST /api/setup` | público, solo sin usuarios y con el código de configuración | `201` User + cookie |
+| `POST /api/login` | público | `200` User + cookie |
+| `POST /api/logout` | sesión | `204` |
+| `GET /api/me` | sesión | `200` User |
+| `POST /api/me/password` | sesión | `204` + cookie nueva (cierra las demás sesiones) |
+| `POST /api/me/totp` | sesión | `200` `{secret, otpauth_url}` |
+| `POST /api/me/totp/confirm` | sesión | `200` `{recovery_codes}` |
+| `POST /api/me/totp/disable` | sesión | `204` |
+| `POST /api/me/totp/recovery-codes` | sesión | `200` `{recovery_codes}` |
+| `GET /api/templates` | viewer | `200` Template[] |
+| `GET /api/instances` | viewer | `200` Instance[] |
+| `POST /api/instances` | admin | `201` Instance |
+| `GET /api/instances/{id}` | viewer | `200` Instance |
+| `PATCH /api/instances/{id}` | admin | `200` Instance |
+| `DELETE /api/instances/{id}` | admin | `204` |
+| `POST /api/instances/{id}/start` | operator | `202` Instance |
+| `POST /api/instances/{id}/stop` | operator | `202` Instance |
+| `POST /api/instances/{id}/restart` | operator | `202` Instance |
+| `POST /api/instances/{id}/kill` | operator | `202` Instance |
+| `POST /api/instances/{id}/install` | admin | `202` Instance (reintenta la instalación) |
+| `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
+| `GET /api/instances/{id}/console` | viewer | WebSocket |
+| `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
+| `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator | `200` TrashEntry (va a la papelera) |
+| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer | `200` Text |
+| `PUT /api/instances/{id}/files/content` | operator | `200` FileEntry |
+| `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | `200` archivo, o zip si es una carpeta |
+| `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator | `201` FileEntry[] |
+| `POST /api/instances/{id}/files/mkdir` | operator | `201` FileEntry |
+| `POST /api/instances/{id}/files/move` | operator | `200` FileEntry |
+| `POST /api/instances/{id}/files/copy` | operator | `202` Task |
+| `POST /api/instances/{id}/files/compress` | operator | `202` Task |
+| `POST /api/instances/{id}/files/extract` | operator | `202` Task |
+| `POST /api/instances/{id}/files/fetch` | operator | `202` Task (descarga desde una URL) |
+| `GET /api/instances/{id}/trash` | viewer | `200` TrashEntry[] |
+| `POST /api/instances/{id}/trash/{item}/restore` | operator | `200` FileEntry |
+| `DELETE /api/instances/{id}/trash` | admin | `202` Task (borra la papelera para siempre) |
+| `GET /api/instances/{id}/tasks` | viewer | `200` Task[] |
+| `GET /api/instances/{id}/tasks/{task}` | viewer | `200` Task |
+| `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración) | `204` |
+| `GET /api/instances/{id}/backups` | viewer | `200` Backup[] |
+| `POST /api/instances/{id}/backups` | operator | `202` Task (`ref` = id de la copia) |
+| `GET /api/instances/{id}/backups/settings` | admin | `200` BackupSettings |
+| `PUT /api/instances/{id}/backups/settings` | admin | `200` BackupSettings |
+| `GET /api/instances/{id}/backups/{backup}` | viewer | `200` Backup |
+| `PATCH /api/instances/{id}/backups/{backup}` | operator (admin para quitar `pinned`) | `200` Backup |
+| `DELETE /api/instances/{id}/backups/{backup}` | admin | `204` |
+| `POST /api/instances/{id}/backups/{backup}/verify` | operator | `202` Task |
+| `POST /api/instances/{id}/backups/{backup}/restore` | admin | `202` Task |
+| `GET /api/instances/{id}/backups/{backup}/download` | operator | `200` archivo |
+| `GET /api/instances/{id}/schedules` | viewer | `200` Schedule[] |
+| `POST /api/instances/{id}/schedules` | admin | `201` Schedule |
+| `GET /api/instances/{id}/schedules/{schedule}` | viewer | `200` Schedule |
+| `PATCH /api/instances/{id}/schedules/{schedule}` | admin | `200` Schedule |
+| `DELETE /api/instances/{id}/schedules/{schedule}` | admin | `204` |
+| `POST /api/instances/{id}/schedules/{schedule}/run` | operator | `202` Run |
+| `GET /api/instances/{id}/schedules/{schedule}/runs` | viewer | `200` Run[] (las últimas 50) |
+| `GET /api/minecraft/software` | viewer | `200` Software[] |
+| `GET /api/minecraft/versions?software=paper` | viewer | `200` Versions |
+| `GET /api/instances/{id}/minecraft/overview` | viewer | `200` Overview |
+| `GET /api/instances/{id}/minecraft/properties` | viewer | `200` Properties |
+| `PUT /api/instances/{id}/minecraft/properties` | operator | `200` Properties |
+| `POST /api/instances/{id}/minecraft/preflight` | viewer | `200` Check[] (no cambia nada) |
+| `GET /api/webhooks` | admin | `200` Webhook[] |
+| `POST /api/webhooks` | admin | `201` Webhook |
+| `DELETE /api/webhooks/{webhook}` | admin | `204` |
+| `GET /api/settings/security` | admin | `200` Security |
+| `PUT /api/settings/security` | admin | `200` Security |
+| `GET /api/users` | admin | `200` User[] |
+| `POST /api/users` | admin | `201` User |
+| `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
+| `DELETE /api/users/{id}` | admin | `204` |
+| `DELETE /api/users/{id}/totp` | admin | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
+| `GET /api/audit?limit=100` | admin | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
+
+Las acciones `start|stop|restart|kill` responden enseguida (`202`) con el estado de transición; el resultado final llega
+por el WebSocket o con un `GET` posterior.
+
+## Recursos
+
+### Health
+```json
+{"status": "ok", "version": "0.1.0", "setup_required": false}
+```
+Si `setup_required` es `true`, la interfaz debe mostrar la creación del primer administrador.
+
+### Credenciales
+`POST /api/login` recibe `{username, password, code?}`; `POST /api/setup`, `{username, password, setup_code}`.
+```json
+{"username": "admin", "password": "...", "code": "123456"}
+```
+Usuario: 3–32 caracteres `a-z 0-9 . _ -` (se guarda en minúsculas). Contraseña: 10–128 caracteres.
+Límite: 5 fallos por usuario y dirección (20 por dirección) cada 15 minutos. Detrás de un proxy todos comparten la
+dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`.
+
+**Configuración inicial.** Mientras no hay usuarios, Colmena crea al arrancar un código de un solo uso y lo muestra donde se
+arrancó (la terminal o el registro del servicio), por ejemplo `K7QM-2XPD-RT5A`; también lo guarda en
+`codigo-inicial.txt`, dentro de la carpeta de datos, que solo lee su dueño y se borra al usarlo. `setup` lo exige siempre, también desde el
+propio equipo, y por eso se puede usar a través de un proxy. Da igual con o sin guiones y en minúsculas. Cambia en cada
+arranque y nunca sale por la API. Alternativa sin código: `colmena init` en el equipo.
+Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
+```json
+{"error": {"code": "setup_code_invalid", "message": "el código de configuración no es correcto; míralo en la ventana donde arrancaste Colmena", "field": "setup_code"}}
+```
+
+### Verificación en dos pasos (TOTP)
+Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada lado. Cada código vale una vez.
+
+1. Activar: `POST /api/me/totp` `{password}` → `{"secret": "JBSW...", "otpauth_url": "otpauth://totp/Colmena:admin?..."}`. La
+   interfaz dibuja el QR con `otpauth_url` **en el navegador**: no lo mandes a ningún servicio.
+2. Confirmar: `POST /api/me/totp/confirm` `{code}` → `{"recovery_codes": ["abcde-fgh23", ...]}`. Son 10, de un solo uso, y no
+   se vuelven a mostrar. Se cierran las demás sesiones.
+3. Entrar: `POST /api/login` sin `code` responde `401 totp_required`; se repite la petición con `code`, que admite también un
+   código de recuperación. Límite: 10 códigos fallidos por cuenta cada 15 minutos, desde cualquier dirección.
+
+`disable` y `recovery-codes` reciben `{password, code}`. Dentro de una sesión, una contraseña o un código incorrectos dan
+`400 invalid_request` con `field` `password` o `code` (no un `401`). `POST /api/me/password` recibe
+`{password, new_password, code?}` y responde con una cookie nueva.
+```json
+{"error": {"code": "totp_required", "message": "escribe el código de tu aplicación de verificación", "field": "code"}}
+```
+
+### Security
+```json
+{"totp_required_roles": ["admin"]}
+```
+Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
+(`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
+
+### User
+> **Cambio de contrato: cambiar la contraseña de otra cuenta pide la prueba de identidad.** `PATCH /api/users/{id}` con
+> `password`, también cuando va sin `role`, exige `admin_password` y, si quien actúa tiene verificación en dos pasos,
+> `admin_code`. Antes bastaba la sesión, y con ella se podía tomar cualquier cuenta. La interfaz debe pedir ambos campos en
+> ese formulario; los errores son los de *Prueba de identidad de quien actúa*: `400 invalid_request` con `field`
+> `admin_password` o `admin_code`, y `429 too_many_requests` con `Retry-After`. Un `400` con `field` `password` es la
+> contraseña nueva, que no cumple las reglas.
+
+```json
+{"id": "u7k2m9x4qa", "username": "admin", "role": "admin", "created_at": "2026-12-23T20:00:00Z",
+ "totp": {"enabled": true, "required": false, "recovery_codes_left": 10}}
+```
+`POST /api/users` recibe `{username, password, role, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
+`{role?, password?, admin_password?, admin_code?}` (cierra las sesiones de ese usuario). La contraseña propia se cambia en
+`/api/me/password`, que pide la actual (`409` si no). No se puede borrar ni degradar al último administrador (`409`).
+
+#### Prueba de identidad de quien actúa
+Para que una sesión robada no baste para dejarse una puerta abierta, estas acciones piden la contraseña **actual del
+administrador que las hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de la aplicación o de
+recuperación):
+
+- `POST /api/users`: solo si `role` es `admin` (crear `operator` o `viewer` no la pide).
+- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar) o `password`.
+- `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
+
+La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción (el `password` de `POST`/`PATCH` es el de la
+cuenta afectada, no el tuyo). `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con
+`Content-Type: application/json`; sin cuerpo da `415`.
+
+```json
+{"admin_password": "mi contraseña actual", "admin_code": "123456"}
+```
+
+Errores de la prueba, para que la interfaz los marque junto a su campo (siempre `400 invalid_request`, nunca `401`, porque
+la sesión sigue siendo válida; el mensaje está en español y se puede mostrar tal cual):
+
+| `field` | Motivo |
+|---|---|
+| `admin_password` | falta o no es la contraseña del administrador que actúa |
+| `admin_code` | su cuenta tiene verificación en dos pasos y falta el código, o no es válido o ya se usó |
+
+Con `429 too_many_requests` y `Retry-After` si hay demasiados intentos (comparte el límite con el inicio de sesión). Un
+fallo no cambia nada, pero un código de la aplicación aceptado se gasta aunque la acción falle después por otro motivo
+(validación, nombre repetido): hay que esperar al siguiente de 30 s o usar un código de recuperación. La interfaz sabe si
+pedir `admin_code` por `totp.enabled` de `GET /api/me`. Los intentos fallidos quedan en la auditoría (`user.create`,
+`user.update`, `totp.reset`) sin la contraseña ni el código.
+
+### Template
+```json
+{
+  "id": "testgame", "version": "1.0.0", "name": "Servidor de prueba", "description": "...",
+  "cover": "testgame", "category": "demo", "supported": true,
+  "variables": [
+    {"key": "max_players", "label": "Jugadores máximos", "description": "", "type": "int",
+     "default": 8, "required": true, "min": 1, "max": 100}
+  ],
+  "ports": [{"key": "game", "label": "Puerto del juego", "protocol": "udp", "default": 27500}],
+  "limits": {"ram_mb": 256, "cpu_percent": 0},
+  "restart": {"enabled": false, "max_attempts": 3, "delay_s": 5},
+  "commands": [
+    {"key": "say", "label": "Hablar en el chat", "description": "",
+     "params": [{"key": "text", "label": "Mensaje", "description": "", "type": "string", "default": null, "required": true, "max": 200}]}
+  ],
+  "events": ["ready", "stopped", "crashed", "console", "player_join", "player_leave"],
+  "saves_before_backup": true
+}
+```
+- `commands` y `events`: lo único que pueden usar las tareas programadas con esta plantilla. `params` tiene la forma de
+  `variables`.
+- `saves_before_backup`: si sabe pedir al juego que guarde antes de una copia con la instancia encendida.
+- `supported`: si la plantilla sabe arrancar en el sistema operativo de este servidor.
+- `variables[].type`: `string` | `int` | `bool` | `enum` | `secret`. Según el tipo pueden venir `min`, `max`
+  (número para `int`; longitud para `string` y `secret`), `pattern` (expresión regular) y `options` (`string[]`, en `enum`).
+- `variables[].accept`: `true` en un `bool` que son unas condiciones. Solo vale `true`: sin él, `400` con
+  `field: "variables.<clave>"`. Enséñalas y manda `true` solo si la persona las marcó. Queda en la auditoría como `instance.accept`.
+- `protocol`: `tcp` | `udp` | `both`.
+
+### Instance
+```json
+{
+  "id": "k3f9x2m7qa", "name": "Mundo de prueba",
+  "template": {"id": "testgame", "name": "Servidor de prueba", "version": "1.0.0"},
+  "cover": "testgame", "category": "demo",
+  "state": "running",
+  "install": {"status": "ready", "step": "", "error": ""},
+  "ports": [{"key": "game", "label": "Puerto del juego", "protocol": "udp", "port": 27500}],
+  "limits": {"ram_mb": 256, "cpu_percent": 0},
+  "restart": {"enabled": false, "max_attempts": 3, "delay_s": 5},
+  "autostart": false,
+  "tags": ["pruebas"],
+  "timezone": "America/Bogota",
+  "variables": {"max_players": 8},
+  "secrets_set": [],
+  "dir": "C:\\...\\instances\\k3f9x2m7qa",
+  "started_at": "2026-12-23T20:00:00Z", "exit_code": null, "last_error": "",
+  "metrics": {"cpu": 1.2, "ram_mb": 34, "ram_max_mb": 256, "players": 2, "players_max": 8},
+  "players": ["Ana", "Leo"],
+  "warnings": [],
+  "created_at": "2026-12-23T19:00:00Z", "updated_at": "2026-12-23T19:00:00Z"
+}
+```
+- `state`: `stopped` | `starting` | `running` | `stopping` | `crashed`. `running` = la consola ya mostró la línea de «listo».
+- `install.status`: `pending` | `installing` | `ready` | `failed`. Solo se puede encender con `ready`.
+- `cover`: clave para que la interfaz genere la portada. Nunca es una imagen ni una URL.
+- `limits`: `0` = sin límite. `ram_mb` mínimo 64. `cpu_percent` es el porcentaje **del equipo entero** (1–100), igual que
+  `metrics.cpu`.
+- `metrics` es `null` si está apagada. `ram_max_mb` es el límite, o la RAM del equipo si no hay límite.
+  `players_max` es `0` si no se conoce.
+- `timezone`: zona de las tareas programadas (nombre IANA); `""` usa la del sistema. Se puede dar al crear y al editar.
+- `started_at` y `exit_code` pueden ser `null`. `warnings` explica degradaciones (p. ej. sin permisos para cgroups).
+- `dir` solo se envía a `admin`. Los valores de variables `secret` nunca se devuelven: su clave sale en `secrets_set`.
+
+Crear (`POST /api/instances`): solo `name` y `template` son obligatorios. Un puerto omitido usa el de la plantilla o el
+siguiente libre. La instalación empieza sola.
+```json
+{"name": "Mundo", "template": "testgame", "variables": {"max_players": 8}, "ports": {"game": 27500},
+ "limits": {"ram_mb": 256, "cpu_percent": 50}, "restart": {"enabled": true, "max_attempts": 3, "delay_s": 5},
+ "autostart": false, "tags": ["pruebas"]}
+```
+
+Editar (`PATCH`): mismos campos salvo `template`, todos opcionales. `variables` y `ports` se mezclan con lo que hay;
+`limits`, `restart` y `tags` se reemplazan enteros. Cambiar `variables`, `ports` o `limits` exige que esté apagada (`409`).
+
+Borrar (`DELETE`): exige que esté apagada y sin tareas en marcha (`409`). Los archivos **no** se destruyen: la carpeta pasa
+a `trash/` dentro de los datos de Colmena. Los archivos de sus copias se quedan en el disco, aunque dejan de aparecer.
+
+### Minecraft
+Las instancias se crean con `POST /api/instances` y la plantilla `minecraft-java`. Las rutas `…/minecraft/…` dan `404` en las de
+otra plantilla.
+```json
+{"name": "Supervivencia", "template": "minecraft-java", "ports": {"game": 25565},
+ "variables": {"software": "paper", "mc_version": "1.21.11", "eula_accepted": true, "motd": "Hola", "max_players": 20,
+  "difficulty": "normal", "gamemode": "survival", "online_mode": true, "ram_mb": 4096, "jvm_profile": "recommended"}}
+```
+- **`eula_accepted` es obligatoria y solo vale `true`** (`400` si falta): el EULA de Mojang lo acepta la persona, nunca la interfaz por ella.
+- `mc_version`: una de `versions` con `stable: true`, o `latest`. Una versión que no existe falla al instalar (`install.error`).
+- `ram_mb` es la memoria del juego (`-Xmx`). Java ocupa más: un cuarto más, o 512 MB si es mayor. Lo normal es dejar
+  `limits.ram_mb` en `0`; si se pone, el juego recibe lo que quepa dentro (con límite 4096, 3276).
+- `jvm_profile`: `recommended` o `advanced`; con este, `jvm_args` lleva las opciones, de una lista cerrada.
+- `install.step` va diciendo «Buscando Paper», «Descargando Java 21», «Instalando Java 21», «Descargando servidor», «Instalando Fabric»…
+- Cambiar `software` o `mc_version` no toca lo instalado hasta repetir la instalación (`POST …/install`). Bajar de versión con
+  un mundo ya creado se rechaza, porque lo estropearía.
+
+**Software** (`kind`: `vanilla` | `plugins` | `mods`; `loader` solo en los de mods; `recommended_ram_mb` depende de este equipo):
+```json
+[{"id": "paper", "kind": "plugins", "name": "Paper", "description": "...", "experimental": false, "recommended_ram_mb": 3072}]
+```
+
+**Versions**, de la más nueva a la más vieja y sin versiones de prueba:
+```json
+{"versions": [{"id": "26.3", "stable": true, "java_major": 25, "released_at": "2026-09-15T12:00:00Z"}],
+ "cached_at": "2026-12-24T05:00:00Z", "offline": false}
+```
+`stable: false` es una versión que ese software todavía no tiene estable: enséñala apagada, porque instalarla falla.
+`released_at` es cuándo la publicó Mojang, o `null` si no se sabe. Con `offline: true` no hubo conexión y la lista es la de `cached_at`.
+
+**Overview** (barato: se puede pedir cada pocos segundos):
+```json
+{"world": {"name": "world", "size_bytes": 1048576, "seed": "-5374617749295463763", "difficulty": "normal", "gamemode": "survival"},
+ "address": {"java": "192.168.1.20:25565"},
+ "health": {"ram_mb": 1427, "ram_max_mb": 5120},
+ "last_backup_at": null,
+ "preflight": [{"id": "port", "state": "bad", "title": "El puerto 25565 está ocupado", "detail": "...", "fix": "..."}],
+ "software": {"id": "paper", "mc_version": "26.3", "build": "278"}}
+```
+- `address.java` es la dirección **en la red local** de este equipo. No dice si se llega desde fuera: eso vendrá con el túnel.
+- `seed` es texto porque no cabe en un número de JavaScript; falta mientras no hay mundo. `size_bytes` y `seed` se recalculan cada minuto.
+- `health.ram_max_mb` es el límite de la instancia o, si no tiene, lo que se espera que ocupe Java en total. `tps` y `mspt`
+  están previstos, pero **todavía no se envían**.
+- `software` es lo instalado; hasta entonces, lo elegido con `build` vacío.
+
+**Check** (`state`: `ok` | `warn` | `bad`; `fix` falta si no hay nada que hacer). `id`: `eula`, `version`, `java`, `port`, `ram`, `disk`, y
+solo si procede `online_mode` y `whitelist`. `POST …/preflight` devuelve lo mismo preguntando además a Internet si la versión
+sigue disponible y si se puede descargar Java. Ningún aviso impide encender.
+
+**Properties** (`server.properties`):
+```json
+{"properties": {"motd": "Hola", "max-players": "20"},
+ "settings": [{"key": "max-players", "label": "Jugadores máximos", "description": "...", "group": "simple", "type": "int",
+   "default": "20", "min": 1, "max": 100000}],
+ "restart_required": ["max-players"]}
+```
+- Los valores son siempre texto, como en el archivo. `group`: `simple` (12) o `advanced`. `type`: `string` | `int` | `bool` | `enum`.
+- `settings` son los de la versión instalada, más los que haya en el archivo y Colmena no conozca. `locked` explica por qué uno no se
+  cambia aquí (`server-port`, que sale de `ports.game`). Cambiar uno que esa versión no tiene da `400`: `pvp`, por ejemplo, es una regla
+  del mundo desde 1.21.9. Usa `settings` para saber cuáles hay. `multiline` admite un salto de línea.
+- Las claves (`secret: true`, como `rcon.password`) no salen en `properties`; `set` dice si tienen valor. Se pueden cambiar.
+- `PUT` recibe `{"properties": {...}}`, con solo los cambios o con todo: lo que sigue igual no se toca. Si algo no vale no se guarda nada y
+  `field` es `properties.<clave>`. `restart_required` son las claves cambiadas con el servidor encendido, que se aplican al reiniciar.
+- Las variables `motd`, `max_players`, `difficulty`, `gamemode` y `online_mode` de la instancia se escriben en el archivo al crearla y
+  cuando se cambian (`PATCH`). Después manda el archivo: un `PUT` aquí no cambia `variables`.
+
+### Archivos
+Las rutas son relativas a la carpeta de la instancia, con `/`. Se rechazan (`400`, `field: "path"`) las absolutas, `..`, las
+de red, los nombres reservados de Windows (`NUL`, `COM1`…) y la carpeta interna `.colmena`. Nunca se sigue un enlace que
+salga de la instancia.
+```json
+{"error": {"code": "invalid_request", "message": "la ruta se sale de la carpeta de la instancia", "field": "path"}}
+```
+
+**FileEntry** y **Listing** (`type`: `file` | `dir` | `link` | `other`; hasta 5000 elementos, `truncated` si había más):
+```json
+{"path": "mods", "truncated": false,
+ "entries": [{"name": "a.jar", "path": "mods/a.jar", "type": "file", "size": 1234, "modified_at": "2026-12-23T20:00:00Z"}]}
+```
+
+**Text** (hasta 2 MiB, si no `413`; si no es texto, `415 not_text`):
+```json
+{"path": "config/a.txt", "content": "...", "sha256": "9f86d0...", "size": 4, "modified_at": "2026-12-23T20:00:00Z", "redacted": false}
+```
+- A un `viewer` se le tapan los valores secretos de la instancia con `***`; entonces `redacted` es `true` y `sha256` va vacío.
+  De los `.properties` (y sus copias `.properties.bak`) se tapan además las claves. Si la instancia tiene algún secreto o es de Minecraft, un `viewer` no puede descargar (`403`). Si falta su plantilla, tampoco leer.
+- Guardar: `PUT .../files/content` `{path, content, sha256?}`. Con el `sha256` que se leyó, falla con `409` si alguien lo
+  cambió mientras tanto.
+
+| Orden | Cuerpo | Notas |
+|---|---|---|
+| `upload` | `multipart/form-data`, uno o más campos `file` | Máximo 8 GB por envío y 1000 archivos; sin `overwrite=true` un nombre repetido da `409` con `field: "overwrite"` |
+| `mkdir` | `{path}` | Crea también las de encima |
+| `move` | `{from, to, overwrite?}` | También renombra; solo reemplaza archivos, nunca carpetas |
+| `copy` | `{from, to}` | El destino no puede existir |
+| `compress` | `{paths: [], to}` | El formato lo da `to`: `.zip`, `.tar.gz` o `.tar.zst` |
+| `extract` | `{path, to?, overwrite?}` | Si algo falla o choca, no se escribe nada. Los enlaces se omiten |
+| `fetch` | `{url, to, sha256?, overwrite?, allow_private?}` | `http` o `https`. Este equipo y la red local están bloqueados; `allow_private` solo lo puede usar un `admin` |
+
+**TrashEntry**: `{"id": "k3f9x2m7qa", "path": "mods/a.jar", "type": "file", "size": 1234, "deleted_at": "...", "deleted_by": "admin"}`.
+Restaurar da `409` si ya hay algo en su sitio.
+
+### Task
+Trabajos largos. Cada instancia hace uno a la vez (`409` si hay otro). Su avance llega por el WebSocket y con `GET`.
+```json
+{"id": "t8d2k5w9xz", "kind": "backup", "status": "running", "step": "Copiando", "done": 1048576, "total": 8388608,
+ "message": "", "error": "", "ref": "b4n7p2q8rs", "user": "admin", "created_at": "2026-12-23T20:00:00Z", "finished_at": null}
+```
+- `status`: `queued` | `running` | `done` | `failed` | `canceled`. `done`/`total` son bytes de la etapa `step`; `total` es `0`
+  si no se conoce. `message` puede traer un aviso aunque termine bien.
+- `kind`: `file.copy`, `file.compress`, `file.extract`, `file.fetch`, `file.empty_trash`, `backup`, `backup_verify`,
+  `backup_restore`. `ref` es el id de la copia en las tres últimas.
+- Se recuerdan las 20 últimas, en memoria.
+
+### Backup
+```json
+{"id": "b4n7p2q8rs", "name": "Antes del parche", "status": "ready", "reason": "manual", "format": "tar.zst", "hot": true,
+ "pinned": false, "size": 734003, "content_size": 8388608, "files": 120, "sha256": "ab12...", "warnings": [], "error": "",
+ "user": "admin", "created_at": "2026-12-23T20:00:00Z", "finished_at": "2026-12-23T20:00:09Z",
+ "verified": {"at": "2026-12-23T21:00:00Z", "ok": true, "error": ""}}
+```
+- `status`: `running` | `ready` | `failed`. `reason`: `manual` | `scheduled` | `pre_restore`. `verified` es `null` si nunca se comprobó.
+- Crear: `{name?, pinned?}`. Editar: `{name?, pinned?}`. Una copia fijada (`pinned`) no la borra la retención.
+- Con la instancia encendida (`hot`) se pide antes al juego que guarde, si la plantilla sabe hacerlo. Lo que no se pudo
+  copiar (archivos bloqueados, enlaces) queda en `warnings`: enséñalos siempre.
+- Restaurar: `{start_after?}`. En orden: comprueba la copia entera, la extrae aparte, apaga la instancia, hace otra copia
+  de lo que hay (`pre_restore`) y cambia los archivos. Si algo falla antes del cambio, no se toca nada. Lo que la copia
+  excluye se conserva (si choca con algo de la copia, va a la papelera). Mientras dura, la instancia no se puede encender ni sus archivos cambiar (`409`).
+  Si un corte o un archivo bloqueado la deja a medias, la instancia queda bloqueada (`409`) hasta reiniciar Colmena, que la termina.
+```json
+{"error": {"code": "conflict", "message": "se está restaurando una copia de seguridad"}}
+```
+
+### BackupSettings
+```json
+{"dir": "", "keep": 10, "exclude": ["mapas/**", "*.log"], "min_free_mb": 1024}
+```
+- `dir`: carpeta de este equipo, que debe existir; `""` usa la de Colmena. No admite rutas de red. Las copias anteriores se
+  quedan donde estaban.
+- `keep`: copias sin fijar que se conservan **de cada `reason`** (`0`, todas). `min_free_mb`: espacio que debe quedar libre; si no, `no_space`.
+- `exclude`: patrones que se suman a los de la plantilla. Sin `/` se compara el nombre; con `/`, la ruta entera, y `**`
+  vale por varias carpetas.
+- En `PUT`, lo que se omite se queda como está.
+
+### Schedule
+```json
+{"id": "s6j3h8f2ka", "name": "Reinicio nocturno", "enabled": true,
+ "trigger": {"type": "cron", "cron": "0 4 * * *"},
+ "steps": [
+   {"action": "command", "command": "say", "args": {"text": "Reinicio en 1 minuto"}},
+   {"action": "wait", "seconds": 60},
+   {"action": "backup"},
+   {"action": "restart"},
+   {"action": "notify", "webhook": "w5m1c7v3bn", "message": "{instance} reiniciado"}
+ ],
+ "retry": {"max_attempts": 2, "delay_s": 30}, "missed": "skip",
+ "next_run_at": "2026-12-24T09:00:00Z", "running": false, "created_at": "...", "updated_at": "..."}
+```
+Crear: `name`, `trigger` y `steps` son obligatorios. Editar: todos opcionales; cada uno se reemplaza entero. Máximo 50 por
+instancia y 20 pasos.
+
+| `trigger.type` | Campos |
+|---|---|
+| `interval` | `every_s` (60 a 2592000) |
+| `cron` | `cron`: 5 campos (minuto hora día mes día-de-la-semana), en la zona horaria de la instancia |
+| `event` | `event` (uno de los de la plantilla), `cooldown_s` (5 a 86400, 30 por defecto) y, con `console`, `pattern` (expresión regular RE2) |
+
+- `console` no mira el chat: un jugador no puede disparar tareas escribiendo. Los reinicios no cuentan como `stopped`.
+- Los pasos van en orden y cada uno espera a que el anterior termine de verdad. Si uno falla se repite según `retry`; si sigue
+  fallando, la ejecución se detiene ahí.
+- `action`: `start` | `stop` | `restart` | `backup` | `wait` (`seconds`, 1 a 3600) | `command` | `notify`. Encender algo encendido o
+  apagar algo apagado cuenta como hecho.
+- `command` es la **clave** de un comando de la plantilla, con `args` validados. No hay comandos libres (`400`,
+  `field: "steps.command"`).
+- En `args`, a lo que viene del juego se le quitan los caracteres que algunas consolas usan para encadenar comandos.
+- Huecos: `{instance}`, `{schedule}`, `{player}` y `{line}` en `message`; los mismos en los textos de `args`, aunque `{player}` solo
+  con sucesos de jugador.
+- `missed`: qué hacer si Colmena estaba apagada a la hora: `skip` (se anota y ya) o `run_once` (se ejecuta una vez al volver).
+- Una tarea nunca se solapa consigo misma. Desactivarla o borrarla cancela la ejecución en marcha. `run` funciona también si
+  está desactivada.
+```json
+{"error": {"code": "invalid_request", "message": "la plantilla no permite ese comando en tareas programadas", "field": "steps.command"}}
+```
+
+### Run
+```json
+{"id": 12, "cause": "cron", "status": "failed", "step": 2, "attempts": 3, "error": "no hay espacio...", "user": "",
+ "started_at": "2026-12-24T09:00:00Z", "finished_at": "2026-12-24T09:02:10Z"}
+```
+`cause`: `interval` | `cron` | `manual` | `missed` o el nombre del suceso. `status`: `running` | `ok` | `failed` | `canceled` | `skipped`.
+`step` empieza en `0`.
+
+### Webhook
+```json
+{"id": "w5m1c7v3bn", "name": "Discord", "host": "discord.com", "allow_private": false, "created_at": "2026-12-23T20:00:00Z"}
+```
+Crear: `{name, url, allow_private?}`, solo `https`. La dirección suele llevar una clave, así que no se vuelve a mostrar: para
+cambiarla se crea otro. Borrar uno que usa alguna tarea da `409`. El envío es un `POST` con JSON que entienden Discord
+(`content`) y Slack (`text`); incluye además `instance`, `schedule` y `event`.
+
+### MetricsHistory
+```json
+{"range": "24h", "step_s": 60, "points": [{"ts": 1798056000000, "cpu": 1.2, "ram_mb": 34, "players": 2}]}
+```
+`24h` devuelve un punto por minuto; `7d`, medias de 10 minutos (`step_s: 600`). Los tramos apagados no tienen puntos.
+Se guardan 7 días.
+
+### AuditEntry
+```json
+{"id": 41, "ts": 1798056000000, "user": "admin", "ip": "127.0.0.1", "action": "instance.command",
+ "target": "k3f9x2m7qa", "detail": "say hola", "ok": true}
+```
+Nunca contiene contraseñas, tokens ni valores de variables `secret` (se sustituyen por `***`). `ip` va vacía en lo que pasa
+sin nadie delante: el final con error de una tarea (`*.end`), la retención de copias (usuario `(colmena)`) y las tareas
+programadas que fallan (usuario `(programador)`; las que van bien están en su historial).
+
+## WebSocket `/api/instances/{id}/console`
+
+Al conectar llega primero el estado, luego las últimas líneas guardadas (hasta 500) y, si está encendida, las métricas.
+Después, eventos en vivo. Cada mensaje es un objeto JSON en un marco de texto.
+
+Servidor → cliente:
+```json
+{"type": "state", "state": "running"}
+{"type": "line", "ts": 1798056000123, "level": "info", "text": "Servidor listo"}
+{"type": "metrics", "cpu": 1.2, "ram_mb": 34, "ram_max_mb": 256, "players": 2, "players_max": 8}
+{"type": "task", "task": {"id": "t8d2k5w9xz", "kind": "backup", "status": "running", "step": "Copiando", "done": 1048576, "total": 8388608}}
+{"type": "error", "code": "forbidden", "message": "tu rol no puede enviar comandos"}
+```
+- `task` lleva el Task completo cada vez que cambia, como mucho 4 veces por segundo. Al conectar no se repite: pide
+  `GET .../tasks` una vez.
+- `level`: `debug` | `info` | `warn` | `error` | `chat` | `command` (eco de lo que envió alguien) | `system` (avisos de Colmena).
+- `text` es texto plano sin códigos de color. Muéstralo siempre como texto, nunca como HTML.
+- `metrics` llega cada 2 segundos mientras hay proceso.
+
+Cliente → servidor (solo `operator` y `admin`; queda en la auditoría):
+```json
+{"type": "command", "text": "say hola"}
+```
+Una sola línea de 1 a 500 caracteres, máximo 10 por segundo. Un comando rechazado contesta con `error` (`forbidden`,
+`invalid_request`, `too_many_requests` o `conflict` si no está encendida) sin cerrar la conexión.
+
+Códigos de cierre: `4401` la sesión venció o se cerró, `4404` la instancia se borró, `1013` el cliente iba demasiado lento
+(reconecta), `1001` el servidor se está apagando.
+
+## OpenAPI mínimo
+
+```yaml
+openapi: 3.1.0
+info: {title: Colmena, version: 0.1.0}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: colmena_session}
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string, pattern: '^[a-z0-9]{10}$'}}
+  responses:
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Task:
+      description: Trabajo en segundo plano
+      content: {application/json: {schema: {$ref: '#/components/schemas/Task'}}}
+    Instance:
+      description: Instancia
+      content: {application/json: {schema: {$ref: '#/components/schemas/Instance'}}}
+    User:
+      description: Usuario
+      content: {application/json: {schema: {$ref: '#/components/schemas/User'}}}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties: {code: {type: string}, message: {type: string}, field: {type: string}}
+    Credentials:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username: {type: string, pattern: '^[A-Za-z0-9._-]{3,32}$'}
+        password: {type: string, minLength: 10, maxLength: 128}
+        code: {type: string, description: Segundo factor; solo en login}
+        setup_code: {type: string, description: Código de configuración inicial; solo en setup}
+    Task:
+      type: object
+      properties:
+        id: {type: string}
+        kind: {type: string}
+        status: {enum: [queued, running, done, failed, canceled]}
+        step: {type: string}
+        done: {type: integer}
+        total: {type: integer}
+        message: {type: string}
+        error: {type: string}
+        ref: {type: string}
+        user: {type: string}
+        created_at: {type: string, format: date-time}
+        finished_at: {type: [string, 'null'], format: date-time}
+    User:
+      type: object
+      required: [id, username, role, created_at]
+      properties:
+        id: {type: string}
+        username: {type: string}
+        role: {enum: [admin, operator, viewer]}
+        created_at: {type: string, format: date-time}
+    Limits:
+      type: object
+      properties: {ram_mb: {type: integer, minimum: 0}, cpu_percent: {type: integer, minimum: 0, maximum: 100}}
+    Restart:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        max_attempts: {type: integer, minimum: 1, maximum: 20}
+        delay_s: {type: integer, minimum: 1, maximum: 3600}
+    Metrics:
+      type: object
+      properties:
+        cpu: {type: number}
+        ram_mb: {type: integer}
+        ram_max_mb: {type: integer}
+        players: {type: integer}
+        players_max: {type: integer}
+    Instance:
+      type: object
+      required: [id, name, template, cover, state, install, ports, limits, restart, autostart, tags, variables, metrics]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        template:
+          type: object
+          properties: {id: {type: string}, name: {type: string}, version: {type: string}}
+        cover: {type: string}
+        category: {type: string}
+        state: {enum: [stopped, starting, running, stopping, crashed]}
+        install:
+          type: object
+          properties:
+            status: {enum: [pending, installing, ready, failed]}
+            step: {type: string}
+            error: {type: string}
+        ports:
+          type: array
+          items:
+            type: object
+            properties:
+              key: {type: string}
+              label: {type: string}
+              protocol: {enum: [tcp, udp, both]}
+              port: {type: integer, minimum: 1024, maximum: 65535}
+        limits: {$ref: '#/components/schemas/Limits'}
+        restart: {$ref: '#/components/schemas/Restart'}
+        autostart: {type: boolean}
+        tags: {type: array, maxItems: 10, items: {type: string, maxLength: 24}}
+        variables: {type: object}
+        secrets_set: {type: array, items: {type: string}}
+        dir: {type: string}
+        started_at: {type: [string, 'null'], format: date-time}
+        exit_code: {type: [integer, 'null']}
+        last_error: {type: string}
+        metrics: {anyOf: [{$ref: '#/components/schemas/Metrics'}, {type: 'null'}]}
+        players: {type: array, items: {type: string}}
+        warnings: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    InstanceInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60}
+        template: {type: string}
+        variables: {type: object}
+        ports: {type: object, additionalProperties: {type: integer}}
+        limits: {$ref: '#/components/schemas/Limits'}
+        restart: {$ref: '#/components/schemas/Restart'}
+        autostart: {type: boolean}
+        tags: {type: array, items: {type: string}}
+        timezone: {type: string}
+security: [{session: []}]
+paths:
+  /api/health:
+    get: {security: [], responses: {'200': {description: Estado}}}
+  /api/setup:
+    post:
+      security: []
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}
+  /api/login:
+    post:
+      security: []
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      responses: {'200': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}
+  /api/logout:
+    post: {responses: {'204': {description: Sesión cerrada}}}
+  /api/me:
+    get: {responses: {'200': {$ref: '#/components/responses/User'}}}
+  /api/templates:
+    get: {responses: {'200': {description: Plantillas}}}
+  /api/instances:
+    get: {responses: {'200': {description: Instancias}}}
+    post:
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/InstanceInput'}}}}
+      responses: {'201': {$ref: '#/components/responses/Instance'}, default: {$ref: '#/components/responses/Error'}}
+  /api/instances/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {$ref: '#/components/responses/Instance'}}}
+    patch:
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/InstanceInput'}}}}
+      responses: {'200': {$ref: '#/components/responses/Instance'}, default: {$ref: '#/components/responses/Error'}}
+    delete: {responses: {'204': {description: Borrada}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: action, in: path, required: true, schema: {enum: [start, stop, restart, kill, install]}}
+    post: {responses: {'202': {$ref: '#/components/responses/Instance'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/metrics:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: range, in: query, schema: {enum: [24h, 7d], default: 24h}}
+    get: {responses: {'200': {description: Historial}}}
+  /api/instances/{id}/console:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'101': {description: WebSocket}}}
+  /api/users:
+    get: {responses: {'200': {description: Usuarios}}}
+    post: {responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/users/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    patch: {responses: {'200': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
+    delete: {responses: {'204': {description: Borrado}}}
+  /api/audit:
+    get: {responses: {'200': {description: Auditoría}}}
+  /api/me/password:
+    post: {responses: {'204': {description: Contraseña cambiada}, default: {$ref: '#/components/responses/Error'}}}
+  /api/me/totp:
+    post: {responses: {'200': {description: Secreto sin activar}, default: {$ref: '#/components/responses/Error'}}}
+  /api/me/totp/{action}:
+    parameters: [{name: action, in: path, required: true, schema: {enum: [confirm, disable, recovery-codes]}}]
+    post: {responses: {'200': {description: Códigos de recuperación}, '204': {description: Desactivada}}}
+  /api/users/{id}/totp:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    delete: {responses: {'204': {description: Quitada}, default: {$ref: '#/components/responses/Error'}}}
+  /api/settings/security:
+    get: {responses: {'200': {description: Ajustes}}}
+    put: {responses: {'200': {description: Ajustes}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/files:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: path, in: query, schema: {type: string, default: .}}
+    get: {responses: {'200': {description: Contenido de la carpeta}, default: {$ref: '#/components/responses/Error'}}}
+    delete: {responses: {'200': {description: En la papelera}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/files/content:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Texto}, default: {$ref: '#/components/responses/Error'}}}
+    put: {responses: {'200': {description: Guardado}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/files/download:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Archivo, content: {application/octet-stream: {}}}}}
+  /api/instances/{id}/files/upload:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post: {requestBody: {content: {multipart/form-data: {}}}, responses: {'201': {description: Subidos}}}
+  /api/instances/{id}/files/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: action, in: path, required: true, schema: {enum: [mkdir, move, copy, compress, extract, fetch]}}
+    post: {responses: {'200': {description: Movido}, '201': {description: Creada}, '202': {$ref: '#/components/responses/Task'}}}
+  /api/instances/{id}/trash:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Papelera}}}
+    delete: {responses: {'202': {$ref: '#/components/responses/Task'}}}
+  /api/instances/{id}/trash/{item}/restore:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: item, in: path, required: true, schema: {type: string}}]
+    post: {responses: {'200': {description: Restaurado}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/tasks:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Tareas}}}
+  /api/instances/{id}/tasks/{task}:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: task, in: path, required: true, schema: {type: string}}]
+    get: {responses: {'200': {$ref: '#/components/responses/Task'}}}
+  /api/instances/{id}/tasks/{task}/cancel:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: task, in: path, required: true, schema: {type: string}}]
+    post: {responses: {'204': {description: Cancelada}}}
+  /api/instances/{id}/backups:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Copias}}}
+    post: {responses: {'202': {$ref: '#/components/responses/Task'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/backups/settings:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Ajustes}}}
+    put: {responses: {'200': {description: Ajustes}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/backups/{backup}:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: backup, in: path, required: true, schema: {type: string}}]
+    get: {responses: {'200': {description: Copia}}}
+    patch: {responses: {'200': {description: Copia}}}
+    delete: {responses: {'204': {description: Borrada}}}
+  /api/instances/{id}/backups/{backup}/{action}:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: backup, in: path, required: true, schema: {type: string}}
+      - {name: action, in: path, required: true, schema: {enum: [verify, restore, download]}}
+    get: {responses: {'200': {description: Archivo (solo download)}}}
+    post: {responses: {'202': {$ref: '#/components/responses/Task'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/schedules:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Tareas programadas}}}
+    post: {responses: {'201': {description: Creada}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/schedules/{schedule}:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: schedule, in: path, required: true, schema: {type: string}}]
+    get: {responses: {'200': {description: Tarea programada}}}
+    patch: {responses: {'200': {description: Cambiada}, default: {$ref: '#/components/responses/Error'}}}
+    delete: {responses: {'204': {description: Borrada}}}
+  /api/instances/{id}/schedules/{schedule}/run:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: schedule, in: path, required: true, schema: {type: string}}]
+    post: {responses: {'202': {description: En marcha}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/schedules/{schedule}/runs:
+    parameters: [{$ref: '#/components/parameters/id'}, {name: schedule, in: path, required: true, schema: {type: string}}]
+    get: {responses: {'200': {description: Historial}}}
+  /api/webhooks:
+    get: {responses: {'200': {description: Avisos}}}
+    post: {responses: {'201': {description: Creado}, default: {$ref: '#/components/responses/Error'}}}
+  /api/webhooks/{webhook}:
+    parameters: [{name: webhook, in: path, required: true, schema: {type: string}}]
+    delete: {responses: {'204': {description: Borrado}, default: {$ref: '#/components/responses/Error'}}}
+```
+
+## Minecraft: jugadores, acciones y doctor de errores (M4)
+
+Valen solo para instancias de la plantilla `minecraft-java` (`404` en las demás). El contrato que esperaba la interfaz está en
+[MINECRAFT-UI.md](MINECRAFT-UI.md); las diferencias están anotadas allí.
+
+| Ruta | Rol | Respuesta |
+|---|---|---|
+| `GET /api/instances/{id}/minecraft/players` | viewer | `200` Players |
+| `GET /api/instances/{id}/minecraft/actions` | viewer | `200` Actions: el catálogo cerrado, por orden de preferencia, con cuándo está disponible cada acción |
+| `POST /api/instances/{id}/minecraft/actions/preview` | viewer | `200` Preview: valida y dice el comando exacto, sin hacerlo |
+| `POST /api/instances/{id}/minecraft/actions/run` | operator (admin en las de `admin_only`) | `200` Run |
+| `PUT /api/instances/{id}/minecraft/actions/preferences` | operator | `200` Prefs |
+| `GET /api/instances/{id}/minecraft/incidents` | viewer | `200` Incidents |
+| `POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss` | operator | `204` |
+| `PUT /api/instances/{id}/minecraft/autorestart` | admin | `200` AutoRestart |
+
+### Jugadores
+`Players` = `{online:[{name, since|null}], count:{online, max, source:"ping"|"console", latency_ms?}, ops:[nombre], op_levels:[{name, level}],
+whitelist:[nombre], whitelist_enabled, banned:[{name, reason, at|null}], known:[nombre], history:[{name, sessions:[{joined, left?, ended_by?}]}],
+offline_mode, problems:[archivo]}`.
+- Quién está conectado sale de la consola (entradas y salidas, con la hora de la línea que las anunció) y, con el servidor encendido, del
+  propio servidor (la misma consulta que hace la lista de servidores del juego, con una copia de 3 s). `count.source` dice cuál de los dos
+  da la cuenta. No hay tiempo de conexión por jugador: `ping_ms` por jugador no existe porque el servidor no lo da.
+- `ops`, `whitelist`, `banned` y `known` se leen de `ops.json`, `whitelist.json`, `banned-players.json` y `usercache.json` de la instancia. Esos
+  archivos son entrada no confiable: solo valen los nombres que cumplen `^\.?[A-Za-z0-9_]{1,16}$` (con punto delante son de Bedrock) y los
+  motivos se limpian a una línea imprimible de hasta 100 caracteres. Un archivo que existe pero no se entiende sale en `problems`.
+- `history` son las últimas 10 visitas de los últimos 100 jugadores, por orden de última visita. `ended_by:"server_stopped"` es una visita que
+  terminó porque el servidor se cerró (la hora es la del aviso de Colmena). Se guarda en la base y no inventa horas.
+
+### Acciones
+Un catálogo cerrado (`GET …/actions` lo describe): `op deop kick ban pardon whitelist_add whitelist_remove gamemode tp give time weather
+difficulty save say whitelist_toggle start stop restart` y las de ajustes `set_ram set_port accept_eula view_distance reinstall`.
+Cada una es `{id, group, title, description, kind:"command"|"lifecycle"|"setting", params:[{key, label, type:"player"|"enum"|"text"|"int",
+options?, labels?, min?, max?, optional?, source?}], danger, admin_only, when, available, why_not?}`.
+
+- **Nunca hay texto libre**: el jugador debe cumplir el patrón de nombre de arriba, los `enum` y los números vienen de listas y rangos fijos, el
+  motivo de `kick` y `ban` es uno de «Trampas», «Destrozos», «Mal comportamiento», «Spam» (o ninguno) y `give` solo entrega nueve objetos. La única excepción
+  es el mensaje de `say`: una sola línea de hasta 200 caracteres imprimibles, sin saltos ni caracteres de control. Un dato de más o de menos es un `400`
+  con `field:"params.<clave>"`.
+- **Cuándo**: las órdenes de consola, con el servidor encendido (`running`); `start`, con el servidor apagado o caído; `stop`, encendido o arrancando; las que
+  cambian ajustes guardados (`set_ram`, `set_port`, `accept_eula`, `reinstall`), con el servidor apagado o caído; `view_distance`, siempre (se nota al
+  reiniciar). Fuera de su momento, `409 conflict` con la razón en `message` (y en `why_not` del catálogo).
+- **Vista previa** (`POST …/actions/preview`, cuerpo `{action, params}`): `{action, command, danger, warning?, available, why_not?, admin_only}`.
+  `command` es el texto exacto: la línea de consola, o `stop`, `start`, `restart` para el ciclo de vida, o una descripción como
+  `memoria del juego: 3072 MB` para los ajustes. `warning` avisa de `online-mode=false` o de que un nombre de Bedrock (con punto) necesita `fwhitelist`.
+- **Ejecutar** (`POST …/actions/run`, cuerpo `{action, params, command}`): Colmena vuelve a construir el comando con el catálogo. En las acciones con
+  `danger` (`op`, `ban`, `stop`, `restart`, apagar la lista blanca, `accept_eula`, `reinstall`) `command` es obligatorio y debe ser idéntico; en las demás es opcional, pero si
+  viene debe coincidir. Si no, `409 command_mismatch` con `field:"command"` y no se hace nada. Las de `admin_only` dan `403` a un operator.
+  Respuesta: `{command, output:[…]}` con hasta 5 líneas que el juego escribió justo después (datos del juego, sin chat). Queda en la auditoría
+  como `minecraft.action` (y `instance.accept` al aceptar el EULA).
+- **Bedrock y Floodgate**: los nombres con punto inicial se aceptan, pero `fwhitelist` (la lista blanca de Floodgate) **está pendiente**: `whitelist_add` con
+  un nombre de Bedrock avisa de ello.
+- **Preferencias** (`PUT …/actions/preferences`, cuerpo `{order, pinned, hidden}`): listas de ids del catálogo sin repetir (`400` si hay otros). `order`
+  se completa con las acciones que falten. Son por instancia y se guardan en la base.
+
+### Incidentes
+`Incidents` = `{incidents:[Incident], autorestart:AutoRestart}`. `Incident` = `{id, rule, severity:"bad"|"warn", title, detail, hint?, count, first_at,
+last_at, source:"console"|"log"|"crash-report"|"state", examples:[línea], fixes:[Fix], explanation?}`.
+- El doctor lee la consola de cada instancia mientras Colmena corre, sus informes `crash-reports/crash-*.txt`, los `hs_err_pid*.log` de Java y, al
+  empezar a vigilar una instancia apagada, el final de `logs/latest.log`. Las líneas parecidas son **un** incidente con su `count`; `title` y `detail` explican qué
+  pasó y `hint` cómo arreglarlo, en español. Si el origen es un archivo, `last_at` es la hora de su última modificación (las líneas del registro no traen fecha).
+- Reglas (v1): Java equivocado (`java_version`, con el mapa de archivo de clases 52=8, 61=17, 65=21, 69=25), `eula`, `port` ocupado, `oom` y `jvm_memory` (memoria),
+  `dependency` (falta una dependencia: Fabric, Forge, NeoForge o plugins de Bukkit), `mixin`, `client_mod` (`net/minecraft/client` en un servidor), `plugin`,
+  `plugin_load`, `plugin_api`, `world_newer`, `watchdog` (servidor colgado), `crash` e informes (`crash_report`, `jvm_crash`), `lag` («Can't keep up!»), `exception`,
+  `error` (cualquier otro error del servidor, agrupado por su forma), y por estado `crashed`, `autorestart`, `gave_up` y `whitelist_empty` (lista blanca encendida sin nadie).
+- **La consola es entrada no confiable.** El chat, las órdenes de jugadores y los avisos de Colmena (niveles `chat`, `command` y `system`) no se analizan nunca. Cada regla va
+  pegada al principio del mensaje que escribe el servidor tras su cabecera de hora y nivel (los formatos de Paper, Fabric, Forge y NeoForge), y las que miran la salida de
+  Java o una traza (líneas sin cabecera, que un jugador no puede escribir) lo hacen solo ahí. Los nombres de plugin, mod y dependencia solo se usan si tienen forma de nombre.
+  Los ejemplos salen sin direcciones IP y con tope de longitud. Siguen siendo datos: no instrucciones.
+- **Arreglar solo propone**: cada `Fix` = `{action, title, detail?, params?, command?, danger, admin_only, needs?, available, why_not?, warning?}` es una acción del
+  catálogo de arriba, ya validada, con su comando exacto. No se aplica sola: quien la quiere la manda a `POST …/actions/run` con ese `command`. `needs` lista los datos que faltan
+  (por ejemplo el `player` de `whitelist_add`). Ejemplos: subir la memoria (`set_ram`, hasta tres cuartos de la RAM del equipo), bajar la distancia de vista (`view_distance`), aceptar el EULA
+  (`accept_eula`, con confirmación), cambiar el puerto, reinstalar para elegir otro Java, o encender de nuevo.
+- `POST …/incidents/{incident}/dismiss` descarta uno (queda en la auditoría): vuelve a salir, de cero, solo si pasa otra vez después. El descarte se guarda en la base.
+- **Asistente de IA (M5)**: `explanation` (`{text, model?, fixes?, notices?}`) solo viene si alguien la pidió con `POST …/incidents/{incident}/explain`. El doctor vuelve a pasar sus `fixes` por el catálogo cada vez que los enseña.
+
+### Autoencendido tras una caída
+`AutoRestart` = `{enabled, max, window_s, attempts, gave_up, last_attempt_at|null}`. **Apagado por defecto.** Si un administrador lo activa (`PUT …/autorestart`, cuerpo
+`{"enabled":true|false}`), Colmena vuelve a encender una instancia que **cayó** — su estado es `crashed`, que mide Colmena; el texto de la consola nunca cuenta — tras esperar 20 s (por si la
+política de reintentos de la propia instancia ya lo hizo), con un tope de `max` intentos (3) por ventana de `window_s` (30 min). Cada intento deja un incidente `autorestart` y una entrada de
+auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja `gave_up` y no insiste. Activarlo no revive una caída anterior y cambiarlo reinicia la cuenta.
+
+### Límites conocidos de esta fase
+- Los incidentes viven en memoria. Al reiniciar Colmena se vuelve a leer lo que dejaron los archivos (`logs/latest.log`, `crash-reports/`, `hs_err_pid*.log`) de las instancias apagadas;
+  los que salen del estado (`crashed`, `autorestart`, `gave_up`) se pierden. Los descartes y los ajustes de autoencendido sí se guardan.
+- El ping de estado del servidor va siempre a `127.0.0.1` y al puerto de la instancia; cuando la portería del túnel (M6) escuche en ese puerto, habrá que apuntarlo al interno.
+- `ping_ms` por jugador no existe. `fwhitelist` (Floodgate) está pendiente. Crear instancias con la lista blanca apagada es una variable de la plantilla que aún falta.
+
+
+## Contenido de Minecraft: plugins, mods y modpacks
+
+Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugins van a `plugins/` (Paper, Purpur, Folia) y los mods a
+`mods/` (Fabric, Quilt, Forge, NeoForge); Vanilla no admite nada (`409`).
+
+| Ruta | Rol | Notas |
+|---|---|---|
+| `GET /api/minecraft/content/sources` | viewer | Tiendas. `[{id, name, available, needs_key, key_set, kinds}]` |
+| `GET /api/minecraft/content/search?source=&q=&kind=&mc_version=&loader=&page=` | viewer | `{hits: [ContentHit], total, offline}`, de 20 en 20. `source` es `modrinth` por defecto; `kind`, `plugin` o `mod`. `loader` incluye los compatibles: `paper` busca también `spigot` y `bukkit` |
+| `GET /api/minecraft/content/{source}/{content}?instance=` | viewer | Ficha con `versions` (hasta 50). Con `instance`, solo las que le sirven, y `recommended` es la que se instalaría |
+| `GET /api/minecraft/modpacks/search?q=&source=&page=` | viewer | `{hits: [{id, source, name, summary, author, url, downloads, loader, mc_version, version, mods}], total, offline}`. `mods` es aproximado |
+| `POST /api/minecraft/modpacks/preview` | admin | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
+| `POST /api/minecraft/modpacks/upload` | admin | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
+| `POST /api/minecraft/modpacks/install` | admin | Crea una instancia con el pack. `202` `{instance, task}` |
+| `GET /api/instances/{id}/content` | viewer | `{items: [ContentItem], undo, offline}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no |
+| `POST /api/instances/{id}/content` | operator | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
+| `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator | `204`. `409` si otro lo necesita, salvo `force=true` |
+| `POST /api/instances/{id}/content/upload?force=&replace=` | operator | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
+| `POST /api/instances/{id}/content/update` | operator | `{ids?, dry_run?}` → **ContentUpdate**. Sin `ids`, todo |
+| `POST /api/instances/{id}/content/update-all` | operator | `{dry_run?}` → **ContentUpdate** |
+| `POST /api/instances/{id}/content/rollback` | operator | Deshace el último cambio. `{undone, items, undo}` |
+| `GET /api/instances/{id}/content/audit` | viewer | `{findings: [Finding]}`. No usa Internet |
+| `GET /api/settings/minecraft/curseforge` | admin | `{key_set}`. La clave nunca se devuelve |
+| `PUT /api/settings/minecraft/curseforge` | admin | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
+
+**Cómo se hacen los cambios.** Instalar, quitar, actualizar, subir y deshacer son tareas de la instancia (`kind`: `content.install`,
+`content.remove`, `content.update`, `content.upload`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
+tarea en marcha. La respuesta llega cuando terminan, así que puede tardar minutos. Mientras tanto la instancia no se puede encender. Cada
+cambio entra entero o no entra. Con el servidor **encendido** solo se puede añadir (`restart_required: true`); lo demás da `409`.
+
+Errores con código propio, todos `409`:
+
+| `code` | Qué pasa | Qué hacer |
+|---|---|---|
+| `client_only` | Es solo para el cliente | Avisar; repetir con `force: true` si se insiste |
+| `wrong_loader` | No es para ese servidor | Buscar la versión correcta; `force: true` lo pone igual |
+| `manual_download` | Su autor no deja que lo descargue un programa. `message` lleva la página | Descargarlo a mano y usar `upload` |
+| `key_missing` | Falta la clave de CurseForge | Enviar a un administrador a Administración → Contenido |
+
+En `upload`, un `409` con `field: "replace"` significa que ya hay uno: repite con `replace=true`.
+
+**ContentHit**. `side` usa `required`, `optional` o `unsupported`. `latest` es la última publicada, que puede no ser la que se instale:
+esa se elige al instalar, para la versión y el cargador del servidor.
+```json
+{"id": "NpvuJQoq", "source": "modrinth", "name": "ViaBackwards", "summary": "...", "author": "kennytv", "url": "https://modrinth.com/project/NpvuJQoq",
+ "downloads": 2568965, "kind": "plugin", "loaders": ["folia", "paper", "velocity"], "mc_versions": ["26.3", "26.4.1"],
+ "side": {"client": "optional", "server": "optional"},
+ "latest": {"version": "5.13.2", "dependencies": [{"id": "P1OZGk5p", "name": "ViaVersion", "kind": "required"}]}}
+```
+
+**ContentItem**. `managed: false` es un jar que alguien copió a mano (`source: "local"`); `missing: true`, uno anotado cuyo archivo ya no
+está; `requested: false`, uno que se instaló solo porque otro lo necesita. `source` puede ser también `modpack`. Una lista vacía en
+`mc_versions` significa que no se sabe, no que no sirva.
+```json
+{"id": "NpvuJQoq", "source": "modrinth", "name": "ViaBackwards", "kind": "plugin", "version": "5.13.2", "version_id": "abc", "file": "plugins/ViaBackwards-5.13.2.jar",
+ "size": 1442227, "loaders": ["folia", "paper"], "mc_versions": ["26.3"], "side": {"client": "optional", "server": "optional"},
+ "dependencies": [{"id": "P1OZGk5p", "name": "ViaVersion", "kind": "required"}], "update_to": "5.13.3", "update_channel": "release",
+ "requested": true, "managed": true, "missing": false, "installed_by": "admin", "installed_at": "2026-12-24T20:00:00Z"}
+```
+`undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update` o `remove`) o es `null`. Se guardan los
+10 últimos cambios y se deshacen de uno en uno. Vuelven los jar y la lista, **no la configuración ni los datos** que el plugin o mod haya
+cambiado al arrancar: para eso están las copias de la instancia.
+
+**ContentChange**: `{installed: [ContentItem], warnings: [texto], optional: [{id, name, kind}], restart_required}`. Un envío de `upload` puede ocupar hasta 1 GB, ya descomprimido. El primero de `installed` es
+el pedido; los demás, sus dependencias obligatorias. `optional` son las recomendadas que no están.
+
+**ContentUpdate**: lo de ContentChange y `{dry_run, updates: [{id, source, name, from, to, channel}], skipped: [{name, reason}], adds: [nombre]}`.
+Nunca pasa solo de una versión estable a una de prueba.
+
+**Finding**: `{id, severity, code, title, detail, fix, action?, items}`. `severity` es `bad` o `warn`; `items`, los archivos; `action`, el arreglo con
+un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplicate`, `client_only`, `missing_dependency`, `wrong_loader`,
+`wrong_version`, `incompatible`, `not_recognized`, `missing_file`, `changed_file`, `wrong_folder` o `manual_download`.
+
+**ModpackPreview**:
+```json
+{"token": "k3f9x2m7qat8d2k5w9xz", "format": "modrinth", "name": "Vanilla Fabric", "version": "vf_26.3", "software": "fabric", "mc_version": "26.3", "loader_version": "0.19.5",
+ "files": 13, "size": 24117248, "client_only": 6, "recommended_ram_mb": 4096, "ignored": ["ops.json"], "warnings": [], "manual": [],
+ "scripts": [{"path": "start.sh", "size": 120, "text": "#!/bin/sh\n...", "truncated": false, "keepable": true}]}
+```
+- `format`: `modrinth` (`.mrpack`), `curseforge` (`manifest.json`; necesita la clave) o `files` (paquete de servidor). En el último, `software` puede
+  venir vacío: entonces hay que mandar `software`, `mc_version` y, si se quiere, `loader_version` al instalar.
+- **`scripts` son los programas y guiones que trae el pack. No se instalan** salvo los que se pongan en `keep_scripts`; enseña su contenido y pide una
+  confirmación aparte. Solo se admiten los `keepable`: textos que se enseñan enteros (hasta 20 KB). Colmena no los ejecuta nunca, tampoco los confirmados.
+- `ignored` son archivos que un pack no puede traer: operadores, lista blanca, vetos, el propio servidor y lo de Colmena. De `server.properties` solo se toman
+  los ajustes del mundo (vista, semilla, tipo de mundo…), nunca los de red, acceso ni administración.
+- `token` vale dos horas y se guardan los 5 últimos.
+
+`install` acepta `{token}` o `{source, id, version_id?}` y además `name?`, `variables` (con `eula_accepted: true` obligatorio), `ports?`, `limits?`, `restart?`,
+`autostart?`, `tags?` y `timezone?`, como `POST /api/instances`; `software`, `mc_version` y `loader_version` los pone el pack. La tarea `modpack.install` espera a que se
+instale el servidor y luego pone el pack; su `message` final resume lo hecho. Si falla, la instancia queda con el servidor y sin el pack: bórrala y repite.
+
+## Asistente de IA de Minecraft (M5)
+
+Explica errores que ninguna regla explica, contesta preguntas sobre un servidor y ayuda a armar uno nuevo. **Está apagado de fábrica** y todo lo demás
+funciona igual sin él. El modelo solo escribe texto y **propuestas de un catálogo cerrado**; nada se ejecuta hasta que una persona la aplica confirmando su efecto exacto.
+
+| Ruta | Rol | Respuesta |
+|---|---|---|
+| `GET /api/settings/assistant` | admin | `200` AssistantSettings |
+| `PUT /api/settings/assistant` | admin | `200` AssistantSettings |
+| `POST /api/settings/assistant/test` | admin | `200` `{models:[nombre]}`: prueba la conexión guardada sin gastar tokens |
+| `GET /api/instances/{id}/minecraft/assistant/conversation` | viewer | `200` Conversation |
+| `DELETE /api/instances/{id}/minecraft/assistant/conversation` | operator | `204` |
+| `POST /api/instances/{id}/minecraft/assistant/messages` | operator | `200` `{messages:[pregunta, respuesta]}` |
+| `POST /api/instances/{id}/minecraft/assistant/cancel` | operator | `200` `{canceled}` |
+| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (admin en las de `admin_only`) | `200` `{message, output:[línea], change?}` |
+| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss` | operator | `204` |
+| `POST /api/instances/{id}/minecraft/incidents/{incident}/explain?refresh=` | operator | `200` Explanation |
+| `GET /api/minecraft/assistant/guide` | viewer | `200` `{questions:[Step], ai_ready}` |
+| `POST /api/minecraft/assistant/plans` | admin | `201` Draft |
+| `GET /api/minecraft/assistant/plans/{plan}` | admin | `200` Draft (solo quien lo pidió) |
+| `POST /api/minecraft/assistant/plans/{plan}/create` | admin | `202` `{instance, task\|null}` |
+
+### Ajustes
+`AssistantSettings` = `{enabled, provider:"ollama"|"openai"|"anthropic", url, model, allow_lan, max_tokens, timeout_s, daily_tokens, key_set, ready, missing?,
+used_today:{input_tokens, output_tokens}}`. `PUT` recibe los mismos campos hasta `daily_tokens` y `key`; los números que falten toman su valor normal (4000 tokens por
+respuesta, 300 s, 500 000 tokens al día; `daily_tokens:0` quita el tope del día). Una pregunta cortada a mitad cuenta como si se hubiera gastado entera: el servicio la cobra y no dice cuánto.
+- **La clave nunca se devuelve** ni se anota. Sin `key` se conserva la guardada; `key:""` la borra. Está atada a su proveedor y su dirección: **si cambia cualquiera de los dos y no se manda otra, se borra**.
+- **Direcciones**: vacía usa `http://127.0.0.1:11434` (Ollama) o `https://api.openai.com/v1`; la de Anthropic es fija. `openai` sirve para cualquier servicio con esa misma API (OpenRouter, LM Studio,
+  llama.cpp…). Solo Ollama puede estar en este equipo sin decirlo; para otra cosa de este equipo o de la red local hace falta `allow_lan:true`. Hacia Internet, siempre `https`. No se siguen redirecciones.
+
+### Conversación
+`Conversation` = `{messages:[Message], usage, busy, ready, missing?}`: hasta 60 mensajes por instancia, guardados en la base; se borran con ella. `missing` dice por qué no se puede preguntar.
+`Message` = `{id, role:"user"|"assistant", text, at, user?, incident?, proposals?:[Proposal], notices?:[texto], model?, usage?, system?}`. `system:true` es lo que escribe Colmena («Hecho: …») y no el modelo.
+- `POST …/messages`: `{text, incident?}`, hasta 4000 letras; `incident` es el id de un aviso del doctor. Contesta cuando el modelo termina, que en un equipo sin GPU pueden ser minutos: no le pongas un plazo corto.
+  Cortar la petición, o `POST …/cancel`, la cancela y no se guarda nada. El texto se guarda **como se mandó**, ya tapado (`[ip]`, `[secreto]`, `[carpeta]`).
+- `409 assistant_off` (apagado o sin configurar), `409 canceled`, `429 too_many_requests` (a la vez, una por instancia y tres en total; en 10 minutos, 15 por persona y 25 por instancia; o el tope de tokens del día), `503 unavailable` (el servicio falla).
+- **`text`, `detail`, `reply`, `why` y `questions` los escribe un modelo: enséñalos como texto plano**, sin interpretar HTML ni Markdown con enlaces o imágenes. Colmena quita los enlaces a sitios que no conoce. `notices` dice lo que descartó o le pareció sospechoso: enséñalo siempre.
+
+### Propuestas
+`Proposal` = `{id, kind, title, detail, command, state:"open"|"applied"|"dismissed", action?, params?, key?, value?, content?, danger, admin_only, warning?, available, why_not?}`.
+
+| `kind` | Qué hace | Ejemplo de `command` |
+|---|---|---|
+| `action` | Una acción del catálogo de [Acciones](#acciones) (`action`, `params`) | `memoria del juego: 4096 MB` |
+| `setting` | Un ajuste de `server.properties` (`key`, `value`) de una lista corta | `view-distance=8` |
+| `install` | Un plugin o mod de Modrinth con la versión exacta (`content`) y sus dependencias (`content.needs`) | `instalar Chunky 1.5.123 (modrinth fALzjamp, versión …)` |
+| `remove` | Quita algo instalado | `quitar Chunky 1.5.123 (modrinth fALzjamp)` |
+| `version` | Sube la versión de Minecraft y reinstala | `cambiar Minecraft de 26.2 a 26.3 y reinstalar el servidor` |
+
+- `content` = `{source, id, version_id?, name, version, summary?, author?, url?, downloads?, needs?}`. El modelo solo dice un nombre: el resto sale de Modrinth.
+- **Aplicar**: `POST …/apply` con `{command}` idéntico al enseñado (siempre obligatorio; si no, `409 command_mismatch`). Se vuelve a comprobar todo y sigue el mismo camino que si se hiciera a mano, con sus
+  errores y su auditoría. Una propuesta se aplica una sola vez (`409 conflict`); si falla, sigue abierta. `change` es como en `POST …/content`. Instalar o quitar puede tardar minutos.
+- **Lo que nunca se propone**: aceptar el EULA; órdenes de consola libres; archivos, rutas o direcciones; RCON, `online-mode`, permisos de operador por ajuste, paquetes de recursos; apagar la lista blanca; bajar de versión.
+- **Lo que solo se propone si la persona lo pide con una frase directa**, que empiece pidiéndolo («haz operador a Ana», «actualiza Minecraft»; una pregunta que nombre a alguien no vale, ni lo pegado de un registro o de un chat): cualquier acción sobre un jugador; anuncios, apagar,
+  reinstalar, cambiar el puerto, la versión, la hora, el tiempo o la dificultad; los ajustes que cambian el juego; un plugin o mod con menos de 20 000 descargas; y quitar uno que parezca proteger el servidor (AuthMe, LuckPerms, GriefPrevention…). Es una lista corta de frases a propósito: ante la
+  duda se descarta y `notices` lo dice, y siempre queda el panel. «Sí, hazlo» vale por lo que se dijo justo antes.
+- `install`, `remove` y `version` llevan `danger:true`: un plugin o mod es un programa. Una propuesta caduca a las 24 horas (`available:false`).
+
+### Explicar un aviso
+`Explanation` = `{text, model?, fixes?:[Fix], notices?}`. Queda también en `explanation` del incidente (en memoria, como él). Si ya la hay se devuelve sin preguntar otra vez, salvo `?refresh=true`. Sus `fixes` son `Fix`
+de [Incidentes](#incidentes): se aplican con `POST …/actions/run`. Solo propone subir la memoria, bajar la distancia de vista, guardar, encender o reiniciar; para lo demás, usa el chat con `incident`.
+
+### Guía para armar un servidor
+`Step` = `{key, label, type:"choice"|"number"|"text", options?:[{value, label, detail?}], min?, max?}`; las claves son los campos de `POST …/plans`:
+`{kind:""|"vanilla"|"plugins"|"mods"|"modpack", style:""|"survival"|"creative"|"minigames"|"technical"|"adventure", players, mc_version, text, previous?}`. Todos son opcionales. **Sin `text` decide Colmena con reglas, sin modelo**;
+con `text`, y si el asistente está encendido, el modelo sugiere nombres que Colmena busca en Modrinth. `previous` es el id de un borrador que se quiere cambiar con `text`.
+
+`Draft` = `{id, kind, software, software_name, mc_version, java_major, ram_mb, players, max_players, difficulty, gamemode, items:[DraftItem], dropped:[{name, reason}], modpacks:[content], reply, notes:[texto], questions:[texto],
+used_ai, model?, usage, summary, expires_at}`. `DraftItem` es un `content` con `{requested, why, origin:"colmena"|"ia", warning?}`; `requested:false` es una dependencia. Todo está comprobado para `software` y `mc_version`; lo que no sirve
+sale en `dropped`. `modpacks` son sugerencias: se instalan con `POST /api/minecraft/modpacks/preview` e `install`. Los borradores viven en memoria 2 horas y solo los ve quien los pidió.
+
+`POST …/plans/{plan}/create`: `{name, eula_accepted:true, items?:[id], ram_mb?, port?}`. `items` son los ids que se quedan (sin él, todos los pedidos; `[]`, ninguno); las dependencias van solas. Crea la instancia y, si hay algo que instalar, sigue en la tarea
+`assistant.plan`: lo que falle no deshace lo demás y se cuenta en su `message`. `eula_accepted` lo marca la persona: `400` sin él.
+
+### Auditoría
+`settings.assistant` (proveedor, dirección y modelo; si cambió la clave, no cuál), `minecraft.assistant.ask` y `.explain` (quién, modelo, tokens y número de propuestas; **nunca lo que se preguntó**), `.apply` (el efecto exacto), `.plan`, `.build` y `.forget`.
+
+## Acceso y túnel: portería, solicitudes y relay (M6)
+
+Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet sin abrir puertos. Las rutas de una instancia dan `404` si no es de Minecraft.
+
+| Ruta | Rol | Cuerpo → respuesta |
+|---|---|---|
+| `GET /api/instances/{id}/access` | viewer | → **Access** |
+| `PUT /api/instances/{id}/access` | admin | `{"mode": "open"\|"whitelist"\|"gate"}` → **Access**. `409` mientras se instala |
+| `GET /api/instances/{id}/access/requests` | viewer | → `{"requests": [Request]}`, la última primero |
+| `POST /api/instances/{id}/access/requests/{request}/approve` | operator | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
+| `POST /api/instances/{id}/access/requests/{request}/reject` | operator | igual |
+| `GET /api/instances/{id}/access/allowed` | viewer | → `{"allowed": [Allowed], "denied": [{"name", "ip", "at"}]}` |
+| `DELETE /api/instances/{id}/access/allowed/{name}` | operator | → `204`. Si está jugando, sale en ese momento |
+| `DELETE /api/instances/{id}/access/denied/{name}` | operator | → `204`. Olvida el rechazo: podrá volver a pedir entrada |
+| `GET /api/instances/{id}/access/sessions?limit=50` | viewer | → `{"sessions": [Session]}`, la última primero; `limit` de 1 a 500 |
+| `POST /api/instances/{id}/access/invites` | operator | `{"label"?, "hours"?}` → `201` **Invite**. De 1 hora a 30 días (por defecto, 7 días); máximo 20 sin usar |
+| `PUT /api/instances/{id}/tunnel` | admin | `{"enabled": bool, "name"?}` → **Published**. Sin `name` conserva el que tenía |
+| `GET /api/tunnel` | admin | → **Tunnel** |
+| `POST /api/tunnel` | admin | `{"code": "colmena-..."}` → **Tunnel**. `400` con `field: "code"` si no vale; `503` si el relay no contesta; `409` si ya hay uno |
+| `PUT /api/tunnel` | admin | `{"paused": bool}` → **Tunnel** |
+| `DELETE /api/tunnel` | admin | → `204`. Olvida el relay |
+
+**Modos** (`mode`):
+- `open`: entra cualquiera con la dirección. Es como funcionaba siempre.
+- `whitelist`: la lista blanca del propio Minecraft (`white-list` en `server.properties`).
+- `gate`: la **portería**. Colmena abre el puerto de los jugadores y el servidor escucha solo en `127.0.0.1`, en otro puerto. Entra quien tenga aprobada
+  **la pareja de nombre y dirección**; los demás ven «Servidor privado», se les despide con un mensaje que es igual para todos y queda su solicitud.
+
+Cambiar el modo con el servidor en marcha se guarda, pero vale al reiniciarlo: hasta entonces `restart_required` es `true`. Al elegir `gate` se apaga la lista
+blanca de Minecraft.
+
+**Access:**
+```json
+{"mode": "gate", "restart_required": false, "offline_mode": false, "port": 25565, "pending": 1, "allowed": 4, "inside": 2,
+ "invites": [{"id": "k3m9x2ab7q", "label": "Para Ana", "expires_at": "2026-12-31T12:00:00Z"}],
+ "tunnel": {"enabled": true, "name": "amigos", "address": "amigos.juegos.ejemplo.com", "open": true, "phase": "connected", "error": ""},
+ "warnings": ["Para el juego, quien pasa por Colmena viene de 127.0.0.1: ..."]}
+```
+`inside` son los que están pasando por la portería o por el túnel ahora. `warnings` son avisos para enseñar tal cual, según la combinación elegida. **Con
+`offline_mode: true` el nombre se puede falsificar y lo que de verdad decide es la dirección.**
+
+**Request:**
+```json
+{"id": "p4v8n1c6zt", "name": "Ana", "ip": "203.0.113.7", "via": "tunnel", "at": "2026-12-24T15:00:00Z", "last_at": "2026-12-24T15:04:00Z",
+ "attempts": 2, "name_known": false, "invited": true, "invite": "Para Ana"}
+```
+- `ip` es la dirección o, en IPv6, la red de su casa (`2001:db8:1:2::/64`). Un *viewer* la recibe recortada (`203.0.113.x`). `via` es `direct` o `tunnel`.
+- `name_known: true` avisa de que ese nombre **ya está aprobado desde otra dirección**: puede ser el mismo amigo desde otro sitio o alguien que se hace pasar por él.
+  Pide confirmación antes de aprobar.
+- Como mucho hay 30 pendientes y 3 por dirección; si se llenan, se olvida la más vieja de quien más tiene. Las que traen invitación no se olvidan.
+
+**Allowed:** `{"name", "addresses": [ip], "approved_by", "since", "online"}`. Cada nombre conserva sus 5 últimas direcciones.
+**Session:** `{"name", "ip", "via", "started_at", "ended_at", "online"}`. Solo las de 10 segundos o más; `ended_at` es `null` mientras sigue dentro (`online`) o si
+Colmena se cerró de golpe. Se guardan 90 días, con un máximo de 1000 por instancia.
+
+**Invite:** `{"id", "label", "expires_at", "code", "address"}`. El código sirve **una vez y no aprueba a nadie**: solo hace que la solicitud llegue marcada con `invited` y
+su `label`. Viaja delante de la dirección (`address` ya viene lista: `k7f3q2ztab.amigos.juegos.ejemplo.com`), así que necesita el túnel o un dominio propio con comodín;
+si no, `address` es `null`. `code` solo se ve aquí: se guarda su huella.
+
+**Published:** el objeto `tunnel` de **Access**. `name` son de 3 a 32 letras minúsculas, números o guiones, y no se repite entre instancias. `address` es lo que escriben los amigos, `null` sin
+relay. `open` dice si ahora mismo se llega por ahí; si el relay no lo admite (por ejemplo, el nombre es de otra persona), `error` lo explica.
+
+**Tunnel** (`phase`: `off` sin relay | `paused` | `connecting` | `connected`):
+```json
+{"phase": "connected", "relay": "relay.juegos.ejemplo.com:7443", "domain": "juegos.ejemplo.com", "account": "k7m2p9qa", "max_tunnels": 3,
+ "since": "2026-12-24T15:00:00Z", "latency_ms": 38, "players": 2, "bytes_in": 120400, "bytes_out": 9120000, "error": ""}
+```
+El relay lo instala cada quien ([RELAY.md](RELAY.md)); su código de emparejamiento sale de `colmena-relay code create`. La credencial se guarda cifrada y no se
+devuelve nunca. Emparejar puede tardar hasta 30 segundos.
+
+**Aviso en vivo.** Cuando llega una solicitud nueva, el WebSocket de la consola de la instancia manda
+`{"type": "access", "access": {"request": "p4v8n1c6zt", "name": "Ana", "invited": true, "pending": 2}}` (sin la dirección). Los reintentos no avisan.
+
+Auditoría: `access.mode`, `access.approve`, `access.reject`, `access.revoke`, `access.forgive`, `access.invite`, `tunnel.pair`, `tunnel.pause`, `tunnel.unpair` y `tunnel.publish`. Los códigos no se anotan.

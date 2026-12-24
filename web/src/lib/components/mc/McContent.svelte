@@ -1,0 +1,545 @@
+<script lang="ts">
+	import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
+	import Check from 'phosphor-svelte/lib/Check';
+	import Download from 'phosphor-svelte/lib/Download';
+	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
+	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
+	import XCircle from 'phosphor-svelte/lib/XCircle';
+	import { onMount } from 'svelte';
+	import { api } from '#lib/api.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { auditContent, compatibility, contentKindFor, filterHits, searchLoader } from '#lib/minecraft/compat.ts';
+	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
+	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind } from '#lib/minecraft/types.ts';
+	import { ApiError } from '#lib/errors.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
+	import type { Instance } from '#lib/types.ts';
+	import ConfirmDialog from '../ConfirmDialog.svelte';
+	import ComingSoon from '../ComingSoon.svelte';
+	import { isSoon } from '#lib/minecraft/soon.ts';
+	import EmptyState from '../EmptyState.svelte';
+
+	let { inst }: { inst: Instance } = $props();
+	type View = 'store' | 'installed' | 'audit';
+
+	const software = $derived(String(inst.variables.software ?? 'paper'));
+	const version = $derived(String(inst.variables.mc_version ?? ''));
+	const kindOfSoftware = $derived<McSoftwareKind>(['fabric', 'quilt', 'forge', 'neoforge'].includes(software) ? 'mods' : software === 'vanilla' ? 'vanilla' : 'plugins');
+	const kind = $derived(contentKindFor(kindOfSoftware));
+	const ctx = $derived({ software, mc_version: version, kind: kind ?? ('plugin' as const) });
+
+	let view = $state<View>('store');
+	let sources = $state<ContentSource[]>([]);
+	let source = $state<ContentSourceId>('modrinth');
+	let query = $state('');
+	let onlyCompatible = $state(true);
+	let hits = $state<ContentHit[]>([]);
+	let searching = $state(false);
+	let searchError = $state<string | null>(null);
+	let keyMissing = $state(false);
+	let installed = $state<ContentItem[]>([]);
+	let undo = $state<ContentUndo | null>(null);
+	/** Revisión del servidor; si todavía no la tiene, se calcula aquí con `auditContent`. */
+	let serverFindings = $state<AuditFinding[] | null>(null);
+	/** Una instalación o baja que el servidor dejó en pausa porque pide confirmación (`409` con código propio). */
+	let force = $state<{ open: boolean; hit?: ContentHit; item?: ContentItem; code: string; message: string }>({ open: false, code: '', message: '' });
+	let loadError = $state<string | null>(null);
+	/** El servidor aún no tiene la tienda (M2): se dice y no se simulan resultados. */
+	let soon = $state(false);
+	let busy = $state<Record<string, boolean>>({});
+	let removing = $state<{ open: boolean; item: ContentItem | null }>({ open: false, item: null });
+
+	const installedIds = $derived(new Set(installed.map((i) => i.id)));
+	const shown = $derived(filterHits(hits, ctx, onlyCompatible));
+	const updatable = $derived(installed.filter((i) => i.update_to));
+	const findings = $derived(serverFindings ?? auditContent(installed, { software, mc_version: version }));
+	const src = $derived(sources.find((s) => s.id === source));
+	const running = $derived(inst.state === 'running');
+
+	async function loadInstalled() {
+		try {
+			const r = await api.mcContentList(inst.id);
+			installed = r.items;
+			undo = r.undo;
+			loadError = null;
+			api.mcContentAudit(inst.id).then((f) => (serverFindings = f)).catch(() => (serverFindings = null));
+		} catch (e) {
+			if (isSoon(e)) soon = true;
+			else loadError = errorMessage(e);
+		}
+	}
+	onMount(() => {
+		api.mcContentSources().then((s) => (sources = s)).catch((e) => {
+			sources = [];
+			if (isSoon(e)) soon = true;
+		});
+		loadInstalled();
+	});
+
+	let seq = 0;
+	$effect(() => {
+		// Dependencias de la búsqueda: se vuelve a lanzar al cambiar cualquiera, con una pausa mientras se escribe.
+		const q = query;
+		const only = onlyCompatible;
+		const s = source;
+		if (!kind || soon) return;
+		const mine = ++seq;
+		const timer = setTimeout(async () => {
+			searching = true;
+			searchError = null;
+			keyMissing = false;
+			try {
+				const r = await api.mcContentSearch({ source: s, q, kind, ...(only ? { mc_version: version, loader: searchLoader(software) } : {}) });
+				if (mine === seq) hits = r.hits;
+			} catch (e) {
+				if (mine !== seq) return;
+				hits = [];
+				const code = (e as { code?: string }).code;
+				if (code === 'key_missing') keyMissing = true;
+				else searchError = errorMessage(e);
+			} finally {
+				if (mine === seq) searching = false;
+			}
+		}, q ? 300 : 0);
+		return () => clearTimeout(timer);
+	});
+
+	async function install(h: ContentHit, forced = false) {
+		busy[h.id] = true;
+		try {
+			const r = await api.mcContentInstall(inst.id, { source: h.source, content_id: h.id, ...(forced ? { force: true } : {}) });
+			await loadInstalled();
+			const deps = r.installed.length - 1;
+			toast(deps > 0 ? t('mc.ct.installedDeps', { name: h.name, n: deps }) : t('mc.ct.installedOne', { name: h.name }));
+			if (r.restart_required) toast(t('mc.ct.restartNote'));
+		} catch (e) {
+			// «Es solo de cliente» y «no es para este servidor» se pueden instalar igual si la persona insiste; lo demás se explica.
+			if (e instanceof ApiError && (e.code === 'client_only' || e.code === 'wrong_loader')) force = { open: true, hit: h, code: e.code, message: e.message };
+			else toast(errorMessage(e), 'error');
+		} finally {
+			busy[h.id] = false;
+		}
+	}
+	async function update(ids: string[]) {
+		const key = ids.length === 1 ? ids[0] : '*';
+		busy[key] = true;
+		try {
+			const r = await api.mcContentUpdate(inst.id, ids);
+			await loadInstalled();
+			toast(t('mc.ct.updated', { n: r.installed.length }));
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			busy[key] = false;
+		}
+	}
+	async function remove(item: ContentItem, forced = false) {
+		try {
+			await api.mcContentRemove(inst.id, item.id, item.source, forced);
+			await loadInstalled();
+			toast(t('mc.ct.removed', { name: item.name }));
+		} catch (e) {
+			// Otro plugin o mod lo necesita: se dice cuál y se deja quitarlo igualmente.
+			if (e instanceof ApiError && e.status === 409 && !forced) force = { open: true, item, code: 'needed', message: e.message };
+			else toast(errorMessage(e), 'error');
+		}
+	}
+	/** El arreglo que propone la revisión del servidor (un botón: instalar, actualizar o quitar). */
+	async function fix(f: AuditFinding) {
+		const a = f.action;
+		if (!a) return;
+		const item = installed.find((i) => i.id === a.id && i.source === a.source) ?? installed.find((i) => i.id === a.id);
+		if (a.action === 'remove' && item) await remove(item);
+		else if (a.action === 'update') await update([a.id]);
+		else if (a.action === 'install') {
+			busy[a.id] = true;
+			try {
+				await api.mcContentInstall(inst.id, { source: a.source as ContentSourceId, content_id: a.id });
+				await loadInstalled();
+			} catch (e) {
+				toast(errorMessage(e), 'error');
+			} finally {
+				busy[a.id] = false;
+			}
+		}
+	}
+	async function rollback() {
+		busy['undo'] = true;
+		try {
+			const r = await api.mcContentRollback(inst.id);
+			installed = r.items;
+			undo = r.undo;
+			serverFindings = null;
+			toast(t('mc.ct.undone'));
+			loadInstalled();
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			busy['undo'] = false;
+		}
+	}
+	const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+	const reasonText = (h: ContentHit) => {
+		const c = compatibility(h, ctx);
+		return c.ok ? '' : t(`mc.ct.why.${c.reason}` as MessageKey, { software, version });
+	};
+	const sideText = (i: ContentItem) => (i.side.server === 'unsupported' ? t('mc.ct.clientOnly') : i.side.client === 'unsupported' ? t('mc.ct.serverOnly') : t('mc.ct.bothSides'));
+</script>
+
+{#if soon}
+	<ComingSoon title={t('mc.ct.soonTitle')} body={t('mc.ct.soonBody')} />
+{:else if !kind}
+	<EmptyState title={t('mc.ct.vanillaTitle')} body={t('mc.ct.vanillaBody')}>
+		<a class="btn" href="/nuevo/minecraft">{t('mc.ct.newServer')}</a>
+	</EmptyState>
+{:else}
+	<div class="ct">
+		<div class="seg" role="tablist" aria-label={t('mc.nav.contenido')}>
+			<button class="btn" class:on={view === 'store'} role="tab" aria-selected={view === 'store'} onclick={() => (view = 'store')}>{t('mc.ct.store')}</button>
+			<button class="btn" class:on={view === 'installed'} role="tab" aria-selected={view === 'installed'} onclick={() => (view = 'installed')}>{t('mc.ct.installed')}<span class="mono n">{installed.length}</span>{#if updatable.length}<span class="upd" title={t('mc.ct.updatesN', { n: updatable.length })}>↑{updatable.length}</span>{/if}</button>
+			<button class="btn" class:on={view === 'audit'} role="tab" aria-selected={view === 'audit'} onclick={() => (view = 'audit')}>{t('mc.ct.audit')}{#if findings.length}<span class="mono n warn">{findings.length}</span>{/if}</button>
+		</div>
+		{#if running}<p class="note">{t('mc.ct.restartNote')}</p>{/if}
+
+		{#if view === 'store'}
+			<div class="store">
+				<aside class="filters" aria-label={t('mc.ct.filters')}>
+					<div class="field">
+						<label for="ct-q">{t('mc.ct.search')}</label>
+						<div class="sbox"><MagnifyingGlass size={16} /><input id="ct-q" class="input" type="search" bind:value={query} placeholder={kind === 'plugin' ? t('mc.ct.searchPluginPh') : t('mc.ct.searchModPh')} autocomplete="off" /></div>
+					</div>
+					<div class="field">
+						<label for="ct-src">{t('mc.ct.source')}</label>
+						<select id="ct-src" class="input" bind:value={source}>
+							{#each sources.length ? sources : [{ id: 'modrinth', name: 'Modrinth', available: true, needs_key: false, key_set: false }] as s (s.id)}
+								<option value={s.id}>{s.name}{s.available ? '' : ` (${t('mc.ct.soon')})`}</option>
+							{/each}
+						</select>
+					</div>
+					<label class="check"><input type="checkbox" bind:checked={onlyCompatible} />{t('mc.ct.onlyCompatible')}</label>
+					<p class="hint">{t('mc.ct.compatHelp', { software, version })}</p>
+					<p class="hint fine">{t('mc.ct.poweredBy')}</p>
+				</aside>
+
+				<div class="results" aria-busy={searching}>
+					{#if keyMissing || (src && src.needs_key && !src.key_set)}
+						<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} {#if can.admin}<a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a>{:else}{t('mc.ct.cfAskAdmin')}{/if}</div>
+					{:else if src && !src.available}
+						<div class="note" role="status">{t('mc.ct.sourceSoon', { name: src.name })}</div>
+					{:else if searchError}
+						<EmptyState tone="error" title={t('mc.ct.searchError')} body={searchError}><button class="btn" onclick={() => (query = query + '')}>{t('common.retry')}</button></EmptyState>
+					{:else if searching && !hits.length}
+						<div class="grid">{#each [1, 2, 3, 4] as i (i)}<div class="skeleton" style="height:150px"></div>{/each}</div>
+					{:else if !shown.length}
+						<EmptyState title={t('mc.ct.noResults')} body={query ? t('mc.ct.noResultsFor', { q: query }) : t('mc.ct.noResultsBody')}>
+							{#if onlyCompatible}<button class="btn" onclick={() => (onlyCompatible = false)}>{t('mc.ct.showAll')}</button>{/if}
+						</EmptyState>
+					{:else}
+						<p class="count dim" role="status">{t('mc.ct.found', { n: shown.length })}</p>
+						<ul class="grid">
+							{#each shown as h (h.id)}
+								{@const c = compatibility(h, ctx)}
+								{@const have = installedIds.has(h.id)}
+								{@const required = h.latest.dependencies.filter((d) => d.kind === 'required')}
+								<li class="hit" class:off={!c.ok}>
+									<div class="hhead">
+										<h3>{h.name}</h3>
+										<span class="dim mono small">{h.latest.version}</span>
+									</div>
+									<p class="by dim small">{t('mc.ct.by', { author: h.author })} · <span class="mono">{fmt(h.downloads)}</span> {t('mc.ct.downloads')}</p>
+									<p class="sum">{h.summary}</p>
+									{#if required.length}
+										<p class="deps small"><span class="dim">{t('mc.ct.needs')}</span>{' '}{#each required as d, i (d.id)}{d.name}{#if installedIds.has(d.id)}{' '}<span class="ok">({t('mc.ct.alreadyHave')})</span>{/if}{i < required.length - 1 ? ', ' : ''}{/each}</p>
+									{/if}
+									<div class="hfoot">
+										{#if c.ok}<span class="badge ok"><Check size={13} weight="bold" />{t('mc.ct.compatible')}</span>{:else}<span class="badge bad" title={reasonText(h)}><XCircle size={13} />{reasonText(h)}</span>{/if}
+										{#if have}
+											<span class="have">{t('mc.ct.installedBadge')}</span>
+										{:else}
+											<button class="btn sm primary" disabled={!c.ok || !can.operate || busy[h.id]} title={!c.ok ? reasonText(h) : undefined} onclick={() => install(h)}><Download size={16} />{busy[h.id] ? t('mc.ct.installing') : t('mc.ct.install')}</button>
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+			</div>
+		{:else if view === 'installed'}
+			{#if loadError}
+				<EmptyState tone="error" title={t('mc.ct.listError')} body={loadError}><button class="btn" onclick={loadInstalled}>{t('common.retry')}</button></EmptyState>
+			{:else if !installed.length}
+				<EmptyState title={t('mc.ct.noneTitle')} body={t('mc.ct.noneBody')}><button class="btn primary" onclick={() => (view = 'store')}>{t('mc.ct.goStore')}</button></EmptyState>
+			{:else}
+				<div class="ihead">
+					<p class="muted">{t('mc.ct.installedCount', { n: installed.length })}</p>
+					{#if undo}<button class="btn ghost" disabled={!can.operate || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: undo.names.join(', ') })}</button>{/if}
+					<button class="btn" disabled={!updatable.length || !can.operate || busy['*']} onclick={() => update([])}><ArrowUp size={16} />{updatable.length ? t('mc.ct.updateAll', { n: updatable.length }) : t('mc.ct.allCurrent')}</button>
+				</div>
+				<ul class="rows">
+					{#each installed as i (i.id)}
+						<li class="irow">
+							<div class="iwho">
+								<strong>{i.name}</strong>
+								<span class="dim small"><span class="mono">{i.version}</span> · {sideText(i)} · <span class="mono">{i.file}</span></span>
+							</div>
+							<div class="irt">
+								{#if i.update_to}<button class="btn sm" disabled={!can.operate || busy[i.id]} onclick={() => update([i.id])}><ArrowUp size={14} />{t('mc.ct.updateTo', { v: i.update_to })}</button>{/if}
+								<button class="btn sm ghost danger" disabled={!can.operate} onclick={() => (removing = { open: true, item: i })}>{t('mc.ct.remove')}</button>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{:else}
+			<p class="muted audit-intro">{t('mc.ct.auditIntro')}</p>
+			{#if !findings.length}
+				<div class="note" role="status"><strong>{t('mc.ct.auditOk')}</strong> {t('mc.ct.auditOkBody', { n: installed.length })}</div>
+			{:else}
+				<ul class="finds">
+					{#each findings as f (f.id)}
+						<li data-sev={f.severity}>
+							<div class="fh">{#if f.severity === 'bad'}<XCircle size={18} weight="fill" />{:else}<WarningCircle size={18} weight="fill" />{/if}<strong>{f.title}</strong></div>
+							<p class="muted">{f.detail}</p>
+							{#if f.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {f.fix}</p>{/if}
+							<p class="dim small mono">{f.items.join(' · ')}</p>
+							{#if f.action && can.operate}<button class="btn sm" disabled={busy[f.action.id]} onclick={() => fix(f)}>{t(`mc.ct.fix.${f.action.action}` as MessageKey)}</button>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
+	</div>
+{/if}
+
+<ConfirmDialog
+	bind:open={force.open}
+	title={t(`mc.ct.force.${force.code}` as MessageKey, { name: force.hit?.name ?? force.item?.name ?? '' })}
+	body={force.message}
+	confirmLabel={force.item ? t('mc.ct.removeAnyway') : t('mc.ct.installAnyway')}
+	onconfirm={async () => {
+		if (force.hit) await install(force.hit, true);
+		else if (force.item) await remove(force.item, true);
+	}}
+/>
+
+<ConfirmDialog
+	bind:open={removing.open}
+	title={t('mc.ct.removeTitle', { name: removing.item?.name ?? '' })}
+	body={t('mc.ct.removeBody')}
+	confirmLabel={t('mc.ct.remove')}
+	onconfirm={async () => {
+		if (removing.item) await remove(removing.item);
+	}}
+/>
+
+<style>
+	.ct {
+		display: grid;
+		gap: 16px;
+	}
+	.seg {
+		flex-wrap: wrap;
+	}
+	.n {
+		margin-left: 8px;
+		font-size: 12px;
+		color: var(--dim);
+	}
+	.n.warn {
+		color: var(--warn-text);
+	}
+	.upd {
+		margin-left: 8px;
+		font-size: 12px;
+		color: var(--accent-text);
+	}
+	/* Refero 7745e9ca-72c5-451c-a791-6e4ba6733844 – Intercom «App Store» (patrón): filtros agrupados a la izquierda y rejilla de
+	   tarjetas con título, descripción corta y una acción; el vacío («sin resultados») usa texto centrado y una salida. */
+	.store {
+		display: grid;
+		grid-template-columns: 230px minmax(0, 1fr);
+		gap: 28px;
+		align-items: start;
+	}
+	@media (max-width: 900px) {
+		.store {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.filters {
+		display: grid;
+		gap: 14px;
+		position: sticky;
+		top: 72px;
+	}
+	@media (max-width: 900px) {
+		.filters {
+			position: static;
+		}
+		.fine {
+			display: none;
+		}
+	}
+	.sbox {
+		position: relative;
+		display: grid;
+	}
+	.sbox :global(svg) {
+		position: absolute;
+		left: 10px;
+		top: 50%;
+		transform: translateY(-50%);
+		color: var(--dim);
+	}
+	.sbox .input {
+		padding-left: 34px;
+	}
+	.count {
+		font-size: 13px;
+		margin-bottom: 10px;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+		gap: 12px;
+	}
+	.hit {
+		display: grid;
+		align-content: start;
+		gap: 6px;
+		padding: 16px;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-card);
+		background: var(--card);
+		transition: border-color var(--t-card);
+	}
+	.hit:hover {
+		border-color: var(--edge-hover);
+	}
+	.hit.off {
+		background: var(--well);
+	}
+	.hit.off h3,
+	.hit.off .sum {
+		color: var(--muted);
+	}
+	.hhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+	}
+	h3 {
+		font-size: 15px;
+	}
+	.small {
+		font-size: 12.5px;
+	}
+	.sum {
+		font-size: 13.5px;
+		color: var(--muted);
+		min-height: 40px;
+	}
+	.deps .ok {
+		color: var(--ok);
+	}
+	.hfoot {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		margin-top: 6px;
+	}
+	.badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12.5px;
+	}
+	.badge.ok {
+		color: var(--ok);
+	}
+	.badge.bad {
+		color: var(--bad-text);
+		max-width: 60%;
+		line-height: 1.3;
+	}
+	.have {
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.ihead {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+	.rows {
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--well);
+		overflow: hidden;
+	}
+	.irow {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 14px;
+		border-bottom: 1px solid var(--rule);
+		min-height: 60px;
+		flex-wrap: wrap;
+	}
+	.irow:last-child {
+		border-bottom: 0;
+	}
+	.iwho {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.iwho strong {
+		font-weight: 500;
+	}
+	.irt {
+		display: flex;
+		gap: 6px;
+	}
+	.audit-intro {
+		max-width: 62ch;
+	}
+	.finds {
+		display: grid;
+		gap: 10px;
+		max-width: 760px;
+	}
+	.finds li {
+		padding: 12px 16px;
+		border: 1px solid var(--rule);
+		border-left: 3px solid var(--warn-text);
+		border-radius: var(--r-ctl);
+		background: var(--card);
+		display: grid;
+		gap: 4px;
+	}
+	.finds li[data-sev='bad'] {
+		border-left-color: var(--bad);
+	}
+	.fh {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	[data-sev='bad'] .fh {
+		color: var(--bad-text);
+	}
+	[data-sev='warn'] .fh {
+		color: var(--warn-text);
+	}
+	.fh strong {
+		color: var(--text);
+		font-weight: 500;
+	}
+</style>

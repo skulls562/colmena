@@ -1,0 +1,239 @@
+# Servidor de Minecraft (Java): vanilla, con plugins o con mods.
+#
+# El paso provider averigua la versión, descarga el servidor y su Java de las fuentes oficiales y
+# decide cómo arrancarlo (ver docs/PLANTILLAS.md e internal/mc). Colmena no incluye ni reparte
+# archivos de Mojang ni de nadie: los descarga cada equipo.
+# No es un producto oficial de Minecraft; no está aprobado por Mojang ni Microsoft ni asociado a ellos.
+schema: 1
+id: minecraft-java
+version: 1.1.0
+name: Minecraft (Java)
+description: Servidor de Minecraft Java, oficial, con plugins o con mods.
+cover: minecraft-java
+category: minecraft
+
+variables:
+  - key: software
+    label: Software
+    description: Vanilla es el oficial; Paper, Purpur y Folia usan plugins; Fabric, Quilt, Forge y NeoForge, mods.
+    type: enum
+    options: [vanilla, paper, purpur, folia, fabric, quilt, forge, neoforge]
+    default: paper
+    required: true
+  - key: mc_version
+    label: Versión de Minecraft
+    description: Una concreta, como 1.21.11, o «latest» para la estable más nueva al crear el servidor.
+    type: string
+    pattern: 'latest|\d{1,3}(\.\d{1,3}){1,2}'
+    default: latest
+    required: true
+  - key: loader_version
+    label: Versión del cargador de mods
+    description: Solo con Fabric, Quilt, Forge o NeoForge. Vacía usa la estable más nueva; un modpack fija la suya.
+    type: string
+    pattern: '[0-9A-Za-z][0-9A-Za-z._+-]{0,40}'
+  - key: eula_accepted
+    label: Acepto el EULA de Minecraft
+    description: "Condiciones de uso de Mojang: https://aka.ms/MinecraftEULA"
+    type: bool
+    accept: true
+  - key: motd
+    label: Mensaje de bienvenida
+    description: Lo que se lee en la lista de servidores. Admite colores con §.
+    type: string
+    default: Un servidor de Colmena
+    max: 200
+  - key: max_players
+    label: Jugadores máximos
+    type: int
+    default: 20
+    required: true
+    min: 1
+    max: 1000
+  - key: difficulty
+    label: Dificultad
+    type: enum
+    options: [peaceful, easy, normal, hard]
+    default: normal
+  - key: gamemode
+    label: Modo de juego
+    type: enum
+    options: [survival, creative, adventure, spectator]
+    default: survival
+  - key: online_mode
+    label: Comprobar cuentas de Minecraft
+    description: Apagado, cualquiera puede entrar con el nombre de otro, también con el de un operador.
+    type: bool
+    default: true
+  - key: ram_mb
+    label: Memoria para el juego (MB)
+    description: Java usa además unos 500 MB o una cuarta parte más, lo que sea mayor.
+    type: int
+    default: 2048
+    required: true
+    min: 512
+    max: 262144
+  - key: jvm_profile
+    label: Opciones de arranque
+    description: Las recomendadas se ajustan solas a la memoria y a la versión de Java.
+    type: enum
+    options: [recommended, advanced]
+    default: recommended
+  - key: jvm_args
+    label: Opciones avanzadas de Java
+    description: Solo con el perfil avanzado, separadas por espacios. La memoria se cambia en su ajuste.
+    type: string
+    pattern: '-[^\s]+( +-[^\s]+)*'
+    max: 500
+
+ports:
+  - {key: game, label: Puerto del juego, protocol: tcp, default: 25565}
+
+# Sin límite propio: la memoria la fija ram_mb.
+limits: {ram_mb: 0, cpu_percent: 0}
+# Un servidor que se cae suele volver a caerse por lo mismo: reintentar es decisión del usuario.
+restart: {enabled: false, max_attempts: 3, delay_s: 15}
+
+start:
+  default:
+    provider: minecraft-server
+
+# Cada línea empieza por la hora y el nivel, con un formato por familia:
+#   Vanilla, Fabric:   [12:34:56] [Server thread/INFO]: ...
+#   Paper y derivados: [12:34:56 INFO]: ...
+#   Forge, NeoForge:   [24dic.2026 12:34:56.789] [Server thread/INFO] [net.minecraft.x/]: ...
+# Desde 26.3, Paper pone «System chat: » delante de los avisos del juego.
+# Los patrones van pegados a ese principio para que nadie los imite desde el chat.
+console:
+  ready: '^(?:\[[^\]]*\] ?){1,3}: Done \([\d.,]+s\)!'
+  join: '^(?:\[[^\]]*\] ?){1,3}: (?:System chat: )?(?P<player>[A-Za-z0-9_.]{1,32})(?: \(formerly known as [^)]*\))? joined the game$'
+  leave: '^(?:\[[^\]]*\] ?){1,3}: (?:System chat: )?(?P<player>[A-Za-z0-9_.]{1,32}) left the game$'
+  chat: '^(?:\[[^\]]*\] ?){1,3}: (?:\[Not Secure\] )?<(?P<player>[^>]{1,64})> (?P<message>.*)$'
+  metrics:
+    # Respuesta a «list».
+    - '^(?:\[[^\]]*\] ?){1,3}: (?:System chat: )?There are (?P<players>\d+)(?: of a max(?: of)? |/)(?P<players_max>\d+) players online'
+  level: '^(?:\[[^\]]*\] )?\[(?:[^\]]*[/ ])?(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\]'
+  levels: {TRACE: debug, DEBUG: debug, INFO: info, WARN: warn, ERROR: error, FATAL: error}
+  max_players: "{{vars.max_players}}"
+
+stop:
+  command: stop
+  timeout_s: 60
+
+install:
+  - provider:
+      name: minecraft-server
+      software: "{{vars.software}}"
+      mc_version: "{{vars.mc_version}}"
+      loader_version: "{{vars.loader_version}}"
+      eula: "{{vars.eula_accepted}}"
+      port: "{{ports.game}}"
+      ram_mb: "{{vars.ram_mb}}"
+      jvm_profile: "{{vars.jvm_profile}}"
+      jvm_args: "{{vars.jvm_args}}"
+      motd: "{{vars.motd}}"
+      max_players: "{{vars.max_players}}"
+      difficulty: "{{vars.difficulty}}"
+      gamemode: "{{vars.gamemode}}"
+      online_mode: "{{vars.online_mode}}"
+
+commands:
+  - key: say
+    label: Anunciar en el chat
+    command: "say {text}"
+    params:
+      - {key: text, label: Mensaje, type: string, required: true, max: 200}
+  - {key: save_all, label: Guardar el mundo, command: save-all}
+  - {key: list, label: Contar jugadores, command: list}
+  - key: time
+    label: Cambiar la hora
+    command: "time set {value}"
+    params:
+      - {key: value, label: Hora, type: enum, options: [day, noon, night, midnight], required: true}
+  - key: weather
+    label: Cambiar el tiempo
+    command: "weather {value}"
+    params:
+      - {key: value, label: Tiempo, type: enum, options: [clear, rain, thunder], required: true}
+  - key: difficulty
+    label: Cambiar la dificultad
+    command: "difficulty {value}"
+    params:
+      - {key: value, label: Dificultad, type: enum, options: [peaceful, easy, normal, hard], required: true}
+  - key: gamemode
+    label: Cambiar el modo de un jugador
+    command: "gamemode {value} {player}"
+    params:
+      - {key: value, label: Modo, type: enum, options: [survival, creative, adventure, spectator], required: true}
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - key: op
+    label: Hacer operador
+    command: "op {player}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - key: deop
+    label: Quitar de operador
+    command: "deop {player}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - key: kick
+    label: Expulsar
+    command: "kick {player} {reason}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+      - {key: reason, label: Motivo, type: string, max: 100}
+  - key: ban
+    label: Vetar
+    command: "ban {player} {reason}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+      - {key: reason, label: Motivo, type: string, max: 100}
+  - key: pardon
+    label: Quitar el veto
+    command: "pardon {player}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - key: whitelist_add
+    label: Añadir a la lista blanca
+    command: "whitelist add {player}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - key: whitelist_remove
+    label: Quitar de la lista blanca
+    command: "whitelist remove {player}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  - {key: whitelist_on, label: Encender la lista blanca, command: whitelist on}
+  - {key: whitelist_off, label: Apagar la lista blanca, command: whitelist off}
+  - key: tp
+    label: Llevar a un jugador con otro
+    command: "tp {player} {target}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+      - {key: target, label: Destino, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+  # La misma lista corta que el catálogo de acciones de la interfaz (internal/mc/players).
+  - key: give
+    label: Dar objetos a un jugador
+    command: "give {player} {item} {count}"
+    params:
+      - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
+      - key: item
+        label: Objeto
+        type: enum
+        options: ["minecraft:bread", "minecraft:cooked_beef", "minecraft:torch", "minecraft:oak_log", "minecraft:cobblestone", "minecraft:iron_ingot", "minecraft:iron_pickaxe", "minecraft:shield", "minecraft:white_bed"]
+        required: true
+      - {key: count, label: Cantidad, type: int, required: true, min: 1, max: 64}
+
+backup:
+  format: tar.zst
+  # session.lock lo tiene cogido el juego y lo vuelve a crear; lo demás se regenera solo.
+  exclude: [session.lock, "logs/**", "cache/**", ".fabric/**"]
+  # Se deja de guardar mientras se copia, para que el mundo no cambie a mitad.
+  before:
+    - {command: save-off}
+    # Folia no tiene este comando: la copia sale enseguida y con un aviso. Mejor hacerla apagado.
+    - command: save-all flush
+      wait: ': Saved the (?:game|world)$'
+      fail: ': Unknown (?:or incomplete )?command'
+      timeout_s: 120
+  after: [save-on]

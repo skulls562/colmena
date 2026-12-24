@@ -1,0 +1,83 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	let {
+		open = $bindable(false),
+		label,
+		onclose,
+		children,
+		align = 'center',
+		wide = false
+	}: { open: boolean; label: string; onclose?: () => void; children: Snippet; align?: 'center' | 'top'; wide?: boolean } = $props();
+
+	let el: HTMLDialogElement;
+
+	$effect(() => {
+		if (!el) return;
+		if (open && !el.open) el.showModal();
+		if (!open && el.open) el.close();
+	});
+
+	function onBackdrop(e: MouseEvent) {
+		if (e.target === el) open = false;
+	}
+</script>
+
+<!-- <dialog> nativo: atrapa el foco y cierra con Esc sin código extra. -->
+<dialog
+	bind:this={el}
+	aria-label={label}
+	class:top={align === 'top'}
+	class:wide
+	onclose={() => {
+		open = false;
+		onclose?.();
+	}}
+	onclick={onBackdrop}
+>
+	{#if open}{@render children()}{/if}
+</dialog>
+
+<style>
+	dialog {
+		padding: 0;
+		border: 1px solid var(--edge);
+		border-radius: var(--r-frame);
+		background: var(--card);
+		color: var(--text);
+		width: min(480px, calc(100vw - 28px));
+		max-height: calc(100dvh - 40px);
+		overflow: auto;
+		box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+	}
+	dialog.wide {
+		width: min(760px, calc(100vw - 28px));
+	}
+	dialog.top {
+		margin-top: 12vh;
+		width: min(560px, calc(100vw - 28px));
+	}
+	/* Refero 96a95e41-7c23-4cf7-85fd-2485e62dbe26 – Linear: el fondo queda atenuado y borroso mientras el diálogo está abierto. */
+	dialog::backdrop {
+		background: rgba(4, 5, 8, 0.66);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
+	}
+	@media (prefers-reduced-transparency: reduce) {
+		dialog::backdrop {
+			backdrop-filter: none;
+			background: rgba(4, 5, 8, 0.86);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		dialog[open] {
+			animation: pop 150ms var(--ease);
+		}
+		@keyframes pop {
+			from {
+				opacity: 0;
+				transform: translateY(6px) scale(0.99);
+			}
+		}
+	}
+</style>

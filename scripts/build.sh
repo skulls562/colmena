@@ -1,0 +1,138 @@
+#!/bin/sh
+# Compila Colmena y deja en dist/ todo lo que se publica en una release:
+#   - binarios: Windows amd64, Linux amd64/arm64 y, si compilan, macOS arm64/amd64
+#   - la versión portable de Windows (zip)
+#   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
+#   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
+#   - con --paquetes, los .deb y .rpm (necesita nfpm)
+#   - SHA256SUMS con la huella de todo lo anterior
+#
+# Uso: scripts/build.sh [versión] [--paquetes]
+#   COLMENA_DIST=otra/carpeta   cambia dónde se deja la salida (por defecto dist/)
+#
+# Si web/build existe, la interfaz va incluida; si no, sale con la página de reserva.
+# El instalador de Windows (Inno Setup) solo se genera con scripts/build.ps1 -Instalador.
+set -eu
+cd "$(dirname "$0")/.."
+
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+
+version=0.1.0-dev
+paquetes=0
+for arg in "$@"; do
+	case $arg in
+		--paquetes) paquetes=1 ;;
+		-*) die "opción desconocida: $arg" ;;
+		*) version=$arg ;;
+	esac
+done
+case $version in *[!A-Za-z0-9.+-]* | '') die "versión no válida: $version" ;; esac
+
+dist=${COLMENA_DIST:-dist}
+[ -f web/build/index.html ] || echo "Aviso: no hay web/build; se incluye la página de reserva." >&2
+mkdir -p "$dist"
+produced=""
+add() { produced="$produced
+$1"; }
+
+sha256_of() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | cut -d ' ' -f 1
+	else
+		shasum -a 256 "$1" | cut -d ' ' -f 1
+	fi
+}
+
+# 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
+for target in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+	os=${target%/*} arch=${target#*/}
+	name=colmena-$os-$arch
+	[ "$os" = windows ] && name=$name.exe
+	log=$(mktemp)
+	if CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" \
+		-o "$dist/$name" ./cmd/colmena 2>"$log"; then
+		add "$name"
+		echo "$dist/$name"
+	elif [ "$os" = darwin ]; then
+		echo "Aviso: macOS ($arch) todavía no compila y se omite: $(head -n 1 "$log")" >&2
+		rm -f "$dist/$name"
+	else
+		cat "$log" >&2
+		rm -f "$log"
+		die "falló la compilación para $target"
+	fi
+	rm -f "$log"
+done
+
+# El relay solo se publica para servidores Linux.
+for arch in amd64 arm64; do
+	name=colmena-relay-linux-$arch
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dist/$name" ./cmd/colmena-relay ||
+		die "falló la compilación del relay para linux/$arch"
+	add "$name"
+	echo "$dist/$name"
+done
+
+# 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
+for f in packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/colmena.service \
+	packaging/windows/install.ps1 packaging/windows/uninstall.ps1 \
+	packaging/windows/integracion.ps1 packaging/windows/abrir-colmena.ps1 packaging/windows/colmena.ico; do
+	cp "$f" "$dist/$(basename "$f")"
+	add "$(basename "$f")"
+done
+cp packaging/relay/install.sh "$dist/install-relay.sh"
+cp packaging/relay/uninstall.sh "$dist/uninstall-relay.sh"
+cp packaging/relay/colmena-relay.service "$dist/colmena-relay.service"
+add install-relay.sh
+add uninstall-relay.sh
+add colmena-relay.service
+
+# 3. Versión portable de Windows.
+portable=colmena-$version-windows-amd64-portable
+stage=$(mktemp -d)
+mkdir "$stage/$portable"
+cp "$dist/colmena-windows-amd64.exe" "$stage/$portable/colmena.exe"
+cp packaging/windows/abrir-colmena.ps1 LICENSE THIRD_PARTY_LICENSES.md "$stage/$portable/"
+for f in Abrir-Colmena.cmd LEEME.txt; do # los .cmd y .txt de Windows llevan CRLF
+	sed 's/\r$//; s/$/\r/' "packaging/windows/portable/$f" >"$stage/$portable/$f"
+done
+rm -f "$dist/$portable.zip"
+zip_out=$(cd "$dist" && pwd)/$portable.zip
+if command -v zip >/dev/null 2>&1; then
+	(cd "$stage" && zip -qr -X "$zip_out" "$portable")
+elif command -v python3 >/dev/null 2>&1; then
+	(cd "$stage" && python3 -m zipfile -c "$zip_out" "$portable")
+else
+	die "falta «zip» (o python3) para crear la versión portable"
+fi
+rm -rf "$stage"
+add "$portable.zip"
+echo "$dist/$portable.zip"
+
+# 4. Paquetes .deb y .rpm.
+if [ "$paquetes" -eq 1 ]; then
+	command -v nfpm >/dev/null 2>&1 || die "falta nfpm (https://nfpm.goreleaser.com/install/); instálalo o quita --paquetes"
+	pkgdir=$(mktemp -d)
+	# Nombres con guion (no «~»): GitHub cambia algunos signos al subir un archivo y SHA256SUMS dejaría de coincidir.
+	for arch in amd64 arm64; do
+		case $arch in amd64) rpmarch=x86_64 ;; arm64) rpmarch=aarch64 ;; esac
+		for target in "colmena_${version}_$arch.deb" "colmena-$version.$rpmarch.rpm"; do
+			fmt=${target##*.}
+			COLMENA_DIST=$dist VERSION=$version GOARCH=$arch nfpm package -f packaging/linux/nfpm.yaml -p "$fmt" -t "$pkgdir/$target" >/dev/null
+		done
+	done
+	for f in "$pkgdir"/*; do
+		cp "$f" "$dist/$(basename "$f")"
+		add "$(basename "$f")"
+		echo "$dist/$(basename "$f")"
+	done
+	rm -rf "$pkgdir"
+fi
+
+# 5. Huellas SHA-256 («huella  nombre», como sha256sum -c).
+sums=$dist/SHA256SUMS
+: >"$sums"
+printf '%s\n' "$produced" | sed '/^$/d' | LC_ALL=C sort | while IFS= read -r name; do
+	printf '%s  %s\n' "$(sha256_of "$dist/$name")" "$name" >>"$sums"
+done
+echo "$sums"

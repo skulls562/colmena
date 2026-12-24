@@ -1,0 +1,39 @@
+{
+ "id": 31,
+ "name": "ViaVersion",
+ "namespace": {
+  "owner": "ViaVersion",
+  "slug": "ViaVersion"
+ },
+ "stats": {
+  "views": 1277256,
+  "downloads": 551647,
+  "recentViews": 51751,
+  "recentDownloads": 17557,
+  "stars": 480,
+  "watchers": 276
+ },
+ "description": "Allow newer Java Edition versions to connect, why lose players after a Minecraft update?",
+ "settings": {
+  "tags": [
+   "SUPPORTS_FOLIA"
+  ]
+ },
+ "supportedPlatforms": {
+  "PAPER": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ],
+  "WATERFALL": [
+   "1.18",
+   "1.19",
+   "1.20"
+  ],
+  "VELOCITY": [
+   "4.3.1",
+   "4.4.0",
+   "4.4.1"
+  ]
+ }
+}

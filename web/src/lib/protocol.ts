@@ -1,0 +1,56 @@
+import { fromApiTask } from './model';
+import type { InstanceState, LogLevel, ServerMessage } from './types';
+
+const STATES: readonly InstanceState[] = ['stopped', 'starting', 'running', 'stopping', 'crashed'];
+const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error', 'chat', 'command', 'system'];
+
+export function normalizeLevel(raw: unknown): LogLevel {
+	const v = String(raw ?? '').toLowerCase();
+	if (v === 'warning') return 'warn';
+	if (v === 'err' || v === 'fatal' || v === 'severe') return 'error';
+	if (v === 'trace') return 'debug';
+	return (LEVELS as readonly string[]).includes(v) ? (v as LogLevel) : 'info';
+}
+
+/** Deduce el nivel de una línea de texto crudo, p. ej. «[12:00:01 WARN]: ...» (formato de Minecraft). */
+export function inferLevel(text: string): LogLevel {
+	const m = /^\[[^\]]*?\b(TRACE|DEBUG|INFO|WARN|WARNING|ERROR|SEVERE|FATAL)\b[^\]]*\]/i.exec(text);
+	return m ? normalizeLevel(m[1]) : 'info';
+}
+
+const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+/** Convierte un mensaje del WebSocket en uno tipado. Devuelve null si no se entiende (nunca lanza). */
+export function parseServerMessage(data: string, now: () => number = Date.now): ServerMessage | null {
+	let obj: unknown;
+	try {
+		obj = JSON.parse(data);
+	} catch {
+		// Texto plano: se muestra como línea en vez de perderlo.
+		return data.trim() ? { type: 'line', ts: now(), level: inferLevel(data), text: data } : null;
+	}
+	if (!obj || typeof obj !== 'object') return null;
+	const o = obj as Record<string, unknown>;
+	switch (o.type) {
+		case 'line':
+			if (typeof o.text !== 'string') return null;
+			return { type: 'line', ts: num(o.ts, now()), level: o.level ? normalizeLevel(o.level) : inferLevel(o.text), text: o.text };
+		case 'state':
+			return (STATES as readonly unknown[]).includes(o.state) ? { type: 'state', state: o.state as InstanceState } : null;
+		case 'metrics':
+			return {
+				type: 'metrics',
+				cpu: num(o.cpu),
+				ram_mb: num(o.ram_mb),
+				ram_max_mb: num(o.ram_max_mb),
+				players: num(o.players),
+				players_max: num(o.players_max)
+			};
+		case 'error':
+			return typeof o.message === 'string' ? { type: 'error', code: typeof o.code === 'string' ? o.code : '', message: o.message } : null;
+		case 'task':
+			return o.task && typeof o.task === 'object' ? { type: 'task', task: fromApiTask(o.task as Record<string, unknown>) } : null;
+		default:
+			return null;
+	}
+}

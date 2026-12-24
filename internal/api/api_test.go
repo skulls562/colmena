@@ -1,0 +1,807 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/skulls562/colmena/internal/auth"
+	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/gate"
+	"github.com/skulls562/colmena/internal/install"
+	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/mc/library"
+	"github.com/skulls562/colmena/internal/mc/mctest"
+	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/schedule"
+	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
+	"github.com/skulls562/colmena/internal/template"
+	"github.com/skulls562/colmena/internal/testgame"
+	"github.com/skulls562/colmena/internal/tunnel"
+	"github.com/skulls562/colmena/templates"
+)
+
+func TestMain(m *testing.M) {
+	isolate.MaybeRunHelper()
+	testgame.MaybeRun()
+	maybeRunFakeInstaller()
+	maybeRunFakeJava()
+	os.Exit(m.Run())
+}
+
+const (
+	password = "una clave larga"
+	patience = 15 * time.Second
+)
+
+var ctx = context.Background()
+
+type harness struct {
+	t      *testing.T
+	api    *Server
+	server *httptest.Server
+	stop   context.CancelFunc
+	log    *safeBuffer
+	// mc son las fuentes de Minecraft de mentira y javas, los Java que se encuentran.
+	mc    *mctest.Fake
+	javas []string
+	// port es el del último servidor de Minecraft creado con paper.
+	port int
+}
+
+// safeBuffer es un registro que se puede leer mientras el servidor escribe.
+type safeBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *safeBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *safeBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func setup(t *testing.T, publicURL string) *harness {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(filepath.Join(dir, "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := template.LoadCatalog(templates.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iso, err := isolate.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, _ := os.Executable()
+	var logs safeBuffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h := &harness{t: t, log: &logs, mc: mctest.New(t)}
+	installer := install.New(h.mc.Client(), "Colmena/prueba")
+	minecraft := server.New(server.Options{
+		DataDir: dir, UserAgent: "Colmena/prueba", Installer: installer, Isolator: iso, HTTP: h.mc.Client(),
+		JavaHomes: func() []string { return h.javas },
+	})
+	guard := gate.New(gate.Options{Store: db, Log: log, ListenHost: "127.0.0.1"})
+	m, err := instance.NewManager(ctx, instance.Options{
+		Doors: Doors(guard),
+		Store: db, Catalog: catalog, Isolator: iso, Installer: installer, Log: log, DataDir: dir, Exe: exe,
+		SampleEvery: 50 * time.Millisecond, StoreEvery: 100 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var public *url.URL
+	if publicURL != "" {
+		public, _ = url.Parse(publicURL)
+	}
+	accounts, err := auth.New(db, bytes.Repeat([]byte{1}, 32), auth.Params{MemoryKB: 64, Time: 1, Threads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop, err := library.New(ctx, library.Options{DataDir: dir, UserAgent: "Colmena/prueba", Fetcher: installer, Settings: db, Sealer: accounts, HTTP: h.mc.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	audit := func(user, action, target, detail string, err error) {
+		Audit(db, log, "", user, action, target, detail, err)
+	}
+	tasks := task.NewRunner(log, m.PublishTask)
+	backups, err := backup.New(backup.Options{Store: db, Manager: m, Tasks: tasks, Log: log, Dir: filepath.Join(dir, "copias"), Audit: audit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := schedule.New(schedule.Options{Store: db, Log: log, Audit: audit,
+		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db}}})
+	m.Observe(engine.Handle)
+	access, err := NewAccess(ctx, guard, m, tunnel.Options{Store: db, Sealer: accounts, Log: log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, cancel := context.WithCancel(ctx)
+	s, err := New(Options{
+		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Schedules: engine, MaxUpload: 4 << 20, Access: access,
+		Store: db, Catalog: catalog, Log: log, Version: "prueba", PublicURL: public, Context: c,
+		UI: fstest.MapFS{
+			"index.html":        {Data: []byte("<html><script>\r\nlet a=1\r\n</script><script src=x.js></script></html>")},
+			"_app/a.js":         {Data: []byte("x")},
+			"carpeta.d/dentro":  {Data: []byte("x")},
+			"_app/fuente.woff2": {Data: []byte("x")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sessionCheck = 100 * time.Millisecond
+	h.api, h.server, h.stop = s, httptest.NewServer(s), cancel
+	t.Cleanup(func() {
+		cancel()
+		down, done := context.WithTimeout(ctx, patience)
+		defer done()
+		engine.Shutdown()
+		tasks.Shutdown()
+		access.Tunnel.Stop()
+		m.Shutdown(down)
+		guard.Shutdown(down)
+		h.server.Close()
+		db.Close()
+	})
+	return h
+}
+
+// client es un navegador simulado con su propia cookie.
+type client struct {
+	h      *harness
+	cookie string
+}
+
+type reply struct {
+	status int
+	header http.Header
+	body   string
+}
+
+func (r reply) into(t *testing.T, v any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.body), v); err != nil {
+		t.Fatalf("%v en %s", err, r.body)
+	}
+}
+
+func (r reply) code() string {
+	var e struct{ Error apiError }
+	_ = json.Unmarshal([]byte(r.body), &e)
+	return e.Error.Code
+}
+
+func (c *client) request(method, path, body string, edit func(*http.Request)) reply {
+	c.h.t.Helper()
+	req, err := http.NewRequest(method, c.h.server.URL+path, strings.NewReader(body))
+	if err != nil {
+		c.h.t.Fatal(err)
+	}
+	req.Header.Set("Origin", c.h.server.URL)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.cookie != "" {
+		req.Header.Set("Cookie", cookieName+"="+c.cookie)
+	}
+	if edit != nil {
+		edit(req)
+	}
+	resp, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		c.h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	for _, ck := range resp.Cookies() {
+		if ck.Name == cookieName {
+			c.cookie = ck.Value
+		}
+	}
+	return reply{resp.StatusCode, resp.Header, string(data)}
+}
+
+func (c *client) do(method, path, body string) reply {
+	c.h.t.Helper()
+	return c.request(method, path, body, nil)
+}
+
+func (c *client) want(status int, method, path, body string) reply {
+	c.h.t.Helper()
+	r := c.do(method, path, body)
+	if r.status != status {
+		c.h.t.Fatalf("%s %s = %d %s; quería %d", method, path, r.status, r.body, status)
+	}
+	return r
+}
+
+func creds(user, pass string) string {
+	b, _ := json.Marshal(map[string]string{"username": user, "password": pass})
+	return string(b)
+}
+
+// setupBody lleva el código que se mostraría en la terminal.
+func (h *harness) setupBody(user, pass string) string {
+	b, _ := json.Marshal(map[string]string{"username": user, "password": pass, "setup_code": h.api.Auth.NewSetupCode()})
+	return string(b)
+}
+
+// admin crea el primer administrador y devuelve su sesión.
+func (h *harness) admin() *client {
+	h.t.Helper()
+	c := &client{h: h}
+	c.want(201, "POST", "/api/setup", h.setupBody("admin", password))
+	return c
+}
+
+// member crea una cuenta con un rol y entra con ella.
+func (h *harness) member(admin *client, name string, role store.Role) *client {
+	h.t.Helper()
+	admin.want(201, "POST", "/api/users", `{"username":"`+name+`","password":"`+password+`","role":"`+string(role)+`"}`)
+	c := &client{h: h}
+	c.want(200, "POST", "/api/login", creds(name, password))
+	return c
+}
+
+func (c *client) instance() string {
+	c.h.t.Helper()
+	var v instance.View
+	c.want(201, "POST", "/api/instances", `{"name":"Mundo","template":"testgame","variables":{"bots":0,"token":"supersecreto"}}`).into(c.h.t, &v)
+	c.until(v.ID, func(v instance.View) bool { return v.Install.Status == instance.InstallReady })
+	return v.ID
+}
+
+func (c *client) until(id string, cond func(instance.View) bool) instance.View {
+	c.h.t.Helper()
+	deadline := time.Now().Add(patience)
+	for {
+		var v instance.View
+		c.want(200, "GET", "/api/instances/"+id, "").into(c.h.t, &v)
+		if cond(v) {
+			return v
+		}
+		if time.Now().After(deadline) {
+			c.h.t.Fatalf("no llegó: %+v", v)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (c *client) state(id string, s instance.State) instance.View {
+	c.h.t.Helper()
+	return c.until(id, func(v instance.View) bool { return v.State == s })
+}
+
+func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/API.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[access]string{public: "público", anySession: "sesión", viewer: "viewer", operator: "operator", admin: "admin"}
+	for _, r := range routes {
+		found := false
+		for line := range strings.Lines(string(doc)) {
+			cells := strings.Split(line, "|")
+			if len(cells) < 4 {
+				continue
+			}
+			path, _, _ := strings.Cut(strings.Trim(strings.TrimSpace(cells[1]), "`"), "?")
+			if path == r.method+" "+r.path {
+				found = true
+				if !strings.HasPrefix(strings.TrimSpace(cells[2]), names[r.access]) {
+					t.Errorf("%s %s: la documentación dice rol %q", r.method, r.path, cells[2])
+				}
+			}
+		}
+		if !found {
+			t.Errorf("docs/API.md no documenta %s %s", r.method, r.path)
+		}
+	}
+}
+
+func TestEveryRouteEnforcesItsRole(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	clients := map[store.Role]*client{
+		"": {h: h}, store.RoleViewer: h.member(adm, "mira", store.RoleViewer), store.RoleOperator: h.member(adm, "opera", store.RoleOperator),
+	}
+	for _, rt := range routes {
+		if rt.access == public || rt.access == anySession {
+			continue
+		}
+		path := strings.Replace(rt.path, "{id}", "noexiste00", 1)
+		for role, c := range clients {
+			r := c.do(rt.method, path, "")
+			switch {
+			case role == "" && r.status != 401:
+				t.Errorf("%s %s sin sesión = %d", rt.method, path, r.status)
+			case role != "" && !role.AtLeast(requiredRole[rt.access]) && (r.status != 403 || r.code() != "forbidden"):
+				t.Errorf("%s %s como %s = %d %s", rt.method, path, role, r.status, r.body)
+			case role != "" && role.AtLeast(requiredRole[rt.access]) && (r.status == 403 || r.status == 401):
+				t.Errorf("%s %s como %s debía permitirse: %d", rt.method, path, role, r.status)
+			}
+		}
+	}
+	(&client{h: h}).want(401, "POST", "/api/logout", "")
+}
+
+func TestSetupLoginLogout(t *testing.T) {
+	h := setup(t, "")
+	c := &client{h: h}
+	if r := c.want(200, "GET", "/api/health", ""); !strings.Contains(r.body, `"setup_required":true`) || !strings.Contains(r.body, `"version":"prueba"`) {
+		t.Error(r.body)
+	}
+	if r := c.want(400, "POST", "/api/setup", h.setupBody("admin", "corta")); !strings.Contains(r.body, `"field":"password"`) {
+		t.Error(r.body)
+	}
+	r := c.want(201, "POST", "/api/setup", h.setupBody("Admin", password))
+	set := r.header.Get("Set-Cookie")
+	for _, want := range []string{"HttpOnly", "SameSite=Strict", "Path=/", "Max-Age="} {
+		if !strings.Contains(set, want) {
+			t.Errorf("a la cookie le falta %s: %s", want, set)
+		}
+	}
+	if strings.Contains(r.body, "hash") || strings.Contains(r.body, "argon2") {
+		t.Errorf("la respuesta filtra la huella: %s", r.body)
+	}
+	if r := (&client{h: h}).want(409, "POST", "/api/setup", h.setupBody("otro", password)); r.code() != "conflict" {
+		t.Error(r.body)
+	}
+	if r := c.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"role":"admin"`) || r.header.Get("Cache-Control") != "no-store" {
+		t.Error(r.body)
+	}
+	old := c.cookie
+	if r := c.want(204, "POST", "/api/logout", ""); !strings.Contains(r.header.Get("Set-Cookie"), "Max-Age=0") {
+		t.Error("debe borrar la cookie")
+	}
+	c.cookie = old
+	c.want(401, "GET", "/api/me", "")
+	other := &client{h: h}
+	bad := other.want(401, "POST", "/api/login", creds("admin", "contraseña mala"))
+	unknown := other.want(401, "POST", "/api/login", creds("nadie", "contraseña mala"))
+	if bad.body != unknown.body {
+		t.Error("la respuesta revela si el usuario existe")
+	}
+	other.want(200, "POST", "/api/login", creds("admin", password))
+	other.want(200, "GET", "/api/me", "")
+}
+
+func TestLoginLimit(t *testing.T) {
+	h := setup(t, "")
+	h.admin()
+	c := &client{h: h}
+	for range 5 {
+		c.want(401, "POST", "/api/login", creds("admin", "contraseña mala"))
+	}
+	if r := c.want(429, "POST", "/api/login", creds("admin", password)); r.header.Get("Retry-After") == "" || r.code() != "too_many_requests" {
+		t.Errorf("%v %s", r.header, r.body)
+	}
+	entries, err := h.api.Store.Audit(ctx, 100)
+	if err != nil || len(entries) != 6 {
+		t.Errorf("los intentos bloqueados no deben llenar la auditoría: %d entradas, %v", len(entries), err)
+	}
+}
+
+// TestSetupNeedsTheCode cubre el caso que antes quedaba abierto: detrás de un proxy, un
+// desconocido podía crear el primer administrador.
+func TestSetupNeedsTheCode(t *testing.T) {
+	h := setup(t, "")
+	code := h.api.Auth.NewSetupCode()
+	c := &client{h: h}
+	for _, body := range []string{creds("admin", password), `{"username":"admin","password":"` + password + `","setup_code":"AAAA-AAAA-AAAA"}`} {
+		if r := c.want(403, "POST", "/api/setup", body); r.code() != "setup_code_invalid" || strings.Contains(r.body, code) {
+			t.Errorf("%s", r.body)
+		}
+	}
+	if strings.Contains(c.want(200, "GET", "/api/health", "").body, code) {
+		t.Error("el código se enseña por la red")
+	}
+	for range 5 {
+		c.do("POST", "/api/setup", creds("admin", password))
+	}
+	if r := c.do("POST", "/api/setup", creds("admin", password)); r.status != 429 {
+		t.Errorf("sin límite de intentos: %d", r.status)
+	}
+}
+
+func TestHostAndOriginChecks(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	host := strings.TrimPrefix(h.server.URL, "http://")
+	_, port, _ := strings.Cut(host, ":")
+	hosts := map[string]int{"evil.example": 421, "127.0.0.1.evil.example:" + port: 421, "localhost:" + port: 200, "[::1]:" + port: 200, "192.168.1.5": 200}
+	for name, want := range hosts {
+		if r := c.request("GET", "/api/me", "", func(r *http.Request) { r.Host = name }); r.status != want {
+			t.Errorf("Host %q = %d; quería %d", name, r.status, want)
+		}
+	}
+	origins := map[string]int{"": 403, "null": 403, "http://evil.example": 403, "http://127.0.0.1:1": 403, "file://" + host: 403, "http://" + host + ".evil.example": 403, h.server.URL: 204}
+	for origin, want := range origins {
+		clone := &client{h: h}
+		clone.want(200, "POST", "/api/login", creds("admin", password))
+		r := clone.request("POST", "/api/logout", "", func(r *http.Request) {
+			r.Header.Del("Origin")
+			if origin != "" {
+				r.Header.Set("Origin", origin)
+			}
+		})
+		if r.status != want {
+			t.Errorf("Origin %q = %d; quería %d", origin, r.status, want)
+		}
+	}
+	// La lectura normal no necesita Origin.
+	if r := c.request("GET", "/api/me", "", func(r *http.Request) { r.Header.Del("Origin") }); r.status != 200 {
+		t.Errorf("GET sin Origin = %d", r.status)
+	}
+}
+
+func TestBehindAProxy(t *testing.T) {
+	h := setup(t, "https://juegos.example")
+	c := &client{h: h}
+	via := func(r *http.Request) { r.Host = "juegos.example"; r.Header.Set("Origin", "https://juegos.example") }
+	// Con el código sí se puede configurar desde fuera.
+	if r := c.request("POST", "/api/setup", h.setupBody("admin", password), via); r.status != 201 {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	r := c.request("POST", "/api/login", creds("admin", password), via)
+	if r.status != 200 || !strings.Contains(r.header.Get("Set-Cookie"), "Secure") {
+		t.Errorf("%d %s", r.status, r.header.Get("Set-Cookie"))
+	}
+	if r := c.request("POST", "/api/logout", "", func(r *http.Request) { via(r); r.Header.Set("Origin", "http://juegos.example") }); r.status != 403 {
+		t.Errorf("Origin sin HTTPS = %d", r.status)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	cases := []struct {
+		trust                bool
+		remote, header, want string
+	}{
+		{false, "127.0.0.1:1", "8.8.8.8", "127.0.0.1"},
+		{true, "127.0.0.1:1", "1.1.1.1, 8.8.8.8", "8.8.8.8"},
+		{true, "127.0.0.1:1", "", "127.0.0.1"},
+		{true, "127.0.0.1:1", "8.8.8.8, basura", "127.0.0.1"},
+		{true, "192.168.1.9:1", "8.8.8.8", "192.168.1.9"},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.remote
+		r.Header.Set("X-Forwarded-For", c.header)
+		if got := (&Server{Options: Options{TrustProxy: c.trust}}).clientIP(r); got != c.want {
+			t.Errorf("%+v: %s", c, got)
+		}
+	}
+}
+
+func TestBodiesAreStrict(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	cases := []struct {
+		body, code, field string
+		status            int
+	}{
+		{`{`, "invalid_request", "", 400},
+		{`[]`, "invalid_request", "", 400},
+		{`{"name":"a"} {}`, "invalid_request", "", 400},
+		{`{"name":5}`, "invalid_request", "name", 400},
+		{`{"dir":"C:/"}`, "invalid_request", "dir", 400},
+		{`{"command":"rm"}`, "invalid_request", "command", 400},
+		{`{"name":"a","template":"testgame","ports":{"game":1}}`, "invalid_request", "ports.game", 400},
+		{`{"name":"a","template":"testgame","variables":{"motd":{"a":1}}}`, "invalid_request", "variables.motd", 400},
+		{`{"name":"` + strings.Repeat("a", maxBody) + `"}`, "too_large", "", 413},
+	}
+	for _, x := range cases {
+		r := c.do("POST", "/api/instances", x.body)
+		var e struct{ Error apiError }
+		r.into(t, &e)
+		if r.status != x.status || e.Error.Code != x.code || e.Error.Field != x.field || e.Error.Message == "" {
+			t.Errorf("%.60s = %d %s", x.body, r.status, r.body)
+		}
+	}
+	if r := c.request("POST", "/api/instances", `{}`, func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }); r.status != 415 {
+		t.Errorf("text/plain = %d", r.status)
+	}
+	if r := c.want(404, "GET", "/api/nada", ""); r.code() != "not_found" {
+		t.Error(r.body)
+	}
+	for _, id := range []string{"..", "%2e%2e%2f%2e%2e", "..%5c..", "a%00b"} {
+		if r := c.do("GET", "/api/instances/"+id, ""); r.status == 200 && strings.Contains(r.header.Get("Content-Type"), "json") {
+			t.Errorf("id %q = %d %s", id, r.status, r.body)
+		}
+	}
+}
+
+func TestInstanceFlow(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	if r := c.want(200, "GET", "/api/instances", ""); strings.TrimSpace(r.body) != "[]" {
+		t.Error(r.body)
+	}
+	r := c.want(200, "GET", "/api/templates", "")
+	for _, want := range []string{`"id":"testgame"`, `"supported":true`, `"type":"secret"`, `"max_attempts":3`} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("falta %s en %s", want, r.body)
+		}
+	}
+	if strings.Contains(r.body, "sys.colmena") {
+		t.Error("las plantillas no deben mostrar el comando")
+	}
+	id := c.instance()
+	path := "/api/instances/" + id
+	view := h.member(c, "mira", store.RoleViewer)
+	raw := view.want(200, "GET", path, "").body
+	for _, leak := range []string{"supersecreto", `"dir"`} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("un viewer ve %s: %s", leak, raw)
+		}
+	}
+	for _, want := range []string{`"metrics":null`, `"exit_code":null`, `"players":[]`, `"warnings":[]`, `"secrets_set":["token"]`, `"category":"demo"`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("falta %s en %s", want, raw)
+		}
+	}
+	if !strings.Contains(c.want(200, "GET", path, "").body, `"dir"`) {
+		t.Error("un admin debe ver la carpeta")
+	}
+	c.want(200, "PATCH", path, `{"name":"Otro","variables":{"token":"nuevosecreto","max_players":3}}`)
+
+	c.want(202, "POST", path+"/start", "")
+	c.want(409, "POST", path+"/start", "")
+	c.want(409, "DELETE", path, "")
+	c.state(id, instance.StateRunning)
+	c.until(id, func(v instance.View) bool { return v.Metrics != nil && v.Metrics.RAMMB > 0 })
+	time.Sleep(250 * time.Millisecond)
+	c.want(202, "POST", path+"/restart", "")
+	c.state(id, instance.StateRunning)
+	c.want(202, "POST", path+"/stop", "")
+	c.state(id, instance.StateStopped)
+	c.want(202, "POST", path+"/install", "")
+	c.until(id, func(v instance.View) bool { return v.Install.Status == instance.InstallReady })
+
+	for _, rng := range []string{"", "?range=24h", "?range=7d"} {
+		var m struct {
+			Range  string
+			StepS  int `json:"step_s"`
+			Points []store.MetricPoint
+		}
+		c.want(200, "GET", path+"/metrics"+rng, "").into(t, &m)
+		if len(m.Points) == 0 || m.StepS == 0 || m.Range == "" {
+			t.Errorf("métricas %s: %+v", rng, m)
+		}
+	}
+	c.want(400, "GET", path+"/metrics?range=1y", "")
+	c.want(404, "GET", "/api/instances/noexiste00/metrics", "")
+
+	c.want(204, "DELETE", path, "")
+	c.want(404, "GET", path, "")
+
+	audit := c.want(200, "GET", "/api/audit?limit=500", "").body
+	for _, want := range []string{"setup", "user.create", "instance.create", "instance.update", "instance.start", "instance.restart", "instance.stop", "instance.install", "instance.delete", "variables.token"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("la auditoría no tiene %s", want)
+		}
+	}
+	for _, secret := range []string{"supersecreto", "nuevosecreto", password, c.cookie} {
+		if strings.Contains(audit, secret) || strings.Contains(h.log.String(), secret) {
+			t.Errorf("%q quedó registrado", secret)
+		}
+	}
+	for _, bad := range []string{"0", "501", "x"} {
+		c.want(400, "GET", "/api/audit?limit="+bad, "")
+	}
+}
+
+func TestUsersFlow(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	ana := h.member(c, "ana", store.RoleViewer)
+	var users []userView
+	c.want(200, "GET", "/api/users", "").into(t, &users)
+	if len(users) != 2 {
+		t.Fatalf("%+v", users)
+	}
+	me, other := "/api/users/"+users[0].ID, "/api/users/"+users[1].ID
+	c.want(409, "POST", "/api/users", `{"username":"ana","password":"`+password+`","role":"viewer"}`)
+	c.want(400, "POST", "/api/users", `{"username":"leo","password":"`+password+`","role":"dios"}`)
+	const proof = `"admin_password":"` + password + `"`
+	c.want(200, "PATCH", other, `{"role":"operator","password":"otra clave larga",`+proof+`}`)
+	ana.want(401, "GET", "/api/me", "") // sus sesiones se cierran
+	ana.want(200, "POST", "/api/login", creds("ana", "otra clave larga"))
+	c.want(409, "PATCH", me, `{"role":"viewer",`+proof+`}`)
+	c.want(409, "PATCH", me, `{"password":"otra clave larga"}`) // sin pedir la actual, no
+	c.want(409, "DELETE", me+"/totp", "{}")
+	c.want(409, "DELETE", me, "")
+	c.want(204, "DELETE", other, "")
+	c.want(404, "DELETE", other, "")
+	ana.want(401, "GET", "/api/me", "")
+	if audit := c.want(200, "GET", "/api/audit", "").body; !strings.Contains(audit, "rol operator, contraseña") || strings.Contains(audit, "otra clave") {
+		t.Error(audit)
+	}
+}
+
+// Crear administradores, cambiar roles o contraseñas y quitar el segundo factor de otro pide la
+// contraseña de quien actúa: una sesión robada no basta para dejarse una puerta abierta.
+func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	ana := h.member(c, "ana", store.RoleViewer)
+	var users []userView
+	c.want(200, "GET", "/api/users", "").into(t, &users)
+	other := "/api/users/" + users[1].ID
+	const proof = `"admin_password":"` + password + `"`
+	newAdmin := `{"username":"jefe","password":"` + password + `","role":"admin"`
+	for _, body := range []string{`{"role":"operator"}`, `{"role":"operator","admin_password":"mala mala mala"}`, `{"role":"operator","admin_password":""}`} {
+		if r := c.want(400, "PATCH", other, body); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
+			t.Errorf("%s: %s", body, r.body)
+		}
+	}
+	if r := c.want(400, "POST", "/api/users", newAdmin+"}"); !strings.Contains(r.body, `"field":"admin_password"`) {
+		t.Error(r.body)
+	}
+	c.want(404, "PATCH", "/api/users/nadie", `{"role":"viewer",`+proof+`}`)
+	if r := c.want(200, "GET", "/api/users", ""); strings.Contains(r.body, `"jefe"`) || strings.Contains(r.body, `"operator"`) {
+		t.Errorf("una petición sin prueba cambió algo: %s", r.body)
+	}
+	ana.want(200, "GET", "/api/me", "") // y no cerró su sesión
+
+	c.want(201, "POST", "/api/users", newAdmin+","+proof+"}")
+	c.want(200, "PATCH", other, `{"role":"operator",`+proof+`}`)
+	c.want(400, "PATCH", other, `{"password":"otra clave larga"}`) // con otra contraseña se entra en esa cuenta
+	c.want(400, "DELETE", other+"/totp", "{}")
+
+	audit := c.want(200, "GET", "/api/audit", "").body
+	for _, want := range []string{"user.create", "user.update", "falta la contraseña o el código de quien actúa"} {
+		if !strings.Contains(audit, want) {
+			t.Errorf("la auditoría no tiene %q: %s", want, audit)
+		}
+	}
+	if strings.Contains(audit, "mala mala") || strings.Contains(audit, password) {
+		t.Error("la contraseña quedó en la auditoría")
+	}
+}
+
+// Poner otra contraseña a una cuenta es quedarse con ella: también pide la de quien actúa.
+func TestChangingAnotherPasswordNeedsTheActorsPassword(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	ana := h.member(c, "ana", store.RoleViewer)
+	var users []userView
+	c.want(200, "GET", "/api/users", "").into(t, &users)
+	other := "/api/users/" + users[1].ID
+	const next = "otra clave larga"
+	good := body(m{"password": next, "admin_password": password})
+
+	for _, in := range []m{{}, {"admin_password": ""}, {"admin_password": "mala mala mala"}, {"admin_password": next}} {
+		in["password"] = next
+		if r := c.want(400, "PATCH", other, body(in)); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
+			t.Errorf("%v: %s", in, r.body)
+		}
+	}
+	ana.want(200, "GET", "/api/me", "") // nada cambió
+	ana.want(401, "POST", "/api/login", creds("ana", next))
+	ana.want(403, "PATCH", other, good)
+	c.want(404, "PATCH", "/api/users/nadie", good)
+
+	// Con la prueba, un error de la contraseña nueva se marca en su propio campo.
+	if r := c.want(400, "PATCH", other, body(m{"password": "corta", "admin_password": password})); !strings.Contains(r.body, `"field":"password"`) {
+		t.Error(r.body)
+	}
+	c.want(200, "PATCH", other, good)
+	ana.want(401, "GET", "/api/me", "")
+	ana.want(401, "POST", "/api/login", creds("ana", password))
+	ana.want(200, "POST", "/api/login", creds("ana", next))
+
+	// Los intentos comparten el límite del inicio de sesión.
+	for range 5 {
+		c.want(400, "PATCH", other, body(m{"password": password, "admin_password": "mala mala mala"}))
+	}
+	if r := c.want(429, "PATCH", other, body(m{"password": password, "admin_password": password})); r.header.Get("Retry-After") == "" || r.code() != "too_many_requests" {
+		t.Errorf("%v %s", r.header, r.body)
+	}
+	ana.want(200, "GET", "/api/me", "")
+
+	entries, err := h.api.Store.Audit(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, done := 0, 0
+	for _, e := range entries {
+		if e.Action != "user.update" {
+			continue
+		}
+		if e.User != "admin" || e.Target != "ana" || strings.Contains(e.Detail, next) || strings.Contains(e.Detail, "mala") {
+			t.Errorf("%+v", e)
+		}
+		if e.OK {
+			done++
+		} else {
+			failed++
+		}
+	}
+	if failed != 9 || done != 1 { // el intento bloqueado no se anota
+		t.Errorf("auditoría: %d fallos y %d cambios", failed, done)
+	}
+}
+
+func TestUnknownLoginNamesAreNotRecorded(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	(&client{h: h}).want(401, "POST", "/api/login", creds("miclavesecreta", "x"))
+	if audit := c.want(200, "GET", "/api/audit", "").body; strings.Contains(audit, "miclavesecreta") || !strings.Contains(audit, "(desconocido)") {
+		t.Error(audit)
+	}
+}
+
+func TestUI(t *testing.T) {
+	h := setup(t, "")
+	c := &client{h: h}
+	index := c.want(200, "GET", "/", "")
+	if !strings.Contains(index.body, "<html>") || index.header.Get("Cache-Control") != "no-cache" {
+		t.Errorf("%v", index.header)
+	}
+	csp := index.header.Get("Content-Security-Policy")
+	if strings.Count(csp, "sha256-") != 1 || strings.Contains(strings.Split(csp, ";")[1], "unsafe") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("CSP: %s", csp)
+	}
+	if index.header.Get("X-Content-Type-Options") != "nosniff" || index.header.Get("X-Frame-Options") != "DENY" {
+		t.Error("faltan encabezados de seguridad")
+	}
+	for _, path := range []string{"/instancias/abc", "/login", "/etc/passwd"} {
+		if r := c.do("GET", path, ""); r.body != index.body {
+			t.Errorf("%s no devuelve la interfaz: %d %s", path, r.status, r.body)
+		}
+	}
+	if r := c.want(200, "GET", "/_app/a.js", ""); !strings.HasPrefix(r.header.Get("Content-Type"), "text/javascript") {
+		t.Errorf("%v", r.header)
+	}
+	c.want(404, "GET", "/_app/falta.js", "")
+	c.want(404, "GET", "/carpeta.d", "")
+	c.want(405, "POST", "/", "")
+	if r := c.request("GET", "/", "", func(r *http.Request) { r.Header.Set("If-None-Match", index.header.Get("ETag")) }); r.status != 304 {
+		t.Errorf("con ETag = %d", r.status)
+	}
+	if _, err := newUI(fstest.MapFS{}); err == nil {
+		t.Error("una interfaz sin index.html debe fallar")
+	}
+}
+
+func TestPanicsBecomeCleanErrors(t *testing.T) {
+	h := setup(t, "")
+	boom := h.api.recoverPanics(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("detalle interno") }))
+	w := httptest.NewRecorder()
+	boom.ServeHTTP(w, httptest.NewRequest("GET", "/x", nil))
+	if w.Code != 500 || strings.Contains(w.Body.String(), "detalle") || !strings.Contains(h.log.String(), "detalle interno") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	h.api.writeError(w, io.ErrUnexpectedEOF)
+	if w.Code != 500 || strings.Contains(w.Body.String(), "EOF") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}

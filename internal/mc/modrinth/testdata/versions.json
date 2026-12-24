@@ -1,0 +1,161 @@
+[
+ {
+  "game_versions": [
+   "1.9",
+   "1.8.9",
+   "1.8.8",
+   "26.4-rc-1"
+  ],
+  "loaders": [
+   "folia",
+   "paper",
+   "velocity"
+  ],
+  "environment": "client_or_server",
+  "id": "mri85zRo",
+  "project_id": "TbHIxhx5",
+  "version_number": "4.2.2-SNAPSHOT+408",
+  "date_published": "2026-12-18T19:39:47.820937Z",
+  "version_type": "beta",
+  "files": [
+   {
+    "id": "qv9mttfa",
+    "hashes": {
+     "sha1": "0175d64c4784155aea1d2f292371a38734aa8543",
+     "sha512": "e4bf9c899790f90c3ae683e7737ac6e954e10ac5a9162a1e84823a750811d8fa54feed57731dfe94f3ade9b01b089fa13c91f6b8738b4d99e3b572d5140244ac"
+    },
+    "url": "https://cdn.modrinth.com/data/TbHIxhx5/versions/mri85zRo/ViaRewind-4.2.2-SNAPSHOT.jar",
+    "filename": "ViaRewind-4.2.2-SNAPSHOT.jar",
+    "primary": true,
+    "size": 470429,
+    "file_type": null
+   }
+  ],
+  "dependencies": [
+   {
+    "version_id": null,
+    "project_id": "YlKdE5VK",
+    "file_name": null,
+    "dependency_type": "optional"
+   },
+   {
+    "version_id": null,
+    "project_id": "P1OZGk5p",
+    "file_name": null,
+    "dependency_type": "required"
+   },
+   {
+    "version_id": null,
+    "project_id": "NpvuJQoq",
+    "file_name": null,
+    "dependency_type": "required"
+   }
+  ]
+ },
+ {
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1",
+   "26.4-rc-1"
+  ],
+  "loaders": [
+   "folia",
+   "paper",
+   "velocity"
+  ],
+  "environment": "client_or_server",
+  "id": "y6v93a85",
+  "project_id": "NpvuJQoq",
+  "version_number": "5.13.3-SNAPSHOT+693",
+  "date_published": "2026-12-23T12:23:11.862406Z",
+  "version_type": "beta",
+  "files": [
+   {
+    "id": "bM4nhGCZ",
+    "hashes": {
+     "sha1": "6dc746cb94fc6bda1739889312f0d12278deaa4c",
+     "sha512": "7891fd623e7028e9f8d4a8a93ae083163a81e5066adc55d60626860ab0909749e28e7a2fd01b29ccd41d82853f8c4ee1d0c37b5d8242a3cf0b8daa2fa950a470"
+    },
+    "url": "https://cdn.modrinth.com/data/NpvuJQoq/versions/y6v93a85/ViaBackwards-5.13.3-SNAPSHOT.jar",
+    "filename": "ViaBackwards-5.13.3-SNAPSHOT.jar",
+    "primary": true,
+    "size": 1447095,
+    "file_type": null
+   }
+  ],
+  "dependencies": [
+   {
+    "version_id": null,
+    "project_id": "YlKdE5VK",
+    "file_name": null,
+    "dependency_type": "optional"
+   },
+   {
+    "version_id": null,
+    "project_id": "TbHIxhx5",
+    "file_name": null,
+    "dependency_type": "optional"
+   },
+   {
+    "version_id": null,
+    "project_id": "P1OZGk5p",
+    "file_name": null,
+    "dependency_type": "required"
+   }
+  ]
+ },
+ {
+  "game_versions": [
+   "26.3",
+   "26.4",
+   "26.4.1",
+   "26.4-rc-1"
+  ],
+  "loaders": [
+   "folia",
+   "paper",
+   "velocity"
+  ],
+  "environment": "client_or_server",
+  "id": "P9tEU4or",
+  "project_id": "P1OZGk5p",
+  "version_number": "5.13.3-SNAPSHOT+1180",
+  "date_published": "2026-12-23T13:37:07.817397Z",
+  "version_type": "beta",
+  "files": [
+   {
+    "id": "rPDK2DKO",
+    "hashes": {
+     "sha512": "15651e73b6cd7047f040c44ad419460df9fb30da6c4d5d2fe52f95fb17e6310f0252ab76a89410ba938b2a4f0439f24b9ec235a0451bf97ba5884a5d4047560c",
+     "sha1": "82f4dcc93784126be8166ba1e2f120d162c37026"
+    },
+    "url": "https://cdn.modrinth.com/data/P1OZGk5p/versions/P9tEU4or/ViaVersion-5.13.3-SNAPSHOT.jar",
+    "filename": "ViaVersion-5.13.3-SNAPSHOT.jar",
+    "primary": true,
+    "size": 6631262,
+    "file_type": null
+   }
+  ],
+  "dependencies": [
+   {
+    "version_id": null,
+    "project_id": "YlKdE5VK",
+    "file_name": null,
+    "dependency_type": "optional"
+   },
+   {
+    "version_id": null,
+    "project_id": "TbHIxhx5",
+    "file_name": null,
+    "dependency_type": "optional"
+   },
+   {
+    "version_id": null,
+    "project_id": "NpvuJQoq",
+    "file_name": null,
+    "dependency_type": "optional"
+   }
+  ]
+ }
+]

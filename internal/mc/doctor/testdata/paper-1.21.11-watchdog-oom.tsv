@@ -1,0 +1,43 @@
+error	[09:45:38 ERROR]: --- DO NOT REPORT THIS TO PAPER - THIS IS NOT A BUG OR A CRASH ---
+error	[09:45:38 ERROR]: ------------------------------
+error	[09:45:42 ERROR]: ------------------------------
+error	[09:45:42 ERROR]: The server has stopped responding! This is (probably) not a Paper bug.
+error	[09:45:42 ERROR]: If you see a plugin in the Server thread dump below, then please report it to that author
+error	[09:45:42 ERROR]: 	 *Especially* if it looks like HTTP or MySQL operations are occurring
+error	[09:45:42 ERROR]: If you see a world save or edit, then it means you did far more than your server can handle at once
+error	[09:45:42 ERROR]: 	 If this is the case, consider increasing timeout-time in spigot.yml but note that this will replace the crash with LARGE lag spikes
+error	[09:45:42 ERROR]: If you are unsure or still think this is a Paper bug, please report this to https://github.com/PaperMC/Paper/issues
+error	[09:45:42 ERROR]: Be sure to include ALL relevant console errors and Minecraft crash reports
+error	[09:45:42 ERROR]: Paper version: 1.21.11-133-55000b1 (MC: 1.21.11)
+error	[09:45:42 ERROR]: ------------------------------
+error	[09:45:42 ERROR]: Server thread dump (Look for plugins here before reporting to Paper!):
+error	[09:45:42 ERROR]: [ChunkTaskScheduler] Chunk wait task info below:
+error	[09:45:42 ERROR]: [ChunkTaskScheduler] Chunk wait: [( 2,39) in 'world']
+error	[09:45:42 ERROR]: [ChunkTaskScheduler] Chunk holder: NewChunkHolder{world=world, chunkX=2, chunkZ=39, entityChunkFromDisk=false, lastChunkCompletion={chunk_class=net.minecraft.world.level.chunk.ProtoChunk,status=minecraft:initialize_light}, currentGenStatus=minecraft:initialize_light, requestedGenStatus=minecraft:full, generationTask=null, generationTaskStatus=null, priority=BLOCKING, priorityLocked=false, neighbourRequestedPriority=null, effective_priority=BLOCKING, oldTicketLevel=31, currentTicketLevel=31, totalNeighboursUsingThisChunk=21, fullNeighbourChunksLoadedBitset=3247335, currentChunkStatus=INACCESSIBLE, pendingChunkStatus=INACCESSIBLE, is_unload_safe=ticket_level, killed=false}
+error	[09:45:42 ERROR]: [ChunkTaskScheduler] Writing chunk information dump to .\debug\chunks-2026-12-24_09.45.42.txt
+error	[09:45:47 ERROR]: [ChunkTaskScheduler] Failed to dump chunk information to file .\debug\chunks-2026-12-24_09.45.42.txt
+info	java.lang.OutOfMemoryError: Java heap space
+info		at java.base/java.util.Arrays.copyOf(Arrays.java:3541) ~[?:?]
+info		at java.base/java.lang.AbstractStringBuilder.ensureCapacityInternal(AbstractStringBuilder.java:242) ~[?:?]
+info		at java.base/java.lang.AbstractStringBuilder.append(AbstractStringBuilder.java:811) ~[?:?]
+info		at java.base/java.lang.StringBuffer.append(StringBuffer.java:425) ~[?:?]
+info		at java.base/java.io.StringWriter.write(StringWriter.java:79) ~[?:?]
+info		at com.google.gson.stream.JsonWriter.closeScope(JsonWriter.java:469) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.stream.JsonWriter.endObject(JsonWriter.java:442) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:165) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:163) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:155) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:163) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:163) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:155) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:163) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.bind.JsonElementTypeAdapter.write(JsonElementTypeAdapter.java:35) ~[gson-2.13.2.jar:?]
+info		at com.google.gson.internal.Streams.write(Streams.java:68) ~[gson-2.13.2.jar:?]
+info		at ca.spottedleaf.moonrise.common.util.JsonUtil.writeJson(JsonUtil.java:20) ~[paper-1.21.11.jar:1.21.11-133-55000b1]
+info		at ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler.dumpAllChunkLoadInfo(ChunkTaskScheduler.java:1047) ~[paper-1.21.11.jar:1.21.11-133-55000b1]
+info		at io.papermc.paper.FeatureHooks.dumpAllChunkLoadInfo(FeatureHooks.java:103) ~[paper-1.21.11.jar:1.21.11-133-55000b1]
+info		at org.spigotmc.WatchdogThread.run(WatchdogThread.java:111) ~[paper-1.21.11.jar:1.21.11-133-55000b1]
+error	[09:45:47 ERROR]: ------------------------------
+error	[09:45:47 ERROR]: Current Thread: Server thread
+error	[09:45:47 ERROR]: 	PID: 69 | Suspended: false | Native: false | State: TIMED_WAITING
+info	[09:45:49 INFO]: Stopping server

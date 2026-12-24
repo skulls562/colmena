@@ -1,0 +1,311 @@
+# Instalación
+
+Colmena es un solo programa (`colmena`) con su interfaz web dentro. No necesita Docker, ni base de datos aparte, ni
+Node. Tres formas de tenerlo, según tu caso:
+
+| Si quieres... | Usa... |
+|---|---|
+| Usarlo en tu PC con Windows, con un clic | [Instalador de Windows](#windows) |
+| Probarlo sin instalar nada (ni ser administrador) | [Versión portable](#versión-portable-windows) |
+| Tenerlo en un servidor Linux, siempre encendido | [Linux](#linux) |
+
+> **Estado:** Colmena está en alfa (v0.1.0-alpha); no se ha probado con jugadores reales ni en un VPS. Los archivos que se describen aquí se generan con los scripts de
+> `scripts/` y se publican en la página de *Releases* del proyecto cuando hay una versión. Mientras no haya release,
+> puedes [compilarlo tú](#compilar-desde-el-código).
+
+## Antes de empezar
+
+- **Windows 10 u 11 de 64 bits**, o **Linux amd64/arm64** (con systemd para el servicio; sin systemd también corre,
+  a mano). macOS compila pero es **experimental**: sin límites de RAM ni CPU, sin instalador ni paquetes, y sin
+  probar en un Mac real (ver [Compilar desde el código](#compilar-desde-el-código)).
+- Un navegador moderno. Colmena se abre en `http://127.0.0.1:8420`.
+- Los servidores de cada juego los descarga cada plantilla al crear la instancia (con su huella SHA-256 comprobada);
+  Colmena nunca incluye juegos.
+
+### Comprobar que la descarga es auténtica
+
+Cada release trae un archivo `SHA256SUMS` con la huella de todo lo demás. Los scripts de instalación lo comprueban
+solos; si descargas a mano, compruébalo tú:
+
+```powershell
+# Windows (PowerShell)
+(Get-FileHash .\colmena-0.1.0-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
+# compara con la línea del mismo archivo en SHA256SUMS
+```
+
+```sh
+# Linux
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+Esto detecta una descarga dañada o alterada en el camino. No protege si alguien se hiciera con el propio repositorio de
+releases: el binario todavía no va firmado (ver [SEGURIDAD.md](SEGURIDAD.md)).
+
+## Windows
+
+### Instalador
+
+1. Descarga `colmena-<versión>-windows-amd64-setup.exe` de la release.
+2. Ábrelo. Windows SmartScreen puede avisar de «editor desconocido» porque el instalador aún no está firmado con un
+   certificado de código: es esperable. Elige *Más información → Ejecutar de todos modos* solo si comprobaste la huella.
+3. Elige **para todos los usuarios** (pide administrador; instala en *Archivos de programa*) o **solo para mí** (sin
+   administrador; instala en `%LOCALAPPDATA%\Programs\Colmena`).
+4. Opciones del asistente:
+   - *Iniciar Colmena al abrir sesión*: crea una **tarea programada** que lo arranca (oculto) cuando entras a Windows. No
+     es un servicio de Windows: el programa todavía no implementa ese protocolo. Si tu cuenta no puede crear la tarea,
+     el instalador usa un acceso directo en la carpeta *Inicio*.
+   - *Permitir acceso desde la red local* (solo con administrador): Colmena escucha en toda la red y se crea una regla
+     del Firewall solo para redes privadas y solo para la subred local. Léelo antes en
+     [Abrirlo a la red local](#abrirlo-a-la-red-local-con-seguridad).
+5. Abre **Abrir Colmena** desde el menú Inicio. Si Colmena no estaba en marcha, el acceso directo la arranca y abre el
+   navegador en `http://127.0.0.1:8420`.
+
+Para desinstalar usa *Configuración → Aplicaciones*. **No borra tus datos** (servidores, mundos, cuentas) salvo que
+contestes que sí a la pregunta del final. En un desinstalado silencioso, solo se borran con el parámetro `/BORRARDATOS`.
+
+### Sin el instalador: `install.ps1`
+
+Hace lo mismo desde PowerShell, sin ser administrador (descarga, comprueba la huella y copia los archivos):
+
+```powershell
+irm https://github.com/skulls562/colmena/releases/latest/download/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1            # solo para ti
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Inicio    # además, inicia con Windows
+```
+
+Otras opciones: `-Version 0.1.0`, `-Destino C:\ruta`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
+administrador). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
+(añade `-BorrarDatos` si también quieres borrar tus datos; pregunta antes).
+
+### Versión portable (Windows)
+
+1. Descarga `colmena-<versión>-windows-amd64-portable.zip` y descomprímelo donde quieras (no en *Archivos de programa*:
+   Colmena necesita escribir al lado).
+2. Doble clic en **`Abrir-Colmena.cmd`**. Arranca Colmena oculta y abre el navegador.
+3. Tus datos quedan en la carpeta `datos\` de al lado de `colmena.exe`. Para mudarte de PC, cierra Colmena y copia la carpeta
+   entera.
+
+Para cerrarla, para tus servidores desde el panel y termina el proceso `colmena` en el Administrador de tareas. Ojo: si
+la cierras a la fuerza con servidores encendidos, Windows los cierra de golpe (sin guardar el mundo).
+
+## Linux
+
+### Una línea
+
+```sh
+curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
+```
+
+El script comprueba que la arquitectura sea amd64 o arm64, descarga el binario y `colmena.service` de la release,
+**verifica su SHA-256 contra `SHA256SUMS`** (si no coincide, no instala nada) y después:
+
+- instala `/usr/local/bin/colmena`,
+- crea el usuario de sistema `colmena` (sin shell ni contraseña) y la carpeta `/var/lib/colmena` (modo 0700),
+- instala y arranca la unidad systemd `colmena.service`, con reinicio automático y endurecida (`NoNewPrivileges`,
+  `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths=/var/lib/colmena`...),
+- deja la configuración en `/etc/default/colmena`: por defecto **escucha solo en `127.0.0.1:8420`**.
+
+Variables opcionales: `COLMENA_VERSION=0.1.0` (una versión concreta), `COLMENA_LISTEN=...`, `COLMENA_NO_START=1`.
+¿Prefieres leerlo antes de ejecutarlo? Descárgalo, ábrelo y luego `sudo sh install.sh`.
+
+Si ya lo tienes, volver a ejecutar el script **actualiza** el programa y la unidad, y **respeta**
+`/etc/default/colmena` y tus datos (el servicio se reinicia y Colmena cierra con calma los servidores de juego).
+
+Estado y registros: `systemctl status colmena` y `journalctl -u colmena -f`.
+
+Desinstalar (conserva `/var/lib/colmena` y el usuario):
+
+```sh
+curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall.sh | sudo sh
+# y para borrar también los datos y el usuario (no se puede deshacer):
+curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall.sh | sudo sh -s -- --purge
+```
+
+### Paquetes .deb y .rpm
+
+La release incluye `colmena_<versión>_<arch>.deb` y `colmena-<versión>.<arch>.rpm` (`x86_64` o `aarch64`). Instalan el
+programa en `/usr/bin/colmena`, la misma unidad systemd y `/etc/default/colmena` (que no se pisa al actualizar):
+
+```sh
+sudo apt install ./colmena_0.1.0_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./colmena-0.1.0.x86_64.rpm     # Fedora, RHEL y derivados
+```
+
+Al quitar el paquete se detiene el servicio, pero **nunca** se borran `/var/lib/colmena` ni el usuario `colmena`.
+
+### Límites de RAM y CPU en Linux
+
+Colmena usa *cgroups v2* para limitar cada instancia. La unidad ya delega esa parte a Colmena (`Delegate=yes`). Si tu
+sistema usa cgroups v1 o no delega controladores, Colmena funciona igual pero lo avisa en la instancia («sin cgroups v2,
+los límites de RAM y CPU no se aplican»).
+
+## Primer arranque
+
+1. Al arrancar, Colmena muestra en su consola un **código de configuración inicial** (como `ab12-cd34-ef56`) y lo guarda
+   en `codigo-inicial.txt` dentro de la [carpeta de datos](#dónde-guarda-todo), por si la abriste desde un acceso directo
+   o como servicio y no ves ninguna ventana. En Linux con el servicio: `sudo cat /var/lib/colmena/codigo-inicial.txt`
+   (también sale en `journalctl -u colmena`).
+2. Abre `http://127.0.0.1:8420`. Verás «crear el primer administrador». Escribe el **código**, un usuario (3 a 32
+   caracteres: minúsculas, números, `.`, `_`, `-`) y una contraseña de **10 a 128 caracteres** (no puede ser igual al
+   usuario).
+3. Listo: entras directo y puedes crear tu primera instancia desde *Nueva instancia*.
+
+El código demuestra que quien configura tiene acceso al equipo, también si llega a través de una red o un proxy. Vale
+una vez: en cuanto existe el primer usuario, Colmena borra `codigo-inicial.txt` y deja de aceptarlo. Con el código
+equivocado responde `setup_code_invalid`, y hay límite de intentos. Si lo pierdes, reinicia Colmena: crea uno nuevo. Aun
+así, crea el administrador antes de abrirlo a la red.
+
+### Crear el administrador desde la terminal
+
+Útil en un servidor remoto, o cuando hay un proxy delante:
+
+```sh
+sudo -u colmena /usr/local/bin/colmena init --data /var/lib/colmena      # Linux con el servicio
+colmena init --username admin                                          # PC con Windows o Linux de escritorio
+```
+
+Pregunta la contraseña (sin mostrarla; la contraseña nunca va como opción para que no quede en el historial).
+
+### Contraseña olvidada
+
+```sh
+sudo -u colmena /usr/local/bin/colmena init --reset --username admin --data /var/lib/colmena
+```
+
+Cambia la contraseña de esa cuenta y cierra sus sesiones. Hay que hacerlo en el propio equipo: quien puede escribir en la
+carpeta de datos ya es dueño de Colmena.
+
+### Dónde guarda todo
+
+| Sistema | Carpeta de datos |
+|---|---|
+| Windows (instalador o `install.ps1`) | `%LOCALAPPDATA%\Colmena` |
+| Windows portable | `datos\` junto a `colmena.exe` |
+| Linux con el servicio | `/var/lib/colmena` |
+| Linux a mano | `$XDG_DATA_HOME/colmena` o `~/.local/share/colmena` |
+
+Se cambia con `--data <carpeta>`. Dentro hay: `codigo-inicial.txt` (solo mientras no hay usuarios), `colmena.db` (cuentas, instancias y registro de auditoría), `session.key`
+(clave que firma las sesiones; es secreta), `instances/` (una carpeta por servidor), `trash/` (instancias borradas, por si
+te arrepientes) y `templates/` (tus propias plantillas, ver [PLANTILLAS.md](PLANTILLAS.md)).
+**Haz copia de toda la carpeta** con Colmena parada para llevarte todo a otro equipo.
+
+## Abrirlo a la red local con seguridad
+
+Por defecto Colmena solo escucha en `127.0.0.1`: nadie más en tu red lo ve. Para abrirlo, indica dónde escuchar:
+
+```sh
+colmena serve --listen 0.0.0.0:8420          # toda la red; o una dirección concreta: --listen 192.168.1.20:8420
+```
+
+En Linux con el servicio, edita `/etc/default/colmena` (`COLMENA_LISTEN=0.0.0.0:8420`) y `sudo systemctl restart colmena`. En
+Windows, marca la opción del instalador o usa `install.ps1 -RedLocal`.
+
+Cosas que tienes que saber antes:
+
+1. **Va sin cifrar (HTTP).** Cualquiera en tu red que pueda ver el tráfico podría leer tu contraseña de acceso. Colmena
+   avisa de esto en su registro cada vez que arranca así. En una red doméstica de confianza es razonable; en una red
+   compartida (universidad, oficina, coworking) **no lo hagas**.
+2. **Crea el administrador primero.** Mientras no exista, el paso de configuración solo se abre con el código de
+   configuración inicial, que está en la consola de Colmena y en `codigo-inicial.txt`; aun así, así no hay ninguna duda.
+3. **Entra por la dirección IP**, p. ej. `http://192.168.1.20:8420`. Si entras por un nombre (`http://servidor:8420`)
+   Colmena responde `bad_host`: es una defensa contra ataques desde páginas web ajenas. Si quieres usar un nombre, ponlo
+   con `--public-url`.
+4. **Firewall.** En Linux abre el puerto solo a tu red (por ejemplo `sudo ufw allow from 192.168.1.0/24 to any port 8420`).
+   En Windows, la opción del instalador crea una regla solo para redes privadas y para la subred local. Los puertos de
+   los **juegos** son otros (los muestra cada instancia) y se abren aparte; en Windows verás el aviso normal del
+   Firewall la primera vez que cada juego escuche.
+5. **No lo expongas a Internet** (no reenvíes el puerto 8420 en el router). Si necesitas verlo desde fuera de casa,
+   usa una VPN (WireGuard, Tailscale), un túnel SSH (`ssh -L 8420:127.0.0.1:8420 usuario@servidor`) o un proxy con HTTPS.
+6. Hay límite de intentos de acceso (5 fallos por usuario y dirección cada 15 minutos) y todo queda en el registro de
+   auditoría, pero eso no sustituye lo anterior.
+
+## Detrás de un proxy con HTTPS
+
+Para publicarlo con un nombre y certificado (Caddy, nginx...): deja Colmena escuchando solo en local, y dile cuál es su
+dirección pública y que cree en el proxy de este mismo equipo:
+
+```sh
+colmena serve --listen 127.0.0.1:8420 --public-url https://juegos.ejemplo.com --trust-proxy
+```
+
+En Linux con el servicio, en `/etc/default/colmena`:
+
+```
+COLMENA_LISTEN=127.0.0.1:8420
+COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
+```
+
+- `--public-url` es la dirección que ve el navegador. Hace que Colmena acepte ese nombre en `Host`/`Origin`, marque la
+  cookie de sesión como `Secure` si es `https`. El alta del primer administrador por la web sigue pidiendo el código de
+  configuración inicial, pero lo más cómodo con un proxy es **crear el administrador antes con `colmena init`**.
+- `--trust-proxy` hace que Colmena crea el `X-Forwarded-For` que añade el proxy, **solo si el proxy está en este mismo
+  equipo**. Sirve para que el límite de intentos y la auditoría vean la IP real de cada persona y no la del proxy.
+  Nunca lo actives si Colmena es alcanzable directamente por otros equipos.
+- El proxy debe conservar el `Host` original y permitir **WebSocket** (la consola en vivo lo usa).
+
+Caddy (HTTPS automático):
+
+```
+juegos.ejemplo.com {
+    reverse_proxy 127.0.0.1:8420
+}
+```
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name juegos.ejemplo.com;
+    # ssl_certificate ...; ssl_certificate_key ...;
+
+    location / {
+        proxy_pass http://127.0.0.1:8420;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+## Actualizar
+
+- **Instalador de Windows:** ejecuta el instalador de la versión nueva encima. Si Colmena está abierta, te pedirá cerrarla.
+  Para tus servidores desde el panel antes.
+- **`install.ps1` / `install.sh`:** vuelve a ejecutarlos (`-Version`/`COLMENA_VERSION` para elegir versión).
+- **.deb / .rpm:** instala el paquete nuevo con `apt`/`dnf`.
+- **Portable:** cierra Colmena, reemplaza `colmena.exe` por el nuevo y conserva la carpeta `datos\`.
+
+Tus datos y cuentas se conservan en todos los casos. Haz una copia de la carpeta de datos antes de cambiar de versión.
+
+## Compilar desde el código
+
+Necesitas Go (la versión de `go.mod`) y, para incluir la interfaz, Node 20.19 o superior (se prueba con Node 24):
+
+```sh
+cd web && npm ci && npm run build && cd ..     # genera web/build (si lo omites, sale una página de reserva)
+sh scripts/build.sh 0.1.0                       # Linux/macOS/Git Bash
+scripts\build.ps1 -Version 0.1.0                # Windows
+```
+
+Deja en `dist/` los binarios, el zip portable, los scripts y `SHA256SUMS`. Opciones: `--paquetes` / `-Paquetes` (.deb y
+.rpm; necesita [nfpm](https://nfpm.goreleaser.com)) y `-Instalador` (solo Windows; necesita
+[Inno Setup 6](https://jrsoftware.org/isdl.php): `ISCC.exe` en el PATH o en su carpeta habitual).
+Los binarios de macOS (arm64 y amd64) también se compilan, pero son **experimentales**: el aislamiento de procesos solo
+agrupa y cierra el árbol, no limita RAM ni CPU (Colmena lo avisa en la instancia), y no hay instalador ni paquetes para
+ese sistema. Se comprueba que compilan y pasan `go vet`, pero aún no se han probado en un Mac real.
+
+## Problemas frecuentes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `no se pudo escuchar en 127.0.0.1:8420 (¿ya hay otro Colmena abierto?)` | El puerto está ocupado o Colmena ya está en marcha. Cierra la otra, o usa `--listen 127.0.0.1:8421`. Solo puede haber un Colmena por carpeta de datos. |
+| `setup_code_invalid` al crear el administrador | El código de configuración no es el que Colmena mostró. Míralo en su consola o en `codigo-inicial.txt` de la carpeta de datos; si lo perdiste, reinicia Colmena para tener uno nuevo, o usa `colmena init`. |
+| `bad_host` (421) | Entraste por un nombre que Colmena no conoce. Usa la IP o `--public-url`. |
+| `bad_origin` (403) | La petición viene de otro sitio o el proxy no conserva `Host`/`Origin`. Revisa el proxy. |
+| La consola en vivo no conecta detrás de un proxy | Falta permitir WebSocket (`Upgrade`/`Connection`) en el proxy. |
+| «sin cgroups v2, los límites de RAM y CPU no se aplican» | Tu sistema no delega cgroups a Colmena. El servicio systemd incluido sí los delega (`Delegate=yes`); si lo lanzas a mano, Colmena funciona sin esos límites. |
+| SmartScreen avisa en Windows | El instalador/ejecutable aún no está firmado. Comprueba su huella en `SHA256SUMS`. |

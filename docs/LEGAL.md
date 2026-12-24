@@ -1,0 +1,27 @@
+# Límites legales del proyecto
+
+- No se lee, descompila ni copia código de productos propietarios (por ejemplo AMP de CubeCoders).
+- No se copian sus textos, logos, nombres ni diseño. Solo se toman ideas generales de funciones.
+- Las plantillas de terceros solo se importan si su licencia lo permite (MIT, Apache-2.0), conservando su aviso
+  de copyright. Código GPL/AGPL no se copia.
+- SteamCMD y los binarios de los juegos los descarga cada usuario en su equipo; nunca se empaquetan aquí.
+- Las marcas de los juegos pertenecen a sus dueños.
+- **Minecraft** es una marca de Mojang Synergies AB. **Colmena no está afiliado a Mojang ni a Microsoft** y nunca redistribuye archivos de Mojang.
+- **Minecraft.** Colmena no es un producto oficial de Minecraft, no está aprobado por Mojang ni Microsoft ni asociado a ellos.
+  No incluye, modifica ni reparte archivos suyos: el servidor lo descarga cada equipo de los servidores de Mojang.
+- El **EULA de Minecraft** (https://aka.ms/MinecraftEULA) lo acepta cada usuario de forma expresa antes de instalar. Colmena
+  solo escribe `eula=true` después, y la interfaz debe enlazarlo junto a la casilla, sin marcarla de antemano.
+- Paper, Purpur, Folia, Fabric, Quilt, Forge y NeoForge son proyectos ajenos con sus propias licencias; también se
+  descargan de su origen. Sus instaladores oficiales se ejecutan sin modificar.
+- Los **plugins, mods y modpacks** son de sus autores, con sus licencias. Los descarga cada equipo de la tienda donde están publicados; Colmena no los aloja ni
+  los reparte. Si un autor no permite que otros programas descarguen su archivo (`allowModDistribution` en CurseForge), se respeta y lo baja el usuario a mano.
+- **CurseForge** se usa solo con la clave personal de cada usuario; Colmena no trae ninguna.
+- **Java** es Eclipse Temurin (GPLv2 con excepción Classpath), descargado de Adoptium por cada equipo con sus avisos de licencia.
+- Las opciones de arranque recomendadas parten de la guía pública de Aikar y PaperMC.
+- **Bibliotecas de terceros** del túnel: `yamux` (HashiCorp, MPL-2.0, sin modificar), `go-proxyproto` (Apache-2.0) y `golang.org/x/time` (BSD-3). Las tres son compatibles con MIT; al publicar ejecutables hay que
+  incluir sus avisos y decir dónde está el código de yamux (https://github.com/hashicorp/yamux).
+- **El relay** (`colmena-relay`) es avanzado y opcional: solo para quien ya tiene su propio servidor. Lo instala y lo administra cada quien, bajo su responsabilidad; el proyecto no ofrece ninguno. [RELAY.md](RELAY.md) trae plantillas de términos y privacidad, que no son asesoramiento legal.
+- **Playit.gg, Tailscale y ZeroTier** son servicios ajenos con sus propias condiciones: se mencionan como alternativas gratuitas, no se integran ni se reparten.
+- **Asistente de IA:** apagado de fábrica; cada persona conecta su propia clave (OpenAI-compatible o Anthropic) o un Ollama local y acepta las condiciones de ese proveedor. Colmena no incluye claves ni modelos.
+- **Licencias de dependencias:** ver [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+- Pendiente antes de publicar: que una persona lea el texto vigente del EULA y las normas de uso de cada fuente.

@@ -1,0 +1,194 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/skulls562/colmena/internal/auth"
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/store"
+)
+
+// errOwnAccount: por las rutas de usuarios no se pide la contraseña, así que una sesión robada
+// podría quedarse con la cuenta.
+var errOwnAccount = fault.Conflict("para tu propia cuenta usa las opciones de «mi cuenta», que piden tu contraseña")
+
+// recordAuth anota un cambio delicado de la propia cuenta, también si falló por la contraseña
+// o el código. Los intentos ya bloqueados no: llenarían la auditoría.
+func (s *Server) recordAuth(r *http.Request, action string, err error) {
+	var input *auth.InputError
+	detail := ""
+	if err != nil {
+		if !errors.As(err, &input) {
+			return
+		}
+		detail = input.Message
+	}
+	name := currentUser(r).Username
+	s.record(r, name, action, name, detail, err)
+}
+
+// adminProof es la prueba de identidad que piden las acciones delicadas sobre otras cuentas:
+// la contraseña actual de quien actúa y, si tiene verificación en dos pasos, un código.
+type adminProof struct {
+	AdminPassword string `json:"admin_password"`
+	AdminCode     string `json:"admin_code"`
+}
+
+// confirmActor comprueba la prueba del administrador que actúa. Un fallo de contraseña o de
+// código es un 400 con field admin_password o admin_code (nunca un 401: no es la sesión).
+// Lo que falla por esos motivos queda en la auditoría con la acción y la cuenta afectada.
+func (s *Server) confirmActor(r *http.Request, p adminProof, action, target string) error {
+	err := s.Auth.Reauth(r.Context(), s.clientIP(r), currentUser(r), p.AdminPassword, p.AdminCode)
+	var input *auth.InputError
+	if errors.As(err, &input) {
+		err = &auth.InputError{Field: "admin_" + input.Field, Message: input.Message}
+		s.audited(r, action, target, "falta la contraseña o el código de quien actúa, o son incorrectos", err)
+	}
+	return err
+}
+
+func (s *Server) sessionValue(r *http.Request) string {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Password    string `json:"password"`
+		NewPassword string `json:"new_password"`
+		Code        string `json:"code"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	cookie, err := s.Auth.ChangePassword(r.Context(), s.clientIP(r), currentUser(r), in.Password, in.NewPassword, in.Code)
+	s.recordAuth(r, "password.change", err)
+	if err != nil {
+		return err
+	}
+	s.setSession(w, r, cookie)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) beginTOTP(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Password string `json:"password"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	secret, address, err := s.Auth.BeginTOTP(r.Context(), s.clientIP(r), currentUser(r), in.Password)
+	s.recordAuth(r, "totp.begin", err)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]string{"secret": secret, "otpauth_url": address})
+	return nil
+}
+
+func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	codes, err := s.Auth.ConfirmTOTP(r.Context(), currentUser(r), s.sessionValue(r), in.Code)
+	s.recordAuth(r, "totp.enable", err)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
+	return nil
+}
+
+type reauthInput struct {
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+func (s *Server) disableTOTP(w http.ResponseWriter, r *http.Request) error {
+	var in reauthInput
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	err := s.Auth.DisableTOTP(r.Context(), s.clientIP(r), currentUser(r), s.sessionValue(r), in.Password, in.Code)
+	s.recordAuth(r, "totp.disable", err)
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) renewCodes(w http.ResponseWriter, r *http.Request) error {
+	var in reauthInput
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	codes, err := s.Auth.RenewRecoveryCodes(r.Context(), s.clientIP(r), currentUser(r), in.Password, in.Code)
+	s.recordAuth(r, "totp.codes", err)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
+	return nil
+}
+
+func (s *Server) resetTOTP(w http.ResponseWriter, r *http.Request) error {
+	var in adminProof
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if r.PathValue("id") == currentUser(r).ID {
+		return errOwnAccount
+	}
+	target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := s.confirmActor(r, in, "totp.reset", target.Username); err != nil {
+		return err
+	}
+	u, err := s.Auth.ResetTOTP(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	s.audited(r, "totp.reset", u.Username, "", nil)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type securitySettings struct {
+	TOTPRequiredRoles []store.Role `json:"totp_required_roles"`
+}
+
+func (s *Server) getSecurity(w http.ResponseWriter, _ *http.Request) error {
+	s.writeJSON(w, http.StatusOK, securitySettings{append([]store.Role{}, s.Auth.RequiredRoles()...)})
+	return nil
+}
+
+func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
+	var in securitySettings
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.TOTPRequiredRoles == nil {
+		return badRequest("totp_required_roles", "es obligatorio (usa [] para no exigirla)")
+	}
+	if err := s.Auth.SetRequiredRoles(r.Context(), currentUser(r), in.TOTPRequiredRoles); err != nil {
+		return err
+	}
+	names := []string{}
+	for _, role := range s.Auth.RequiredRoles() {
+		names = append(names, string(role))
+	}
+	s.audited(r, "settings.security", "", "verificación en dos pasos obligatoria: "+strings.Join(names, ", "), nil)
+	return s.getSecurity(w, r)
+}

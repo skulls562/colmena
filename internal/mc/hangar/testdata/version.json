@@ -1,0 +1,87 @@
+{
+ "createdAt": "2026-12-16T17:51:22.995159Z",
+ "id": 36442,
+ "projectId": 12,
+ "name": "5.13.2",
+ "visibility": "public",
+ "author": "kennytv",
+ "reviewState": "unreviewed",
+ "channel": {
+  "createdAt": "2022-12-23T20:47:00.590915Z",
+  "name": "Release",
+  "description": null,
+  "color": "#14b8a6",
+  "flags": [
+   "PINNED",
+   "FROZEN",
+   "SENDS_NOTIFICATIONS"
+  ]
+ },
+ "pinnedStatus": "CHANNEL",
+ "downloads": {
+  "PAPER": {
+   "fileInfo": {
+    "name": "ViaBackwards-5.13.2.jar",
+    "sizeBytes": 1442227,
+    "sha256Hash": "160582b694ceb3353bcaec726bab11570c52b5349e5dec457f2ce8263c00dc85"
+   },
+   "externalUrl": null,
+   "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.2/PAPER/ViaBackwards-5.13.2.jar"
+  },
+  "VELOCITY": {
+   "fileInfo": {
+    "name": "ViaBackwards-5.13.2.jar",
+    "sizeBytes": 1442227,
+    "sha256Hash": "160582b694ceb3353bcaec726bab11570c52b5349e5dec457f2ce8263c00dc85"
+   },
+   "externalUrl": null,
+   "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.2/PAPER/ViaBackwards-5.13.2.jar"
+  }
+ },
+ "pluginDependencies": {
+  "PAPER": [
+   {
+    "name": "ViaRewind",
+    "projectId": 112,
+    "required": false,
+    "externalUrl": null,
+    "platform": "PAPER"
+   },
+   {
+    "name": "ViaVersion",
+    "projectId": 31,
+    "required": true,
+    "externalUrl": null,
+    "platform": "PAPER"
+   }
+  ],
+  "VELOCITY": [
+   {
+    "name": "ViaRewind",
+    "projectId": 112,
+    "required": false,
+    "externalUrl": null,
+    "platform": "VELOCITY"
+   },
+   {
+    "name": "ViaVersion",
+    "projectId": 31,
+    "required": true,
+    "externalUrl": null,
+    "platform": "VELOCITY"
+   }
+  ]
+ },
+ "platformDependencies": {
+  "PAPER": [
+   "26.3",
+   "26.4",
+   "26.4.1"
+  ],
+  "VELOCITY": [
+   "4.3.1",
+   "4.4.0",
+   "4.4.1"
+  ]
+ }
+}

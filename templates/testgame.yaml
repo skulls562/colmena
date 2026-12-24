@@ -1,0 +1,108 @@
+# Plantilla de demostración: lanza el servidor falso que viene dentro de Colmena.
+# Sirve también como ejemplo comentado del formato (ver internal/template).
+schema: 1
+id: testgame
+version: 1.0.0
+name: Servidor de prueba
+description: Un servidor falso para probar Colmena sin descargar nada.
+cover: testgame
+category: demo
+
+variables:
+  - key: motd
+    label: Mensaje de bienvenida
+    type: string
+    default: Hola
+    max: 60
+  - key: max_players
+    label: Jugadores máximos
+    type: int
+    default: 8
+    required: true
+    min: 1
+    max: 100
+  - key: bots
+    label: Jugadores simulados
+    description: Entran, salen y hablan solos.
+    type: int
+    default: 3
+    min: 0
+    max: 8
+  - key: hang
+    label: Ignorar la orden de cierre
+    description: Para ver cómo Colmena fuerza el cierre al agotar el tiempo.
+    type: bool
+    default: false
+  - key: token
+    label: Token de mentira
+    description: Ejemplo de valor secreto; no se vuelve a mostrar.
+    type: secret
+    max: 64
+
+ports:
+  - {key: game, label: Puerto del juego, protocol: udp, default: 27500}
+
+limits: {ram_mb: 256, cpu_percent: 0}
+restart: {enabled: false, max_attempts: 3, delay_s: 5}
+
+start:
+  default:
+    command: "{{sys.colmena}}"
+    args:
+      - testgame
+      - "--port={{ports.game}}"
+      - "--max-players={{vars.max_players}}"
+      - "--bots={{vars.bots}}"
+      - "--motd={{vars.motd}}"
+      - "--hang={{vars.hang}}"
+      - "--token={{vars.token}}"
+
+console:
+  ready: 'Servidor listo en el puerto \d+'
+  join: '\] (?P<player>\S+) entró al mundo$'
+  leave: '\] (?P<player>\S+) salió del mundo$'
+  chat: '\] <(?P<player>[^>]+)> (?P<message>.+)$'
+  metrics:
+    - 'Jugadores: (?P<players>\d+)/(?P<players_max>\d+)'
+  level: '^\[[\d:]+\] \[(?P<level>[A-Z]+)\]'
+  levels: {DEBUG: debug, INFO: info, WARN: warn, ERROR: error}
+  max_players: "{{vars.max_players}}"
+
+stop:
+  command: stop
+  timeout_s: 10
+
+install:
+  - write:
+      dest: config/servidor.txt
+      each_start: true
+      content: |
+        nombre={{instance.name}}
+        puerto={{ports.game}}
+        jugadores={{vars.max_players}}
+
+# Únicos comandos que las tareas programadas pueden enviar.
+commands:
+  - key: say
+    label: Hablar en el chat
+    command: "say {text}"
+    params:
+      - {key: text, label: Mensaje, type: string, required: true, max: 200}
+  - key: save
+    label: Guardar el mundo
+    command: "save {text}"
+    params:
+      - {key: text, label: Nota, type: string, max: 60}
+  - key: join
+    label: Simular que entra alguien
+    command: "join {player}"
+    params:
+      - {key: player, label: Nombre, type: string, required: true, pattern: '[A-Za-z0-9_]{1,16}'}
+
+backup:
+  format: tar.zst
+  exclude: ["*.tmp", "cache/"]
+  # Con el juego encendido se guarda antes de copiar y se espera a que lo confirme.
+  before:
+    - {command: save copia, wait: '\] Mundo guardado$', timeout_s: 10}
+  after: [say Copia terminada]

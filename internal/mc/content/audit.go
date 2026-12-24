@@ -1,0 +1,325 @@
+package content
+
+import (
+	"cmp"
+	"context"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/files"
+	"github.com/skulls562/colmena/internal/mc/versions"
+)
+
+// Gravedad de un hallazgo.
+const (
+	Warn = "warn"
+	Bad  = "bad"
+)
+
+// Fix es lo que arreglaría un hallazgo con un botón.
+type Fix struct {
+	// Action es install, update o remove.
+	Action string `json:"action"`
+	Source string `json:"source"`
+	ID     string `json:"id"`
+}
+
+// Finding es un problema de lo instalado, con cómo arreglarlo.
+type Finding struct {
+	ID       string   `json:"id"`
+	Severity string   `json:"severity"`
+	Code     string   `json:"code"`
+	Title    string   `json:"title"`
+	Detail   string   `json:"detail"`
+	Fix      string   `json:"fix"`
+	Action   *Fix     `json:"action,omitempty"`
+	Items    []string `json:"items"`
+}
+
+// auditor acumula hallazgos.
+type auditor struct {
+	t     Target
+	items []Item
+	list  []Finding
+	// ids y names son lo instalado, para no recorrerlo entero por cada dependencia.
+	ids   map[string]bool
+	names map[string]bool
+}
+
+func newAuditor(t Target, items []Item) *auditor {
+	a := &auditor{t: t, items: items, list: []Finding{}, ids: map[string]bool{}, names: map[string]bool{}}
+	for _, i := range items {
+		if i.Missing {
+			continue
+		}
+		a.ids[i.Source+"/"+i.ID] = true
+		for _, name := range slices.Concat([]string{i.Name, i.Slug}, i.Declares, i.jar.Bundled) {
+			a.names[plain(name)] = true
+		}
+	}
+	return a
+}
+
+func (a *auditor) add(f Finding, items ...Item) {
+	for _, i := range items {
+		f.Items = append(f.Items, i.File)
+	}
+	if f.Items == nil {
+		f.Items = []string{}
+	}
+	a.list = append(a.list, f)
+}
+
+func removing(i Item) *Fix { return &Fix{ActionRemove, i.Source, i.ID} }
+
+// Audit revisa lo instalado sin encender nada: duplicados, mods de cliente, dependencias que
+// faltan, archivos para otro servidor, dañados o cambiados. No usa la red.
+func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
+	root, t, err := open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	items, err := s.scan(ctx, root, t)
+	if err != nil {
+		return nil, err
+	}
+	a := newAuditor(t, items)
+	for _, i := range items {
+		if !i.Managed || i.Missing {
+			continue
+		}
+		c, err := s.inspect(ctx, root, i.File, t, true)
+		if err != nil {
+			return nil, files.Explain(err)
+		}
+		if c.sums.sha512 != i.SHA512 {
+			a.add(Finding{ID: "changed:" + i.ID, Severity: Warn, Code: "changed_file", Title: "«" + i.Name + "» cambió desde que se instaló",
+				Detail: "El archivo ya no es el que descargó Colmena. Algunos plugins se actualizan solos; si no lo esperabas, desconfía.",
+				Fix:    "Quítalo e instálalo otra vez desde la tienda."}, i)
+		}
+	}
+	for _, i := range items {
+		a.file(i)
+	}
+	a.duplicates()
+	a.dependencies()
+	a.incompatible()
+	if err := a.misplaced(func(dir string) (int, error) { list, err := jarFiles(root, dir); return len(list), err }); err != nil {
+		return nil, files.Explain(err)
+	}
+	pack, err := ReadPack(root)
+	if err != nil {
+		return nil, fault.Conflict("%v", err)
+	}
+	if pack != nil {
+		a.manual(pack.Manual)
+	}
+	slices.SortStableFunc(a.list, func(x, y Finding) int { return cmp.Compare(rank(x.Severity), rank(y.Severity)) })
+	return a.list, nil
+}
+
+func rank(severity string) int {
+	if severity == Bad {
+		return 0
+	}
+	return 1
+}
+
+// file mira un jar por su cuenta.
+func (a *auditor) file(i Item) {
+	if i.Missing {
+		fix := &Fix{ActionRemove, i.Source, i.ID}
+		a.add(Finding{ID: "missing:" + i.ID, Severity: Bad, Code: "missing_file", Title: "Falta el archivo de «" + i.Name + "»",
+			Detail: "Está anotado como instalado, pero alguien borró o movió su jar.", Fix: "Quítalo de la lista e instálalo otra vez si lo quieres.", Action: fix}, i)
+		return
+	}
+	d, ok := i.jar.For(a.t)
+	switch {
+	case !ok && i.jar.supports(a.t):
+	case !ok && len(i.jar.Descriptors) == 0:
+		a.add(Finding{ID: "unknown:" + i.ID, Severity: Bad, Code: "not_recognized", Title: "«" + i.Name + "» no parece un plugin ni un mod",
+			Detail: "El archivo está dañado o es de otra cosa: el servidor lo ignorará o dará un error.", Fix: "Quítalo y descárgalo de nuevo de su página oficial.", Action: removing(i)}, i)
+	case !ok:
+		a.add(Finding{ID: "loader:" + i.ID, Severity: Bad, Code: "wrong_loader", Title: "«" + i.Name + "» no es para " + a.t.Name(),
+			Detail: "Está hecho para " + joinAnd(i.jar.Loaders()) + ".", Fix: "Quítalo y busca en la tienda la versión para tu servidor.", Action: removing(i)}, i)
+	case d.ClientOnly:
+		a.add(Finding{ID: "client:" + i.ID, Severity: Warn, Code: "client_only", Title: "«" + i.Name + "» es solo para el cliente",
+			Detail: "Su propio archivo dice que no se usa en servidores: aquí no hace nada.", Fix: "Quítalo; tus jugadores lo instalan en su juego.", Action: removing(i)}, i)
+	case i.Side.Server == SupportUnsupported:
+		a.add(Finding{ID: "client:" + i.ID, Severity: Bad, Code: "client_only", Title: "«" + i.Name + "» es solo para el cliente",
+			Detail: "Su tienda dice que no funciona en servidores y puede impedir que arranque.", Fix: "Quítalo; tus jugadores lo instalan en su juego.", Action: removing(i)}, i)
+	}
+	a.version(i, d)
+}
+
+func (a *auditor) version(i Item, d Descriptor) {
+	update := &Fix{ActionUpdate, i.Source, i.ID}
+	if d.API != "" && versions.IsRelease(d.API) && versions.Compare(d.API, a.t.MCVersion) > 0 {
+		a.add(Finding{ID: "version:" + i.ID, Severity: Bad, Code: "wrong_version", Title: "«" + i.Name + "» es para un Minecraft más nuevo",
+			Detail: "Pide la versión " + d.API + " o posterior y este servidor es " + a.t.MCVersion + ": no se cargará.", Fix: "Instala una versión anterior del plugin o actualiza el servidor."}, i)
+		return
+	}
+	if len(i.MCVersions) > 0 && !a.t.Matches(i.MCVersions) {
+		a.add(Finding{ID: "version:" + i.ID, Severity: Warn, Code: "wrong_version", Title: "«" + i.Name + "» no dice que funcione con " + a.t.MCVersion,
+			Detail: "Se publicó para " + shortList(i.MCVersions) + ". Puede funcionar, pero es la primera sospecha si algo falla.", Fix: "Actualízalo desde la tienda.", Action: update}, i)
+	}
+}
+
+func shortList(list []string) string {
+	const shown = 4
+	if len(list) > shown {
+		return "…, " + joinAnd(list[len(list)-shown:])
+	}
+	return joinAnd(list)
+}
+
+func (a *auditor) duplicates() {
+	groups, order := map[string][]Item{}, []string{}
+	for _, i := range a.items {
+		key := plain(i.Name)
+		if len(i.Declares) > 0 {
+			key = plain(i.Declares[0])
+		}
+		if i.Missing || key == "" {
+			continue
+		}
+		if groups[key] == nil {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], i)
+	}
+	for _, key := range order {
+		if group := groups[key]; len(group) > 1 {
+			a.add(Finding{ID: "dup:" + key, Severity: Bad, Code: "duplicate", Title: "«" + group[0].Name + "» está " + times(len(group)),
+				Detail: "Dos archivos del mismo plugin o mod suelen impedir que el servidor arranque.", Fix: "Deja solo el más nuevo y quita los demás."}, group...)
+		}
+	}
+}
+
+func times(n int) string {
+	if n == 2 {
+		return "dos veces"
+	}
+	return "varias veces"
+}
+
+// builtin son los nombres que pone el propio servidor o su cargador.
+var builtin = []string{
+	"minecraft", "java", "fabricloader", "fabric-loader", "quilt_loader", "quilt_base", "forge", "neoforge", "fml", "javafml", "mixinextras",
+}
+
+// dependencies busca lo que alguien necesita y no está, según la tienda y según el propio jar.
+func (a *auditor) dependencies() {
+	type gap struct {
+		name   string
+		fix    *Fix
+		by     []Item
+		severe bool
+	}
+	gaps, order := map[string]*gap{}, []string{}
+	miss := func(name string, by Item, fix *Fix, severe bool) {
+		key := plain(name)
+		g := gaps[key]
+		if g == nil {
+			g = &gap{name: name}
+			gaps[key], order = g, append(order, key)
+		}
+		if g.fix == nil && fix != nil {
+			g.fix, g.name = fix, name
+		}
+		g.severe = g.severe || severe
+		if !slices.ContainsFunc(g.by, func(i Item) bool { return i.File == by.File }) {
+			g.by = append(g.by, by)
+		}
+	}
+	for _, i := range a.items {
+		if i.Missing || i.Side.Server == SupportUnsupported {
+			continue
+		}
+		for _, d := range i.Dependencies {
+			if d.Kind == Required && !a.has(i.Source, d.ID, d.Name) {
+				miss(d.Name, i, &Fix{ActionInstall, i.Source, d.ID}, true)
+			}
+		}
+		own, _ := i.jar.For(a.t)
+		for _, id := range own.Depends {
+			if !slices.Contains(builtin, strings.ToLower(id)) && !a.has("", "", id) && !named(i.jar.Bundled, id) && !named(own.Provides, id) {
+				// Un mod puede cubrir a otro de formas que aquí no se ven: eso solo se avisa.
+				miss(id, i, nil, a.t.Kind == Plugin)
+			}
+		}
+	}
+	for _, key := range order {
+		g := gaps[key]
+		f := Finding{ID: "dep:" + key, Severity: Warn, Code: "missing_dependency", Title: "Falta «" + g.name + "»", Action: g.fix, Fix: "Búscalo en la tienda e instálalo."}
+		var names []string
+		for _, i := range g.by {
+			names = append(names, "«"+i.Name+"»")
+		}
+		f.Detail = "Lo necesita " + joinAnd(names[:min(len(names), 5)]) + "."
+		if g.severe {
+			f.Severity = Bad
+		}
+		a.add(f, g.by...)
+	}
+}
+
+func named(list []string, name string) bool {
+	return slices.ContainsFunc(list, func(x string) bool { return is(x, name) })
+}
+
+// has indica si algo instalado, o lo que lleva dentro, cubre una dependencia.
+func (a *auditor) has(source, id, name string) bool {
+	key := plain(name)
+	return a.ids[source+"/"+id] || key != "" && a.names[key]
+}
+
+func (a *auditor) incompatible() {
+	for _, i := range a.items {
+		for _, d := range i.Dependencies {
+			if d.Kind != Incompatible || i.Missing || !a.ids[i.Source+"/"+d.ID] {
+				continue
+			}
+			for _, o := range a.items {
+				if o.Source == i.Source && o.ID == d.ID && !o.Missing && (d.VersionID == "" || d.VersionID == o.VersionID) {
+					a.add(Finding{ID: "clash:" + i.ID + ":" + o.ID, Severity: Bad, Code: "incompatible", Title: "«" + i.Name + "» no funciona junto a «" + o.Name + "»",
+						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos."}, i, o)
+				}
+			}
+		}
+	}
+}
+
+// misplaced avisa de los jar que están en la carpeta de la otra clase de servidor.
+func (a *auditor) misplaced(count func(dir string) (int, error)) error {
+	other, what := modsDir, "mods"
+	if a.t.Dir == modsDir {
+		other, what = pluginsDir, "plugins"
+	}
+	n, err := count(other)
+	if n > 0 {
+		a.add(Finding{ID: "folder:" + other, Severity: Warn, Code: "wrong_folder", Title: "Hay archivos en «" + other + "» que no se usan",
+			Detail: a.t.Name() + " no carga " + what + ": solo mira la carpeta «" + a.t.Dir + "».", Fix: "Busca su equivalente en la tienda o crea otro servidor para ellos."})
+	}
+	return err
+}
+
+// manual recuerda lo que hay que descargar a mano para completar un modpack.
+func (a *auditor) manual(list []ManualFile) {
+	for _, m := range list[:min(len(list), maxEntries)] {
+		there := slices.ContainsFunc(a.items, func(i Item) bool {
+			return !i.Missing && (m.SHA1 != "" && i.SHA1 == m.SHA1 || fold(path.Base(i.File)) == fold(m.File))
+		})
+		if !there {
+			page := tidy(m.URL)
+			if !strings.HasPrefix(page, "https://") {
+				page = "su página oficial"
+			}
+			a.add(Finding{ID: "manual:" + plain(m.File), Severity: Bad, Code: "manual_download", Title: "Falta «" + tidy(m.Name) + "» del modpack",
+				Detail: "Su autor no deja que lo descargue un programa.", Fix: "Bájalo de " + page + " y súbelo aquí."})
+		}
+	}
+}

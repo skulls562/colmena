@@ -1,0 +1,402 @@
+// Package app une todas las piezas de Colmena y las mantiene en marcha.
+package app
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/skulls562/colmena/internal/api"
+	"github.com/skulls562/colmena/internal/auth"
+	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/gate"
+	"github.com/skulls562/colmena/internal/install"
+	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/library"
+	"github.com/skulls562/colmena/internal/mc/players"
+	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/netguard"
+	"github.com/skulls562/colmena/internal/schedule"
+	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
+	"github.com/skulls562/colmena/internal/template"
+	"github.com/skulls562/colmena/internal/tunnel"
+	"github.com/skulls562/colmena/templates"
+	"github.com/skulls562/colmena/web"
+)
+
+const (
+	// DefaultListen solo acepta conexiones de este equipo.
+	DefaultListen = "127.0.0.1:8420"
+
+	// SetupCodeFile guarda el código de configuración inicial mientras no hay usuarios.
+	SetupCodeFile = "codigo-inicial.txt"
+
+	dataDirPerm     = 0o700
+	auditRetention  = 90 * 24 * time.Hour
+	cleanEvery      = time.Hour
+	shutdownTimeout = 60 * time.Second
+	httpDrain       = 5 * time.Second
+)
+
+// Config es lo que se decide al arrancar.
+type Config struct {
+	DataDir   string
+	Listen    string
+	PublicURL string
+	// TrustProxy usa el X-Forwarded-For de un proxy de este equipo.
+	TrustProxy bool
+	Version    string
+	Log        *slog.Logger
+	// Ready se llama con la dirección real cuando ya se aceptan conexiones. setupCode es el
+	// código para crear el primer administrador, o "" si ya hay usuarios.
+	Ready func(addr net.Addr, setupCode string)
+}
+
+// DefaultDataDir es la carpeta de datos habitual del sistema.
+func DefaultDataDir() (string, error) {
+	if runtime.GOOS == "windows" {
+		if dir := os.Getenv("LOCALAPPDATA"); dir != "" {
+			return filepath.Join(dir, "Colmena"), nil
+		}
+	} else if dir := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "colmena"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("no se pudo decidir la carpeta de datos; usa --data: %w", err)
+	}
+	return filepath.Join(home, ".local", "share", "colmena"), nil
+}
+
+// core son las piezas que comparten «serve» e «init».
+type core struct {
+	dir   string
+	store *store.Store
+	auth  *auth.Service
+}
+
+func open(dataDir string) (*core, error) {
+	dir, err := filepath.Abs(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
+		return nil, fmt.Errorf("crear la carpeta de datos: %w", err)
+	}
+	key, err := auth.LoadKey(filepath.Join(dir, "session.key"))
+	if err != nil {
+		return nil, err
+	}
+	db, err := store.Open(filepath.Join(dir, "colmena.db"))
+	if err != nil {
+		return nil, err
+	}
+	accounts, err := auth.New(db, key, auth.DefaultParams)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &core{dir, db, accounts}, nil
+}
+
+// CreateAdmin crea el primer administrador («colmena init»).
+func CreateAdmin(ctx context.Context, dataDir, username, password string) (string, error) {
+	c, err := open(dataDir)
+	if err != nil {
+		return "", err
+	}
+	defer c.store.Close()
+	u, err := c.auth.Setup(ctx, username, password)
+	if err == nil {
+		err = dropSetupCode(c.dir)
+	}
+	return u.Username, err
+}
+
+// ResetPassword cambia la contraseña de una cuenta y cierra sus sesiones; con dropFactor
+// también quita su verificación en dos pasos. Solo se ofrece desde la terminal: quien puede
+// escribir en la carpeta de datos ya es el dueño.
+func ResetPassword(ctx context.Context, dataDir, username, password string, dropFactor bool) (string, error) {
+	c, err := open(dataDir)
+	if err != nil {
+		return "", err
+	}
+	defer c.store.Close()
+	u, err := c.store.UserByName(ctx, strings.ToLower(strings.TrimSpace(username)))
+	if errors.Is(err, store.ErrNotFound) {
+		return "", errors.New("no hay ningún usuario con ese nombre")
+	}
+	if err != nil {
+		return "", err
+	}
+	if u, err = c.auth.UpdateUser(ctx, u.ID, nil, &password); err != nil {
+		return "", err
+	}
+	if dropFactor {
+		if _, err := c.auth.ResetTOTP(ctx, u.ID); err != nil && !fault.Is(err, fault.KindConflict) {
+			return "", err // Conflict: no tenía, que es lo que se pide
+		}
+	}
+	return u.Username, nil
+}
+
+// Run atiende hasta que ctx se cancele; entonces apaga los juegos de forma limpia.
+func Run(ctx context.Context, cfg Config) error {
+	public, err := parsePublicURL(cfg.PublicURL)
+	if err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, DefaultListen))
+	if err != nil {
+		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
+	}
+	defer listener.Close()
+	c, err := open(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer c.store.Close()
+	unlock, err := lockDir(c.dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	addr, _ := listener.Addr().(*net.TCPAddr)
+	games, err := newGames(ctx, c, cfg, addr.Port)
+	if err != nil {
+		return err
+	}
+	manager := games.manager
+	jobs, err := newJobs(ctx, c, cfg.Log, manager)
+	if err != nil {
+		return err
+	}
+	access, err := api.NewAccess(ctx, games.gate, manager, tunnel.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log})
+	if err != nil {
+		return err
+	}
+	ui, err := web.FS()
+	if err != nil {
+		return err
+	}
+	live, stopLive := context.WithCancel(context.Background())
+	defer stopLive()
+	// El doctor vigila la consola de los servidores de Minecraft y lleva el historial de jugadores.
+	tracker := players.NewTracker(c.store, cfg.Log)
+	watcher := doctor.New(doctor.Options{
+		Host: doctor.FromManager(manager), Settings: c.store, Sinks: []doctor.Sink{tracker}, Log: cfg.Log,
+		Audit: func(user, action, target, detail string, err error) {
+			api.Audit(c.store, cfg.Log, "", user, action, target, detail, err)
+		},
+	})
+	handler, err := api.New(api.Options{
+		Doctor: watcher, Tracker: tracker,
+		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
+		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, Context: live,
+		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access,
+		OnSetup: func() {
+			if err := dropSetupCode(c.dir); err != nil {
+				cfg.Log.Warn("configuración inicial terminada", "error", err)
+			}
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if !addr.IP.IsLoopback() {
+		cfg.Log.Warn("Colmena acepta conexiones de la red sin cifrar; para usarlo desde Internet pon delante un proxy con HTTPS", "listen", addr.String())
+	}
+	server := &http.Server{
+		Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
+		ErrorLog: slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug),
+	}
+	code, err := setupCode(ctx, c)
+	if err != nil {
+		return err
+	}
+	// Antes de aceptar peticiones y de encender nada: termina o deshace lo que un apagón dejó a medias.
+	jobs.backups.Recover(ctx)
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(listener) }()
+	go clean(live, c.store, cfg.Log)
+	watcher.Start(live)
+	manager.Boot()
+	access.Tunnel.Start()
+	jobs.schedules.Run()
+	if cfg.Ready != nil {
+		cfg.Ready(addr, code)
+	}
+
+	select {
+	case err = <-failed:
+		err = fmt.Errorf("el servidor web se detuvo: %w", err)
+	case <-ctx.Done():
+		cfg.Log.Info("apagando: se cierran los servidores de juego")
+	}
+	down, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	watcher.Stop()
+	jobs.schedules.Shutdown()
+	jobs.tasks.Shutdown()
+	access.Tunnel.Stop()
+	manager.Shutdown(down)
+	games.gate.Shutdown(down)
+	stopLive()
+	drain, cancelDrain := context.WithTimeout(context.Background(), httpDrain)
+	defer cancelDrain()
+	if serr := server.Shutdown(drain); serr != nil && !errors.Is(serr, context.DeadlineExceeded) {
+		err = errors.Join(err, serr)
+	}
+	return err
+}
+
+// setupCode crea el código de configuración inicial si todavía no hay usuarios. Además de
+// mostrarse, queda en un archivo de la carpeta de datos que solo lee su dueño: abierto desde un
+// acceso directo o como servicio, Colmena no tiene una ventana donde enseñarlo.
+func setupCode(ctx context.Context, c *core) (string, error) {
+	if err := dropSetupCode(c.dir); err != nil {
+		return "", err
+	}
+	has, err := c.store.HasUsers(ctx)
+	if err != nil || has {
+		return "", err
+	}
+	code := c.auth.NewSetupCode()
+	f, err := os.OpenFile(filepath.Join(c.dir, SetupCodeFile), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", fmt.Errorf("guardar el código de configuración: %w", err)
+	}
+	_, err = f.WriteString(code + "\n")
+	return code, errors.Join(err, f.Close())
+}
+
+func dropSetupCode(dir string) error {
+	if err := os.Remove(filepath.Join(dir, SetupCodeFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("borrar el código de configuración: %w", err)
+	}
+	return nil
+}
+
+// jobs son las piezas que trabajan en segundo plano sobre las instancias.
+type jobs struct {
+	tasks     *task.Runner
+	backups   *backup.Service
+	schedules *schedule.Engine
+}
+
+func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager) (*jobs, error) {
+	audit := func(user, action, target, detail string, err error) {
+		api.Audit(c.store, log, "", user, action, target, detail, err)
+	}
+	tasks := task.NewRunner(log, manager.PublishTask)
+	backups, err := backup.New(backup.Options{Store: c.store, Manager: manager, Tasks: tasks, Log: log, Dir: filepath.Join(c.dir, "backups"), Audit: audit})
+	if err != nil {
+		return nil, err
+	}
+	engine := schedule.New(schedule.Options{
+		Store: c.store, Log: log, Audit: audit,
+		Actions: schedule.Live{Manager: manager, Backups: backups, Notifier: schedule.Notifier{Store: c.store}},
+	})
+	if err := engine.Load(ctx); err != nil {
+		return nil, err
+	}
+	manager.Observe(engine.Handle)
+	return &jobs{tasks, backups, engine}, nil
+}
+
+// games son las piezas que instalan y ejecutan los juegos.
+type games struct {
+	manager   *instance.Manager
+	catalog   *template.Catalog
+	minecraft *server.Module
+	library   *library.Library
+	gate      *gate.Service
+}
+
+func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error) {
+	log := cfg.Log
+	own := filepath.Join(c.dir, "templates")
+	if err := os.MkdirAll(own, dataDirPerm); err != nil {
+		return nil, fmt.Errorf("crear la carpeta de plantillas: %w", err)
+	}
+	catalog, err := template.LoadCatalog(fs.FS(templates.FS), os.DirFS(own))
+	if err != nil {
+		log.Warn("hay plantillas que no se cargaron", "error", err)
+	}
+	iso, err := isolate.New()
+	if err != nil {
+		return nil, err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("localizar el ejecutable: %w", err)
+	}
+	log.Info("aislamiento de procesos", "backend", iso.Name())
+	agent := "Colmena/" + cfg.Version + " (+https://github.com/skulls562/colmena)"
+	// Las descargas las piden plantillas, que pueden ser de terceros: no alcanzan la red local.
+	installer := install.New(netguard.Policy{HTTPSOnly: true}.Client(0), agent)
+	minecraft := server.New(server.Options{DataDir: c.dir, UserAgent: agent, Installer: installer, Isolator: iso})
+	shop, err := library.New(ctx, library.Options{DataDir: c.dir, UserAgent: agent, Fetcher: installer, Settings: c.store, Sealer: c.auth})
+	if shop == nil {
+		return nil, err
+	}
+	if err != nil {
+		log.Warn("tiendas de Minecraft", "error", err)
+	}
+	guard := gate.New(gate.Options{Store: c.store, Log: log})
+	m, err := instance.NewManager(ctx, instance.Options{
+		Doors: api.Doors(guard),
+		Store: c.store, Catalog: catalog, Isolator: iso, Installer: installer, Log: log,
+		DataDir: c.dir, Exe: exe, ReservedPorts: []int{port},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &games{m, catalog, minecraft, shop, guard}, nil
+}
+
+func parsePublicURL(text string) (*url.URL, error) {
+	if text == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(text)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") {
+		return nil, fmt.Errorf("--public-url debe ser como https://juegos.ejemplo.com, no %q", text)
+	}
+	return u, nil
+}
+
+// clean borra periódicamente lo que ya venció.
+func clean(ctx context.Context, db *store.Store, log *slog.Logger) {
+	tick := time.NewTicker(cleanEvery)
+	defer tick.Stop()
+	for {
+		now := time.Now()
+		err := db.Purge(ctx, now.Add(-api.MetricsRetention), now.Add(-auditRetention), now.Add(-auth.SessionIdle), now.Add(-auth.SessionLifetime))
+		err = errors.Join(err, db.PurgeAccess(ctx, now.Add(-gate.Retention), now))
+		if err != nil && ctx.Err() == nil {
+			log.Error("limpiar datos vencidos", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

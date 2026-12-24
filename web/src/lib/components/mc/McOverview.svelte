@@ -1,0 +1,491 @@
+<script lang="ts">
+	import Archive from 'phosphor-svelte/lib/Archive';
+	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
+	import CheckCircle from 'phosphor-svelte/lib/CheckCircle';
+	import Copy from 'phosphor-svelte/lib/Copy';
+	import Play from 'phosphor-svelte/lib/Play';
+	import Stop from 'phosphor-svelte/lib/Stop';
+	import UserPlus from 'phosphor-svelte/lib/UserPlus';
+	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
+	import XCircle from 'phosphor-svelte/lib/XCircle';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import type { McOverview, McPreflightItem } from '#lib/minecraft/types.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
+	import type { Instance, InstanceAction } from '#lib/types.ts';
+	import EmptyState from '../EmptyState.svelte';
+	import QrCode from '../QrCode.svelte';
+	import IncidentsPanel from './IncidentsPanel.svelte';
+
+	let {
+		inst,
+		a,
+		busy,
+		act,
+		ask,
+		restoringNow
+	}: {
+		inst: Instance;
+		a: { start: boolean; stop: boolean; restart: boolean; kill: boolean } | null;
+		busy: InstanceAction | null;
+		act: (a: InstanceAction) => void | Promise<void>;
+		ask: (a: InstanceAction) => void;
+		restoringNow: boolean;
+	} = $props();
+
+	let ov = $state<McOverview | null>(null);
+	let checks = $state<McPreflightItem[] | null>(null);
+	let error = $state<string | null>(null);
+	let rechecking = $state(false);
+	let backingUp = $state(false);
+
+	async function load() {
+		try {
+			ov = await api.mcOverview(inst.id);
+			checks = checks ?? ov.preflight;
+			error = null;
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	onMount(() => {
+		load();
+		const timer = setInterval(() => document.visibilityState === 'visible' && load(), 10_000);
+		return () => clearInterval(timer);
+	});
+
+	async function recheck() {
+		rechecking = true;
+		try {
+			checks = await api.mcPreflight(inst.id);
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			rechecking = false;
+		}
+	}
+	async function copy(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toast(t('mc.copied'));
+		} catch {
+			toast(t('console.copyFail'), 'error');
+		}
+	}
+	async function backup() {
+		backingUp = true;
+		try {
+			await api.createBackup(inst.id, { name: t('mc.ov.backupName') });
+			toast(t('mc.ov.backupStarted'));
+			goto('?tab=copias', { replaceState: true });
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			backingUp = false;
+		}
+	}
+
+	const running = $derived(inst.state === 'running');
+	const ramMax = $derived(ov?.health.ram_max_mb || inst.ram_max_mb || inst.limits.ram_mb);
+	const ramUsed = $derived(running ? (ov?.health.ram_mb || inst.ram_mb) : 0);
+	const ramPct = $derived(ramMax ? Math.min(100, Math.round((ramUsed / ramMax) * 100)) : 0);
+	const tps = $derived(ov?.health.tps);
+	const tpsTone = $derived(tps === undefined ? '' : tps >= 18 ? 'ok' : tps >= 15 ? 'warn' : 'bad');
+	const worst = $derived((checks ?? []).some((c) => c.state === 'bad') ? 'bad' : (checks ?? []).some((c) => c.state === 'warn') ? 'warn' : 'ok');
+	const problems = $derived((checks ?? []).filter((c) => c.state !== 'ok'));
+	const okChecks = $derived((checks ?? []).filter((c) => c.state === 'ok'));
+	const headline = $derived(
+		inst.install.status !== 'ready'
+			? t('mc.ov.installing')
+			: inst.state === 'running'
+				? t('mc.ov.running')
+				: inst.state === 'starting'
+					? t('mc.ov.starting')
+					: inst.state === 'stopping'
+						? t('mc.ov.stopping')
+						: inst.state === 'crashed'
+							? t('mc.ov.crashed')
+							: t('mc.ov.stopped')
+	);
+	const sub = $derived(
+		inst.state === 'running' ? t('mc.ov.runningSub') : inst.state === 'crashed' ? t('mc.ov.crashedSub') : inst.state === 'stopped' ? t('mc.ov.stoppedSub') : ''
+	);
+</script>
+
+{#if error && !ov}
+	<EmptyState tone="error" title={t('mc.ov.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
+{:else}
+	<div class="ov">
+		<div class="main">
+			<section class="status" data-state={inst.state} aria-labelledby="ov-h">
+				<h3 id="ov-h" class="big">{headline}</h3>
+				{#if sub}<p class="muted sub">{sub}</p>{/if}
+				<div class="cta">
+					{#if a?.stop}
+						<button class="btn primary lg" disabled={busy !== null || !can.operate} onclick={() => ask('stop')}><Stop size={18} weight="fill" />{t('action.stop')}</button>
+					{:else}
+						<button class="btn primary lg" disabled={!a?.start || busy !== null || !can.operate || restoringNow} onclick={() => act('start')}><Play size={18} weight="fill" />{t('action.start')}</button>
+					{/if}
+					{#if a?.restart}<button class="btn lg" disabled={busy !== null || !can.operate} onclick={() => ask('restart')}><ArrowClockwise size={18} />{t('action.restart')}</button>{/if}
+				</div>
+			</section>
+
+			<section class="addr" aria-labelledby="addr-h">
+				<div class="addrtxt">
+					<h3 id="addr-h">{t('mc.ov.address')}</h3>
+					{#if ov}
+						<p class="mono code">{ov.address.java}</p>
+						<p class="hint">{t('mc.ov.addressHelp')}</p>
+						<button class="btn sm" onclick={() => copy(ov!.address.java)}><Copy size={16} />{t('mc.ov.copy')}</button>
+					{:else}
+						<div class="skeleton" style="height:28px;width:220px"></div>
+					{/if}
+				</div>
+				{#if ov}<div class="qr"><QrCode value={ov.address.java} label={t('mc.ov.qr')} /><span class="hint">{t('mc.ov.qrHelp')}</span></div>{/if}
+			</section>
+
+			<section class="more" aria-label={t('mc.ov.shortcuts')}>
+				<button class="line" disabled={backingUp || !can.operate} onclick={backup}>
+					<Archive size={20} /><span><strong>{t('mc.ov.backupNow')}</strong><small>{ov?.last_backup_at ? t('mc.ov.lastBackup', { when: relativeTime(ov.last_backup_at) }) : t('mc.ov.noBackup')}</small></span>
+				</button>
+				<a class="line" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>
+					<UserPlus size={20} /><span><strong>{t('mc.ov.invite')}</strong><small>{t('mc.ov.inviteSub')}</small></span>
+				</a>
+			</section>
+
+			<section class="world" aria-labelledby="w-h">
+				<h3 id="w-h">{t('mc.ov.world')}</h3>
+				{#if ov}
+					<dl>
+						<div><dt>{t('mc.ov.worldName')}</dt><dd class="mono">{ov.world.name}</dd></div>
+						<div><dt>{t('mc.ov.size')}</dt><dd class="mono">{formatBytes(ov.world.size_bytes)}</dd></div>
+						<div><dt>{t('mc.ov.difficulty')}</dt><dd>{t(`mc.diff.${ov.world.difficulty}` as MessageKey)}</dd></div>
+						<div><dt>{t('mc.ov.mode')}</dt><dd>{t(`mc.mode.${ov.world.gamemode}` as MessageKey)}</dd></div>
+						{#if ov.world.seed}<div><dt>{t('mc.ov.seed')}</dt><dd class="mono seed">{ov.world.seed} <button class="btn sm icon ghost" aria-label={t('mc.ov.copySeed')} onclick={() => copy(ov!.world.seed!)}><Copy size={14} /></button></dd></div>{/if}
+						<div><dt>{t('mc.ov.software')}</dt><dd class="mono">{ov.software.id} {ov.software.mc_version} <span class="dim">{ov.software.build}</span></dd></div>
+					</dl>
+				{:else}
+					<div class="skeleton" style="height:120px"></div>
+				{/if}
+			</section>
+		</div>
+
+		<aside class="side matrix" aria-label={t('mc.ov.health')}>
+			<section class="cell">
+				<h3>{t('mc.ov.health')}</h3>
+				<div class="meter" role="meter" aria-label={t('field.ram')} aria-valuemin="0" aria-valuemax={ramMax} aria-valuenow={ramUsed}>
+					<div class="mhead"><span>{t('field.ram')}</span><span class="mono">{running ? formatMb(ramUsed) : '-'} / {formatMb(ramMax)}</span></div>
+					<div class="progress"><i style="width:{ramPct}%"></i></div>
+				</div>
+				<dl class="kv">
+					<div><dt>{t('mc.ov.playersNow')}</dt><dd class="mono">{running ? inst.players : 0}{inst.players_max ? ` / ${inst.players_max}` : ''}</dd></div>
+					<!-- El servidor real aún no manda TPS ni MSPT: sin dato no se enseña la fila (un guion parecería un valor). -->
+					{#if tps !== undefined}<div><dt>TPS</dt><dd class="mono {tpsTone}">{tps.toFixed(1)}</dd></div>{/if}
+					{#if ov?.health.mspt !== undefined}<div><dt>MSPT</dt><dd class="mono">{ov.health.mspt.toFixed(0)} ms</dd></div>{/if}
+				</dl>
+				{#if running && inst.player_names.length}<p class="names muted">{inst.player_names.join(', ')}</p>{/if}
+			</section>
+
+			<section class="cell" aria-labelledby="pf-h">
+				<div class="chead">
+					<h3 id="pf-h">{t('mc.ov.preflight')}</h3>
+					<button class="btn sm ghost" disabled={rechecking} onclick={recheck}>{rechecking ? t('mc.ov.rechecking') : t('mc.ov.recheck')}</button>
+				</div>
+				{#if !checks}
+					<div class="skeleton" style="height:90px"></div>
+				{:else}
+					<p class="verdict {worst}" role="status">
+						{#if worst === 'ok'}<CheckCircle size={18} weight="fill" />{t('mc.ov.allGood')}{:else if worst === 'warn'}<WarningCircle size={18} weight="fill" />{t('mc.ov.someWarn', { n: problems.length })}{:else}<XCircle size={18} weight="fill" />{t('mc.ov.someBad', { n: problems.length })}{/if}
+					</p>
+					<ul class="checks">
+						{#each problems as c (c.id)}
+							<li data-st={c.state}>
+								<div class="ct">{#if c.state === 'bad'}<XCircle size={16} weight="fill" />{:else}<WarningCircle size={16} weight="fill" />{/if}<strong>{c.title}</strong></div>
+								<p class="muted">{c.detail}</p>
+								{#if c.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {c.fix}</p>{/if}
+							</li>
+						{/each}
+					</ul>
+					{#if okChecks.length}
+						<details class="okd">
+							<summary>{t('mc.ov.okCount', { n: okChecks.length })}</summary>
+							<ul class="checks">
+								{#each okChecks as c (c.id)}<li data-st="ok"><div class="ct"><CheckCircle size={16} weight="fill" /><strong>{c.title}</strong></div><p class="muted">{c.detail}</p></li>{/each}
+							</ul>
+						</details>
+					{/if}
+				{/if}
+			</section>
+
+			<section class="cell" aria-labelledby="al-h">
+				<h3 id="al-h">{t('mc.ov.alerts')}</h3>
+				<IncidentsPanel {inst} variant="card" />
+			</section>
+		</aside>
+	</div>
+{/if}
+
+<style>
+	.ov {
+		display: grid;
+		grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
+		gap: 40px;
+		align-items: start;
+	}
+	@media (max-width: 1080px) {
+		.ov {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 28px;
+		}
+	}
+	.main {
+		display: grid;
+		gap: 36px;
+	}
+	h3 {
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+		margin-bottom: 10px;
+	}
+	.status {
+		padding: 4px 0 0 18px;
+		border-left: 3px solid var(--state, var(--edge));
+	}
+	.big {
+		font-size: 30px;
+		font-weight: 500;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
+		color: var(--text);
+		margin: 0;
+	}
+	.sub {
+		margin-top: 6px;
+		max-width: 52ch;
+	}
+	.cta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 18px;
+	}
+	.btn.lg {
+		min-height: 48px;
+		padding: 0 20px;
+		font-size: 14px;
+	}
+	.addr {
+		display: flex;
+		justify-content: space-between;
+		gap: 24px;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.code {
+		font-size: 22px;
+		letter-spacing: -0.01em;
+		margin: 0 0 4px;
+		overflow-wrap: anywhere;
+	}
+	.addrtxt .btn {
+		margin-top: 10px;
+	}
+	.qr {
+		display: grid;
+		gap: 6px;
+		justify-items: start;
+		width: 132px;
+	}
+	.qr :global(.qr) {
+		width: 132px;
+	}
+	.qr .hint {
+		font-size: 12px;
+	}
+	.more {
+		display: grid;
+		border-top: 1px solid var(--rule);
+	}
+	.line {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-height: 64px;
+		padding: 0 4px;
+		border: 0;
+		border-bottom: 1px solid var(--rule);
+		background: none;
+		color: var(--text);
+		text-align: left;
+		cursor: pointer;
+		transition: background var(--t), padding var(--t);
+	}
+	.line:hover:not(:disabled) {
+		background: var(--well);
+		padding-left: 12px;
+		text-decoration: none;
+	}
+	.line:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	.line span {
+		display: grid;
+		gap: 2px;
+	}
+	.line strong {
+		font-weight: 500;
+		font-size: 14px;
+	}
+	.line small {
+		color: var(--dim);
+		font-size: 13px;
+	}
+	.world dl,
+	.kv {
+		display: grid;
+		gap: 0;
+		margin: 0;
+	}
+	.world dl {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0 28px;
+	}
+	@media (max-width: 560px) {
+		.world dl {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	dl > div {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 8px 0;
+		border-bottom: 1px solid var(--rule);
+		font-size: 14px;
+	}
+	dt {
+		color: var(--dim);
+	}
+	dd {
+		margin: 0;
+		text-align: right;
+		overflow-wrap: anywhere;
+	}
+	.seed {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+	}
+	/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Shared border matrix» (ver app.css, .matrix): la salud, la
+	   comprobación y las alertas son tres celdas de un solo marco con divisores finos, no tarjetas sueltas. */
+	.side.matrix {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.cell {
+		padding: 18px;
+	}
+	.chead {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin-bottom: 8px;
+	}
+	.chead h3 {
+		margin: 0;
+	}
+	.meter {
+		display: grid;
+		gap: 8px;
+		margin-bottom: 6px;
+	}
+	.mhead {
+		display: flex;
+		justify-content: space-between;
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.mono.ok {
+		color: var(--ok);
+	}
+	.mono.warn {
+		color: var(--warn-text);
+	}
+	.mono.bad {
+		color: var(--bad-text);
+	}
+	.names {
+		margin-top: 8px;
+		font-size: 13px;
+	}
+	.verdict {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 14px;
+		margin-bottom: 10px;
+	}
+	.verdict.ok {
+		color: var(--ok);
+	}
+	.verdict.warn {
+		color: var(--warn-text);
+	}
+	.verdict.bad {
+		color: var(--bad-text);
+	}
+	.checks {
+		display: grid;
+		gap: 12px;
+	}
+	.checks li {
+		font-size: 13px;
+	}
+	.ct {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.ct strong {
+		font-weight: 500;
+		font-size: 14px;
+	}
+	[data-st='bad'] .ct {
+		color: var(--bad-text);
+	}
+	[data-st='warn'] .ct {
+		color: var(--warn-text);
+	}
+	[data-st='ok'] .ct {
+		color: var(--ok);
+	}
+	[data-st] .ct strong {
+		color: var(--text);
+	}
+	.checks p {
+		margin: 2px 0 0 24px;
+	}
+	.fix {
+		color: var(--text);
+	}
+	.okd {
+		margin-top: 12px;
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.okd summary {
+		cursor: pointer;
+		min-height: var(--ctl-h);
+		display: flex;
+		align-items: center;
+	}
+	.okd .checks {
+		margin-top: 8px;
+	}
+</style>

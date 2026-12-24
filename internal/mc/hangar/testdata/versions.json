@@ -1,0 +1,175 @@
+{
+ "pagination": {
+  "count": 59,
+  "limit": 2,
+  "offset": 0
+ },
+ "result": [
+  {
+   "createdAt": "2026-12-23T12:23:08.347778Z",
+   "id": 37122,
+   "projectId": 12,
+   "name": "5.13.3-SNAPSHOT+693",
+   "visibility": "public",
+   "author": "kennytv",
+   "reviewState": "unreviewed",
+   "channel": {
+    "createdAt": "2023-08-10T12:49:29.210401Z",
+    "name": "Snapshot",
+    "description": "Development builds",
+    "color": "#84cc16",
+    "flags": []
+   },
+   "pinnedStatus": "NONE",
+   "downloads": {
+    "PAPER": {
+     "fileInfo": {
+      "name": "ViaBackwards-5.13.3-SNAPSHOT.jar",
+      "sizeBytes": 1447095,
+      "sha256Hash": "278e62b89f31d401d2945135383cdf0ab370a3d06c6bb0b4b0ce94385d1c18bd"
+     },
+     "externalUrl": null,
+     "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.3-SNAPSHOT%2B693/PAPER/ViaBackwards-5.13.3-SNAPSHOT.jar"
+    },
+    "VELOCITY": {
+     "fileInfo": {
+      "name": "ViaBackwards-5.13.3-SNAPSHOT.jar",
+      "sizeBytes": 1447095,
+      "sha256Hash": "278e62b89f31d401d2945135383cdf0ab370a3d06c6bb0b4b0ce94385d1c18bd"
+     },
+     "externalUrl": null,
+     "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.3-SNAPSHOT%2B693/PAPER/ViaBackwards-5.13.3-SNAPSHOT.jar"
+    }
+   },
+   "pluginDependencies": {
+    "PAPER": [
+     {
+      "name": "ViaRewind",
+      "projectId": 112,
+      "required": false,
+      "externalUrl": null,
+      "platform": "PAPER"
+     },
+     {
+      "name": "ViaVersion",
+      "projectId": 31,
+      "required": true,
+      "externalUrl": null,
+      "platform": "PAPER"
+     }
+    ],
+    "VELOCITY": [
+     {
+      "name": "ViaVersion",
+      "projectId": 31,
+      "required": true,
+      "externalUrl": null,
+      "platform": "VELOCITY"
+     },
+     {
+      "name": "ViaRewind",
+      "projectId": 112,
+      "required": false,
+      "externalUrl": null,
+      "platform": "VELOCITY"
+     }
+    ]
+   },
+   "platformDependencies": {
+    "PAPER": [
+     "26.3",
+     "26.4",
+     "26.4.1"
+    ],
+    "VELOCITY": [
+     "4.3.1",
+     "4.4.0",
+     "4.4.1"
+    ]
+   }
+  },
+  {
+   "createdAt": "2026-12-23T12:17:30.548771Z",
+   "id": 37120,
+   "projectId": 12,
+   "name": "5.13.3-SNAPSHOT+692",
+   "visibility": "public",
+   "author": "kennytv",
+   "reviewState": "unreviewed",
+   "channel": {
+    "createdAt": "2023-08-10T12:49:29.210401Z",
+    "name": "Snapshot",
+    "description": "Development builds",
+    "color": "#84cc16",
+    "flags": []
+   },
+   "pinnedStatus": "NONE",
+   "downloads": {
+    "PAPER": {
+     "fileInfo": {
+      "name": "ViaBackwards-5.13.3-SNAPSHOT.jar",
+      "sizeBytes": 1446462,
+      "sha256Hash": "1f0734540063b6df3dd21784d57e0aa0832f2fc3c4463d01805c4e0188f3cc6d"
+     },
+     "externalUrl": null,
+     "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.3-SNAPSHOT%2B692/PAPER/ViaBackwards-5.13.3-SNAPSHOT.jar"
+    },
+    "VELOCITY": {
+     "fileInfo": {
+      "name": "ViaBackwards-5.13.3-SNAPSHOT.jar",
+      "sizeBytes": 1446462,
+      "sha256Hash": "1f0734540063b6df3dd21784d57e0aa0832f2fc3c4463d01805c4e0188f3cc6d"
+     },
+     "externalUrl": null,
+     "downloadUrl": "https://hangarcdn.papermc.io/plugins/ViaVersion/ViaBackwards/versions/5.13.3-SNAPSHOT%2B692/PAPER/ViaBackwards-5.13.3-SNAPSHOT.jar"
+    }
+   },
+   "pluginDependencies": {
+    "PAPER": [
+     {
+      "name": "ViaRewind",
+      "projectId": 112,
+      "required": false,
+      "externalUrl": null,
+      "platform": "PAPER"
+     },
+     {
+      "name": "ViaVersion",
+      "projectId": 31,
+      "required": true,
+      "externalUrl": null,
+      "platform": "PAPER"
+     }
+    ],
+    "VELOCITY": [
+     {
+      "name": "ViaVersion",
+      "projectId": 31,
+      "required": true,
+      "externalUrl": null,
+      "platform": "VELOCITY"
+     },
+     {
+      "name": "ViaRewind",
+      "projectId": 112,
+      "required": false,
+      "externalUrl": null,
+      "platform": "VELOCITY"
+     }
+    ]
+   },
+   "platformDependencies": {
+    "PAPER": [
+     "26.3",
+     "26.4",
+     "26.4.1"
+    ],
+    "VELOCITY": [
+     "4.3.1",
+     "4.4.0",
+     "4.4.1"
+    ]
+   }
+  }
+ ]
+}

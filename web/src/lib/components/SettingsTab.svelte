@@ -1,0 +1,358 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { api } from '#lib/api.ts';
+	import { parseTags } from '#lib/format.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { can, errorMessage, instances, templates, toast, upsertInstance } from '#lib/stores.svelte.ts';
+	import type { Instance, PatchInstanceBody } from '#lib/types.ts';
+	import { coerceVariables, validateVariable } from '#lib/variables.ts';
+	import ConfirmDialog from './ConfirmDialog.svelte';
+	import VariableField from './VariableField.svelte';
+
+	let { instance }: { instance: Instance } = $props();
+
+	// El padre remonta este componente al cambiar de instancia; los campos arrancan con los valores actuales.
+	/* svelte-ignore state_referenced_locally */
+	const init = {
+		name: instance.name,
+		tags: instance.tags.join(', '),
+		ports: Object.fromEntries(instance.ports.map((p) => [p.key, p.port])) as Record<string, number>,
+		ram: instance.limits.ram_mb,
+		cpu: instance.limits.cpu_percent,
+		autostart: instance.autostart,
+		restart: { ...instance.restart },
+		vars: { ...instance.variables } as Record<string, unknown>
+	};
+	let advanced = $state(false);
+	let q = $state('');
+	let name = $state(init.name);
+	let tags = $state(init.tags);
+	let ports = $state<Record<string, number>>({ ...init.ports });
+	let ram = $state(init.ram);
+	let cpu = $state(init.cpu);
+	let autostart = $state(init.autostart);
+	let restart = $state({ ...init.restart });
+	let vars = $state<Record<string, unknown>>({ ...init.vars });
+	let saving = $state(false);
+	let showErrors = $state(false);
+	let error = $state<string | null>(null);
+	let askDelete = $state(false);
+
+	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
+	const stopped = $derived(instance.state === 'stopped');
+	const editable = $derived(can.admin);
+	const locked = $derived(!stopped || !editable); // puertos, límites y variables exigen la instancia apagada
+
+	const nameErr = $derived(name.trim().length < 1 ? t('settings.nameShort') : null);
+	const portErr = (p: number) => (!Number.isInteger(p) || p < 1024 || p > 65535 ? t('settings.portRange') : null);
+	const ramErr = $derived(!Number.isInteger(ram) || ram < 0 || (ram > 0 && ram < 64) ? t('settings.ramMin') : null);
+	const cpuErr = $derived(!Number.isInteger(cpu) || cpu < 0 || cpu > 100 ? t('settings.cpuRange') : null);
+	const varErrs = $derived((tpl?.variables ?? []).filter((v) => validateVariable(v, vars[v.key])));
+	const anyError = $derived(
+		!!nameErr || Object.values(ports).some((p) => portErr(p)) || !!ramErr || !!cpuErr || varErrs.length > 0
+	);
+
+	const patch = $derived.by<PatchInstanceBody>(() => {
+		const b: PatchInstanceBody = {};
+		if (name.trim() !== instance.name) b.name = name.trim();
+		if (parseTags(tags).join() !== instance.tags.join()) b.tags = parseTags(tags);
+		if (autostart !== instance.autostart) b.autostart = autostart;
+		if (stopped && editable) {
+			const changedPorts = Object.fromEntries(Object.entries(ports).filter(([k, v]) => v !== init.ports[k]));
+			if (Object.keys(changedPorts).length) b.ports = changedPorts;
+			if (ram !== instance.limits.ram_mb || cpu !== instance.limits.cpu_percent) b.limits = { ram_mb: ram, cpu_percent: cpu };
+			if (JSON.stringify(restart) !== JSON.stringify(instance.restart)) b.restart = { ...restart };
+			if (tpl) {
+				const now = coerceVariables(tpl, vars);
+				const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== instance.variables[k]));
+				if (Object.keys(changed).length) b.variables = changed;
+			}
+		}
+		return b;
+	});
+	const dirty = $derived(Object.keys(patch).length > 0);
+
+	type Entry = { id: string; label: string; help: string; advanced: boolean };
+	const entries = $derived<Entry[]>([
+		{ id: 'name', label: t('settings.name'), help: t('settings.nameHelp'), advanced: false },
+		{ id: 'tags', label: t('settings.tags'), help: t('settings.tagsHelp'), advanced: false },
+		...(tpl?.variables ?? []).map((v) => ({ id: `var:${v.key}`, label: v.label, help: v.description, advanced: !v.required })),
+		...instance.ports.map((p) => ({ id: `port:${p.key}`, label: p.label, help: t('settings.portHelp'), advanced: true })),
+		{ id: 'ram', label: t('settings.ram'), help: t('settings.ramHelp'), advanced: true },
+		{ id: 'cpu', label: t('settings.cpu'), help: t('settings.cpuHelp'), advanced: true },
+		{ id: 'restart', label: t('settings.restart'), help: t('settings.restartHelp'), advanced: true },
+		{ id: 'autostart', label: t('settings.autostart'), help: t('settings.autostartHelp'), advanced: true }
+	]);
+	const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+	// Con búsqueda activa se ignora simple/avanzado: encontrar siempre gana.
+	const visible = $derived(
+		new Set(entries.filter((e) => (q.trim() ? norm(`${e.label} ${e.help}`).includes(norm(q.trim())) : advanced || !e.advanced)).map((e) => e.id))
+	);
+	const show = (id: string) => visible.has(id);
+	const wideGrid = $derived(advanced || q.trim() !== '');
+	const lockHint = $derived(!editable ? t('settings.adminOnly') : !stopped ? t('settings.stopFirst') : '');
+
+	async function save(e: Event) {
+		e.preventDefault();
+		showErrors = true;
+		if (anyError || !dirty || saving) return;
+		saving = true;
+		error = null;
+		try {
+			upsertInstance(await api.patchInstance(instance.id, patch));
+			toast(t('settings.saved'));
+			showErrors = false;
+		} catch (err) {
+			error = errorMessage(err);
+		} finally {
+			saving = false;
+		}
+	}
+
+	async function remove() {
+		try {
+			await api.deleteInstance(instance.id);
+			toast(t('settings.deleted', { name: instance.name }));
+			// Primero se navega y luego se quita de la lista: al revés, la página de la instancia se entera de que ya no existe,
+			// pide la instancia, y ese aviso de «no existe» le gana a la redirección.
+			await goto('/');
+			instances.list = instances.list.filter((i) => i.id !== instance.id);
+		} catch (err) {
+			toast(errorMessage(err), 'error');
+		}
+	}
+</script>
+
+<div class="top">
+	<div class="field grow">
+		<label for="set-q">{t('settings.search')}</label>
+		<input id="set-q" class="input" type="search" bind:value={q} placeholder={t('settings.searchHint')} autocomplete="off" />
+	</div>
+	<div class="mode" role="group" aria-label={t('settings.mode')}>
+		<button class="btn sm" class:on={!advanced} aria-pressed={!advanced} onclick={() => (advanced = false)}>{t('settings.simple')}</button>
+		<button class="btn sm" class:on={advanced} aria-pressed={advanced} onclick={() => (advanced = true)}>{t('settings.advanced')}</button>
+	</div>
+</div>
+
+{#if lockHint}<p class="lock" role="note">{lockHint}</p>{/if}
+
+<!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom «Shared border matrix»): en la vista avanzada (y al buscar) los ajustes
+     van en dos columnas dentro de un solo marco con divisores de 1 px, en vez de una pila de filas sueltas. -->
+<form class="form" class:wide={wideGrid} onsubmit={save} novalidate>
+	{#if !visible.size}<p class="muted pad card">{t('settings.none', { q })}</p>{/if}
+	<div class="matrix" class:cols2={wideGrid} hidden={!visible.size}>
+
+	{#if show('name')}
+		<div class="row">
+			<div class="field">
+				<label for="s-name">{t('settings.name')}</label>
+				<input id="s-name" class="input" bind:value={name} disabled={!editable} aria-invalid={showErrors && nameErr ? 'true' : undefined} aria-describedby="s-name-h" maxlength="60" />
+				<p class={showErrors && nameErr ? 'err' : 'hint'} id="s-name-h">{showErrors && nameErr ? nameErr : t('settings.nameHelp')}</p>
+			</div>
+		</div>
+	{/if}
+	{#if show('tags')}
+		<div class="row">
+			<div class="field">
+				<label for="s-tags">{t('settings.tags')}</label>
+				<input id="s-tags" class="input" bind:value={tags} disabled={!editable} aria-describedby="s-tags-h" />
+				<p class="hint" id="s-tags-h">{t('settings.tagsHelp')}</p>
+			</div>
+		</div>
+	{/if}
+	{#each tpl?.variables ?? [] as v (v.key)}
+		{#if show(`var:${v.key}`)}
+			<div class="row">
+				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)} idPrefix="s-var" />
+			</div>
+		{/if}
+	{/each}
+	{#each instance.ports as p (p.key)}
+		{#if show(`port:${p.key}`)}
+			<div class="row">
+				<div class="field">
+					<label for="s-port-{p.key}">{p.label}</label>
+					<input id="s-port-{p.key}" class="input mono" type="number" inputmode="numeric" bind:value={ports[p.key]} disabled={locked} aria-invalid={showErrors && portErr(ports[p.key]) ? 'true' : undefined} aria-describedby="s-port-{p.key}-h" />
+					<p class={showErrors && portErr(ports[p.key]) ? 'err' : 'hint'} id="s-port-{p.key}-h">{(showErrors && portErr(ports[p.key])) || t('settings.portHelp')}</p>
+				</div>
+			</div>
+		{/if}
+	{/each}
+	{#if show('ram')}
+		<div class="row">
+			<div class="field">
+				<label for="s-ram">{t('settings.ram')}</label>
+				<input id="s-ram" class="input mono" type="number" inputmode="numeric" step="256" bind:value={ram} disabled={locked} aria-invalid={showErrors && ramErr ? 'true' : undefined} aria-describedby="s-ram-h" />
+				<p class={showErrors && ramErr ? 'err' : 'hint'} id="s-ram-h">{(showErrors && ramErr) || t('settings.ramHelp')}</p>
+			</div>
+		</div>
+	{/if}
+	{#if show('cpu')}
+		<div class="row">
+			<div class="field">
+				<label for="s-cpu">{t('settings.cpu')}</label>
+				<input id="s-cpu" class="input mono" type="number" inputmode="numeric" bind:value={cpu} disabled={locked} aria-invalid={showErrors && cpuErr ? 'true' : undefined} aria-describedby="s-cpu-h" />
+				<p class={showErrors && cpuErr ? 'err' : 'hint'} id="s-cpu-h">{(showErrors && cpuErr) || t('settings.cpuHelp')}</p>
+			</div>
+		</div>
+	{/if}
+	{#if show('restart')}
+		<fieldset class="row fs" disabled={locked}>
+			<legend>{t('settings.restart')}</legend>
+			<label class="inline"><input type="checkbox" bind:checked={restart.enabled} /> {t('settings.restartOn')}</label>
+			<div class="two">
+				<div class="field">
+					<label for="s-att">{t('settings.attempts')}</label>
+					<input id="s-att" class="input mono" type="number" min="1" max="20" bind:value={restart.max_attempts} disabled={!restart.enabled} />
+				</div>
+				<div class="field">
+					<label for="s-del">{t('settings.delay')}</label>
+					<input id="s-del" class="input mono" type="number" min="1" max="3600" bind:value={restart.delay_s} disabled={!restart.enabled} />
+				</div>
+			</div>
+			<p class="hint">{t('settings.restartHelp')}</p>
+		</fieldset>
+	{/if}
+	{#if show('autostart')}
+		<div class="row">
+			<label class="inline"><input type="checkbox" bind:checked={autostart} disabled={!editable} aria-describedby="s-auto-h" /> {t('settings.autostart')}</label>
+			<p class="hint" id="s-auto-h">{t('settings.autostartHelp')}</p>
+		</div>
+	{/if}
+
+	</div>
+
+	{#if error}<p class="err pad" role="alert">{error}</p>{/if}
+	<div class="actions">
+		<button class="btn primary" type="submit" disabled={!dirty || saving || !editable}>{saving ? t('common.saving') : t('common.save')}</button>
+		{#if showErrors && anyError}<span class="err" role="alert">{t('settings.fixErrors')}</span>
+		{:else if dirty}<span class="hint" role="status">{t('settings.unsaved')}</span>{/if}
+	</div>
+</form>
+
+{#if can.admin}
+	<section class="card danger-zone" aria-labelledby="dz">
+		<div>
+			<h2 id="dz">{t('settings.dangerTitle')}</h2>
+			<p class="muted">{stopped ? t('settings.dangerBody') : t('settings.stopFirstDelete')}</p>
+		</div>
+		<button class="btn danger" disabled={!stopped} onclick={() => (askDelete = true)}>{t('settings.delete')}</button>
+	</section>
+{/if}
+
+<ConfirmDialog
+	bind:open={askDelete}
+	title={t('settings.deleteTitle', { name: instance.name })}
+	body={t('settings.deleteBody')}
+	confirmLabel={t('settings.deleteConfirm')}
+	requireText={instance.name}
+	onconfirm={remove}
+/>
+
+<style>
+	.top {
+		display: flex;
+		gap: 12px;
+		align-items: end;
+		flex-wrap: wrap;
+		margin-bottom: 12px;
+	}
+	.grow {
+		flex: 1 1 260px;
+	}
+	.mode {
+		display: flex;
+	}
+	.mode .btn {
+		background: transparent;
+		color: var(--muted);
+		border-radius: 0;
+		min-height: var(--ctl-h);
+	}
+	.mode .btn:first-child {
+		border-radius: var(--r-ctl) 0 0 var(--r-ctl);
+	}
+	.mode .btn:last-child {
+		border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
+	}
+	.mode .btn.on {
+		background: var(--control);
+		color: var(--text);
+	}
+	.lock {
+		margin: 0 0 12px;
+		padding: 8px 12px;
+		font-size: 13px;
+		color: var(--muted);
+		border: 1px solid var(--rule);
+		border-left: 3px solid var(--accent);
+		border-radius: var(--r-ctl);
+		background: var(--card);
+		max-width: 720px;
+	}
+	.form {
+		max-width: 720px;
+		display: grid;
+		gap: 12px;
+	}
+	.form.wide {
+		max-width: 1040px;
+	}
+	.row {
+		padding: 16px;
+	}
+	.fs {
+		border-width: 0;
+		margin: 0;
+		min-width: 0;
+		display: grid;
+		gap: 10px;
+	}
+	.fs legend {
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+		padding: 0;
+		margin-bottom: 8px;
+	}
+	.inline {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: var(--ctl-h);
+		font-size: 14px;
+	}
+	.inline input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--accent);
+	}
+	.two {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 12px;
+	}
+	.pad {
+		padding: 16px;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.danger-zone {
+		max-width: 720px;
+		margin-top: 16px;
+		padding: 16px;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 16px;
+		flex-wrap: wrap;
+		border-color: rgba(226, 71, 86, 0.35);
+	}
+	.danger-zone p {
+		margin-top: 2px;
+		font-size: 13px;
+	}
+</style>

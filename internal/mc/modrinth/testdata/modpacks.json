@@ -1,0 +1,55 @@
+{
+ "hits": [
+  {
+   "project_id": "ZUNS1MDz",
+   "project_type": "modpack",
+   "slug": "vanilla-fabric",
+   "author": "nebstax",
+   "title": "Vanilla Fabric",
+   "description": "Optimized for lower end computers & server performance for sessions with friends, offers a lightly modded vanilla experience",
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "versions": [
+    "26.1.2",
+    "26.2",
+    "26.3"
+   ],
+   "downloads": 2061,
+   "latest_version": "SMpllxZH",
+   "client_side": "required",
+   "server_side": "required",
+   "environment": [
+    "client_and_server"
+   ]
+  },
+  {
+   "project_id": "2wjz9xOf",
+   "project_type": "modpack",
+   "slug": "refined-vanilla-was-taken",
+   "author": "Lappen",
+   "title": "Refined Vanilla [Fabric]",
+   "description": "A Vanilla Experience with the best of what Vanilla+ Mods have to offer!",
+   "categories": [
+    "adventure",
+    "fabric",
+    "lightweight",
+    "optimization"
+   ],
+   "versions": [
+    "1.20.1"
+   ],
+   "downloads": 483,
+   "latest_version": "5L7m5SDe",
+   "client_side": "required",
+   "server_side": "required",
+   "environment": [
+    "client_and_server"
+   ]
+  }
+ ],
+ "total_hits": 155
+}

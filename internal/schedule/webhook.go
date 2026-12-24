@@ -1,0 +1,204 @@
+package schedule
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/netguard"
+	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
+)
+
+const (
+	maxWebhooks   = 50
+	maxURL        = 2000
+	notifyTimeout = 15 * time.Second
+)
+
+// Webhook es un destino de avisos. La dirección suele llevar una clave dentro, así que nunca
+// se devuelve: solo su servidor.
+type Webhook struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Host         string    `json:"host"`
+	AllowPrivate bool      `json:"allow_private"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type storedWebhook struct {
+	Webhook
+	URL string `json:"url"`
+}
+
+// WebhookInput son los datos de un aviso nuevo.
+type WebhookInput struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	// AllowPrivate permite un servidor de este equipo o de la red local.
+	AllowPrivate bool `json:"allow_private"`
+}
+
+func (e *Engine) webhooks(ctx context.Context) ([]storedWebhook, error) {
+	docs, err := e.Store.Docs(ctx, store.Webhooks, "")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]storedWebhook, 0, len(docs))
+	for _, d := range docs {
+		var w storedWebhook
+		if err := json.Unmarshal(d.Data, &w); err != nil {
+			return nil, fmt.Errorf("el aviso %s está dañado", d.ID)
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+func (e *Engine) webhookIDs(ctx context.Context) (map[string]bool, error) {
+	list, err := e.webhooks(ctx)
+	ids := map[string]bool{}
+	for _, w := range list {
+		ids[w.ID] = true
+	}
+	return ids, err
+}
+
+// Webhooks devuelve los avisos configurados.
+func (e *Engine) Webhooks(ctx context.Context) ([]Webhook, error) {
+	list, err := e.webhooks(ctx)
+	out := make([]Webhook, 0, len(list))
+	for _, w := range list {
+		out = append(out, w.Webhook)
+	}
+	return out, err
+}
+
+// CreateWebhook valida y guarda un aviso.
+func (e *Engine) CreateWebhook(ctx context.Context, in WebhookInput) (Webhook, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
+		return Webhook{}, fault.Invalid("name", "el nombre debe tener entre 1 y %d caracteres", maxName)
+	}
+	policy := netguard.Policy{HTTPSOnly: true, AllowPrivate: in.AllowPrivate}
+	if len(in.URL) > maxURL {
+		return Webhook{}, fault.Invalid("url", "la dirección es demasiado larga")
+	}
+	u, err := policy.CheckURL(in.URL)
+	if err != nil {
+		return Webhook{}, fault.Invalid("url", "%v", err)
+	}
+	list, err := e.webhooks(ctx)
+	if err != nil {
+		return Webhook{}, err
+	}
+	if len(list) >= maxWebhooks {
+		return Webhook{}, fault.Conflict("ya hay %d avisos; borra alguno", maxWebhooks)
+	}
+	w := storedWebhook{Webhook{task.NewID(), name, u.Host, in.AllowPrivate, e.now()}, in.URL}
+	return w.Webhook, e.Store.PutDoc(ctx, store.Webhooks, store.Doc{ID: w.ID, Data: toJSON(w), CreatedAt: w.CreatedAt})
+}
+
+// DeleteWebhook quita un aviso que ninguna tarea use.
+func (e *Engine) DeleteWebhook(ctx context.Context, id string) (Webhook, error) {
+	list, err := e.webhooks(ctx)
+	if err != nil {
+		return Webhook{}, err
+	}
+	i := slices.IndexFunc(list, func(w storedWebhook) bool { return w.ID == id })
+	if i < 0 {
+		return Webhook{}, fault.NotFound("el aviso no existe")
+	}
+	if name := e.usedBy(id); name != "" {
+		return Webhook{}, fault.Conflict("lo usa la tarea «%s»; cámbiala antes", name)
+	}
+	return list[i].Webhook, e.Store.DeleteDoc(ctx, store.Webhooks, id)
+}
+
+func (e *Engine) usedBy(webhook string) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, en := range e.entries {
+		if slices.ContainsFunc(en.Steps, func(s Step) bool { return s.Webhook == webhook }) {
+			return en.Name
+		}
+	}
+	return ""
+}
+
+// Notifier envía avisos a los webhooks guardados.
+type Notifier struct {
+	Store *store.Store
+	// client se cambia en pruebas.
+	client func(netguard.Policy) *http.Client
+}
+
+// Send entrega un aviso. El cuerpo sirve para Discord («content»), Slack («text») o un
+// receptor propio (el resto de campos).
+func (n Notifier) Send(ctx context.Context, id string, notice Notice) error {
+	d, err := n.Store.Doc(ctx, store.Webhooks, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return fault.Conflict("el aviso ya no existe")
+	}
+	if err != nil {
+		return err
+	}
+	var w storedWebhook
+	if err := json.Unmarshal(d.Data, &w); err != nil {
+		return err
+	}
+	policy := netguard.Policy{HTTPSOnly: true, AllowPrivate: w.AllowPrivate}
+	if _, err := policy.CheckURL(w.URL); err != nil {
+		return fault.Conflict("aviso «%s»: %v", w.Name, err)
+	}
+	body := toJSON(map[string]any{
+		"content": notice.Message, "text": notice.Message,
+		// Un jugador llamado «@everyone» no debe avisar a todo un servidor de Discord.
+		"allowed_mentions": map[string]any{"parse": []string{}},
+		"instance":         map[string]string{"id": notice.Instance, "name": notice.InstanceName},
+		"schedule":         notice.Schedule, "event": notice.Event,
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(body))
+	if err != nil {
+		return fault.Conflict("aviso «%s»: la dirección no es válida", w.Name)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "colmena")
+	newClient := n.client
+	if newClient == nil {
+		newClient = func(p netguard.Policy) *http.Client { return p.Client(notifyTimeout) }
+	}
+	resp, err := newClient(policy).Do(req)
+	if err != nil {
+		return fault.Conflict("no se pudo entregar el aviso «%s»: %s", w.Name, withoutURL(err))
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fault.Conflict("el servidor del aviso «%s» respondió %d", w.Name, resp.StatusCode)
+	}
+	return nil
+}
+
+// withoutURL describe un fallo de red sin la dirección, que contiene la clave del webhook.
+func withoutURL(err error) string {
+	var ue *url.Error
+	switch {
+	case errors.Is(err, netguard.ErrBlocked):
+		return netguard.ErrBlocked.Error()
+	case errors.As(err, &ue) && ue.Timeout():
+		return "el servidor tardó demasiado"
+	}
+	return "no se pudo conectar"
+}

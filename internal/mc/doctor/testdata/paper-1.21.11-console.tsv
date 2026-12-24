@@ -1,0 +1,104 @@
+#state running
+system	Buscando Paper
+system	Descargando servidor
+system	Instalación terminada
+info	Downloading mojang_1.21.11.jar
+info	Applying patches
+info	Starting org.bukkit.craftbukkit.Main
+info	2026-12-24T14:28:03.112085100Z ServerMain WARN Advanced terminal features are not available in this environment
+info	[09:28:03 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.12.1+1-LTS; Eclipse Adoptium Temurin-21.0.12.1+1) on Windows 11 10.0 (amd64)
+info	[09:28:03 INFO]: [bootstrap] Loading Paper 1.21.11-133-ver/1.21.11@55000b1 (2026-12-12T19:24:53Z) for Minecraft 1.21.11
+info	[09:28:04 INFO]: [PluginInitializerManager] Initializing plugins...
+info	[09:28:04 INFO]: [PluginInitializerManager] Initialized 0 plugins
+info	[09:28:05 INFO]: [ReobfServer] Remapping server...
+info	[09:28:10 INFO]: [ReobfServer] Done remapping server in 5194ms.
+info	[09:28:10 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+info	[09:28:11 INFO]: Found new data pack file/bukkit, loading it automatically
+info	[09:28:11 INFO]: Found new data pack paper, loading it automatically
+info	[09:28:11 INFO]: No existing world data, creating new world
+info	[09:28:13 INFO]: Loaded 1470 recipes
+info	[09:28:13 INFO]: Loaded 1584 advancements
+info	[09:28:13 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+info	[09:28:13 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 339,4ms
+info	[09:28:13 INFO]: Starting minecraft server version 1.21.11
+info	[09:28:13 INFO]: Loading properties
+info	[09:28:13 INFO]: This server is running Paper version 1.21.11-133-ver/1.21.11@55000b1 (2026-12-12T19:24:53Z) (Implementing API version 1.21.11-R0.1-SNAPSHOT)
+info	[09:28:13 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+info	[09:28:13 INFO]: Using 4 threads for Netty based IO
+info	[09:28:13 INFO]: Server Ping Player Sample Count: 12
+info	[09:28:14 INFO]: [MoonriseCommon] Paper is using 5 worker threads, 1 I/O threads
+info	[09:28:14 INFO]: Default game type: SURVIVAL
+info	[09:28:14 INFO]: Generating keypair
+info	[09:28:14 INFO]: Starting Minecraft server on *:25791
+info	[09:28:14 INFO]: Paper: Using Java compression from Velocity.
+info	[09:28:14 INFO]: Paper: Using Java cipher from Velocity.
+warn	[09:28:14 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+warn	[09:28:14 WARN]: The server will make no attempt to authenticate usernames. Beware.
+warn	[09:28:14 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+warn	[09:28:14 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+info	[09:28:14 INFO]: Preparing level "world"
+info	[09:28:15 INFO]: Selecting spawn point for world 'minecraft:overworld'...
+info	[09:28:17 INFO]: Selecting spawn point for world 'minecraft:the_nether'...
+info	[09:28:17 INFO]: Selecting spawn point for world 'minecraft:the_end'...
+info	[09:28:17 INFO]: Loading 0 persistent chunks for world 'minecraft:overworld'...
+info	[09:28:17 INFO]: Preparing spawn area: 100%
+info	[09:28:17 INFO]: Prepared spawn area in 2732 ms
+info	[09:28:17 INFO]: Loading 0 persistent chunks for world 'minecraft:the_nether'...
+info	[09:28:17 INFO]: Preparing spawn area: 100%
+info	[09:28:17 INFO]: Prepared spawn area in 800 ms
+info	[09:28:17 INFO]: Loading 0 persistent chunks for world 'minecraft:the_end'...
+info	[09:28:17 INFO]: Preparing spawn area: 100%
+info	[09:28:17 INFO]: Prepared spawn area in 212 ms
+info	[09:28:17 INFO]: Done preparing level "world" (3.245s)
+info	[09:28:18 INFO]: [spark] Starting background profiler...
+info	[09:28:18 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+info	[09:28:18 INFO]: Running delayed init tasks
+info	[09:28:18 INFO]: Done (15.736s)! For help, type "help"
+info	[09:28:18 INFO]: *************************************************************************************
+info	[09:28:18 INFO]: This is the first time you're starting this server.
+info	[09:28:18 INFO]: It's recommended you read our 'Getting Started' documentation for guidance.
+info	[09:28:18 INFO]: View this and more helpful information here: https://docs.papermc.io/paper/next-steps
+info	[09:28:18 INFO]: *************************************************************************************
+warn	[09:28:19 WARN]: *************************************************************************************
+warn	[09:28:19 WARN]: You are running the latest build for your Minecraft version (1.21.11)
+warn	[09:28:19 WARN]: However, you are 6 release(s) behind the latest stable release (26.3)!
+warn	[09:28:19 WARN]: It is recommended that you update as soon as possible
+warn	[09:28:19 WARN]: https://papermc.io/downloads/paper
+warn	[09:28:19 WARN]: *************************************************************************************
+command	list
+info	[09:28:48 INFO]: There are 0 of a max of 20 players online:
+command	op Amigo
+info	[09:28:57 INFO]: Made Amigo a server operator
+command	deop Amigo
+info	[09:28:58 INFO]: Made Amigo no longer a server operator
+command	ban Tramposo Trampas
+info	[09:28:59 INFO]: Banned Tramposo: Trampas
+command	pardon Tramposo
+info	[09:29:00 INFO]: Unbanned Tramposo
+command	whitelist add Amigo
+info	[09:29:00 INFO]: Added Amigo to the whitelist
+command	whitelist on
+info	[09:29:01 INFO]: Whitelist is now turned on
+command	whitelist list
+info	[09:29:02 INFO]: There are 1 whitelisted player(s): Amigo
+command	whitelist off
+info	[09:29:02 INFO]: Whitelist is now turned off
+command	gamemode creative Amigo
+info	[09:29:03 INFO]: No player was found
+command	time set day
+info	[09:29:04 INFO]: Set the time to 1000
+command	weather clear
+info	[09:29:04 INFO]: Set the weather to clear
+command	difficulty hard
+info	[09:29:05 INFO]: The difficulty has been set to Hard
+command	say Hola a todos
+info	[09:29:06 INFO]: [Not Secure] [Server] Hola a todos
+command	save-all
+info	[09:29:07 INFO]: Saving the game (this may take a moment!)
+info	[09:29:07 INFO]: Saved the game
+command	kick Amigo
+info	[09:29:07 INFO]: No player was found
+command	tp Amigo Otro
+info	[09:29:08 INFO]: No entity was found
+command	give Amigo minecraft:bread 4
+info	[09:29:09 INFO]: No player was found
