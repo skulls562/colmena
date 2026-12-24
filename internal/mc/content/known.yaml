@@ -1,0 +1,130 @@
+# Plugins y mods con problemas conocidos en un servidor. La revisión (Audit) los avisa sin usar la red.
+#
+# Es una lista corta a propósito: solo entra lo que el propio autor, Paper o Fabric documentan, no opiniones.
+# Al añadir uno, di de dónde sale en un comentario. Todo se compara por nombre, sin mayúsculas ni signos.
+#
+#   kind      plugin o mod
+#   names     nombres con que se conoce (el de la tienda, el corto o el que declara el jar)
+#   with      además, tiene que estar uno de estos (conflictos entre dos)
+#   software  solo en estos servidores
+#   since     desde esta versión de Minecraft, incluida
+#   until     hasta esta versión de Minecraft, incluida
+#   severity  warn (conviene) o bad (rompe)
+#   remove    true si lo que se propone es quitarlo
+schema: 1
+issues:
+  # https://docs.papermc.io/paper/profiling/ : Paper lleva spark dentro desde 1.21 y no usa el del plugin.
+  - id: spark-bundled
+    kind: plugin
+    names: [spark]
+    software: [paper, purpur, folia]
+    since: "1.21"
+    severity: warn
+    remove: true
+    title: "«{name}» ya viene dentro del servidor"
+    detail: "Desde Minecraft 1.21, Paper y sus derivados traen spark incluido y no cargan el del plugin."
+    fix: "Quítalo: la orden spark sigue funcionando igual."
+
+  # https://intellectualsites.github.io/fastasyncworldedit-documentation/ : sustituye a WorldEdit, no se suman.
+  - id: fawe-and-worldedit
+    kind: plugin
+    names: [WorldEdit]
+    with: [FastAsyncWorldEdit]
+    severity: bad
+    remove: true
+    title: "WorldEdit y FastAsyncWorldEdit no van juntos"
+    detail: "FastAsyncWorldEdit ya es un WorldEdit completo y ocupa su lugar: con los dos, uno no carga."
+    fix: "Quita WorldEdit y deja FastAsyncWorldEdit."
+
+  # https://github.com/PEXPlugins/PermissionsEx : el autor lo dejó; LuckPerms trae un importador.
+  - id: permissionsex
+    kind: plugin
+    names: [PermissionsEx]
+    since: "1.13"
+    severity: bad
+    title: "PermissionsEx está abandonado"
+    detail: "No se actualiza desde hace años y falla en las versiones modernas de Minecraft."
+    fix: "Pasa a LuckPerms, que sabe importar sus grupos."
+
+  # Dos plugins de permisos se pisan: solo uno contesta por cada jugador (documentación de LuckPerms y Vault).
+  - id: two-permission-plugins
+    kind: plugin
+    names: [GroupManager, PermissionsEx, bPermissions, zPermissions, UltraPermissions]
+    with: [LuckPerms]
+    severity: warn
+    title: "Hay dos plugins de permisos"
+    detail: "«{name}» y LuckPerms hacen lo mismo: los permisos dependerán de cuál cargue después."
+    fix: "Deja solo uno. LuckPerms importa los datos de los demás."
+
+  # https://docs.papermc.io/paper/faq/ y los avisos de Paper al usar /reload: recargar en caliente rompe plugins.
+  - id: plugin-reloaders
+    kind: plugin
+    names: [PlugManX, PlugMan, ServerUtils]
+    severity: warn
+    title: "«{name}» recarga plugins en caliente"
+    detail: "Recargar un plugin con el servidor encendido deja restos del anterior: provoca fugas de memoria y errores difíciles de seguir."
+    fix: "Úsalo solo para probar y reinicia el servidor después de cada cambio."
+
+  # https://github.com/astei/lazydfu : Mojang lo hizo igual en 1.19.4 y el autor lo da por obsoleto.
+  - id: lazydfu
+    kind: mod
+    names: [LazyDFU]
+    since: "1.19.4"
+    severity: warn
+    remove: true
+    title: "«{name}» ya no hace falta"
+    detail: "Desde Minecraft 1.19.4 el propio juego hace lo mismo."
+    fix: "Quítalo."
+
+  # https://github.com/CaffeineMC/phosphor : archivado; Mojang reescribió la luz en 1.20.
+  - id: phosphor
+    kind: mod
+    names: [Phosphor]
+    since: "1.20"
+    severity: warn
+    remove: true
+    title: "«{name}» está abandonado"
+    detail: "Minecraft reescribió su motor de luz en 1.20 y este mod quedó archivado antes de eso."
+    fix: "Quítalo; si la luz da tirones, prueba ScalableLux."
+
+  # Los dos cambian el motor de luz entero (página de Starlight).
+  - id: two-light-engines
+    kind: mod
+    names: [Phosphor]
+    with: [Starlight, ScalableLux]
+    severity: bad
+    remove: true
+    title: "Hay dos mods que cambian la luz"
+    detail: "«{name}» y Starlight o ScalableLux sustituyen el mismo motor: juntos impiden arrancar."
+    fix: "Quita Phosphor."
+
+  # Canary y Radium son adaptaciones de Lithium: modifican las mismas partes del juego.
+  - id: lithium-forks
+    kind: mod
+    names: [Canary, Radium]
+    with: [Lithium]
+    severity: bad
+    remove: true
+    title: "«{name}» y Lithium son el mismo mod"
+    detail: "«{name}» es una adaptación de Lithium para otros cargadores: los dos cambian las mismas partes y chocan."
+    fix: "Deja solo Lithium si hay versión para tu cargador."
+
+  # https://modrinth.com/mod/moonrise-opt : declara incompatibles C2ME y los demás motores de trozos.
+  - id: moonrise-and-c2me
+    kind: mod
+    names: [Concurrent Chunk Management Engine, c2me]
+    with: [Moonrise]
+    severity: bad
+    title: "Moonrise y C2ME no van juntos"
+    detail: "Los dos sustituyen la carga del mundo."
+    fix: "Quita uno de los dos."
+
+  # OptiFine es un mod de gráficos: su autor no da soporte en servidores.
+  - id: optifine
+    kind: mod
+    names: [OptiFine, OptiFabric, OptiForge]
+    severity: bad
+    remove: true
+    title: "«{name}» es solo para el cliente"
+    detail: "Cambia los gráficos del juego, que en un servidor no existen, y puede impedir que arranque."
+    fix: "Quítalo; tus jugadores lo instalan en su juego."

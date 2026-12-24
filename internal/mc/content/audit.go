@@ -107,6 +107,9 @@ func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
 	a.duplicates()
 	a.dependencies()
 	a.incompatible()
+	if err := a.known(); err != nil {
+		return nil, err
+	}
 	if err := a.misplaced(func(dir string) (int, error) { list, err := jarFiles(root, dir); return len(list), err }); err != nil {
 		return nil, files.Explain(err)
 	}
@@ -159,13 +162,22 @@ func (a *auditor) version(i Item, d Descriptor) {
 	update := &Fix{ActionUpdate, i.Source, i.ID}
 	if d.API != "" && versions.IsRelease(d.API) && versions.Compare(d.API, a.t.MCVersion) > 0 {
 		a.add(Finding{ID: "version:" + i.ID, Severity: Bad, Code: "wrong_version", Title: "«" + i.Name + "» es para un Minecraft más nuevo",
-			Detail: "Pide la versión " + d.API + " o posterior y este servidor es " + a.t.MCVersion + ": no se cargará.", Fix: "Instala una versión anterior del plugin o actualiza el servidor."}, i)
+			Detail: "Pide la versión " + d.API + " o posterior y este servidor es " + a.t.MCVersion + ": no se cargará.", Fix: "Instala una versión anterior del plugin o actualiza el servidor.", Action: a.replacing(i, update)}, i)
 		return
 	}
 	if len(i.MCVersions) > 0 && !a.t.Matches(i.MCVersions) {
 		a.add(Finding{ID: "version:" + i.ID, Severity: Warn, Code: "wrong_version", Title: "«" + i.Name + "» no dice que funcione con " + a.t.MCVersion,
 			Detail: "Se publicó para " + shortList(i.MCVersions) + ". Puede funcionar, pero es la primera sospecha si algo falla.", Fix: "Actualízalo desde la tienda.", Action: update}, i)
 	}
+}
+
+// replacing propone cambiar algo por la versión que sirva para el servidor, si salió de una tienda; si no,
+// quitarlo.
+func (a *auditor) replacing(i Item, update *Fix) *Fix {
+	if i.Managed && i.Source != Local && i.Source != Bundled && !a.t.Matches(i.MCVersions) {
+		return update
+	}
+	return removing(i)
 }
 
 func shortList(list []string) string {
@@ -194,9 +206,20 @@ func (a *auditor) duplicates() {
 	for _, key := range order {
 		if group := groups[key]; len(group) > 1 {
 			a.add(Finding{ID: "dup:" + key, Severity: Bad, Code: "duplicate", Title: "«" + group[0].Name + "» está " + times(len(group)),
-				Detail: "Dos archivos del mismo plugin o mod suelen impedir que el servidor arranque.", Fix: "Deja solo el más nuevo y quita los demás."}, group...)
+				Detail: "Dos archivos del mismo plugin o mod suelen impedir que el servidor arranque.", Fix: "Deja solo el más nuevo y quita los demás.",
+				Action: removing(oldest(group))}, group...)
 		}
 	}
+}
+
+// oldest es el que sobra de un grupo repetido: el de fecha más vieja en su tienda o, si no se sabe, en el disco.
+func oldest(group []Item) Item {
+	return slices.MinFunc(group, func(a, b Item) int {
+		if a.Published.IsZero() || b.Published.IsZero() {
+			return a.InstalledAt.Compare(b.InstalledAt)
+		}
+		return a.Published.Compare(b.Published)
+	})
 }
 
 func times(n int) string {
@@ -286,7 +309,7 @@ func (a *auditor) incompatible() {
 			for _, o := range a.items {
 				if o.Source == i.Source && o.ID == d.ID && !o.Missing && (d.VersionID == "" || d.VersionID == o.VersionID) {
 					a.add(Finding{ID: "clash:" + i.ID + ":" + o.ID, Severity: Bad, Code: "incompatible", Title: "«" + i.Name + "» no funciona junto a «" + o.Name + "»",
-						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos."}, i, o)
+						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos.", Action: removing(i)}, i, o)
 				}
 			}
 		}
