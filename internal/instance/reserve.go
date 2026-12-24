@@ -65,9 +65,21 @@ func (m *Manager) IDs() []string {
 func (i *Instance) Dir() string { return i.dir }
 
 // Contains indica si una ruta absoluta está dentro de la carpeta de las instancias.
+//
+// Compara las dos rutas ya resueltas (enlaces, uniones y nombres cortos 8.3 de Windows como
+// «RUNNER~1»): si no, una ruta resuelta no coincide con la carpeta tal como se configuró y una
+// carpeta dentro de las instancias pasaría por fuera.
 func (m *Manager) Contains(path string) bool {
-	rel, err := filepath.Rel(m.instancesDir(), path)
+	rel, err := filepath.Rel(resolved(m.instancesDir()), resolved(path))
 	return err == nil && filepath.IsLocal(rel)
+}
+
+// resolved devuelve la ruta con los enlaces resueltos, o limpia si no existe.
+func resolved(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return filepath.Clean(path)
 }
 
 // Template devuelve la plantilla con la que está funcionando.

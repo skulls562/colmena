@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -158,5 +159,36 @@ func TestTimezone(t *testing.T) {
 	i.mu.Unlock()
 	if !i.HasSecrets() || !i.Orphan() {
 		t.Error("sin plantilla no se sabe qué es secreto: hay que suponer que sí")
+	}
+}
+
+// Contains compara rutas resueltas: la carpeta de datos puede estar escrita con un enlace o con un
+// nombre corto 8.3 («RUNNER~1») y la ruta a comprobar ya viene resuelta, o al revés.
+func TestContainsResolvesLinks(t *testing.T) {
+	real := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(real, "instances", "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(real, "copias"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skip("este sistema no deja crear enlaces simbólicos:", err)
+	}
+	for name, data := range map[string]string{"datos con enlace": alias, "datos resueltos": real} {
+		m := &Manager{opts: Options{DataDir: data}}
+		for path, want := range map[string]bool{
+			filepath.Join(real, "instances"):          true,
+			filepath.Join(real, "instances", "x"):     true,
+			filepath.Join(alias, "instances", "x"):    true,
+			filepath.Join(real, "instances", "nueva"): true,
+			filepath.Join(real, "copias"):             false,
+			real:                                      false,
+		} {
+			if got := m.Contains(path); got != want {
+				t.Errorf("%s: Contains(%s) = %v, quería %v", name, path, got, want)
+			}
+		}
 	}
 }
