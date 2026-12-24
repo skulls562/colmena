@@ -100,8 +100,8 @@ func TestKeyStaysWithItsService(t *testing.T) {
 	}
 	r.brain.say(proposals("hola"))
 	r.ask("hola")
-	if r.key != key || r.connected.URL != "https://api.example/v1" {
-		t.Errorf("%q %+v", r.key, r.connected)
+	if used, usedKey := r.lastConnect(); usedKey != key || used.URL != "https://api.example/v1" {
+		t.Errorf("%q %+v", usedKey, used)
 	}
 	good.Key = nil
 	good.Model = "otro"

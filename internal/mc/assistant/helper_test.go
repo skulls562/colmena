@@ -276,9 +276,18 @@ type rig struct {
 	releases  *releases
 	now       time.Time
 	incidents []doctor.Incident
-	// connected son los ajustes y la clave con los que se conectó la última vez.
+	// connected y key son los ajustes y la clave con los que se conectó la última vez. Connect se
+	// llama desde varias preguntas a la vez, así que se guardan con candado y se leen con lastConnect.
+	connMu    sync.Mutex
 	connected Settings
 	key       string
+}
+
+// lastConnect devuelve los ajustes y la clave de la última conexión.
+func (r *rig) lastConnect() (Settings, string) {
+	r.connMu.Lock()
+	defer r.connMu.Unlock()
+	return r.connected, r.key
 }
 
 const lockFile = `{"schema":1,"minecraft":{"software":"paper","mc_version":"26.3","build":"1","java_major":25,"launch":{"jar":"server.jar"}}}`
@@ -308,7 +317,9 @@ func setup(t *testing.T) *rig {
 		},
 		Incidents: func(string) []doctor.Incident { return r.incidents },
 		Connect: func(s Settings, key string) (Provider, error) {
+			r.connMu.Lock()
 			r.connected, r.key = s, key
+			r.connMu.Unlock()
 			return r.brain, nil
 		},
 		HostRAMMB: func() int { return 16384 }, Now: func() time.Time { return r.now },
