@@ -22,7 +22,7 @@ var replies = map[string]map[string]string{
 		"tps":  "[16:29:17 INFO]: TPS from last 1m, 5m, 15m: 19.9, 19.9, 19.9",
 		"mspt": "[16:29:18 INFO]: Server tick times (avg/min/max) from last 5s, 10s, 1m:\n[16:29:18 INFO]: ◴ 0.6/0.3/13.0, 62.5/0.3/13.0, 1.7/0.3/101.2",
 	},
-	"purpur 1.21.11": {"tps": "[16:29:17 INFO]: TPS from last 5s, 1m, 5m, 15m: *20.0, 19.9, 19.9, 19.9"},
+	"purpur 1.21.11": {"tps": "[16:29:17 INFO]: TPS from last 5s, 1m, 5m, 15m: 20.2, 19.9, 19.9, 19.9"},
 	"vanilla 26.3": {"tick query": "[16:29:24] [Server thread/INFO]: System chat: The game is running normally\n[16:29:24] [Server thread/INFO]: System chat: Target tick rate: 20.0 per second.\n" +
 		"Average time per tick: 0.2ms (Target: 50.0ms)\n[16:29:24] [Server thread/INFO]: System chat: Percentiles: P50: 0.2ms P95: 0.4ms P99: 1.4ms. Sample: 100"},
 	"fabric 1.21.1": {"tick query": "[16:29:24] [Server thread/INFO]: The game is running, but can't keep up with the target tick rate\n[16:29:24] [Server thread/INFO]: Target tick rate: 20.0 per second.\n" +

@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -94,6 +95,8 @@ type usage struct {
 	dimensions []Dimension
 	total      int64
 	until      time.Time
+	// stamp cambia cuando el servidor guarda el mundo o aparece otra de sus carpetas.
+	stamp string
 }
 
 // New crea un Service.
@@ -162,7 +165,7 @@ func (s *Service) Find(ctx context.Context, root *os.Root, wanted, name string) 
 // server.properties editado a mano podría ser cualquier cosa.
 func activeName(f props.File) (string, bool) {
 	name := server.LevelName(f)
-	return name, folderName(name)
+	return name, folderName(name) && !slices.Contains(reserved, strings.ToLower(name))
 }
 
 // folderName indica si un nombre es el de una carpeta de primer nivel en la que puede haber un mundo.
@@ -206,6 +209,13 @@ func isDir(root *os.Root, name string) bool {
 	return err == nil && info.IsDir()
 }
 
+// begun indica que en esa carpeta hay un mundo, aunque el servidor aún no haya guardado su level.dat: eso no
+// pasa hasta unos minutos después de crearlo.
+func begun(root *os.Root, name string) bool {
+	return isFile(root, path.Join(name, levelFile)) || isFile(root, path.Join(name, lockFile)) ||
+		isDir(root, path.Join(name, "region")) || isDir(root, path.Join(name, dimensionsDir))
+}
+
 // parts son las carpetas que forman un mundo, la suya primero.
 func parts(root *os.Root, name string) []string {
 	var out []string
@@ -220,8 +230,10 @@ func parts(root *os.Root, name string) []string {
 func (s *Service) describe(ctx context.Context, root *os.Root, name string) (World, error) {
 	w := World{Name: name, Folders: parts(root, name)}
 	level := path.Join(name, levelFile)
-	if info, err := root.Lstat(level); err == nil && info.Mode().IsRegular() {
-		w.Exists, w.ModifiedAt = true, info.ModTime().UTC().Truncate(time.Second)
+	if w.Exists = begun(root, name); w.Exists {
+		if info, err := root.Lstat(level); err == nil {
+			w.ModifiedAt = info.ModTime().UTC().Truncate(time.Second)
+		}
 	}
 	var enabled, disabled []string
 	if w.Exists {
@@ -232,7 +244,7 @@ func (s *Service) describe(ctx context.Context, root *os.Root, name string) (Wor
 		}
 		w.Seed, _ = server.WorldSeed(root, name)
 	}
-	u, err := s.measure(ctx, root, name, w.Folders)
+	u, err := s.measure(ctx, root, name, w.Folders, fmt.Sprint(w.ModifiedAt.UnixMilli(), w.Folders))
 	if err != nil {
 		return World{}, err
 	}
@@ -289,12 +301,12 @@ func Newer(world, mc string) bool {
 func cacheKey(root *os.Root, name string) string { return root.Name() + "\x00" + name }
 
 // measure suma lo que ocupa cada dimensión.
-func (s *Service) measure(ctx context.Context, root *os.Root, name string, dirs []string) (usage, error) {
+func (s *Service) measure(ctx context.Context, root *os.Root, name string, dirs []string, stamp string) (usage, error) {
 	key := cacheKey(root, name)
 	s.mu.Lock()
 	known, ok := s.sizes[key]
 	s.mu.Unlock()
-	if ok && time.Now().Before(known.until) {
+	if ok && known.stamp == stamp && time.Now().Before(known.until) {
 		return known, nil
 	}
 	sizes := map[string]int64{}
@@ -315,7 +327,7 @@ func (s *Service) measure(ctx context.Context, root *os.Root, name string, dirs 
 			return usage{}, err
 		}
 	}
-	u := usage{until: time.Now().Add(sizeTTL), dimensions: []Dimension{}}
+	u := usage{until: time.Now().Add(sizeTTL), stamp: stamp, dimensions: []Dimension{}}
 	for id, size := range sizes {
 		u.dimensions = append(u.dimensions, Dimension{id, size})
 		u.total += size

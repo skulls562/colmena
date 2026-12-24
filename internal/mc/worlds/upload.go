@@ -139,7 +139,7 @@ func (s *Service) Resolve(root *os.Root, t Target) (string, error) {
 // foreign busca, entre las carpetas que ocuparía un mundo, una que no lo sea.
 func foreign(root *os.Root, name string) string {
 	for _, dir := range parts(root, name) {
-		if !isFile(root, path.Join(dir, levelFile)) && !(dir == name && onlyPacks(root, name)) && !isDir(root, path.Join(dir, "DIM-1")) && !isDir(root, path.Join(dir, "DIM1")) {
+		if !begun(root, dir) && !(dir == name && onlyPacks(root, name)) && !isDir(root, path.Join(dir, "DIM-1")) && !isDir(root, path.Join(dir, "DIM1")) {
 			return dir
 		}
 	}

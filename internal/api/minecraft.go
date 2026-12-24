@@ -11,7 +11,9 @@ import (
 	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/java"
+	"github.com/skulls562/colmena/internal/mc/preflight"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/mc/versions"
@@ -101,14 +103,39 @@ type checkView struct {
 	Title  string       `json:"title"`
 	Detail string       `json:"detail"`
 	Fix    string       `json:"fix,omitempty"`
+	// Fixes son acciones del catálogo que lo resuelven, con su comando exacto.
+	Fixes []doctor.Fix `json:"fixes"`
 }
 
-func viewChecks(checks []server.Check) []checkView {
+func viewChecks(checks []preflight.Check) []checkView {
 	views := []checkView{}
 	for _, c := range checks {
-		views = append(views, checkView(c))
+		views = append(views, checkView{c.ID, c.State, c.Title, c.Detail, c.Fix, c.Fixes})
 	}
 	return views
+}
+
+// checks hace la comprobación previa de una instancia.
+func (s *Server) checks(ctx context.Context, inst *instance.Instance, now server.Situation, full bool) ([]preflight.Check, error) {
+	in := preflight.Input{Situation: now, Phase: phase(inst)}
+	if s.Access != nil {
+		p, err := s.viewPublished(ctx, inst.ID())
+		if err != nil {
+			return nil, err
+		}
+		in.Tunnel = preflight.Tunnel{Published: p.Enabled, Open: p.Open, Error: p.Error}
+		if p.Address != nil {
+			in.Tunnel.Address = *p.Address
+		}
+	}
+	for _, other := range s.Manager.List() {
+		for _, port := range other.Ports {
+			if other.ID != inst.ID() {
+				in.Taken = append(in.Taken, port.Port)
+			}
+		}
+	}
+	return s.preflight.Run(ctx, in, full)
 }
 
 type worldView struct {
@@ -122,6 +149,9 @@ type worldView struct {
 type healthView struct {
 	RAMMB    int `json:"ram_mb"`
 	RAMMaxMB int `json:"ram_max_mb"`
+	// TPS y MSPT faltan mientras no se sepan: apagado, recién encendido o si ese servidor no lo dice.
+	TPS  *float64 `json:"tps,omitempty"`
+	MSPT *float64 `json:"mspt,omitempty"`
 }
 
 type installedView struct {
@@ -148,7 +178,7 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	checks, err := s.Minecraft.Inspector.Preflight(r.Context(), now, false)
+	checks, err := s.checks(r.Context(), inst, now, false)
 	if err != nil {
 		return err
 	}
@@ -172,6 +202,8 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	if m := inst.View().Metrics; m != nil {
 		view.Health.RAMMB = m.RAMMB
 	}
+	pace := s.ticks.Read(inst, sum.Installed.Software, sum.Installed.MCVersion)
+	view.Health.TPS, view.Health.MSPT = pace.TPS, pace.MSPT
 	s.writeJSON(w, http.StatusOK, view)
 	return nil
 }
@@ -191,13 +223,13 @@ func (s *Server) lastBackup(ctx context.Context, id string) (*time.Time, error) 
 }
 
 func (s *Server) minecraftPreflight(w http.ResponseWriter, r *http.Request) error {
-	_, now, err := s.minecraft(r)
+	inst, now, err := s.minecraft(r)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
 	defer cancel()
-	checks, err := s.Minecraft.Inspector.Preflight(ctx, now, true)
+	checks, err := s.checks(ctx, inst, now, true)
 	if err != nil {
 		return err
 	}

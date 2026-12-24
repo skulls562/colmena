@@ -216,7 +216,7 @@ func TestCancel(t *testing.T) {
 	resume := make(chan struct{})
 	f.w.at[20] = func() { close(reached); <-resume }
 	o, err := f.Begin("i", "ana", Options{Seconds: 60})
-	if err != nil || o.Phase != PhaseCountdown || o.FinishedAt != nil {
+	if err != nil || o.Phase != PhaseCountdown || o.Until == nil || o.FinishedAt != nil {
 		t.Fatalf("%+v, %v", o, err)
 	}
 	<-reached

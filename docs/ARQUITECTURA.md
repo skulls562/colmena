@@ -43,6 +43,10 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 | `mc/java` | Encuentra el Java instalado (sin ejecutarlo), descarga Temurin si falta y decide las opciones de arranque según la memoria. |
 | `mc/props` | `server.properties`: lectura y escritura que conservan comentarios y orden, catálogo en español y validación. |
 | `mc/server` | El proveedor `minecraft-server` (instalar y arrancar), `colmena.lock.json`, el resumen y la comprobación previa. |
+| `mc/worlds` | Los mundos: enseñarlos, subirlos, bajarlos, empezarlos de nuevo, su semilla y sus paquetes de datos. `mc/worlds/nbt` lee unos pocos valores de un archivo NBT con topes de tamaño y profundidad. |
+| `mc/preflight` | La comprobación previa ampliada: la de `mc/server` más memoria, mundo, ajustes viejos y alcance, con arreglos del catálogo de acciones. |
+| `mc/restart` | Apagar o reiniciar con cuenta atrás en el chat o cuando no quede nadie, con cancelación. Lo usan la API y el programador. |
+| `mc/tick` | TPS y MSPT, preguntados al servidor con `Instance.Ask`, que no enseña ni la orden ni la respuesta. |
 | `mc/content` | Plugins y mods de una instancia: dependencias, instalar, actualizar, quitar, deshacer, subir y revisar. Lee las fichas de los jar sin ejecutarlos. |
 | `mc/modrinth`, `mc/hangar`, `mc/curseforge` | Las tiendas. Cada una implementa `content.Source`. La de CurseForge guarda además la clave del usuario. |
 | `mc/modpack` | Modpacks `.mrpack`, de CurseForge y paquetes de servidor: leerlos, enseñar qué traen y ponerlos en una instancia. |
@@ -92,6 +96,9 @@ se lee de ahí se vuelve a comprobar.
 marcas de un solo uso. Lo que vuelve no es de fiar: se lee como JSON estricto y cada sugerencia se convierte en una propuesta consultando la fuente de verdad (el catálogo de acciones, `server.properties`, Modrinth, la lista de versiones), o se descarta con
 un aviso. Las propuestas se guardan con la conversación; aplicarlas es otra petición, con su rol y su confirmación, que pasa por las mismas funciones que los botones de siempre. En la guía el modelo solo dice nombres: `content.Forecast` decide versiones y
 dependencias con las reglas de una instalación de verdad, sin descargar nada.
+
+**Cambiar un mundo.** Reiniciar o subir uno es una tarea con la instancia reservada y apagada: se comprueba todo (lo subido se extrae aparte, en `.colmena/tmp`), se hace una copia de la instancia entera con `backup.Take` y solo entonces se
+mueven carpetas, todas o ninguna. Lo que se quita se borra de verdad al final, y para volver atrás está la copia.
 
 **Portería.** Con `gate`, `instance` reserva un segundo puerto y le da ese al proveedor, que escribe `server-ip=127.0.0.1`; el de los jugadores lo abre `gate` justo antes de lanzar el juego y lo cierra
 cuando termina. Si no puede abrirlo, el servidor no se enciende: falla cerrado. Las listas viven en SQLite (`access_*`) y se consultan en memoria; quitar a alguien lo echa en ese momento. Al dejar la portería vuelve
@@ -186,8 +193,8 @@ instala tal cual, sin cambiarla por Quilted Fabric API.
   crear usuarios dinámicos, repartir la propiedad de cada carpeta y decidir cómo se delegan los cgroups. Hasta entonces,
   quien necesite aislamiento fuerte entre juegos que no se fían entre sí debe usar una máquina virtual o un contenedor por
   grupo de confianza.
-- **Minecraft:** Bedrock, también por el túnel (necesita UDP). Detrás de la portería el juego ve a todos como `127.0.0.1`: pasarle la dirección real (Paper admite PROXY v2) está sin hacer. El resumen no da todavía TPS ni
-  MSPT, y la comprobación previa no sabe si el servidor es alcanzable desde fuera.
+- **Minecraft:** Bedrock, también por el túnel (necesita UDP). Detrás de la portería el juego ve a todos como `127.0.0.1`: pasarle la dirección real (Paper admite PROXY v2) está sin hacer. La comprobación previa no sabe si se llega
+  desde Internet sin el túnel: haría falta preguntar a un servicio de fuera, y no se hace.
 - **Renovar los Java descargados:** Colmena baja el último parche de cada versión la primera vez y no lo actualiza después
   (para forzarlo, borra su carpeta en `runtimes/` y reinstala).
 - **Más destinos de copia** (disco remoto, S3): `backup` ya separa el destino detrás de una interfaz, pero solo existe la

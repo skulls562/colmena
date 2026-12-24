@@ -31,6 +31,9 @@ const (
 	lowDisk = 5 << 30
 	badDisk = 1 << 30
 
+	// portWait es lo que se espera a que conteste un puerto de este equipo.
+	portWait = 200 * time.Millisecond
+
 	// newestKnown vale por «la más nueva» cuando todavía no se sabe la versión.
 	newestKnown = "99.0"
 )
@@ -155,7 +158,7 @@ func (i *Inspector) Summary(ctx context.Context, s Situation) (Summary, error) {
 		host = now.Applied[props.ServerIP] // lo que haya en el archivo es solo para la portería
 	}
 	if host == "" {
-		host = localAddress()
+		host = LocalAddress()
 	}
 	w := i.world(ctx, root, s.Dir, level)
 	if w.seed == "" { // aún no hay mundo: vale la elegida
@@ -168,9 +171,9 @@ func (i *Inspector) Summary(ctx context.Context, s Situation) (Summary, error) {
 	}, nil
 }
 
-// localAddress es la dirección de este equipo en su red, la que usa para salir a Internet. No
+// LocalAddress es la dirección de este equipo en su red, la que usa para salir a Internet. No
 // envía nada: conectar por UDP solo elige la ruta.
-func localAddress() string {
+func LocalAddress() string {
 	conn, err := net.Dial("udp4", "192.0.2.1:9") // dirección reservada para documentación
 	if err != nil {
 		return "localhost"
@@ -349,19 +352,34 @@ func (i *Inspector) checkJava(ctx context.Context, now Installed, mc string, ins
 	return Check{id, OK, name + " se descargará", "Colmena lo descarga al instalar, sin tocar el Java del sistema.", ""}
 }
 
+// PortFree comprueba que ningún programa de este equipo escucha en un puerto. Windows deja abrirlo aunque
+// otro lo tenga ya en todas las redes, así que además se intenta llamar.
+func PortFree(port int) bool {
+	number := strconv.Itoa(port)
+	// El primero ve lo que escucha en todas las direcciones; el segundo, lo que solo en este equipo.
+	for _, host := range []string{"", Loopback} {
+		l, err := net.Listen("tcp", net.JoinHostPort(host, number))
+		if err != nil {
+			return false
+		}
+		l.Close()
+	}
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(Loopback, number), portWait)
+	if err != nil {
+		return true
+	}
+	c.Close()
+	return false
+}
+
 func checkPort(s Situation) Check {
 	const id = "port"
 	port := strconv.Itoa(s.Port)
 	if s.Online {
 		return Check{id, OK, "Puerto " + port, "Lo está usando este servidor.", ""}
 	}
-	// El primero ve lo que escucha en todas las direcciones; el segundo, lo que solo en este equipo.
-	for _, host := range []string{"", "127.0.0.1"} {
-		l, err := net.Listen("tcp", net.JoinHostPort(host, port))
-		if err != nil {
-			return Check{id, Bad, "El puerto " + port + " está ocupado", "Otro programa de este equipo lo está usando.", "Ciérralo o cambia el puerto de la instancia."}
-		}
-		l.Close()
+	if !PortFree(s.Port) {
+		return Check{id, Bad, "El puerto " + port + " está ocupado", "Otro programa de este equipo lo está usando.", "Ciérralo o cambia el puerto de la instancia."}
 	}
 	return Check{id, OK, "Puerto " + port + " libre", "Ningún otro programa de este equipo lo usa.", ""}
 }

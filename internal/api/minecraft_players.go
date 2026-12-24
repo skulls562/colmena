@@ -404,6 +404,14 @@ func (s *Server) applySetting(r *http.Request, inst *instance.Instance, p player
 		return err
 	case "view_distance":
 		return s.setProperty(r, "view-distance", p.Values["n"])
+	case players.RepairAccounts:
+		return s.setProperty(r, "online-mode", "true")
+	case players.RepairWhitelist:
+		return s.setProperty(r, whitelistKey, "false")
+	case players.RepairProxies:
+		return s.setProperty(r, "prevent-proxy-connections", "false")
+	case players.RepairUnread:
+		return s.dropUnread(r)
 	}
 	return fmt.Errorf("acción sin implementar: %s", p.Action.ID)
 }

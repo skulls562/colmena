@@ -40,7 +40,7 @@ var intPattern = regexp.MustCompile(`^[0-9]{1,6}$`)
 // Prepare valida una acción con sus parámetros y construye el comando exacto. No mira la fase de
 // la instancia: eso lo dice Availability.
 func Prepare(id string, params map[string]string, env Env) (Prepared, error) {
-	a, ok := Find(id)
+	a, ok := Lookup(id)
 	if !ok {
 		return Prepared{}, fault.Invalid("action", "esa acción no está en el catálogo")
 	}

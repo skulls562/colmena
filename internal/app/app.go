@@ -28,6 +28,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/players"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/netguard"
 	"github.com/skulls562/colmena/internal/schedule"
@@ -208,7 +209,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, Context: live,
-		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access,
+		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -253,6 +254,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer cancel()
 	watcher.Stop()
 	jobs.schedules.Shutdown()
+	jobs.restarts.Shutdown()
 	jobs.tasks.Shutdown()
 	access.Tunnel.Stop()
 	manager.Shutdown(down)
@@ -298,6 +300,7 @@ type jobs struct {
 	tasks     *task.Runner
 	backups   *backup.Service
 	schedules *schedule.Engine
+	restarts  *restart.Service
 }
 
 func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager) (*jobs, error) {
@@ -309,15 +312,14 @@ func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.M
 	if err != nil {
 		return nil, err
 	}
-	engine := schedule.New(schedule.Options{
-		Store: c.store, Log: log, Audit: audit,
-		Actions: schedule.Live{Manager: manager, Backups: backups, Notifier: schedule.Notifier{Store: c.store}},
-	})
+	live := schedule.Live{Manager: manager, Backups: backups, Notifier: schedule.Notifier{Store: c.store}}
+	live.Restarts = api.NewRestarts(manager, live, restart.Config{Log: log, Audit: audit})
+	engine := schedule.New(schedule.Options{Store: c.store, Log: log, Audit: audit, Actions: live})
 	if err := engine.Load(ctx); err != nil {
 		return nil, err
 	}
 	manager.Observe(engine.Handle)
-	return &jobs{tasks, backups, engine}, nil
+	return &jobs{tasks, backups, engine, live.Restarts}, nil
 }
 
 // games son las piezas que instalan y ejecutan los juegos.

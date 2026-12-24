@@ -17,7 +17,11 @@ import (
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/players"
+	"github.com/skulls562/colmena/internal/mc/preflight"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/tick"
+	"github.com/skulls562/colmena/internal/mc/worlds"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -46,6 +50,8 @@ type Options struct {
 	Assistant *assistant.Service
 	// Access son la portería y el túnel.
 	Access *AccessPieces
+	// Restarts apaga y reinicia avisando a quien juega; si falta, se crea aquí.
+	Restarts *restart.Service
 	// MaxUpload es el tamaño máximo de una subida o de una descarga desde Internet; 0 usa el
 	// normal.
 	MaxUpload int64
@@ -68,6 +74,10 @@ type Server struct {
 	handler http.Handler
 	// sessionCheck es cada cuánto se revalida la sesión de un WebSocket abierto.
 	sessionCheck time.Duration
+
+	worlds    *worlds.Service
+	ticks     *tick.Sampler
+	preflight *preflight.Checker
 }
 
 // access es quién puede usar una ruta.
@@ -158,6 +168,18 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/minecraft/properties", viewer, (*Server).getProperties},
 	{"PUT", "/api/instances/{id}/minecraft/properties", operator, (*Server).putProperties},
 	{"POST", "/api/instances/{id}/minecraft/preflight", viewer, (*Server).minecraftPreflight},
+	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, (*Server).listWorlds},
+	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, (*Server).resetWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, (*Server).uploadWorld},
+	{"PUT", "/api/instances/{id}/minecraft/worlds/seed", operator, (*Server).putSeed},
+	{"GET", "/api/instances/{id}/minecraft/worlds/{world}/download", operator, (*Server).downloadWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", operator, (*Server).addDatapack},
+	{"DELETE", "/api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}", operator, (*Server).removeDatapack},
+	{"GET", "/api/instances/{id}/minecraft/restart", viewer, (*Server).getRestart},
+	{"POST", "/api/instances/{id}/minecraft/restart", operator, (*Server).beginRestart},
+	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, (*Server).cancelRestart},
+	{"GET", "/api/instances/{id}/minecraft/invite", viewer, (*Server).getInvite},
+	{"POST", "/api/instances/{id}/minecraft/invite", operator, (*Server).makeInvite},
 	{"GET", "/api/instances/{id}/minecraft/players", viewer, (*Server).minecraftPlayers},
 	{"GET", "/api/instances/{id}/minecraft/actions", viewer, (*Server).minecraftActions},
 	{"POST", "/api/instances/{id}/minecraft/actions/preview", viewer, (*Server).minecraftPreview},
@@ -230,6 +252,7 @@ func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second}
 	s.assistantDefaults()
+	s.worldDefaults()
 	if s.MaxUpload == 0 {
 		s.MaxUpload = defaultMaxUpload
 	}

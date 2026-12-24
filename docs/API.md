@@ -352,11 +352,11 @@ otra plantilla.
 - `address.java` es la dirección **en la red local** de este equipo. No dice si se llega desde fuera: eso vendrá con el túnel.
 - `seed` es texto porque no cabe en un número de JavaScript; falta mientras no hay mundo. `size_bytes` y `seed` se recalculan cada minuto.
 - `health.ram_max_mb` es el límite de la instancia o, si no tiene, lo que se espera que ocupe Java en total. `tps` y `mspt`
-  están previstos, pero **todavía no se envían**.
+  salen cuando se saben (ver «TPS y MSPT»).
 - `software` es lo instalado; hasta entonces, lo elegido con `build` vacío.
 
 **Check** (`state`: `ok` | `warn` | `bad`; `fix` falta si no hay nada que hacer). `id`: `eula`, `version`, `java`, `port`, `ram`, `disk`, y
-solo si procede `online_mode` y `whitelist`. `POST …/preflight` devuelve lo mismo preguntando además a Internet si la versión
+solo si procede `online_mode` y `whitelist` (hay más en «Comprobación previa ampliada»). `POST …/preflight` devuelve lo mismo preguntando además a Internet si la versión
 sigue disponible y si se puede descargar Java. Ningún aviso impide encender.
 
 **Properties** (`server.properties`):
@@ -480,7 +480,7 @@ instancia y 20 pasos.
 - `console` no mira el chat: un jugador no puede disparar tareas escribiendo. Los reinicios no cuentan como `stopped`.
 - Los pasos van en orden y cada uno espera a que el anterior termine de verdad. Si uno falla se repite según `retry`; si sigue
   fallando, la ejecución se detiene ahí.
-- `action`: `start` | `stop` | `restart` | `backup` | `wait` (`seconds`, 1 a 3600) | `command` | `notify`. Encender algo encendido o
+- `action`: `start` | `stop` | `restart` | `smart_restart` (con aviso; ver «Reinicio con aviso») | `backup` | `wait` (`seconds`, 1 a 3600) | `command` | `notify`. Encender algo encendido o
   apagar algo apagado cuenta como hecho.
 - `command` es la **clave** de un comando de la plantilla, con `args` validados. No hay comandos libres (`400`,
   `field: "steps.command"`).
@@ -1169,3 +1169,93 @@ devuelve nunca. Emparejar puede tardar hasta 30 segundos.
 `{"type": "access", "access": {"request": "p4v8n1c6zt", "name": "Ana", "invited": true, "pending": 2}}` (sin la dirección). Los reintentos no avisan.
 
 Auditoría: `access.mode`, `access.approve`, `access.reject`, `access.revoke`, `access.forgive`, `access.invite`, `tunnel.pair`, `tunnel.pause`, `tunnel.unpair` y `tunnel.publish`. Los códigos no se anotan.
+
+## Mundos, comprobación previa, reinicio con aviso e invitaciones (M7a)
+
+Las rutas dan `404` si la instancia no es de Minecraft.
+
+| Ruta | Rol | Cuerpo → respuesta |
+|---|---|---|
+| `GET /api/instances/{id}/minecraft/worlds` | viewer | → **Worlds** |
+| `POST /api/instances/{id}/minecraft/worlds/reset` | admin | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
+| `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
+| `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
+| `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | → un zip con el mundo entero, que se puede volver a subir |
+| `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
+| `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
+| `GET /api/instances/{id}/minecraft/restart` | viewer | → `{"operation": Operation\|null}`: la que está en marcha o la última |
+| `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
+| `DELETE /api/instances/{id}/minecraft/restart` | operator | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
+| `GET /api/instances/{id}/minecraft/invite` | viewer | → **InviteCard** sin código |
+| `POST /api/instances/{id}/minecraft/invite` | operator | `{"label"?, "hours"?}` → `201` **InviteCard** con un código recién creado. `409` sin portería o sin túnel |
+
+### Mundos
+**Worlds:**
+```json
+{"worlds": [{"name": "world", "active": true, "exists": true, "size_bytes": 6658840, "modified_at": "2026-12-24T21:30:15Z", "seed": "8814322181051392434",
+   "mc_version": "1.21.11", "folders": ["world", "world_nether", "world_the_end"],
+   "dimensions": [{"id": "overworld", "size_bytes": 2255326}, {"id": "nether", "size_bytes": 2201729}, {"id": "end", "size_bytes": 2201785}],
+   "datapacks": ["saludo.zip"],
+   "packs": [{"file": "saludo.zip", "folder": false, "description": "Saluda al cargar", "format": 94, "size_bytes": 586, "enabled": true}]}],
+ "next_seed": ""}
+```
+- El primero es el que abre el servidor (`active`). `exists: false` es que aún no se ha creado: lo hará al encenderse. `seed` y `mc_version` faltan si no se pueden leer; `modified_at` puede ser `null`.
+- `dimensions[].id`: `overworld`, `nether`, `end` o, las de los mods, `espacio:nombre`. Los tamaños se recuerdan hasta un minuto.
+- `packs[].enabled` falta si el servidor todavía no conoce el paquete, y `problem` explica por qué no lo cargará. `datapacks` son solo los nombres.
+
+**Reiniciar y subir** necesitan el servidor **apagado** (`409`), lo reservan mientras dura y hacen antes **una copia de la instancia entera** (`reason: "pre_world"`, sin las exclusiones del usuario); si la
+copia falla no se toca nada. Responden al terminar, que puede tardar minutos: enseña el avance con la tarea (`world.reset` o `world.upload`) y no pongas un plazo corto.
+
+**ChangedWorlds** es **Worlds** más `backup` (el id de esa copia, con la que se vuelve atrás) y `notes` (avisos para enseñar).
+- **Reiniciar**: `name` es la confirmación. Tiene que ser el nombre exacto del mundo, escrito por la persona. `dimension` borra solo esa parte (cualquier `id` menos `overworld`). `seed` elige la del mundo nuevo;
+  sin ella vale `next_seed`. Los paquetes de datos se conservan para el mundo nuevo salvo `drop_datapacks: true`. Reiniciar solo el End no revive al dragón en versiones anteriores a 26.
+- **Subir**: `.zip`, `.tar.gz` o `.tar.zst`, hasta el máximo de subida. El mundo puede venir suelto, dentro de una carpeta o con las tres de Paper. Sin `name` sustituye al que usa el servidor, y si ya existe hay que
+  repetir con `replace=true` (`409`, `field: "replace"`). Con `activate=false` se guarda al lado sin abrirlo. Se rechaza lo que no traiga un `level.dat` válido, traiga varios mundos o sea de un Minecraft más nuevo que el servidor.
+- **Bajar** también exige el servidor apagado; si se enciende a mitad, la descarga se corta.
+- **Datapack**: `.zip` de hasta 128 MB con `pack.mcmeta` en su raíz. Los espacios del nombre pasan a `_`. Se puede poner con el servidor encendido: vale al reiniciar. En Windows, uno que el servidor tenga abierto no se
+  puede cambiar ni quitar sin apagarlo (`409`).
+
+### Comprobación previa ampliada
+Cada **Check** lleva además `fixes`: acciones del catálogo con su `command` exacto, con la misma forma que en los incidentes. Se aplican con `POST …/minecraft/actions/run`. Hay cuatro que solo salen aquí y no en `GET …/actions`:
+`online_mode_on`, `whitelist_property_off`, `allow_proxies` y `drop_unread_settings`.
+
+`id` nuevos, que solo salen si proceden: `world` (el mundo es de un Minecraft más nuevo), `settings` (ajustes que esta versión ya no lee) y `access` (publicado en Internet sin filtro). `reach` sale siempre en `POST …/preflight` y
+nunca en `overview`: dice hasta dónde se sabe que se llega. **Es informativo**: mira si el servidor contesta en la dirección de red de este equipo y cómo está el túnel. No pregunta a ningún servicio externo cuál es la dirección pública y
+lo dice («reenviar ese puerto en el router… no puede comprobarlo»). `ram` pasa a `bad` si queda libre menos de la mitad de lo que hace falta.
+
+### TPS y MSPT
+`overview.health` lleva `tps` y `mspt` cuando se saben. Colmena se lo pregunta al propio servidor por su consola (`tps` y `mspt` en Paper y Purpur; `tick query` en los demás desde 1.20.3) solo mientras alguien pide el
+resumen y como mucho una vez por minuto; ni la orden ni la respuesta salen en la consola de Colmena (sí en `logs/latest.log`). Faltan recién encendido, apagado, en Folia y en versiones que no lo dicen.
+
+### Reinicio con aviso
+**RestartOptions**, todos opcionales:
+```json
+{"action": "restart", "mode": "countdown", "seconds": 60, "always_count": false}
+{"action": "stop", "mode": "when_empty", "max_wait_s": 3600, "on_timeout": "force", "seconds": 60}
+```
+- `action`: `restart` | `stop` | `update` (`400` si este Colmena no sabe actualizar por aquí). `mode`: `countdown` avisa en el chat y lo hace al acabar la cuenta (`seconds`, 5 a 3600); `when_empty` espera a que no quede nadie
+  (`max_wait_s`, 60 a 86400) y, si no se vacía, empieza la cuenta (`force`) o lo deja (`cancel`).
+- Los avisos son fijos («El servidor se reinicia en 30 segundos») y salen por el comando `say` de la plantilla. Si no hay nadie, no se espera, salvo `always_count: true`.
+- Necesita el servidor encendido (`409`) y solo hay una operación a la vez por instancia. Cerrar Colmena la olvida.
+
+**Operation:**
+```json
+{"action": "restart", "mode": "countdown", "phase": "countdown", "until": "2026-12-24T21:47:18Z", "players": 2, "error": "", "user": "ana",
+ "started_at": "2026-12-24T21:47:06Z", "finished_at": null}
+```
+`phase`: `waiting` | `countdown` | `stopping` | `updating` | `starting` y, al acabar, `done` | `failed` | `canceled`. Solo se cancela en las dos primeras. `until` es cuándo acaba la cuenta o la espera. Cada cambio llega por el WebSocket de
+la consola como `{"type": "restart", "restart": Operation}`.
+
+En las tareas programadas es el paso `{"action": "smart_restart", "restart": RestartOptions}` (sin `update`). Con el servidor apagado, `restart` lo enciende. Si una persona lo cancela, no se reintenta.
+
+### Ficha para invitar
+**InviteCard:**
+```json
+{"name": "Supervivencia", "edition": "java", "software": "paper", "mc_version": "1.21.11", "address": "k7f3q2ztab.amigos.juegos.ejemplo.com", "scope": "internet",
+ "local_address": "192.168.1.20", "mode": "gate", "offline_mode": false, "invite": {"id": "k3m9x2ab7q", "label": "Para Ana", "expires_at": "2026-12-31T12:00:00Z", "code": "k7f3q2ztab"},
+ "steps": ["Abre Minecraft Java Edition 1.21.11 y entra en Multijugador.", "..."], "text": "Te invito a mi servidor de Minecraft «Supervivencia»...", "warnings": []}
+```
+`address` es la que se comparte (sirve para el QR) y `scope`, desde dónde vale: `internet` (túnel) o `local` (la misma red). `text` está listo para pegar en un chat. `warnings` son para quien invita: no se comparten. `mods` es el cargador que
+tienen que instalar los jugadores, si hace falta. `invite` solo viene en la respuesta del `POST`; el código no aprueba a nadie (ver «Acceso y túnel»).
+
+Auditoría: `world.reset`, `world.upload`, `world.download`, `world.seed`, `world.datapack_add`, `world.datapack_remove`, `minecraft.restart`, `minecraft.restart_cancel`, `minecraft.restart_end` y `access.invite`.

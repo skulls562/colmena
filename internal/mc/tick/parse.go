@@ -24,6 +24,9 @@ type probe struct {
 	read func(line string, into *Reading) (mine, last bool)
 }
 
+// normal son los ciclos por segundo de Minecraft si nadie los cambia.
+const normal = 20
+
 // querySince es la versión que trajo «tick query» a todos los servidores.
 const querySince = "1.20.3"
 
@@ -79,6 +82,9 @@ func readTPS(line string, into *Reading) (mine, last bool) {
 		return false, false
 	}
 	into.TPS = value(m[1])
+	if into.TPS != nil && *into.TPS > normal && *into.TPS < normal+1 {
+		*into.TPS = normal // recién encendido recupera ciclos atrasados y dice 20,2
+	}
 	return true, true
 }
 

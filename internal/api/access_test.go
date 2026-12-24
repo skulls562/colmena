@@ -298,6 +298,14 @@ func TestTunnelFromTheAPI(t *testing.T) {
 	if invite.Address == nil || *invite.Address != invite.Code+"."+*p.Address {
 		t.Errorf("%+v", invite)
 	}
+	var card inviteCard
+	adm.want(201, "POST", "/api/instances/"+id+"/minecraft/invite", `{"label":"Para Ana","hours":2}`).into(t, &card)
+	if card.Scope != scopeInternet || card.Invite == nil || card.Invite.Label != "Para Ana" || card.Address != card.Invite.Code+"."+*p.Address || !strings.Contains(card.Text, card.Address) || !strings.Contains(card.Text, "Servidor privado") {
+		t.Errorf("%+v", card)
+	}
+	if adm.want(200, "GET", "/api/instances/"+id+"/minecraft/invite", "").into(t, &card); card.Invite != nil || card.Address != *p.Address {
+		t.Errorf("el código solo se ve al crearlo: %+v", card)
+	}
 	adm.want(200, "PUT", "/api/tunnel", `{"paused":true}`)
 	if v := status(); v.Phase != tunnel.Paused || v.Domain != "juegos.ejemplo.com" {
 		t.Errorf("%+v", v)

@@ -154,19 +154,31 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
   `{"mode":"whitelist"}` en vez de escribir `white-list` en los ajustes.
 - La comprobación previa trae `id: "gate"` con la portería puesta.
 
-### Mundos
+### Mundos, comprobación previa, reinicio con aviso, TPS e invitar (M7a) — implementado; contrato completo en `docs/API.md` (sección «Mundos, comprobación previa…»)
 | Método y ruta | Forma |
 |---|---|
-| `GET /api/instances/{id}/minecraft/worlds` | `{worlds:[{name,size_bytes,seed?,active,datapacks:[…]}]}`. Si no existe, la pantalla enseña el mundo del `overview` con las acciones en «Próximamente». |
-| `POST …/minecraft/worlds/reset` | `{name}`: debe ser el nombre del mundo (confirmación fuerte); `409` si el servidor está encendido. Antes hace una copia. |
+| `GET /api/instances/{id}/minecraft/worlds` | `{worlds:[{name,active,exists,size_bytes,modified_at,seed?,mc_version?,folders,dimensions:[{id,size_bytes}],datapacks:[archivo],packs:[{file,folder,description,format,size_bytes,enabled?,problem?}]}], next_seed}` |
+| `POST …/minecraft/worlds/reset` (admin) | `{name, dimension?, seed?, drop_datapacks?}` → lo de arriba más `{backup, notes}` |
+| `POST …/minecraft/worlds/upload?name=&replace=&activate=` (admin) | `multipart/form-data`, campo `file` → `201`, igual |
+| `PUT …/minecraft/worlds/seed` | `{seed}` → `{next_seed}` |
+| `GET …/minecraft/worlds/{mundo}/download` (operator) | zip |
+| `POST …/minecraft/worlds/{mundo}/datapacks?replace=` y `DELETE …/datapacks/{archivo}` | `201` paquete más `restart_required`; `204` |
+| `GET/POST/DELETE …/minecraft/restart` | `{operation: {action,mode,phase,until,players,error,user,started_at,finished_at}\|null}`; `POST {action?,mode?,seconds?,max_wait_s?,on_timeout?,always_count?}` |
+| `GET …/minecraft/invite` y `POST {label?,hours?}` | `{name,edition,software,mc_version,address,scope,local_address,mode,offline_mode,mods?,invite\|null,steps,text,warnings}` |
 
-Subir un mundo y añadir un *datapack* aparecen como «Próximamente» y no tienen ruta todavía.
+**Para conectar:**
+- **Mundos**: el `{name}` que ya manda la interfaz (el texto que la persona escribe) es la confirmación; no hay otro campo. La respuesta trae `backup`: ofrece «Restaurar la copia» con ella. Con `409` y `field:"replace"` al subir, pide confirmar y repite con
+  `replace=true`. Todo lo que cambia un mundo exige el servidor apagado y tarda (copia previa): sigue la tarea `world.reset`/`world.upload` y no pongas plazo al `fetch`. Con `exists:false` di «se creará al encender». `description` de un paquete es texto de un desconocido: solo texto plano.
+- **Comprobación previa**: cada punto trae `fixes`, con la misma forma que en las alertas: sirve el mismo botón «Aplicar». `id` nuevos: `world`, `settings`, `access` y `reach` (este solo en `POST …/preflight`; enséñalo como informativo).
+- **TPS/MSPT**: `overview.health.tps` y `mspt` llegan unos segundos después de abrir el Resumen y se renuevan cada minuto. Sin dato, no dibujes la fila.
+- **Reinicio con aviso**: pinta la cuenta con `until` (no hay un mensaje por segundo) y el botón «Cancelar» solo en `waiting` y `countdown`. Por el WebSocket llega `{type:"restart", restart:Operation}`; al abrir la página, `GET`. En el Programador es la acción `smart_restart` con `restart:{…}`.
+- **Invitar**: enseña `text` con «Copiar», un QR de `address` y `warnings` aparte, porque son para quien invita. `POST` solo si `mode` es `gate` y `scope`, `internet`; el código no se puede volver a ver.
 
 ## Qué difería de la maqueta (probado con el ejecutable real, 24-dic-2026)
 - `GET …/properties` trae además `settings` (descripción de cada ajuste de la versión) y `restart_required`; la maqueta solo daba el mapa. Se usa `settings` como catálogo.
 - `POST …/preflight` devuelve el arreglo suelto, no `{preflight:[…]}`.
 - `PUT …/properties` rechaza con `400` y `field: "properties.<clave>"` lo que esa versión no lee (p. ej. `pvp` desde 1.21.9) o no es válido; la maqueta solo rechazaba saltos de línea.
-- `overview.health` no trae `tps` ni `mspt` (están previstos): sin dato, la fila no se dibuja. `ram_mb` es 0 con el servidor apagado; `seed` falta y `size_bytes` es 0 mientras no hay mundo.
+- `overview.health` trae `tps` y `mspt` solo cuando se saben: sin dato, la fila no se dibuja. `ram_mb` es 0 con el servidor apagado; `seed` falta y `size_bytes` es 0 mientras no hay mundo.
 - `overview.address.java` es la dirección de la **red local** (no dice si se llega desde fuera).
 - `GET …/versions` marca `stable: false` y `released_at` puede ser `null`. Esas versiones salen apagadas, con su motivo, y la selección por defecto es la última estable.
 - Los pasos de `install.step` reales son «Descargando Java 25», «Instalando Java 25», «Descargando servidor»; la barra de progreso del asistente los agrupa en Java → servidor → mundo → listo.

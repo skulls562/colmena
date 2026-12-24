@@ -189,6 +189,7 @@ func (s *Server) deleteInstance(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Tasks.Forget(id)
+	s.Restarts.Forget(id)
 	s.record(r, currentUser(r).Username, "instance.delete", id, name, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil

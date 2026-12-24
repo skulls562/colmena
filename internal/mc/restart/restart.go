@@ -120,14 +120,15 @@ func (s *Service) now() time.Time { return s.Now().UTC().Truncate(time.Milliseco
 
 // Begin empieza una operación con el servidor encendido y vuelve enseguida.
 func (s *Service) Begin(id, user string, o Options) (Operation, error) {
-	j, err := s.begin(id, user, o)
+	j, err := s.begin(s.ctx, id, user, o)
 	if err != nil {
 		return Operation{}, err
 	}
 	return s.snapshot(j), nil
 }
 
-func (s *Service) begin(id, user string, o Options) (*job, error) {
+// begin empieza una operación que se cancela con parent o al cerrar Colmena.
+func (s *Service) begin(parent context.Context, id, user string, o Options) (*job, error) {
 	o, err := o.Clean()
 	if err != nil {
 		return nil, err
@@ -150,13 +151,15 @@ func (s *Service) begin(id, user string, o Options) (*job, error) {
 	if old := s.last[id]; old != nil && old.view.FinishedAt == nil {
 		return nil, fault.Conflict("ya hay un apagado o un reinicio en marcha; cancélalo antes")
 	}
-	ctx, cancel := context.WithCancel(s.ctx)
-	phase := PhaseCountdown
+	ctx, cancel := context.WithCancel(parent)
+	context.AfterFunc(s.ctx, cancel)
+	at := s.now()
+	phase, until := PhaseCountdown, at.Add(time.Duration(o.Seconds)*time.Second)
 	if o.Mode == ModeWhenEmpty {
-		phase = PhaseWaiting
+		phase, until = PhaseWaiting, at.Add(time.Duration(o.MaxWaitS)*time.Second)
 	}
 	j := &job{id: id, opts: o, cancel: cancel, done: make(chan struct{}),
-		view: Operation{Action: o.Action, Mode: o.Mode, Phase: phase, User: user, StartedAt: s.now()}}
+		view: Operation{Action: o.Action, Mode: o.Mode, Phase: phase, Until: &until, User: user, StartedAt: at}}
 	s.last[id] = j
 	s.wg.Go(func() { s.run(ctx, j) })
 	return j, nil
@@ -181,15 +184,12 @@ func (s *Service) Do(ctx context.Context, id, user string, o Options) error {
 			return s.Servers.Start(ctx, id)
 		}
 	}
-	j, err := s.begin(id, user, o)
+	j, err := s.begin(ctx, id, user, o)
 	if err != nil {
 		return err
 	}
-	select {
-	case <-j.done:
-	case <-ctx.Done():
-		j.cancel()
-		<-j.done
+	<-j.done
+	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	s.mu.Lock()

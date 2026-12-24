@@ -39,7 +39,7 @@ type Fix struct {
 
 // propose arma un arreglo comprobándolo con el mismo catálogo que ejecuta las acciones.
 func propose(env FixEnv, action, title, detail string, params map[string]string) Fix {
-	a, _ := players.Find(action)
+	a, _ := players.Lookup(action)
 	f := Fix{Action: action, Title: title, Detail: detail, Params: params, Admin: a.Admin}
 	f.Available, f.WhyNot = players.Availability(a, env.Phase)
 	p, err := players.Prepare(action, params, players.Env{Phase: env.Phase, OfflineMode: env.OfflineMode})

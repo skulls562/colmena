@@ -198,8 +198,13 @@ func TestList(t *testing.T) {
 	if _, err := f.s.Find(ctx, f.root, "", "plugins"); !fault.Is(err, fault.KindNotFound) {
 		t.Errorf("%v", err)
 	}
+	f.write(map[string]string{"world/region/r.1.1.mca": "nuevo"})
 	if again := f.list(); again.Worlds[0].Size != w.Size {
-		t.Error("el tamaño se recuerda")
+		t.Error("el tamaño se recuerda un rato")
+	}
+	f.write(map[string]string{"world/level.dat": "guardado otra vez, y dañado"})
+	if again := f.list(); again.Worlds[0].Size == w.Size {
+		t.Error("al guardar el mundo se vuelve a medir")
 	}
 }
 
@@ -242,6 +247,26 @@ func TestHostileLevelNames(t *testing.T) {
 		if VersionOf(f.root, name) != "" {
 			t.Errorf("%q: no se lee", name)
 		}
+	}
+}
+
+// Hasta el primer guardado no hay level.dat, pero el mundo ya está ahí.
+func TestWorldWithoutLevelYet(t *testing.T) {
+	f := setup(t, map[string]string{"world/session.lock": "x", "world/paper-world.yml": "a: 1"})
+	if w := f.list().Worlds[0]; !w.Exists || !w.Active || w.Size != 5 || !w.ModifiedAt.IsZero() {
+		t.Errorf("%+v", w)
+	}
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "world"}))
+	if got := f.tree(); got != "" {
+		t.Errorf("quedó %s", got)
+	}
+	// Una carpeta del servidor no pasa por mundo aunque la elijan como tal.
+	f = setup(t, map[string]string{"server.properties": "level-name=plugins\n", "plugins/region/x": "1"})
+	if l := f.list(); len(l.Worlds) != 0 {
+		t.Errorf("%+v", l)
+	}
+	if err := f.s.Reset(ctx, f.root, "", Reset{World: "plugins"}); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("%v", err)
 	}
 }
 

@@ -64,6 +64,9 @@ Conviene tenerlo claro para no confiarse de más:
   que confirmes tras leerlos, y Colmena no los ejecuta nunca. Los paquetes de servidor sueltos (`.zip`) y los jar que un pack trae dentro no tienen huella con la que compararlos.
 - **La clave de CurseForge** es tuya: se guarda cifrada con una clave derivada de `session.key`, solo viaja a `api.curseforge.com` y no se devuelve ni se anota.
 - **Deshacer un cambio** devuelve los jar, no lo que un plugin ya hiciera con su configuración o con el mundo.
+- **Los mundos subidos son de desconocidos.** Se extraen aparte, sin enlaces, con topes de tamaño y de número de archivos, y no se colocan si no traen un `level.dat` válido. Eso no los hace inofensivos: un mundo puede llevar **bloques de comandos y paquetes de
+  datos**, que dan órdenes dentro del juego (no en tu equipo). Solo un *admin* sube, sustituye o reinicia mundos, siempre con el servidor apagado y una copia antes; un *operator* puede bajarlos y poner paquetes de datos. Un mundo lleva dentro datos de quienes jugaron.
+- **La comprobación previa no llama a nadie** para saber tu dirección pública.
 - **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* las ve tapadas y no puede descargar
   archivos de estas instancias; los archivos de configuración de los plugins sí los puede leer.
 - **El asistente de IA está apagado hasta que un administrador lo enciende.** Con Ollama en tu equipo nada sale de él. Con un servicio de Internet le llegan, en cada pregunta: lo que escribes, el software y la versión, unos pocos ajustes, los nombres de tus

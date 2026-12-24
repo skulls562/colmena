@@ -132,8 +132,13 @@ func TestPreflightProblems(t *testing.T) {
 	x.s = base
 	write(t, filepath.Join(x.s.Dir, LockFile), lock263)
 
-	for _, host := range []string{"", "127.0.0.1"} {
-		l, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(x.s.Port)))
+	// El último es como escuchan muchos programas de Windows: el sistema deja abrir el mismo puerto encima.
+	for _, host := range []string{"", "127.0.0.1", "0.0.0.0"} {
+		network := "tcp"
+		if host == "0.0.0.0" {
+			network = "tcp4"
+		}
+		l, err := net.Listen(network, net.JoinHostPort(host, strconv.Itoa(x.s.Port)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +221,7 @@ func TestSummary(t *testing.T) {
 	if _, err := x.Preflight(ctx, x.s, false); !fault.Is(err, fault.KindConflict) {
 		t.Errorf("%v", err)
 	}
-	if a := localAddress(); a != "localhost" && net.ParseIP(a) == nil {
+	if a := LocalAddress(); a != "localhost" && net.ParseIP(a) == nil {
 		t.Errorf("dirección %q", a)
 	}
 	x.s.Dir = "no-existe"

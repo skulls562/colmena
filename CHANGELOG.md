@@ -10,6 +10,16 @@ usa esa sección como notas de la versión.
 
 ## [Sin publicar]
 
+### Añadido
+- **Mundos de Minecraft:** verlos por dimensiones, subirlos y bajarlos, empezar de nuevo un mundo o una dimensión, elegir la semilla y poner paquetes de datos; siempre con una copia antes de borrar.
+- **Reinicio con aviso:** cuenta atrás en el chat o esperar a que no quede nadie, con cancelación, también como tarea programada (`smart_restart`).
+- **TPS y MSPT** en el resumen, sin ensuciar la consola.
+- La **comprobación previa** propone arreglos y mira la memoria libre, el mundo, los ajustes que ya no se leen y hasta dónde se llega.
+- **Ficha para invitar** con los pasos y un texto listo para copiar.
+
+### Arreglado
+- En Windows, la comprobación previa no veía ocupado un puerto que otro programa tenía abierto solo por IPv4.
+
 ## [0.1.0-alpha] - 2026-12-25
 
 Primera versión pública, en **alfa**: pensada para probarla. No se ha probado con jugadores reales ni en un VPS.
