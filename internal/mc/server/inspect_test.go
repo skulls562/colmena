@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/install"
@@ -226,6 +225,9 @@ func TestSummary(t *testing.T) {
 	}
 }
 
+// Tipos de etiqueta NBT que usan estas pruebas; los demás se prueban en internal/mc/worlds/nbt.
+const tagEnd, tagLong, tagCompound = 0, 4, 10
+
 // tag escribe una etiqueta NBT con nombre.
 func tag(kind byte, name string, payload ...any) []byte {
 	var b bytes.Buffer
@@ -256,12 +258,7 @@ func packed(b []byte) string {
 
 func TestWorldSeed(t *testing.T) {
 	seed := int64(-5374617749295463763)
-	noise := bytes.Join([][]byte{
-		tag(tagByte, "a", int8(1)), tag(tagShort, "b", int16(1)), tag(tagInt, "c", int32(1)), tag(tagFloat, "d", float32(1)), tag(tagDouble, "e", float64(1)),
-		tag(tagString, "f", uint16(2), []byte("ñ")), tag(tagBytes, "g", int32(3), []byte("abc")), tag(tagInts, "h", int32(1), int32(7)), tag(tagLongs, "i", int32(1), int64(7)),
-		tag(tagList, "j", uint8(tagString), int32(2), uint16(1), []byte("x"), uint16(0)), tag(tagList, "k", uint8(tagEnd), int32(0)),
-		compound("l", tag(tagLong, "seed", int64(5))), tag(tagLong, "m", int64(9)),
-	}, nil)
+	noise := compound("l", tag(tagLong, "seed", int64(5)))
 	for name, c := range map[string]struct {
 		file string
 		data []byte
@@ -277,57 +274,8 @@ func TestWorldSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, ok := worldSeed(root, "world"); !ok || got != "-5374617749295463763" {
+		if got, ok := WorldSeed(root, "world"); !ok || got != "-5374617749295463763" {
 			t.Errorf("%s: %q", name, got)
-		}
-		root.Close()
-	}
-}
-
-// Una lista enorme de bytes ocupa muy poco comprimida.
-func TestNBTBombIsCheap(t *testing.T) {
-	dir := t.TempDir()
-	const n = maxNBT * 2
-	bomb := tag(tagList, "z", uint8(tagByte), int32(n), make([]byte, n))
-	write(t, filepath.Join(dir, "world", "level.dat"), packed(compound("", bomb, compound("Data", tag(tagLong, "RandomSeed", int64(1))))))
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
-	start := time.Now()
-	if _, ok := worldSeed(root, "world"); ok || time.Since(start) > 5*time.Second {
-		t.Errorf("leyó más de lo permitido o tardó %s", time.Since(start))
-	}
-}
-
-func TestBrokenNBT(t *testing.T) {
-	deep := tag(tagLong, "x", int64(1))
-	for range maxDepth + 5 {
-		deep = compound("a", deep)
-	}
-	list := []byte{tagList, 0, 0, 0, 1, tagEnd, 0, 0, 0, 0}
-	for name, data := range map[string]string{
-		"vacío": "", "sin comprimir": "hola", "otra raíz": packed([]byte{tagInt, 0, 0}), "cortado": packed(compound("", compound("Data"))[:8]),
-		"tipo raro": packed(compound("", tag(99, "z"))), "sin semilla": packed(compound("", compound("Data"))), "muy hondo": packed(compound("", deep)),
-		"longitud negativa": packed(compound("", tag(tagBytes, "z", int32(-1)))), "lista cortada": packed(compound("", tag(tagList, "z", uint8(tagInt), int32(1<<30)))),
-		"lista de listas": packed(compound("", tag(tagList, "z", uint8(tagList), int32(1), list))),
-	} {
-		dir := t.TempDir()
-		write(t, filepath.Join(dir, "world", "level.dat"), data)
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		done := make(chan bool)
-		go func() { _, ok := worldSeed(root, "world"); done <- ok }()
-		select {
-		case ok := <-done:
-			if ok {
-				t.Errorf("%s: no debía encontrar semilla", name)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatalf("%s: se quedó colgado", name)
 		}
 		root.Close()
 	}

@@ -208,7 +208,7 @@ func (i *Inspector) world(ctx context.Context, root *os.Root, dir, level string)
 			return nil
 		})
 	}
-	w.seed, _ = worldSeed(root, level)
+	w.seed, _ = WorldSeed(root, level)
 	w.until = time.Now().Add(worldTTL)
 	if w.bytes == 0 || w.seed == "" {
 		w.until = time.Now().Add(freshTTL)

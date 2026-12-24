@@ -1,0 +1,178 @@
+package worlds
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"strconv"
+	"time"
+
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/files"
+	"github.com/skulls562/colmena/internal/mc/content"
+	"github.com/skulls562/colmena/internal/mc/props"
+	"github.com/skulls562/colmena/internal/mc/server"
+)
+
+// Reset es lo que se quiere empezar de nuevo.
+type Reset struct {
+	// World es el nombre exacto del mundo.
+	World string
+	// Dimension borra solo esa parte; vacía, el mundo entero.
+	Dimension string
+	// Seed es la semilla del mundo nuevo: nil deja la elegida y vacía, una al azar.
+	Seed *string
+	// DropDatapacks quita también los paquetes de datos, que si no se conservan para el mundo nuevo.
+	DropDatapacks bool
+}
+
+// Check mira si se puede hacer, sin tocar nada. Conviene llamarlo antes de una copia que puede tardar.
+func (s *Service) Check(ctx context.Context, root *os.Root, wanted string, r Reset) error {
+	w, err := s.Find(ctx, root, wanted, r.World)
+	if err != nil {
+		return err
+	}
+	if r.Seed != nil {
+		if r.Dimension != "" {
+			return fault.Invalid("seed", "la semilla solo se puede cambiar al empezar el mundo entero")
+		}
+		if err := s.checkSeed(root, wanted, *r.Seed); err != nil {
+			return err
+		}
+	}
+	if !w.Exists {
+		return fault.Conflict("ese mundo todavía no se ha creado: se generará al encender el servidor")
+	}
+	if r.Dimension != "" && len(existing(root, dimensionPaths(w.Name, r.Dimension))) == 0 {
+		return fault.NotFound("ese mundo no tiene esa dimensión")
+	}
+	return nil
+}
+
+func existing(root *os.Root, names []string) []string {
+	var out []string
+	for _, n := range names {
+		if isDir(root, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// Reset borra un mundo o una de sus dimensiones; el servidor la vuelve a generar al encenderse. La
+// instancia tiene que estar apagada y reservada, y la copia previa, hecha.
+func (s *Service) Reset(ctx context.Context, root *os.Root, wanted string, r Reset) error {
+	if err := s.Check(ctx, root, wanted, r); err != nil {
+		return err
+	}
+	if r.Seed != nil {
+		if err := SetSeed(root, wanted, *r.Seed); err != nil {
+			return err
+		}
+	}
+	gone := parts(root, r.World)
+	if r.Dimension != "" {
+		gone = existing(root, dimensionPaths(r.World, r.Dimension))
+	}
+	tmp, remove, err := content.TempDir(root)
+	if err != nil {
+		return err
+	}
+	defer remove() // aquí se borra de verdad; lo que quede si falla se borra al abrir Colmena
+	defer s.forget(root)
+	m := &mover{root: root}
+	for i, name := range gone {
+		if err := m.move(name, path.Join(tmp, strconv.Itoa(i))); err != nil {
+			return m.undo(err)
+		}
+	}
+	if r.Dimension == "" && !r.DropDatapacks && isDir(root, path.Join(tmp, "0", packsDir)) {
+		if err := root.Mkdir(r.World, dirPerm); err != nil {
+			return m.undo(err)
+		}
+		if err := m.move(path.Join(tmp, "0", packsDir), path.Join(r.World, packsDir)); err != nil {
+			return m.undo(errors.Join(err, root.Remove(r.World)))
+		}
+	}
+	return nil
+}
+
+// mover cambia carpetas de sitio y sabe volver atrás: o se mueven todas o ninguna.
+type mover struct {
+	root *os.Root
+	done [][2]string
+}
+
+// move insiste un poco: en Windows un antivirus puede tener un archivo abierto un instante.
+func (m *mover) move(from, to string) error {
+	for deadline := time.Now().Add(renameWait); ; time.Sleep(100 * time.Millisecond) {
+		err := m.root.Rename(from, to)
+		if err == nil {
+			m.done = append(m.done, [2]string{from, to})
+			return nil
+		}
+		if errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
+			return err
+		}
+	}
+}
+
+// undo deshace lo movido y devuelve la causa, que se puede enseñar.
+func (m *mover) undo(cause error) error {
+	for i := len(m.done) - 1; i >= 0; i-- {
+		if err := m.root.Rename(m.done[i][1], m.done[i][0]); err != nil {
+			return fmt.Errorf("el cambio falló (%w) y no se pudo deshacer: restaura la copia de seguridad que se acaba de hacer: %w", cause, err)
+		}
+	}
+	return files.Explain(cause)
+}
+
+func (s *Service) checkSeed(root *os.Root, wanted, seed string) error {
+	mc, file, err := server.Properties(root, wanted)
+	if err != nil {
+		return err
+	}
+	_, _, err = changeSeed(mc, file, seed)
+	return err
+}
+
+// changeSeed valida una semilla. El error es del campo seed, no del ajuste de Minecraft.
+func changeSeed(mc string, file props.File, seed string) (props.File, []string, error) {
+	next, keys, err := props.Change(mc, file, map[string]string{"level-seed": seed})
+	if e, ok := fault.As(err); ok {
+		err = fault.Invalid("seed", "la semilla %s", e.Message)
+	}
+	return next, keys, err
+}
+
+// SetSeed elige la semilla del próximo mundo nuevo. No toca los que ya existen.
+func SetSeed(root *os.Root, wanted, seed string) error {
+	mc, file, err := server.Properties(root, wanted)
+	if err != nil {
+		return err
+	}
+	next, keys, err := changeSeed(mc, file, seed)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	return files.Explain(server.ReplaceFile(root, props.FileName, next.Bytes()))
+}
+
+// activate hace que el servidor abra ese mundo.
+func activate(root *os.Root, wanted, name string) error {
+	mc, file, err := server.Properties(root, wanted)
+	if err != nil {
+		return err
+	}
+	if server.LevelName(file) == name {
+		return nil
+	}
+	next, _, err := props.Change(mc, file, map[string]string{"level-name": name})
+	if err != nil {
+		return err
+	}
+	return files.Explain(server.ReplaceFile(root, props.FileName, next.Bytes()))
+}

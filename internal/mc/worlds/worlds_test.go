@@ -1,0 +1,678 @@
+package worlds
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/files"
+	"github.com/skulls562/colmena/internal/mc/server"
+)
+
+var ctx = context.Background()
+
+// ---- NBT de mentira ----
+
+const (
+	tagLong     = 4
+	tagString   = 8
+	tagList     = 9
+	tagCompound = 10
+)
+
+func text(s string) []byte {
+	return append(binary.BigEndian.AppendUint16(nil, uint16(len(s))), s...)
+}
+
+func tag(kind byte, name string, payload []byte) []byte {
+	return slices.Concat([]byte{kind}, text(name), payload)
+}
+
+func compound(name string, children ...[]byte) []byte {
+	return tag(tagCompound, name, append(bytes.Join(children, nil), 0))
+}
+
+func texts(name string, list ...string) []byte {
+	b := binary.BigEndian.AppendUint32([]byte{tagString}, uint32(len(list)))
+	for _, s := range list {
+		b = append(b, text(s)...)
+	}
+	return tag(tagList, name, b)
+}
+
+func long(name string, n int64) []byte {
+	return tag(tagLong, name, binary.BigEndian.AppendUint64(nil, uint64(n)))
+}
+
+func packed(b []byte) string {
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	_, _ = w.Write(b)
+	_ = w.Close()
+	return out.String()
+}
+
+// levelDat es un level.dat como los de verdad.
+func levelDat(version string, enabled ...string) string {
+	return packed(compound("", compound("Data", long("RandomSeed", 42), long("LastPlayed", 1798147815760),
+		compound("Version", tag(tagString, "Name", text(version))),
+		compound("DataPacks", texts("Enabled", enabled...), texts("Disabled", "file/apagado.zip")))))
+}
+
+// ---- instancias de mentira ----
+
+type fixture struct {
+	t    *testing.T
+	s    *Service
+	dir  string
+	root *os.Root
+}
+
+const lockPaper = `{"schema":1,"minecraft":{"software":"paper","mc_version":"1.21.11","build":"1","java_major":21,"launch":{"jar":"server.jar"}}}`
+
+func setup(t *testing.T, tree map[string]string) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	must(t, err)
+	t.Cleanup(func() { root.Close() })
+	f := &fixture{t, New(), dir, root}
+	f.write(map[string]string{server.LockFile: lockPaper})
+	f.write(tree)
+	return f
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) write(tree map[string]string) {
+	f.t.Helper()
+	for name, body := range tree {
+		full := filepath.Join(f.dir, filepath.FromSlash(name))
+		must(f.t, os.MkdirAll(filepath.Dir(full), 0o750))
+		must(f.t, os.WriteFile(full, []byte(body), 0o600))
+	}
+}
+
+// tree lista los archivos de la instancia, sin la carpeta privada ni el registro de lo instalado.
+func (f *fixture) tree() string {
+	f.t.Helper()
+	var out []string
+	must(f.t, fs.WalkDir(f.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == files.Private {
+			return fs.SkipDir
+		}
+		if !d.IsDir() && p != server.LockFile {
+			out = append(out, p)
+		}
+		return nil
+	}))
+	return strings.Join(out, " ")
+}
+
+// clean comprueba que no quedaron restos en la zona de trabajo.
+func (f *fixture) clean() {
+	f.t.Helper()
+	items, err := os.ReadDir(filepath.Join(f.dir, files.Private, "tmp"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		f.t.Fatal(err)
+	}
+	if len(items) > 0 {
+		f.t.Errorf("quedan %d restos en la carpeta temporal", len(items))
+	}
+}
+
+func (f *fixture) list() Listing {
+	f.t.Helper()
+	l, err := f.s.List(ctx, f.root, "")
+	must(f.t, err)
+	return l
+}
+
+func names(l Listing) string {
+	var out []string
+	for _, w := range l.Worlds {
+		out = append(out, w.Name)
+	}
+	return strings.Join(out, " ")
+}
+
+func wantKind(t *testing.T, err error, kind fault.Kind, text string) {
+	t.Helper()
+	if !fault.Is(err, kind) || !strings.Contains(err.Error(), text) {
+		t.Errorf("error %v; quería la clase %d con «%s»", err, kind, text)
+	}
+}
+
+// oldPaper es un mundo de Paper hasta 1.21, con tres carpetas.
+func oldPaper() map[string]string {
+	return map[string]string{
+		"server.properties": "level-seed=abc\n",
+		"world/level.dat":   levelDat("1.21.11", "vanilla", "file/bueno.zip"), "world/region/r.0.0.mca": strings.Repeat("a", 100), "world/session.lock": "x",
+		"world_nether/level.dat": levelDat("1.21.11"), "world_nether/DIM-1/region/r.0.0.mca": strings.Repeat("b", 50),
+		"world_the_end/level.dat": levelDat("1.21.11"), "world_the_end/DIM1/region/r.0.0.mca": strings.Repeat("c", 25),
+	}
+}
+
+// ---- listar ----
+
+func TestList(t *testing.T) {
+	f := setup(t, oldPaper())
+	f.write(map[string]string{"antiguo/level.dat": "roto", "plugins/x/config.yml": "", "suelto_nether/level.dat": levelDat("1.20.1")})
+	l := f.list()
+	if names(l) != "world antiguo suelto_nether" || l.NextSeed != "abc" {
+		t.Fatalf("%s, semilla %q", names(l), l.NextSeed)
+	}
+	w := l.Worlds[0]
+	if !w.Active || !w.Exists || w.Seed != "42" || w.MCVersion != "1.21.11" || w.ModifiedAt.Year() != 2026 || strings.Join(w.Folders, " ") != "world world_nether world_the_end" {
+		t.Errorf("%+v", w)
+	}
+	if len(w.Dimensions) != 3 || w.Dimensions[0].ID != Overworld || w.Dimensions[1].ID != Nether || w.Dimensions[1].Size <= 50 || w.Dimensions[2].ID != End ||
+		w.Size != w.Dimensions[0].Size+w.Dimensions[1].Size+w.Dimensions[2].Size {
+		t.Errorf("%+v", w.Dimensions)
+	}
+	if broken := l.Worlds[1]; broken.Active || !broken.Exists || broken.MCVersion != "" || broken.Seed != "" {
+		t.Errorf("%+v", broken)
+	}
+	if _, err := f.s.Find(ctx, f.root, "", "plugins"); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("%v", err)
+	}
+	if again := f.list(); again.Worlds[0].Size != w.Size {
+		t.Error("el tamaño se recuerda")
+	}
+}
+
+func TestListModernAndModded(t *testing.T) {
+	f := setup(t, map[string]string{
+		"world/level.dat": levelDat("26.3"), "world/dimensions/minecraft/overworld/region/a": "1234", "world/dimensions/minecraft/the_nether/region/a": "12",
+		"world/dimensions/minecraft/the_end/data/x": "1", "world/dimensions/twilightforest/twilight/region/a": "123", "world/dimensions/MAL/x/y": "1",
+		"world/DIM-1/region/a": "1", // un mundo a medio convertir tiene las dos
+	})
+	w := f.list().Worlds[0]
+	got := map[string]int64{}
+	var order []string
+	for _, d := range w.Dimensions {
+		got[d.ID] = d.Size
+		order = append(order, d.ID)
+	}
+	if strings.Join(order, " ") != "overworld nether end twilightforest:twilight" || got[Nether] != 3 || got[End] != 1 || got["twilightforest:twilight"] != 3 {
+		t.Errorf("%v %v", order, got)
+	}
+}
+
+func TestListBeforeTheFirstStart(t *testing.T) {
+	f := setup(t, nil)
+	l := f.list()
+	if names(l) != "world" || !l.Worlds[0].Active || l.Worlds[0].Exists || l.Worlds[0].Size != 0 || l.Worlds[0].Datapacks == nil {
+		t.Errorf("%+v", l)
+	}
+}
+
+// server.properties se puede editar a mano: el nombre del mundo no puede llevar a otra carpeta.
+func TestHostileLevelNames(t *testing.T) {
+	for _, name := range []string{"..", "../..", ".", "a/b", `a\\b`, "/etc", "C:", ".colmena", ".COLMENA", "NUL", "a:b"} {
+		f := setup(t, map[string]string{"server.properties": "level-name=" + name + "\n", "otro/level.dat": levelDat("1.21.11"), ".colmena/level.dat": levelDat("1.21.11")})
+		if l := f.list(); names(l) != "otro" || l.Worlds[0].Active {
+			t.Errorf("%q: %s", name, names(l))
+		}
+		if err := f.s.Reset(ctx, f.root, "", Reset{World: name}); err == nil {
+			t.Errorf("%q: no debía borrar nada", name)
+		}
+		if VersionOf(f.root, name) != "" {
+			t.Errorf("%q: no se lee", name)
+		}
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		world, mc string
+		want      bool
+	}{{"26.3", "1.21.11", true}, {"1.21.11", "26.3", false}, {"1.21.11", "1.21.11", false}, {"26w01a", "1.21.11", false}, {"", "1.21", false}, {"1.21.11", "1.21.9", true}} {
+		if Newer(c.world, c.mc) != c.want {
+			t.Errorf("%+v", c)
+		}
+	}
+	f := setup(t, oldPaper())
+	if v := VersionOf(f.root, "world"); v != "1.21.11" {
+		t.Error(v)
+	}
+}
+
+// ---- empezar de nuevo ----
+
+func TestResetWorld(t *testing.T) {
+	f := setup(t, oldPaper())
+	f.write(map[string]string{"world/datapacks/bueno.zip": "x", "otro/level.dat": levelDat("1.21.11")})
+	f.list() // recuerda los tamaños
+	seed := "123"
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "world", Seed: &seed}))
+	if got := f.tree(); got != "otro/level.dat server.properties world/datapacks/bueno.zip" {
+		t.Errorf("quedó %s", got)
+	}
+	f.clean()
+	l := f.list()
+	if l.NextSeed != "123" || l.Worlds[0].Exists || !l.Worlds[0].Active || l.Worlds[0].Size != 1 || len(l.Worlds[0].Datapacks) != 1 {
+		t.Errorf("%+v", l)
+	}
+	wantKind(t, f.s.Reset(ctx, f.root, "", Reset{World: "world"}), fault.KindConflict, "todavía no se ha creado")
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "otro", DropDatapacks: true}))
+	if got := f.tree(); got != "server.properties world/datapacks/bueno.zip" {
+		t.Errorf("quedó %s", got)
+	}
+}
+
+func TestResetDimension(t *testing.T) {
+	f := setup(t, oldPaper())
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "world", Dimension: Nether}))
+	if got := f.tree(); strings.Contains(got, "nether") || !strings.Contains(got, "world/region") || !strings.Contains(got, "the_end") {
+		t.Errorf("quedó %s", got)
+	}
+	wantKind(t, f.s.Reset(ctx, f.root, "", Reset{World: "world", Dimension: Nether}), fault.KindNotFound, "esa dimensión")
+
+	f = setup(t, map[string]string{"world/level.dat": levelDat("26.3"), "world/dimensions/minecraft/the_end/a": "1", "world/dimensions/minecraft/the_nether/a": "1", "world/DIM1/a": "1", "world/dimensions/mod/luna/a": "1"})
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "world", Dimension: End}))
+	must(t, f.s.Reset(ctx, f.root, "", Reset{World: "world", Dimension: "mod:luna"}))
+	if got := f.tree(); got != "world/dimensions/minecraft/the_nether/a world/level.dat" {
+		t.Errorf("quedó %s", got)
+	}
+}
+
+func TestResetRejects(t *testing.T) {
+	f := setup(t, oldPaper())
+	before := f.tree()
+	bad := "a\nenable-rcon=true"
+	seed := "1"
+	for name, r := range map[string]Reset{
+		"otro nombre": {World: "World"}, "vacío": {}, "ruta": {World: "world/region"}, "carpeta aparte": {World: "world_nether"}, "fuera": {World: "../x"},
+		"dimensión rara": {World: "world", Dimension: "minecraft:../../.."}, "puntos": {World: "world", Dimension: "..:.."}, "mundo normal": {World: "world", Dimension: Overworld},
+		"semilla con salto": {World: "world", Seed: &bad}, "semilla de una dimensión": {World: "world", Dimension: Nether, Seed: &seed},
+	} {
+		if err := f.s.Reset(ctx, f.root, "", r); err == nil {
+			t.Errorf("%s: debía fallar", name)
+		} else if _, ok := fault.As(err); !ok {
+			t.Errorf("%s: error interno %v", name, err)
+		}
+	}
+	if f.tree() != before {
+		t.Errorf("algo cambió: %s", f.tree())
+	}
+	if data, _ := f.root.ReadFile("server.properties"); strings.Contains(string(data), "rcon") {
+		t.Error("coló un ajuste")
+	}
+}
+
+// Si la segunda carpeta no se deja mover, la primera vuelve a su sitio.
+func TestMoverUndoes(t *testing.T) {
+	f := setup(t, oldPaper())
+	before := f.tree()
+	m := &mover{root: f.root}
+	must(t, m.move("world", "aparte"))
+	err := m.move("no-existe", "x")
+	if err = m.undo(err); !fault.Is(err, fault.KindNotFound) || f.tree() != before {
+		t.Errorf("%v: %s", err, f.tree())
+	}
+	must(t, m.root.Rename("world", "perdido"))
+	if err := m.undo(errors.New("algo")); err == nil || !strings.Contains(err.Error(), "restaura la copia") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestSetSeed(t *testing.T) {
+	f := setup(t, map[string]string{"server.properties": "motd=hola\n"})
+	must(t, SetSeed(f.root, "", "-55 ñ"))
+	if l := f.list(); l.NextSeed != "-55 ñ" {
+		t.Errorf("%q", l.NextSeed)
+	}
+	must(t, SetSeed(f.root, "", ""))
+	if l := f.list(); l.NextSeed != "" {
+		t.Errorf("%q", l.NextSeed)
+	}
+	var e *fault.Error
+	if err := SetSeed(f.root, "", "a\nb"); !errors.As(err, &e) || e.Field != "seed" {
+		t.Errorf("%v", err)
+	}
+}
+
+// ---- subir y bajar ----
+
+func zipOf(t *testing.T, tree map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, name := range slices.Sorted(maps.Keys(tree)) {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		if strings.HasSuffix(name, "@enlace") {
+			h.SetMode(fs.ModeSymlink | 0o777)
+		}
+		e, err := w.CreateHeader(h)
+		must(t, err)
+		_, err = io.WriteString(e, tree[name])
+		must(t, err)
+	}
+	must(t, w.Close())
+	return buf.Bytes()
+}
+
+func tarGz(t *testing.T, tree map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	w := tar.NewWriter(gz)
+	for name, body := range tree {
+		must(t, w.WriteHeader(&tar.Header{Name: name, Size: int64(len(body)), Mode: 0o644, Typeflag: tar.TypeReg}))
+		_, err := io.WriteString(w, body)
+		must(t, err)
+	}
+	must(t, errors.Join(w.Close(), gz.Close()))
+	return buf.Bytes()
+}
+
+func (f *fixture) send(data []byte) *Upload {
+	f.t.Helper()
+	u, err := Receive(f.dir)
+	must(f.t, err)
+	must(f.t, u.Add(ctx, bytes.NewReader(data), 1<<30))
+	return u
+}
+
+func (f *fixture) upload(data []byte, target Target) (string, *Staged, error) {
+	f.t.Helper()
+	u := f.send(data)
+	defer u.Close()
+	st, err := u.Open(ctx, "", nil)
+	if err != nil {
+		return "", nil, err
+	}
+	name, err := f.s.Place(st, target)
+	return name, st, err
+}
+
+func TestUploadShapes(t *testing.T) {
+	level := levelDat("1.21.11")
+	for name, c := range map[string]struct {
+		tree map[string]string
+		want string
+	}{
+		"contenido suelto": {map[string]string{"level.dat": level, "region/a": "1", "session.lock": "x"}, "nuevo/level.dat nuevo/region/a server.properties"},
+		"una carpeta":      {map[string]string{"Mi mundo/level.dat": level, "Mi mundo/region/a": "1", "__MACOSX/x": "1", "leeme.txt": "x"}, "nuevo/level.dat nuevo/region/a server.properties"},
+		"dentro de saves":  {map[string]string{"minecraft/saves/M/level.dat": level, "minecraft/saves/M/region/a": "1"}, "nuevo/level.dat nuevo/region/a server.properties"},
+		"las tres de Paper": {map[string]string{"w/level.dat": level, "w_nether/level.dat": level, "w_nether/DIM-1/a": "1", "w_the_end/level.dat": level, "w_the_end/DIM1/a": "1"},
+			"nuevo/level.dat nuevo_nether/DIM-1/a nuevo_nether/level.dat nuevo_the_end/DIM1/a nuevo_the_end/level.dat server.properties"},
+	} {
+		for _, data := range [][]byte{zipOf(t, c.tree), tarGz(t, c.tree)} {
+			f := setup(t, nil)
+			got, st, err := f.upload(data, Target{Name: "nuevo"})
+			if err != nil || got != "nuevo" || f.tree() != c.want {
+				t.Errorf("%s: %q, %v, %s", name, got, err, f.tree())
+			}
+			if err == nil && (st.MCVersion != "1.21.11" || len(st.Notes) != 0) {
+				t.Errorf("%s: %+v", name, st)
+			}
+			if l := f.list(); err == nil && (!l.Worlds[0].Active || l.Worlds[0].Name != "nuevo") {
+				t.Errorf("%s: el servidor debe abrirlo: %s", name, names(l))
+			}
+			f.clean()
+		}
+	}
+}
+
+func TestUploadReplaces(t *testing.T) {
+	f := setup(t, oldPaper())
+	data := zipOf(t, map[string]string{"level.dat": levelDat("1.20.1"), "region/nuevo": "1"})
+	before := f.tree()
+	_, _, err := f.upload(data, Target{})
+	var e *fault.Error
+	if !errors.As(err, &e) || e.Field != "replace" || f.tree() != before {
+		t.Fatalf("%v", err)
+	}
+	name, st, err := f.upload(data, Target{Replace: true})
+	if err != nil || name != "world" || f.tree() != "server.properties world/level.dat world/region/nuevo" {
+		t.Errorf("%q, %v, %s", name, err, f.tree())
+	}
+	if len(st.Notes) != 1 || !strings.Contains(st.Notes[0], "se convertirá a 1.21.11") {
+		t.Errorf("%q", st.Notes)
+	}
+	// Con Keep se guarda al lado y el servidor sigue con el suyo.
+	if _, _, err := f.upload(data, Target{Name: "museo", Keep: true}); err != nil || names(f.list()) != "world museo" {
+		t.Errorf("%v, %s", err, names(f.list()))
+	}
+	f.clean()
+}
+
+func TestUploadJoinsDimensionsForPlainServers(t *testing.T) {
+	f := setup(t, map[string]string{server.LockFile: strings.Replace(lockPaper, "paper", "fabric", 1)})
+	data := zipOf(t, map[string]string{"w/level.dat": levelDat("1.21.11"), "w_nether/level.dat": levelDat("1.21.11"), "w_nether/DIM-1/a": "1", "w_the_end/level.dat": levelDat("1.21.11"), "w_the_end/DIM1/a": "1"})
+	_, st, err := f.upload(data, Target{})
+	if err != nil || f.tree() != "world/DIM-1/a world/DIM1/a world/level.dat" || len(st.Notes) != 1 {
+		t.Errorf("%v, %s, %+v", err, f.tree(), st)
+	}
+}
+
+func TestUploadRejects(t *testing.T) {
+	level := levelDat("1.21.11")
+	bomb := map[string]string{"level.dat": level}
+	bomb["region/a"] = strings.Repeat("\x00", 1<<20)
+	for name, c := range map[string]struct {
+		data   []byte
+		target Target
+		text   string
+	}{
+		"no es un archivo comprimido": {[]byte("hola, soy un texto"), Target{}, "sube el mundo en"},
+		"vacío":                       {nil, Target{}, "sube el mundo en"},
+		"zip cortado":                 {zipOf(t, map[string]string{"level.dat": level})[:60], Target{}, "dañado"},
+		"sin mundo":                   {zipOf(t, map[string]string{"a.txt": "x"}), Target{}, "falta level.dat"},
+		"level.dat falso":             {zipOf(t, map[string]string{"level.dat": "hola"}), Target{}, "dañado"},
+		"level.dat sin Data":          {zipOf(t, map[string]string{"level.dat": packed(compound(""))}), Target{}, "dañado"},
+		"dos mundos":                  {zipOf(t, map[string]string{"a/level.dat": level, "b/level.dat": level}), Target{}, "2 mundos"},
+		"más nuevo":                   {zipOf(t, map[string]string{"level.dat": levelDat("26.3")}), Target{}, "26.3"},
+		"se sale":                     {zipOf(t, map[string]string{"level.dat": level, "../../fuera": "x"}), Target{}, "ruta no permitida"},
+		"ruta absoluta":               {tarGz(t, map[string]string{"level.dat": level, "/etc/fuera": "x"}), Target{}, "ruta no permitida"},
+		"flujo NTFS":                  {zipOf(t, map[string]string{"level.dat": level, "a:b": "x"}), Target{}, "ruta no permitida"},
+		"muy hondo":                   {zipOf(t, map[string]string{"a/b/c/d/e/f/level.dat": level}), Target{}, "falta level.dat"},
+		"nombre con ruta":             {zipOf(t, map[string]string{"level.dat": level}), Target{Name: "../x"}, "nombre"},
+		"nombre privado":              {zipOf(t, map[string]string{"level.dat": level}), Target{Name: ".colmena"}, "nombre"},
+		"nombre reservado":            {zipOf(t, map[string]string{"level.dat": level}), Target{Name: "Plugins"}, "nombre"},
+		"nombre de dimensión":         {zipOf(t, map[string]string{"level.dat": level}), Target{Name: "x_nether"}, "nombre"},
+		"carpeta ajena":               {zipOf(t, map[string]string{"level.dat": level}), Target{Name: "datos", Replace: true}, "no es un mundo"},
+		"carpeta ajena sin reemplazo": {zipOf(t, map[string]string{"level.dat": level}), Target{Name: "datos"}, "ya hay"},
+	} {
+		f := setup(t, map[string]string{"datos/importante.txt": "x"})
+		_, _, err := f.upload(c.data, c.target)
+		if e, ok := fault.As(err); !ok || !strings.Contains(e.Message, c.text) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if f.tree() != "datos/importante.txt" {
+			t.Errorf("%s: cambió %s", name, f.tree())
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(f.dir), "fuera")); err == nil {
+			t.Fatalf("%s: escribió fuera", name)
+		}
+		f.clean()
+	}
+}
+
+func TestUploadSkipsLinks(t *testing.T) {
+	f := setup(t, nil)
+	_, st, err := f.upload(zipOf(t, map[string]string{"level.dat": levelDat("1.21.11"), "region@enlace": "../../.."}), Target{})
+	if err != nil || len(st.Notes) != 1 || strings.Contains(f.tree(), "enlace") {
+		t.Errorf("%v, %+v, %s", err, st, f.tree())
+	}
+}
+
+func TestReceiveLimits(t *testing.T) {
+	f := setup(t, nil)
+	u, err := Receive(f.dir)
+	must(t, err)
+	wantKind(t, u.Add(ctx, strings.NewReader("0123456789"), 5), fault.KindTooLarge, "máximo")
+	wantKind(t, u.Add(ctx, strings.NewReader("x"), 5), fault.KindInvalid, "un solo archivo")
+	u.Close()
+	f.clean()
+	u, err = Receive(f.dir)
+	must(t, err)
+	defer u.Close()
+	_, err = u.Open(ctx, "", nil)
+	wantKind(t, err, fault.KindInvalid, "no llegó")
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := u.Add(canceled, strings.NewReader("x"), 5); !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	if _, err := Receive(filepath.Join(f.dir, "nada")); err == nil {
+		t.Error("carpeta inexistente")
+	}
+}
+
+func TestDownloadRoundTrip(t *testing.T) {
+	f := setup(t, oldPaper())
+	w := f.list().Worlds[0]
+	var buf bytes.Buffer
+	must(t, w.WriteZip(ctx, f.root, &buf, func() error { return nil }))
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	must(t, err)
+	for _, e := range z.File {
+		if path.Base(e.Name) == lockFile {
+			t.Error("el candado no se copia")
+		}
+	}
+	other := setup(t, nil)
+	if _, _, err := other.upload(buf.Bytes(), Target{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(strings.TrimPrefix(f.tree(), "server.properties "), " world/session.lock", "", 1); other.tree() != want {
+		t.Errorf("llegó %s\nquería %s", other.tree(), want)
+	}
+	stop := errors.New("se encendió")
+	if err := w.WriteZip(ctx, f.root, io.Discard, func() error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("%v", err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := w.WriteZip(canceled, f.root, io.Discard, func() error { return nil }); !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	wantKind(t, World{}.WriteZip(ctx, f.root, io.Discard, nil), fault.KindConflict, "no se ha creado")
+}
+
+// ---- paquetes de datos ----
+
+const goodMeta = `{"pack":{"pack_format":94,"description":[{"text":"Árboles "},{"text":"§aque caen"}]}}`
+
+func TestDatapacks(t *testing.T) {
+	f := setup(t, oldPaper())
+	f.write(map[string]string{
+		"world/datapacks/bueno.zip": string(zipOf(t, map[string]string{"pack.mcmeta": goodMeta, "data/a/x.json": "{}"})), "world/datapacks/apagado.zip": "roto",
+		"world/datapacks/carpeta/pack.mcmeta": `{"pack":{"min_format":[94,1],"max_format":[94,1],"description":"Con carpeta"}}`, "world/datapacks/bukkit/pack.mcmeta": "{}", "world/datapacks/leeme.txt": "x",
+	})
+	packs := f.list().Worlds[0].Datapacks
+	if len(packs) != 3 {
+		t.Fatalf("%+v", packs)
+	}
+	off, good, dir := packs[0], packs[1], packs[2]
+	if good.File != "bueno.zip" || good.Description != "Árboles que caen" || good.Format != 94 || good.Enabled == nil || !*good.Enabled || good.Problem != "" || good.Size == 0 {
+		t.Errorf("%+v", good)
+	}
+	if off.Problem == "" || off.Enabled == nil || *off.Enabled {
+		t.Errorf("%+v", off)
+	}
+	if !dir.Folder || dir.Format != 94 || dir.Description != "Con carpeta" || dir.Enabled != nil {
+		t.Errorf("%+v", dir)
+	}
+
+	w := f.list().Worlds[0]
+	must(t, RemovePack(f.root, w, "bueno.zip", "ana"))
+	if strings.Contains(f.tree(), "bueno.zip") {
+		t.Error("sigue ahí")
+	}
+	folder, err := files.Open(f.dir)
+	must(t, err)
+	defer folder.Close()
+	if trash, err := folder.TrashList(); err != nil || len(trash) != 1 || trash[0].Path != "world/datapacks/bueno.zip" || trash[0].DeletedBy != "ana" {
+		t.Errorf("%+v, %v", trash, err)
+	}
+	w = f.list().Worlds[0]
+	for _, name := range []string{"bueno.zip", "../level.dat", "bukkit", "", "leeme.txt"} {
+		wantKind(t, RemovePack(f.root, w, name, "ana"), fault.KindNotFound, "no tiene ese paquete")
+	}
+}
+
+func TestAddPack(t *testing.T) {
+	f := setup(t, nil)
+	w := f.list().Worlds[0]
+	data := zipOf(t, map[string]string{"pack.mcmeta": goodMeta, "data/a/x.json": "{}"})
+	add := func(data []byte, w World, replace bool) (Datapack, error) {
+		u := f.send(data)
+		defer u.Close()
+		return u.AddPack(ctx, w, "p.zip", replace)
+	}
+	// Antes del primer encendido también vale: el mundo nace con él.
+	p, err := add(data, w, false)
+	if err != nil || p.Format != 94 || f.tree() != "world/datapacks/p.zip" {
+		t.Fatalf("%+v, %v, %s", p, err, f.tree())
+	}
+	_, err = add(data, w, false)
+	var e *fault.Error
+	if !errors.As(err, &e) || e.Field != "replace" {
+		t.Errorf("%v", err)
+	}
+	if _, err := add(data, w, true); err != nil {
+		t.Error(err)
+	}
+	if _, err := add(data, World{Name: "nada"}, false); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("%v", err)
+	}
+	for name, c := range map[string]struct {
+		data []byte
+		text string
+	}{
+		"no es zip": {[]byte("hola"), "dañado"}, "sin ficha": {zipOf(t, map[string]string{"data/x": "1"}), "falta pack.mcmeta"},
+		"en una carpeta": {zipOf(t, map[string]string{"p/pack.mcmeta": goodMeta}), "dentro de una carpeta"}, "de recursos": {zipOf(t, map[string]string{"pack.mcmeta": goodMeta, "assets/x": "1"}), "de recursos"},
+		"ficha rota": {zipOf(t, map[string]string{"pack.mcmeta": "{"}), "dañado"}, "ficha sin formato": {zipOf(t, map[string]string{"pack.mcmeta": `{"pack":{}}`}), "dañado"},
+		"ficha enorme": {zipOf(t, map[string]string{"pack.mcmeta": strings.Repeat(" ", maxMeta+1)}), "demasiado grande"},
+		"se sale":      {zipOf(t, map[string]string{"pack.mcmeta": goodMeta, "../x": "1"}), "ruta no permitida"},
+	} {
+		if _, err := add(c.data, w, true); err == nil || !strings.Contains(err.Error(), c.text) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	f.clean()
+}
+
+func TestPackName(t *testing.T) {
+	for in, want := range map[string]string{"Vein Miner v1.2.zip": "Vein_Miner_v1.2.zip", `C:\x\a.zip`: "a.zip", "a.ZIP": "", "a.jar": "", "../a.zip": "a.zip", ".zip": "", "ñ.zip": "", "a;b.zip": "", "nul.zip": "", "": ""} {
+		if got, err := PackName(in); got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q, %v", in, got, err)
+		}
+	}
+}
+
+func TestDescribeTextIsBounded(t *testing.T) {
+	deep := strings.Repeat(`{"extra":[`, 100) + `"x"` + strings.Repeat("]}", 100)
+	if got := describeText([]byte(deep)); got != "" {
+		t.Errorf("%q", got)
+	}
+	if got := describeText([]byte(`"` + strings.Repeat("ñ", 5000) + `\n\u202e"`)); len([]rune(got)) != maxPackText {
+		t.Errorf("%d", len([]rune(got)))
+	}
+}
