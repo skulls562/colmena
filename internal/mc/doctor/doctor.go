@@ -294,3 +294,14 @@ func (h fromManager) Start(id string) error {
 	_, err := h.m.Start(id)
 	return err
 }
+
+// Watching indica si ya se está leyendo la consola de una instancia. Una recién creada tarda un momento.
+func (d *Doctor) Watching(id string) bool {
+	w := d.watcher(id)
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.ready
+}
