@@ -536,21 +536,109 @@ export interface PlanCreateBody {
 	port?: number;
 }
 
-/* ---------- Red y túnel (propuesta) ---------- */
+/* ---------- Acceso y túnel (M6; contrato en docs/API.md) ---------- */
+/** `open`: cualquiera con la dirección. `whitelist`: la lista blanca de Minecraft. `gate`: la portería (aprobar a mano). */
+export type McAccessMode = 'open' | 'whitelist' | 'gate';
+/** `off` sin relay | `paused` | `connecting` | `connected`. */
+export type McTunnelPhase = 'off' | 'paused' | 'connecting' | 'connected';
+export interface McPublished {
+	enabled: boolean;
+	name: string;
+	/** Lo que escriben los amigos; `null` sin relay. */
+	address: string | null;
+	/** Si ahora mismo se llega por ahí. */
+	open: boolean;
+	phase: McTunnelPhase;
+	error: string;
+}
+export interface McInviteSummary {
+	id: string;
+	label: string;
+	expires_at: string;
+}
+export interface McAccess {
+	mode: McAccessMode;
+	/** El modo está guardado pero vale al reiniciar el servidor. */
+	restart_required: boolean;
+	/** Con `true` el nombre se puede falsificar y lo que decide es la dirección. */
+	offline_mode: boolean;
+	port: number;
+	pending: number;
+	allowed: number;
+	/** Los que pasan ahora por la portería o el túnel. */
+	inside: number;
+	invites: McInviteSummary[];
+	tunnel: McPublished;
+	/** Avisos para enseñar tal cual. */
+	warnings: string[];
+}
 export interface AccessRequest {
 	id: string;
 	name: string;
+	/** Un *viewer* la recibe recortada (`203.0.113.x`); en IPv6, la red de su casa (`…/64`). */
+	ip: string;
+	via: 'direct' | 'tunnel';
+	at: string;
+	last_at: string;
+	attempts: number;
+	/** Ese nombre ya está aprobado desde otra dirección: puede ser el mismo amigo o alguien que se hace pasar por él. */
+	name_known: boolean;
+	invited: boolean;
+	invite: string;
+}
+export interface AccessAllowed {
+	name: string;
+	addresses: string[];
+	approved_by: string;
+	since: string;
+	online: boolean;
+}
+export interface AccessDenied {
+	name: string;
 	ip: string;
 	at: string;
-	attempts: number;
 }
-export interface McAccess {
-	mode: 'home' | 'tunnel' | 'lan';
-	/** El túnel propio llega en M6: aquí solo se muestra su estado. */
-	tunnel: { state: 'off' | 'connecting' | 'on'; address: string };
-	invite_code: string | null;
-	requests: AccessRequest[];
-	allowed: { name: string; ip: string; since: string }[];
+export interface AccessList {
+	allowed: AccessAllowed[];
+	denied: AccessDenied[];
+}
+export interface AccessSession {
+	name: string;
+	ip: string;
+	via: 'direct' | 'tunnel';
+	started_at: string;
+	/** `null` mientras sigue dentro (`online`) o si Colmena se cerró de golpe. */
+	ended_at: string | null;
+	online: boolean;
+}
+export interface McInvite {
+	id: string;
+	label: string;
+	expires_at: string;
+	/** Solo se ve al crearla. */
+	code: string;
+	/** Dirección con el código delante; `null` sin túnel ni dominio propio con comodín. */
+	address: string | null;
+}
+export interface McTunnel {
+	phase: McTunnelPhase;
+	relay: string;
+	domain: string;
+	account: string;
+	max_tunnels: number;
+	since: string | null;
+	latency_ms: number | null;
+	players: number;
+	bytes_in: number;
+	bytes_out: number;
+	error: string;
+}
+/** Lo que llega por el WebSocket de la instancia cuando entra una solicitud nueva (sin la dirección). */
+export interface AccessEvent {
+	request: string;
+	name: string;
+	invited: boolean;
+	pending: number;
 }
 
 /* ---------- Mundos (propuesta) ---------- */
@@ -619,8 +707,20 @@ export interface MinecraftBackend {
 	mcPlanDraft(a: PlanAnswers): Promise<PlanDraft>;
 	mcPlanCreate(plan: string, b: PlanCreateBody): Promise<{ instance: Instance; task: { id: string } | null }>;
 	mcAccess(id: string): Promise<McAccess>;
-	mcAccessDecide(id: string, request: string, allow: boolean): Promise<McAccess>;
-	mcAccessInvite(id: string): Promise<McAccess>;
+	mcAccessMode(id: string, mode: McAccessMode): Promise<McAccess>;
+	mcAccessRequests(id: string): Promise<AccessRequest[]>;
+	/** Devuelve la lista de solicitudes que quedan. */
+	mcAccessDecide(id: string, request: string, allow: boolean): Promise<AccessRequest[]>;
+	mcAccessAllowed(id: string): Promise<AccessList>;
+	mcAccessRevoke(id: string, name: string): Promise<void>;
+	mcAccessForgive(id: string, name: string): Promise<void>;
+	mcAccessSessions(id: string, limit?: number): Promise<AccessSession[]>;
+	mcAccessInvite(id: string, b: { label?: string; hours?: number }): Promise<McInvite>;
+	mcTunnelPublish(id: string, b: { enabled: boolean; name?: string }): Promise<McPublished>;
+	mcTunnel(): Promise<McTunnel>;
+	mcTunnelPair(code: string): Promise<McTunnel>;
+	mcTunnelPause(paused: boolean): Promise<McTunnel>;
+	mcTunnelUnpair(): Promise<void>;
 	mcWorlds(id: string): Promise<McWorld[]>;
 	mcWorldReset(id: string, name: string): Promise<void>;
 }

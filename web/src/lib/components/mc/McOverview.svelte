@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McOverview, McPreflightItem } from '#lib/minecraft/types.ts';
@@ -88,6 +89,7 @@
 		}
 	}
 
+	const waiting = $derived(accessAlerts.pending[inst.id] ?? 0);
 	const running = $derived(inst.state === 'running');
 	const ramMax = $derived(ov?.health.ram_max_mb || inst.ram_max_mb || inst.limits.ram_mb);
 	const ramUsed = $derived(running ? (ov?.health.ram_mb || inst.ram_mb) : 0);
@@ -132,6 +134,14 @@
 					{#if a?.restart}<button class="btn lg" disabled={busy !== null || !can.operate} onclick={() => ask('restart')}><ArrowClockwise size={18} />{t('action.restart')}</button>{/if}
 				</div>
 			</section>
+
+			{#if waiting > 0}
+				<section class="wait" role="status" aria-label={t('mc.net.reqH')}>
+					<UserPlus size={20} />
+					<p>{t('mc.net.banner', { n: waiting })}</p>
+					<a class="btn sm" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.net.review')}</a>
+				</section>
+			{/if}
 
 			<section class="addr" aria-labelledby="addr-h">
 				<div class="addrtxt">
@@ -229,6 +239,25 @@
 {/if}
 
 <style>
+	/* Aviso de solicitudes: tinte ámbar de la marca muy bajo, sin icono grande ni animación. */
+	.wait {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 16px;
+		border: 1px solid rgba(245, 179, 46, 0.28);
+		border-radius: var(--r-card);
+		background: rgba(245, 179, 46, 0.06);
+		flex-wrap: wrap;
+	}
+	.wait :global(svg) {
+		color: var(--ready);
+		flex: none;
+	}
+	.wait p {
+		flex: 1 1 200px;
+		font-size: 14px;
+	}
 	.ov {
 		display: grid;
 		grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);

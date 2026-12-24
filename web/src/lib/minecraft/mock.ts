@@ -6,11 +6,12 @@
 import type { Ctx } from '../mockExtra';
 import { auditContent } from './compat';
 import { ActionError, availability, catalogEntry, CATALOG as ACTIONS, describe, prepare } from './catalog';
+import { handleAccess } from './mockAccess';
 import { layoutDefaults } from './mockPrefs';
 import { CATALOG, restartKeys } from './properties';
 import { HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
 import { explainIncident, handleGlobalAssistant, handleInstanceAssistant } from './mockAssistant';
-import type { AssistantMessage, ContentItem, McAccess, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
+import type { AssistantMessage, ContentItem, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
 /** La clave de CurseForge de la maqueta: solo si hay o no; nunca el texto. */
 let curseKey = false;
 export function resetCurseforgeMock() {
@@ -30,7 +31,6 @@ interface Store {
 	autorestart: McAutoRestart;
 	assistant: AssistantMessage[];
 	explanations: Map<string, unknown>;
-	access: McAccess;
 	worldSeed: string;
 	resets: number;
 }
@@ -108,20 +108,6 @@ function store(inst: any): Store {
 			autorestart: { enabled: false, max: 3, window_s: 1800, attempts: 0, gave_up: false, last_attempt_at: null },
 			assistant: [],
 			explanations: new Map<string, unknown>(),
-			access: {
-				mode: 'home',
-				tunnel: { state: 'off', address: '' },
-				invite_code: null,
-				requests: [
-					{ id: 'rq1', name: 'Valentina_x', ip: '181.54.20.17', at: iso(Date.now() - 6 * 60_000), attempts: 2 },
-					{ id: 'rq2', name: 'PabloBuilds', ip: '190.25.114.8', at: iso(Date.now() - 41 * 60_000), attempts: 1 }
-				],
-				allowed: [
-					{ name: 'Marina_77', ip: '186.80.12.4', since: iso(Date.now() - 6e8) },
-					{ name: 'Tomas', ip: '186.80.12.4', since: iso(Date.now() - 5e8) },
-					{ name: 'Nerea', ip: '190.14.77.31', since: iso(Date.now() - 3e8) }
-				]
-			},
 			worldSeed: '-4172144997902289642',
 			resets: 0
 		};
@@ -188,6 +174,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 	const { path, method, body, url } = c;
 	let m: RegExpExecArray | null;
 
+	const acc = handleAccess(c, (i) => i.id === 'p8d2n5w1zt');
+	if (acc) return acc;
 	const glob = handleGlobalAssistant(c);
 	if (glob) return glob;
 	if (path === '/api/minecraft/software') return c.json(200, SOFTWARE);
@@ -229,7 +217,7 @@ export function handleMinecraft(c: Ctx): Response | null {
 		return c.json(200, { hits: MODPACKS.filter((p) => !q || `${p.name} ${p.summary}`.toLowerCase().includes(q)) });
 	}
 
-	m = /^\/api\/instances\/([a-z0-9]+)\/(minecraft|content|access)(?:\/(.+))?$/.exec(path);
+	m = /^\/api\/instances\/([a-z0-9]+)\/(minecraft|content)(?:\/(.+))?$/.exec(path);
 	if (!m) return null;
 	const inst = c.inst(m[1]);
 	if (!inst) return c.fail(404, 'not_found', 'esa instancia no existe');
@@ -272,25 +260,6 @@ export function handleMinecraft(c: Ctx): Response | null {
 			if (!s.content.some((x) => x.id === id)) return c.fail(404, 'not_found', 'no está instalado');
 			s.content = s.content.filter((x) => x.id !== id);
 			return c.json(204);
-		}
-	}
-
-	if (area === 'access') {
-		if (rest === '' && method === 'GET') return c.json(200, s.access);
-		if (!operate) return denied();
-		if (rest === 'invite' && method === 'POST') {
-			s.access = { ...s.access, invite_code: `${rid(4)}-${rid(4)}`.toUpperCase() };
-			return c.json(200, s.access);
-		}
-		if ((m = /^requests\/([^/]+)\/(approve|deny)$/.exec(rest)) && method === 'POST') {
-			const rq = s.access.requests.find((x) => x.id === m![1]);
-			if (!rq) return c.fail(404, 'not_found', 'esa solicitud ya no está');
-			s.access = {
-				...s.access,
-				requests: s.access.requests.filter((x) => x.id !== rq.id),
-				allowed: m[2] === 'approve' ? [...s.access.allowed, { name: rq.name, ip: rq.ip, since: iso() }] : s.access.allowed
-			};
-			return c.json(200, s.access);
 		}
 	}
 

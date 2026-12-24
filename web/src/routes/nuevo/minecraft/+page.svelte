@@ -282,7 +282,9 @@
 		if (accessState !== 'idle') return;
 		accessState = 'applying';
 		try {
-			await api.mcPutProperties(i.id, accessProperties(d));
+			// La portería es del servidor de Colmena (apaga la lista blanca por su cuenta); abierto y lista blanca son un ajuste del juego.
+			if (d.access === 'gate') await api.mcAccessMode(i.id, 'gate');
+			else await api.mcPutProperties(i.id, accessProperties(d));
 			accessState = 'done';
 		} catch {
 			accessState = 'failed';
@@ -362,6 +364,7 @@
 						</ol>
 						{#if failed}<p class="err" role="alert">{packTask?.status === 'failed' ? packTask.error : created.install.error || t('install.failedBody')}</p>{/if}
 						{#if stage === 3 && accessState === 'failed'}<p class="note warn" role="status">{t('mc.cr.accessFailed')}</p>{/if}
+						{#if stage === 3 && accessState === 'done' && d.access === 'gate'}<p class="note" role="status">{t('mc.cr.accessGateDone')}</p>{/if}
 						{#if stage === 3 && accessState === 'done' && d.access === 'whitelist'}<p class="note warn" role="status">{t('mc.cr.accessWhitelistDone')}</p>{/if}
 						{#if packTask?.status === 'failed'}<p class="note warn" role="status">{plan ? t('mc.plan.taskFailed') : t('mc.cr.packFailed')}</p>{/if}
 						{#if plan && stage === 3 && packTask?.message}<p class="note" role="status">{packTask.message}</p>{/if}
@@ -528,7 +531,7 @@
 					<h3 class="sub" id="acc-h">{t('mc.cr.accessWho')}</h3>
 					<div class="list" role="radiogroup" aria-labelledby="acc-h">
 						{#each ['open', 'whitelist', 'gate'] as a (a)}
-							{@const off = a === 'gate'}
+							{@const off = false}
 							<label class="opt" class:on={d.access === a} class:off>
 								<input type="radio" class="sr-only" name="access" checked={d.access === a} disabled={off} onchange={() => pickAccess(a as AccessMode)} />
 								<span class="otxt"><strong>{t(`mc.cr.access.${a}` as MessageKey)}{#if off} <span class="exp">{t('mc.cr.soon')}</span>{/if}{#if !off && recommendedAccess(d.network) === a} <span class="rec">{t('mc.cr.recommended')}</span>{/if}</strong><span class="muted small">{t(`mc.cr.access.${a}.help` as MessageKey)}</span></span>

@@ -15,7 +15,7 @@
 	import Stop from 'phosphor-svelte/lib/Stop';
 	import Terminal from 'phosphor-svelte/lib/Terminal';
 	import UsersThree from 'phosphor-svelte/lib/UsersThree';
-	import type { Component } from 'svelte';
+	import { onMount, type Component } from 'svelte';
 	import { page } from '$app/state';
 	import BackupsTab from '../BackupsTab.svelte';
 	import FilesTab from '../FilesTab.svelte';
@@ -24,6 +24,8 @@
 	import SchedulerTab from '../SchedulerTab.svelte';
 	import StateLabel from '../StateLabel.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { badgeText } from '#lib/minecraft/access.ts';
+	import { accessAlerts, refreshPending } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { MC_NAV_GROUPS, sectionFrom, type McSection } from '#lib/minecraft/nav.ts';
 	import { can } from '#lib/stores.svelte.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
@@ -85,6 +87,14 @@
 		more = false;
 	});
 
+	// Solicitudes esperando: el aviso en vivo llega por la consola; esto cubre la primera lectura y los avisos perdidos.
+	const waiting = $derived(accessAlerts.pending[inst.id] ?? 0);
+	onMount(() => {
+		refreshPending(inst.id);
+		const timer = setInterval(() => document.visibilityState === 'visible' && refreshPending(inst.id), 30_000);
+		return () => clearInterval(timer);
+	});
+
 	const menuItems = $derived([
 		{ key: 'restart', label: t('action.restart'), disabled: !a?.restart || !can.operate || restoringNow },
 		{ key: 'kill', label: t('action.kill'), disabled: !a?.kill || !can.operate, danger: true }
@@ -122,6 +132,7 @@
 							<a href={href(k)} class="row" aria-current={section === k ? 'page' : undefined} data-sveltekit-replacestate data-sveltekit-noscroll data-sveltekit-keepfocus>
 								<Icon size={18} />
 								<span>{label(k)}</span>
+								{#if k === 'red' && waiting > 0}<span class="badge mono" aria-hidden="true">{badgeText(waiting)}</span><span class="sr-only">{t('mc.net.reqCount', { n: waiting })}</span>{/if}
 								<CaretRight size={14} class="arrow" />
 							</a>
 						</li>
@@ -176,7 +187,7 @@
 		{/each}
 		<li>
 			<button class="morebtn" aria-expanded={more} aria-controls="mc-more" onclick={() => (more = !more)} aria-current={MORE.includes(section) ? 'page' : undefined}>
-				<DotsThree size={22} weight="bold" /><span>{t('mc.nav.more')}</span>
+				<DotsThree size={22} weight="bold" />{#if waiting > 0}<i class="dot" aria-hidden="true"></i><span class="sr-only">{t('mc.net.reqCount', { n: waiting })}</span>{/if}<span>{t('mc.nav.more')}</span>
 			</button>
 		</li>
 	</ul>
@@ -184,7 +195,7 @@
 		<ul id="mc-more" class="sheet">
 			{#each MORE as k (k)}
 				{@const Icon = ICONS[k]}
-				<li><a href={href(k)} aria-current={section === k ? 'page' : undefined} data-sveltekit-replacestate data-sveltekit-noscroll><Icon size={20} />{label(k)}</a></li>
+				<li><a href={href(k)} aria-current={section === k ? 'page' : undefined} data-sveltekit-replacestate data-sveltekit-noscroll><Icon size={20} />{label(k)}{#if k === 'red' && waiting > 0}<span class="badge mono" aria-hidden="true">{badgeText(waiting)}</span><span class="sr-only">{t('mc.net.reqCount', { n: waiting })}</span>{/if}</a></li>
 			{/each}
 		</ul>
 	{/if}
@@ -258,6 +269,38 @@
 		background: #161b28;
 		color: var(--text);
 		box-shadow: inset 2px 0 0 var(--accent);
+	}
+	/* Globo de solicitudes esperando: ámbar apagado, mismo «ready» de la marca. */
+	.badge {
+		min-width: 20px;
+		padding: 0 6px;
+		border-radius: 10px;
+		background: rgba(245, 179, 46, 0.16);
+		color: var(--ready);
+		font-size: 12px;
+		line-height: 20px;
+		text-align: center;
+	}
+	.row .badge {
+		margin-left: auto;
+	}
+	.row .badge ~ :global(.arrow) {
+		margin-left: 8px;
+	}
+	.sheet .badge {
+		margin-left: auto;
+	}
+	.morebtn {
+		position: relative;
+	}
+	.dot {
+		position: absolute;
+		top: 8px;
+		right: calc(50% - 18px);
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--ready);
 	}
 	.row :global(.arrow) {
 		margin-left: auto;

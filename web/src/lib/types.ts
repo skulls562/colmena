@@ -1,4 +1,4 @@
-import type { MinecraftBackend } from './minecraft/types';
+import type { AccessEvent, MinecraftBackend } from './minecraft/types';
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
 export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill';
@@ -138,7 +138,8 @@ export type ServerMessage =
 	| { type: 'state'; state: InstanceState }
 	| { type: 'metrics'; cpu: number; ram_mb: number; ram_max_mb: number; players: number; players_max: number }
 	| { type: 'error'; code: string; message: string }
-	| { type: 'task'; task: Task };
+	| { type: 'task'; task: Task }
+	| { type: 'access'; access: AccessEvent };
 
 export interface TotpInfo {
 	enabled: boolean;

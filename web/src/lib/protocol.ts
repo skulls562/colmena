@@ -50,6 +50,11 @@ export function parseServerMessage(data: string, now: () => number = Date.now): 
 			return typeof o.message === 'string' ? { type: 'error', code: typeof o.code === 'string' ? o.code : '', message: o.message } : null;
 		case 'task':
 			return o.task && typeof o.task === 'object' ? { type: 'task', task: fromApiTask(o.task as Record<string, unknown>) } : null;
+		case 'access': {
+			const a = o.access as Record<string, unknown> | null | undefined;
+			if (!a || typeof a !== 'object' || typeof a.request !== 'string') return null;
+			return { type: 'access', access: { request: a.request, name: typeof a.name === 'string' ? a.name : '', invited: a.invited === true, pending: Math.max(0, Math.floor(num(a.pending))) } };
+		}
 		default:
 			return null;
 	}

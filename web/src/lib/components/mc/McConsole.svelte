@@ -8,6 +8,7 @@
 	import { filterLines, isNearBottom, MAX_BUFFER, tailWindow, type MinLevel } from '#lib/consoleLogic.ts';
 	import { formatClock, pushCapped } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { onAccessEvent } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { displayText, groupLines } from '#lib/minecraft/grouping.ts';
 	import { createMatcher, splitByRanges } from '#lib/search.ts';
 	import { can, patchLocal, toast } from '#lib/stores.svelte.ts';
@@ -43,6 +44,7 @@
 	function handle(m: ServerMessage) {
 		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.text });
 		else if (m.type === 'error') toast(m.message, 'error');
+		else if (m.type === 'access') onAccessEvent(inst.id, m.access);
 		else if (m.type === 'state') patchLocal(inst.id, { state: m.state });
 		else if (m.type === 'metrics') patchLocal(inst.id, { cpu: m.cpu, ram_mb: m.ram_mb, ram_max_mb: m.ram_max_mb, players: m.players, players_max: m.players_max });
 	}

@@ -7,6 +7,7 @@
 import { audit, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView } from './mockExtra';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
+import { arriveRequest } from './minecraft/mockAccess';
 import { getDraft, MOCK_THINK_MS, planItemIds } from './minecraft/mockAssistant';
 import type { UploadHandle, UploadProgress } from './types';
 
@@ -399,6 +400,8 @@ export class MockWebSocket {
 		const set = STATE.hooks.get(this.id) ?? new Set();
 		STATE.hooks.set(this.id, set);
 		set.add(this.hook);
+		// Para ver el aviso en vivo: a los 12 s llega una solicitud nueva a la portería.
+		this.timers.push(setTimeout(() => arriveRequest(inst, emit), 12_000));
 		this.loop = setInterval(() => {
 			if (find(this.id)?.state === 'running' && Math.random() < 0.8) this.push({ type: 'line', ts: Date.now(), ...genLine() });
 		}, 1300);

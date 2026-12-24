@@ -1,14 +1,16 @@
 import { ApiError } from '../errors';
 import { t } from '../i18n';
 import { fromApiInstance } from '../model';
+import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
 import { cleanText, normalizeDraft, normalizeExplanation, normalizeMessages, normalizeUsage } from './assistant';
 import type { Instance } from '../types';
-import type { AssistantApplied, AssistantConversation, ContentInstallResult, ContentItem, ContentList, McAutoRestart, MinecraftBackend, PlanGuide } from './types';
+import type { AssistantApplied, AssistantConversation, ContentInstallResult, ContentItem, ContentList, McAutoRestart, McInvite, MinecraftBackend, PlanGuide } from './types';
 
 type Request = <T>(method: string, path: string, body?: unknown, quiet401?: boolean, signal?: AbortSignal) => Promise<T>;
 
 const enc = encodeURIComponent;
 const inst = (id: string) => `/api/instances/${enc(id)}/minecraft`;
+const acc = (id: string) => `/api/instances/${enc(id)}/access`;
 /** `{items, undo}` (o el arreglo suelto); `rollback` responde con `items` y `undo` también. */
 const asList = (v: unknown): ContentList => {
 	const o = (v ?? {}) as { items?: unknown; undo?: ContentList['undo']; offline?: boolean };
@@ -125,9 +127,26 @@ export function createMinecraftClient(request: Request): MinecraftBackend {
 			const r = await request<{ instance: Instance; task?: { id: string } | null }>('POST', `/api/minecraft/assistant/plans/${enc(plan)}/create`, b);
 			return { instance: fromApiInstance(r.instance as never), task: r.task ?? null };
 		},
-		mcAccess: (id) => request('GET', `/api/instances/${enc(id)}/access`),
-		mcAccessDecide: (id, rq, allow) => request('POST', `/api/instances/${enc(id)}/access/requests/${enc(rq)}/${allow ? 'approve' : 'deny'}`),
-		mcAccessInvite: (id) => request('POST', `/api/instances/${enc(id)}/access/invite`),
+		mcAccess: async (id) => normalizeAccess(await request('GET', acc(id))),
+		mcAccessMode: async (id, mode) => normalizeAccess(await request('PUT', acc(id), { mode })),
+		mcAccessRequests: async (id) => arr(await request('GET', `${acc(id)}/requests`), 'requests'),
+		mcAccessDecide: async (id, rq, allow) => arr(await request('POST', `${acc(id)}/requests/${enc(rq)}/${allow ? 'approve' : 'reject'}`), 'requests'),
+		mcAccessAllowed: async (id) => {
+			const r = await request<unknown>('GET', `${acc(id)}/allowed`);
+			return { allowed: arr(r, 'allowed'), denied: arr(r, 'denied') };
+		},
+		mcAccessRevoke: (id, name) => request<void>('DELETE', `${acc(id)}/allowed/${enc(name)}`),
+		mcAccessForgive: (id, name) => request<void>('DELETE', `${acc(id)}/denied/${enc(name)}`),
+		mcAccessSessions: async (id, limit = 50) => arr(await request('GET', `${acc(id)}/sessions?limit=${Math.min(500, Math.max(1, Math.floor(limit)))}`), 'sessions'),
+		mcAccessInvite: async (id, b) => {
+			const r = await request<Partial<McInvite>>('POST', `${acc(id)}/invites`, b);
+			return { id: r?.id ?? '', label: r?.label ?? '', expires_at: r?.expires_at ?? '', code: r?.code ?? '', address: r?.address ?? null };
+		},
+		mcTunnelPublish: async (id, b) => normalizePublished(await request('PUT', `/api/instances/${enc(id)}/tunnel`, b)),
+		mcTunnel: async () => normalizeTunnel(await request('GET', '/api/tunnel')),
+		mcTunnelPair: async (code) => normalizeTunnel(await request('POST', '/api/tunnel', { code })),
+		mcTunnelPause: async (paused) => normalizeTunnel(await request('PUT', '/api/tunnel', { paused })),
+		mcTunnelUnpair: () => request<void>('DELETE', '/api/tunnel'),
 		mcWorlds: async (id) => arr(await request('GET', `${inst(id)}/worlds`), 'worlds'),
 		mcWorldReset: (id, name) => request<void>('POST', `${inst(id)}/worlds/reset`, { name })
 	};
