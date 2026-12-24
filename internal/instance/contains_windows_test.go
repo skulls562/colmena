@@ -3,6 +3,7 @@ package instance
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -31,6 +32,26 @@ func TestContainsShortNames(t *testing.T) {
 	for _, path := range []string{filepath.Join(long, "instances"), filepath.Join(long, "instances", "x")} {
 		if !m.Contains(path) {
 			t.Errorf("Contains(%s) con datos en %s debía ser verdadero", path, short)
+		}
+	}
+	// Rutas que aún no existen, con mayúsculas distintas y con «..».
+	for _, path := range []string{
+		filepath.Join(long, "instances", "nueva", "honda"),
+		strings.ToUpper(filepath.Join(long, "instances", "nueva")),
+		filepath.Join(long, "instances", "x", "..", "nueva"),
+		filepath.Join(short, "instances", "nueva"),
+	} {
+		if !m.Contains(path) {
+			t.Errorf("Contains(%s) con datos en %s debía ser verdadero", path, short)
+		}
+	}
+	for _, path := range []string{
+		filepath.Join(long, "instances", ".."),
+		filepath.Join(short, "instances", "..", "copias"),
+		filepath.Join(long, "copias", "nueva"),
+	} {
+		if m.Contains(path) {
+			t.Errorf("Contains(%s) debía ser falso", path)
 		}
 	}
 	if m.Contains(long) {

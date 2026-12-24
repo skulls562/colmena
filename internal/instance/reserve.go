@@ -74,12 +74,26 @@ func (m *Manager) Contains(path string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-// resolved devuelve la ruta con los enlaces resueltos, o limpia si no existe.
+// resolved devuelve la ruta limpia con los enlaces y nombres cortos resueltos. Si la ruta aún no
+// existe, resuelve su ancestro existente más profundo y le añade los componentes que faltan: así
+// una carpeta nueva queda en la misma forma que la raíz ya resuelta.
 func resolved(path string) string {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
+	path = filepath.Clean(path)
+	var rest []string
+	for cur := path; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(rest) - 1; i >= 0; i-- {
+				real = filepath.Join(real, rest[i])
+			}
+			return real
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return path
+		}
+		rest = append(rest, filepath.Base(cur))
+		cur = parent
 	}
-	return filepath.Clean(path)
 }
 
 // Template devuelve la plantilla con la que está funcionando.

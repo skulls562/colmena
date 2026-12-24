@@ -192,3 +192,47 @@ func TestContainsResolvesLinks(t *testing.T) {
 		}
 	}
 }
+
+// Una ruta que aún no existe debe quedar en la misma forma que la raíz ya resuelta, y las salidas
+// con «..» no cuentan como dentro.
+func TestContainsMissingAndDotDot(t *testing.T) {
+	real := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(real, "instances", "x"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	m := &Manager{opts: Options{DataDir: real}}
+	inst := filepath.Join(real, "instances")
+	for path, want := range map[string]bool{
+		filepath.Join(inst, "nueva"):                      true,
+		filepath.Join(inst, "nueva", "honda", "aun"):      true,
+		filepath.Join(inst, "x", "..", "nueva"):           true,
+		filepath.Join(inst, ".."):                         false,
+		filepath.Join(inst, "x", "..", "..", "copias"):    false,
+		filepath.Join(inst, "..", "instances-otra"):       false,
+		filepath.Join(real, "copias", "no", "existe"):     false,
+		filepath.Join(inst, "x", "..", "..", "instances"): true,
+	} {
+		if got := m.Contains(path); got != want {
+			t.Errorf("Contains(%s) = %v, quería %v", path, got, want)
+		}
+	}
+}
+
+func TestContainsMissingUnderLink(t *testing.T) {
+	real := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(real, "instances"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skip("este sistema no deja crear enlaces simbólicos:", err)
+	}
+	m := &Manager{opts: Options{DataDir: real}}
+	if !m.Contains(filepath.Join(alias, "instances", "nueva", "honda")) || m.Contains(filepath.Join(alias, "copias", "nueva")) {
+		t.Error("una ruta inexistente bajo un enlace debe resolverse por su ancestro existente")
+	}
+	m = &Manager{opts: Options{DataDir: alias}}
+	if !m.Contains(filepath.Join(real, "instances", "nueva")) {
+		t.Error("datos con enlace y ruta inexistente resuelta")
+	}
+}
