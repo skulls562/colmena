@@ -95,14 +95,18 @@ func runServer() {
 		switch in.Text() {
 		case "stop":
 			os.Exit(0)
+		case "save-off", "save-on":
 		case "save-all flush":
 			say("INFO", "Saved the game")
 		case "entra ana":
 			say("INFO", "ana joined the game")
 		default:
-			if reply, err := os.ReadFile("respuestas/" + strings.ReplaceAll(in.Text(), " ", "_") + ".txt"); err == nil {
-				_, _ = os.Stdout.Write(reply)
+			reply, err := os.ReadFile("respuestas/" + strings.ReplaceAll(in.Text(), " ", "_") + ".txt")
+			if err != nil {
+				say("INFO", "Unknown or incomplete command. See below for error")
+				reply = []byte(in.Text() + "<--[HERE]\n")
 			}
+			_, _ = os.Stdout.Write(reply)
 		}
 	}
 	os.Exit(1)

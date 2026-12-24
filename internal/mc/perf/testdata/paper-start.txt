@@ -1,0 +1,5 @@
+[16:48:05 INFO]: [⚡] Stopping the background profiler before starting... please wait
+[16:48:05 INFO]: [⚡] Starting a new profiler, please wait...
+[16:48:05 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[16:48:05 INFO]: [⚡] Profiler is now running! (built-in java)
+[16:48:05 INFO]: [⚡] It will run in the background until it is stopped by an admin.

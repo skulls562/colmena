@@ -1,0 +1,3 @@
+[16:48:21 INFO]: [⚡] Stopping the profiler & uploading results, please wait...
+[16:48:22 INFO]: [⚡] Profiler stopped & upload complete!
+[16:48:22 INFO]: [⚡] https://spark.lucko.me/AbCd1234

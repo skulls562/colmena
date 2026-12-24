@@ -245,7 +245,8 @@ func (j *job) back(ctx context.Context, p *task.Progress, why error) error {
 	if err := j.restore(ctx, p, systemUser); err != nil {
 		return errors.Join(fault.Conflict("%s. Además, no se pudo volver a la copia: %s", fault.Text(why), fault.Text(err)), err)
 	}
-	check := Check{OK: true, Incidents: []Incident{}}
+	check := newCheck()
+	check.OK = true
 	if j.u.Before.Online {
 		check = j.check(ctx, p)
 	}
@@ -313,7 +314,7 @@ func (j *job) resume() error {
 // check enciende el servidor y mira si llega a «listo» y sigue bien un rato después.
 func (j *job) check(ctx context.Context, p *task.Progress) Check {
 	p.Step("Encendiendo para comprobar", 0)
-	out := Check{Incidents: []Incident{}}
+	out := newCheck()
 	began := now()
 	if _, err := j.e.Manager.Start(j.inst.ID()); err != nil {
 		out.Error = fault.Text(err)
@@ -347,7 +348,26 @@ func (j *job) check(ctx context.Context, p *task.Progress) Check {
 			out.Incidents = append(out.Incidents, Incident{i.ID, i.Rule, i.Title, i.Detail, i.Hint})
 		}
 	}
-	out.OK = out.Error == "" && len(out.Incidents) == 0
+	if out.OK = out.Error == "" && len(out.Incidents) == 0; !out.OK {
+		out.Findings = j.findings(ctx)
+	}
+	return out
+}
+
+func newCheck() Check { return Check{Incidents: []Incident{}, Findings: []content.Finding{}} }
+
+// findings revisa los plugins y mods sin usar la red.
+func (j *job) findings(ctx context.Context) []content.Finding {
+	out := []content.Finding{}
+	list, err := j.e.Content.Audit(ctx, j.inst.Dir())
+	if err != nil {
+		return out // vanilla no tiene, o la carpeta no se deja leer: el aviso principal ya está
+	}
+	for _, f := range list {
+		if f.Severity == content.Bad && len(out) < maxItems {
+			out = append(out, f)
+		}
+	}
 	return out
 }
 
@@ -381,6 +401,9 @@ func (c Check) reason() string {
 	}
 	for _, i := range c.Incidents[:min(len(c.Incidents), 3)] {
 		out = append(out, i.Title)
+	}
+	for _, f := range c.Findings[:min(len(c.Findings), 3)] {
+		out = append(out, f.Title)
 	}
 	return strings.Join(out, "; ")
 }

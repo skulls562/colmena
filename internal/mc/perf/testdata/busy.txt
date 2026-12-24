@@ -1,0 +1,2 @@
+[16:53:53] [spark-worker-pool-1-thread-3/INFO]: [⚡] Profiler is already running!
+[16:53:53] [spark-worker-pool-1-thread-3/INFO]: [⚡] So far, it has profiled for 5s.

@@ -6,6 +6,7 @@ summary: Mods que aligeran el servidor sin cambiar el juego. Tus jugadores no ti
 kind: mod
 software: [fabric, quilt]
 items:
+  - {id: P7dR8mSH, name: Fabric API, why: "La base que piden muchos mods, entre ellos spark; sola no cambia nada."}
   - {id: gvQqBUqZ, name: Lithium, why: "Optimiza la física, las criaturas y los bloques sin cambiar su comportamiento."}
   - {id: uXXizFIs, name: FerriteCore, why: "Gasta bastante menos memoria, sobre todo con muchos mods."}
   - {id: fQEb0iXm, name: Krypton, why: "Aligera la red: se nota con muchos jugadores a la vez."}

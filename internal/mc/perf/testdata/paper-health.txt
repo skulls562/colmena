@@ -1,0 +1,15 @@
+[16:48:28 INFO]: [⚡] Generating server health report...
+[16:48:28 INFO]:
+> TPS from last 5s, 10s, 1m, 5m, 15m:
+    *20.0, *20.0, *20.0, *20.0, *20.0
+> Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+    0.1/0.2/0.3/37.2; 0.1/0.2/0.8/72.2
+> CPU usage from last 10s, 1m, 15m:
+    23%, 28%, 28%  (system)
+    0%, 1%, 1%  (process)
+> Memory usage:
+    1.4 GB / 2.0 GB   (72%)
+    [┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻]
+> Disk usage:
+    625.4 GB / 952.6 GB   (65%)
+    [┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻]

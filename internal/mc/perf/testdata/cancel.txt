@@ -1,0 +1,1 @@
+[16:54:17] [spark-worker-pool-1-thread-2/INFO]: [⚡] Profiler has been cancelled.

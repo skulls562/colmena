@@ -270,6 +270,10 @@ func (a *auditor) dependencies() {
 		own, _ := i.jar.For(a.t)
 		for _, id := range own.Depends {
 			if !slices.Contains(builtin, strings.ToLower(id)) && !a.has("", "", id) && !named(i.jar.Bundled, id) && !named(own.Provides, id) {
+				if fabricAPIPart(a.t, id) { // son muchos trozos de lo mismo, y sin ellos el servidor no arranca
+					miss(fabricAPIName, i, &Fix{ActionInstall, fabricAPIStore, fabricAPIID}, true)
+					continue
+				}
 				// Un mod puede cubrir a otro de formas que aquí no se ven: eso solo se avisa.
 				miss(id, i, nil, a.t.Kind == Plugin)
 			}

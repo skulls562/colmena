@@ -487,3 +487,14 @@ func TestPlanRejects(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestTheReviewExplainsWhyItDidNotStart(t *testing.T) {
+	b := setup(t)
+	b.Publish(lab.Release{ID: "Uno", Version: "1.0"})
+	b.install("Uno")
+	b.Publish(lab.Release{ID: "Uno", Version: "2.0", Mark: lab.Kills + "\ndepend: [Vault]"})
+	u, err := b.do(Request{Kind: Content}, RunOptions{})
+	if err == nil || len(u.Check.Findings) != 1 || u.Check.Findings[0].Code != "missing_dependency" || !strings.Contains(u.Error, "Falta «Vault»") {
+		t.Errorf("%+v %v", u, err)
+	}
+}

@@ -1,0 +1,2 @@
+[16:49:12] [Server thread/INFO]: Unknown or incomplete command. See below for error
+[16:49:12] [Server thread/INFO]: ...iler start<--[HERE]

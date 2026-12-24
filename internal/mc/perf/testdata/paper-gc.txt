@@ -1,0 +1,11 @@
+[16:50:26 INFO]: [⚡] Calculating GC statistics...
+[16:50:26 INFO]:
+> Garbage Collector statistics
+    G1 Young Generation collector:
+      29,15 ms avg, 13 total collections
+      13s avg frequency
+    G1 Concurrent GC collector:
+      16 ms avg, 8 total collections
+      1m 21s avg frequency
+    G1 Old Generation collector:
+      0 collections

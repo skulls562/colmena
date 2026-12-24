@@ -84,11 +84,12 @@ func (s *Service) carry(ctx context.Context, root *os.Root, t Target, place Plac
 	var out Result
 	var add []staged
 	var fresh []Entry
+	var brought []Item
 	progress := &meter{p: p}
-	for _, x := range plans {
-		entries, jars, err := s.stage(ctx, root, tmp, t, x.src, x.plan.picks, progress)
+	bring := func(x sourcePlan, dir string) error {
+		entries, jars, err := s.stage(ctx, root, dir, t, x.src, x.plan.picks, progress)
 		if err != nil {
-			return Result{}, err
+			return err
 		}
 		out.Warnings = append(out.Warnings, x.plan.warnings...)
 		out.Optional = append(out.Optional, x.plan.optional...)
@@ -102,14 +103,35 @@ func (s *Service) carry(ctx context.Context, root *os.Root, t Target, place Plac
 			}
 			warning, err := check(e, jars[i], t, force || !one.requested || one.replaces != nil)
 			if err != nil {
-				return Result{}, err
+				return err
 			}
 			if warning != "" {
 				out.Warnings = append(out.Warnings, warning)
 			}
 			e.InstalledBy, e.InstalledAt = tidy(place.User), c.At
 			fresh = append(fresh, e)
-			add = append(add, staged{path.Join(tmp, fmt.Sprintf("%s%d%s", x.src.Info().ID, i, jarSuffix)), e.File})
+			brought = append(brought, Item{Entry: e, Managed: true, jar: jars[i]})
+			add = append(add, staged{path.Join(dir, fmt.Sprintf("%s%d%s", x.src.Info().ID, i, jarSuffix)), e.File})
+		}
+		return nil
+	}
+	for _, x := range plans {
+		if err := bring(x, tmp); err != nil {
+			return Result{}, err
+		}
+	}
+	// Lo que dice cada jar solo se sabe después de descargarlo.
+	extra, err := s.fabricAPI(ctx, t, slices.Concat(present, brought))
+	if err != nil {
+		return Result{}, err
+	}
+	if extra != nil {
+		dir := path.Join(tmp, "extra")
+		if err := root.MkdirAll(dir, dirPerm); err != nil {
+			return Result{}, files.Explain(err)
+		}
+		if err := bring(*extra, dir); err != nil {
+			return Result{}, err
 		}
 	}
 	for _, e := range fresh {

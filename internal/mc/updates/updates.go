@@ -128,7 +128,9 @@ type Check struct {
 	Ready     bool       `json:"ready"`
 	Seconds   int        `json:"seconds"`
 	Incidents []Incident `json:"incidents"`
-	Error     string     `json:"error"`
+	// Findings es lo que la revisión de plugins y mods ve mal, si no arrancó: suele ser la causa.
+	Findings []content.Finding `json:"findings"`
+	Error    string            `json:"error"`
 }
 
 // Before es cómo estaba el servidor, para poder volver.

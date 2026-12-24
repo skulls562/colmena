@@ -1,0 +1,4 @@
+[16:48:21 INFO]: [⚡] Stopping the profiler & saving results, please wait...
+[16:48:22 INFO]: [⚡] Profiler stopped & save complete!
+[16:48:22 INFO]: [⚡] Data has been written to: plugins\spark\profile-2026-12-24_16.48.22.sparkprofile
+[16:48:22 INFO]: [⚡] You can view the profile file using the web app @ https://spark.lucko.me/

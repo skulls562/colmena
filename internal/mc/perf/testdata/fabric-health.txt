@@ -1,0 +1,15 @@
+[16:53:34] [spark-worker-pool-1-thread-1/INFO]: [⚡] Generating server health report...
+[16:53:34] [spark-worker-pool-1-thread-1/INFO]:
+> TPS from last 5s, 10s, 1m, 5m, 15m:
+    *20.0, 20.0, 15.69, 18.96, 19.64
+> Tick durations (min/med/95%ile/max ms) from last 10s, 1m:
+    1.9/2.7/4.0/7.5;  0.0/2.5/10.9/11158.0
+> CPU usage from last 10s, 1m, 15m:
+    48%, 37%, 38%  (system)
+    0%, 7%, 3%  (process)
+> Memory usage:
+    267.1 MB / 2.0 GB   (13%)
+    [┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻]
+> Disk usage:
+    625.4 GB / 952.6 GB   (65%)
+    [┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻╻]
