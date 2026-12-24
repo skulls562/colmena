@@ -15,6 +15,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/template"
 )
 
@@ -34,6 +35,8 @@ const (
 	ActionCommand = "command"
 	ActionWait    = "wait"
 	ActionNotify  = "notify"
+	// ActionSmart apaga o reinicia avisando en el chat o cuando no quede nadie (ver restart).
+	ActionSmart = "smart_restart"
 )
 
 // Qué hacer con una ejecución que no se hizo porque Colmena estaba apagada.
@@ -81,6 +84,8 @@ type Step struct {
 	// Webhook es el id de un aviso configurado por un administrador.
 	Webhook string `json:"webhook,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Restart es cómo se hace un smart_restart; sin él, con una cuenta atrás de un minuto.
+	Restart *restart.Options `json:"restart,omitempty"`
 }
 
 // Retry repite el paso que falla.
@@ -311,6 +316,8 @@ func (st Step) validate(s Schedule, tpl *template.Template, hasWebhook func(stri
 			return fault.Invalid("steps.message", "debe tener entre 1 y %d caracteres", maxMessage)
 		}
 		return nil
+	case ActionSmart:
+		return st.checkSmart(tpl)
 	case ActionCommand:
 		_, err := st.render(tpl, sample)
 		if err == nil && s.Trigger.Event != instance.EventJoin && s.Trigger.Event != instance.EventLeave && st.mentions("{player}") {
@@ -318,20 +325,42 @@ func (st Step) validate(s Schedule, tpl *template.Template, hasWebhook func(stri
 		}
 		return err
 	}
-	return fault.Invalid("steps.action", "debe ser start, stop, restart, backup, command, wait o notify")
+	return fault.Invalid("steps.action", "debe ser start, stop, restart, smart_restart, backup, command, wait o notify")
 }
 
 func (st Step) onlyItsFields() error {
 	for field, wrong := range map[string]bool{
 		"steps.command": st.Command != "" && st.Action != ActionCommand, "steps.args": len(st.Args) > 0 && st.Action != ActionCommand,
 		"steps.seconds": st.Seconds != 0 && st.Action != ActionWait, "steps.webhook": st.Webhook != "" && st.Action != ActionNotify,
-		"steps.message": st.Message != "" && st.Action != ActionNotify,
+		"steps.message": st.Message != "" && st.Action != ActionNotify, "steps.restart": st.Restart != nil && st.Action != ActionSmart,
 	} {
 		if wrong {
 			return fault.Invalid(field, "la acción «%s» no usa ese campo", st.Action)
 		}
 	}
 	return nil
+}
+
+// smart son las opciones de un smart_restart.
+func (st Step) smart() restart.Options {
+	if st.Restart == nil {
+		return restart.Options{}
+	}
+	return *st.Restart
+}
+
+func (st Step) checkSmart(tpl *template.Template) error {
+	if !restart.Supported(tpl) {
+		return fault.Invalid("steps.action", "esta plantilla no sabe avisar en el chat; usa restart")
+	}
+	o, err := st.smart().Clean()
+	if e, ok := fault.As(err); ok {
+		return fault.Invalid("steps.restart."+e.Field, "%s", e.Message)
+	}
+	if o.Action == restart.ActionUpdate {
+		return fault.Invalid("steps.restart.action", "una tarea programada no actualiza: usa restart o stop")
+	}
+	return err
 }
 
 func (st Step) mentions(hole string) bool {

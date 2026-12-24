@@ -7,6 +7,7 @@ import (
 	"github.com/skulls562/colmena/internal/backup"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/restart"
 )
 
 // lifecycleTimeout es lo máximo que se espera a que una instancia encienda o se apague.
@@ -17,6 +18,8 @@ type Live struct {
 	Manager *instance.Manager
 	Backups *backup.Service
 	Notifier
+	// Restarts apaga y reinicia avisando; nil si no se puede.
+	Restarts *restart.Service
 }
 
 // Instance implementa Actions.
@@ -65,6 +68,14 @@ func (l Live) Restart(ctx context.Context, id string) error {
 		return err
 	}
 	return l.Start(ctx, id)
+}
+
+// Smart apaga o reinicia avisando a quien juega, y espera a que termine.
+func (l Live) Smart(ctx context.Context, id, user string, o restart.Options) error {
+	if l.Restarts == nil {
+		return fault.Conflict("este Colmena no sabe reiniciar con aviso")
+	}
+	return l.Restarts.Do(ctx, id, user, o)
 }
 
 // Backup hace una copia y espera a que termine.

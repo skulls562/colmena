@@ -26,6 +26,7 @@ const (
 	EventMetrics = "metrics"
 	EventTask    = "task"
 	EventAccess  = "access"
+	EventRestart = "restart"
 )
 
 // Line es una línea de consola. TS va en milisegundos Unix.
@@ -56,6 +57,8 @@ type Event struct {
 	*Metrics
 	Task   *task.Task `json:"task,omitempty"`
 	Access *Access    `json:"access,omitempty"`
+	// Restart es un apagado o reinicio con aviso (restart.Operation).
+	Restart any `json:"restart,omitempty"`
 }
 
 // Access avisa de que alguien nuevo quiere entrar. No lleva su dirección: la consola la ven todos
@@ -137,6 +140,13 @@ func (h *Hub) PublishAccess(a Access) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.send(Event{Type: EventAccess, Access: &a})
+}
+
+// PublishRestart reparte el avance de un apagado o reinicio con aviso.
+func (h *Hub) PublishRestart(operation any) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.send(Event{Type: EventRestart, Restart: operation})
 }
 
 func (h *Hub) send(e Event) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 	"github.com/skulls562/colmena/internal/template"
@@ -45,6 +46,7 @@ type Actions interface {
 	Start(ctx context.Context, id string) error
 	Stop(ctx context.Context, id string) error
 	Restart(ctx context.Context, id string) error
+	Smart(ctx context.Context, id, user string, o restart.Options) error
 	Backup(ctx context.Context, id, name string) error
 	Command(ctx context.Context, id, line string) error
 	Notify(ctx context.Context, webhook string, n Notice) error
@@ -459,7 +461,7 @@ func (e *Engine) steps(j *job) error {
 			if err == nil {
 				break
 			}
-			if j.ctx.Err() != nil || j.run.Attempts > j.Retry.MaxAttempts {
+			if j.ctx.Err() != nil || errors.Is(err, restart.ErrCanceled) || j.run.Attempts > j.Retry.MaxAttempts {
 				return err
 			}
 			if err := e.sleep(j.ctx, j.Retry.DelayS); err != nil {
@@ -493,6 +495,8 @@ func (e *Engine) step(j *job, st Step) error {
 		return e.Actions.Stop(j.ctx, j.instance)
 	case ActionRestart:
 		return e.Actions.Restart(j.ctx, j.instance)
+	case ActionSmart:
+		return e.Actions.Smart(j.ctx, j.instance, cmp.Or(j.run.User, systemUser), st.smart())
 	case ActionBackup:
 		return e.Actions.Backup(j.ctx, j.instance, j.Name)
 	case ActionWait:

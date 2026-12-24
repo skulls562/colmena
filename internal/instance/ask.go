@@ -2,6 +2,13 @@ package instance
 
 import "context"
 
+// PublishRestart avisa a quien mira la instancia de en qué va un apagado o reinicio con aviso.
+func (m *Manager) PublishRestart(id string, operation any) {
+	if i, err := m.Get(id); err == nil {
+		i.hub.PublishRestart(operation)
+	}
+}
+
 // question es una pregunta al juego cuya respuesta no sale en la consola. La protege Instance.mu.
 type question struct {
 	take func(line string) (mine, last bool)

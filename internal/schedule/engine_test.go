@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/template"
 	"github.com/skulls562/colmena/templates"
@@ -65,6 +67,8 @@ type fakeActions struct {
 	loc   *time.Location
 	fail  map[string]int // cuántas veces falla cada acción
 	block chan struct{}  // si no es nil, Backup espera
+	// canceled hace que Smart acabe como si alguien lo cancelara.
+	canceled bool
 }
 
 func (f *fakeActions) do(ctx context.Context, name, detail string) error {
@@ -101,9 +105,16 @@ func (f *fakeActions) Instance(id string) (Target, error) {
 	defer f.mu.Unlock()
 	return Target{"Mundo", f.tpl, f.loc}, nil
 }
-func (f *fakeActions) Start(c context.Context, _ string) error     { return f.do(c, "start", "") }
-func (f *fakeActions) Stop(c context.Context, _ string) error      { return f.do(c, "stop", "") }
-func (f *fakeActions) Restart(c context.Context, _ string) error   { return f.do(c, "restart", "") }
+func (f *fakeActions) Start(c context.Context, _ string) error   { return f.do(c, "start", "") }
+func (f *fakeActions) Stop(c context.Context, _ string) error    { return f.do(c, "stop", "") }
+func (f *fakeActions) Restart(c context.Context, _ string) error { return f.do(c, "restart", "") }
+func (f *fakeActions) Smart(c context.Context, _, user string, o restart.Options) error {
+	err := f.do(c, "smart", fmt.Sprintf("%s %+v", user, o))
+	if f.canceled {
+		return restart.ErrCanceled
+	}
+	return err
+}
 func (f *fakeActions) Backup(c context.Context, _, n string) error { return f.do(c, "backup", n) }
 func (f *fakeActions) Command(c context.Context, _, l string) error {
 	return f.do(c, "command", l)
@@ -303,6 +314,26 @@ func TestFailureStopsTheChain(t *testing.T) {
 	}
 }
 
+func TestSmartRestartStep(t *testing.T) {
+	f := setup(t)
+	s := f.addInput(Input{Name: ptr("Noche"), Trigger: &Trigger{Type: TriggerInterval, EveryS: 3600}, Retry: &Retry{MaxAttempts: 3, DelayS: 1}, Steps: &[]Step{
+		{Action: ActionSmart}, {Action: ActionSmart, Restart: &restart.Options{Action: "stop", Mode: "when_empty", MaxWaitS: 600}},
+	}})
+	_, err := f.RunNow("i", s.ID, "ana")
+	must(t, err)
+	if runs := f.idle(s.ID, 1); runs[0].Status != RunOK || !strings.HasPrefix(f.act.log(), "smart ana {Action: Mode:") || !strings.Contains(f.act.log(), "|smart ana {Action:stop Mode:when_empty Seconds:0 MaxWaitS:600") {
+		t.Errorf("%+v %s", runs, f.act.log())
+	}
+	// Si una persona lo cancela, no se vuelve a intentar.
+	f.act.canceled = true
+	before := f.act.log()
+	f.pass(time.Hour)
+	runs := f.idle(s.ID, 2)
+	if runs[0].Status != RunFailed || runs[0].Attempts != 1 || runs[0].Error != "se canceló" || strings.Count(f.act.log(), "smart") != strings.Count(before, "smart")+1 {
+		t.Errorf("%+v %s", runs[0], f.act.log())
+	}
+}
+
 func TestNoOverlap(t *testing.T) {
 	f := setup(t)
 	f.act.block = make(chan struct{})
@@ -469,6 +500,8 @@ func TestValidation(t *testing.T) {
 		{"steps.args.otro", step(Step{Action: ActionCommand, Command: "say", Args: map[string]any{"text": "a", "otro": "b"}})},
 		{"steps.args", step(Step{Action: ActionCommand, Command: "say", Args: map[string]any{"text": "{player}"}})},
 		{"steps.webhook", step(Step{Action: ActionNotify, Webhook: "nada", Message: "x"})},
+		{"steps.restart", step(Step{Action: ActionRestart, Restart: &restart.Options{}})}, {"steps.restart.seconds", step(Step{Action: ActionSmart, Restart: &restart.Options{Seconds: 1}})},
+		{"steps.restart.action", step(Step{Action: ActionSmart, Restart: &restart.Options{Action: "update"}})}, {"steps.seconds", step(Step{Action: ActionSmart, Seconds: 5})},
 	}
 	for i, c := range cases {
 		_, err := f.Create(ctx, "i", c.in)

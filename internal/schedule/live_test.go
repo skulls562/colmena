@@ -17,6 +17,7 @@ import (
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 	"github.com/skulls562/colmena/internal/template"
@@ -274,6 +275,12 @@ func TestLiveInstance(t *testing.T) {
 	must(t, acts.Start(ctx, l.id)) // ya encendida: nada que hacer
 	must(t, acts.Stop(ctx, l.id))
 	must(t, acts.Stop(ctx, l.id))
+	if err := acts.Smart(ctx, l.id, "ana", restart.Options{}); !fault.Is(err, fault.KindConflict) {
+		t.Errorf("sin servicio: %v", err)
+	}
+	acts.Restarts = restart.New(restart.Config{Servers: restart.Live{Manager: l.manager, Cycle: acts}, Log: slog.New(slog.DiscardHandler)})
+	defer acts.Restarts.Shutdown()
+	must(t, acts.Smart(ctx, l.id, "ana", restart.Options{Action: restart.ActionStop})) // ya apagada
 	if err := acts.Command(ctx, l.id, "say x"); !fault.Is(err, fault.KindConflict) {
 		t.Errorf("%v", err)
 	}
