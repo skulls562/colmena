@@ -193,12 +193,12 @@ func (e *Engine) planServer(ctx context.Context, inst *instance.Instance, r Requ
 		return nil, err
 	}
 	sw, _ := versions.Find(have.Software)
-	p := &Plan{Partial: true, Preview: Preview{Kind: Server, Title: "Pasar a " + sw.Name + " " + rel.MCVersion, Risks: serverRisks(inst.Dir(), have, rel)}}
+	p := &Plan{Partial: true, Preview: Preview{Kind: Server, Title: "Pasar a " + sw.Name + " " + rel.MCVersion, Risks: ServerRisks(inst.Dir(), have, rel)}}
 	if rel.MCVersion == have.MCVersion && rel.Build == have.Build {
-		p.Notes = append(p.Notes, "El servidor ya está en "+sw.Name+" "+describe(have.MCVersion, have.Build)+".")
+		p.Notes = append(p.Notes, "El servidor ya está en "+sw.Name+" "+Label(have.MCVersion, have.Build)+".")
 		return p, nil
 	}
-	p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: describe(have.MCVersion, have.Build), To: describe(rel.MCVersion, rel.Build)})
+	p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: Label(have.MCVersion, have.Build), To: Label(rel.MCVersion, rel.Build)})
 	if rel.JavaMajor != have.JavaMajor {
 		p.Notes = append(p.Notes, fmt.Sprintf("Pasa de Java %d a Java %d; Colmena lo descarga si falta.", have.JavaMajor, rel.JavaMajor))
 	}
@@ -232,10 +232,11 @@ func (e *Engine) planServer(ctx context.Context, inst *instance.Instance, r Requ
 	return p, nil
 }
 
-func describe(mc, build string) string { return mc + " (" + build + ")" }
+// Label escribe una versión del servidor con su compilación.
+func Label(mc, build string) string { return mc + " (" + build + ")" }
 
-// serverRisks son los de cambiar la versión del servidor.
-func serverRisks(dir string, have server.Installed, rel versions.Release) []Risk {
+// ServerRisks son los de cambiar la versión del servidor.
+func ServerRisks(dir string, have server.Installed, rel versions.Release) []Risk {
 	world := server.HasWorld(dir)
 	switch order := versions.Compare(rel.MCVersion, have.MCVersion); {
 	case order < 0 && world:
@@ -345,10 +346,10 @@ func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have ser
 	}
 	sw, _ := versions.Find(have.Software)
 	p := &Plan{Partial: true, Close: pack.Close, Preview: Preview{Kind: Modpack, Title: strings.TrimSpace("Instalar " + look.Name + " " + look.Version), Token: look.Token,
-		Risks: serverRisks(inst.Dir(), have, rel)}}
+		Risks: ServerRisks(inst.Dir(), have, rel)}}
 	serverMoves := rel.MCVersion != have.MCVersion || rel.Build != have.Build
 	if serverMoves {
-		p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: describe(have.MCVersion, have.Build), To: describe(rel.MCVersion, rel.Build)})
+		p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: Label(have.MCVersion, have.Build), To: Label(rel.MCVersion, rel.Build)})
 	}
 	before := ""
 	if old := content.PackOf(inst.Dir()); old != nil {
