@@ -83,7 +83,7 @@ func (e *Engine) Preview(ctx context.Context, inst *instance.Instance, r Request
 		return Preview{}, err
 	}
 	defer p.Finish()
-	return e.complete(inst, p).Preview, nil
+	return e.Complete(inst, p).Preview, nil
 }
 
 // Plan prepara un cambio. Hay que llamar a Run o a Finish.
@@ -102,8 +102,8 @@ func (e *Engine) Plan(ctx context.Context, inst *instance.Instance, r Request) (
 	return nil, fault.Invalid("kind", "debe ser content, server o modpack")
 }
 
-// complete añade los riesgos que tienen todos los cambios y calcula si se puede hacer.
-func (e *Engine) complete(inst *instance.Instance, p *Plan) *Plan {
+// Complete añade los riesgos que tienen todos los cambios y calcula si se puede hacer.
+func (e *Engine) Complete(inst *instance.Instance, p *Plan) *Plan {
 	out := *p
 	out.Changes, out.Notes = append([]Change{}, p.Changes...), append([]string{}, p.Notes...)
 	out.Risks = append([]Risk{}, p.Risks...)

@@ -1,0 +1,14 @@
+schema: 1
+id: fabric-comodidad
+version: 1
+name: Fabric cómodo, solo en el servidor
+summary: Mejoras para el día a día que funcionan aunque los jugadores entren con el juego normal.
+kind: mod
+software: [fabric, quilt]
+items:
+  - {id: LVN9ygNV, name: Ledger, why: "Registro de quién tocó cada bloque y cofre, con marcha atrás."}
+  - {id: Vebnzrzj, name: LuckPerms, why: "Permisos por grupos; varios mods de esta lista lo aprovechan."}
+  - {id: yn9u3ypm, name: Universal Graves, why: "Al morir, tus cosas quedan en una tumba en vez de desparramadas."}
+  - {id: fALzjamp, name: Chunky, why: "Genera el mapa por adelantado para que explorar no dé tirones."}
+  - {id: vE2FN5qn, name: Let Me Despawn, why: "Evita que se acumulen criaturas por haber recogido un objeto."}
+  - {id: j5niDupl, name: Get Off My Lawn ReServed, optional: true, why: "Cada jugador protege su terreno con un bloque."}

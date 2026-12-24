@@ -1,0 +1,14 @@
+schema: 1
+id: neoforge-rendimiento
+version: 1
+name: NeoForge más rápido
+summary: Los mods de rendimiento más probados para servidores con muchos mods.
+kind: mod
+software: [neoforge]
+items:
+  - {id: gvQqBUqZ, name: Lithium, why: "Optimiza la física, las criaturas y los bloques sin cambiar su comportamiento."}
+  - {id: uXXizFIs, name: FerriteCore, why: "Gasta bastante menos memoria, lo que más falta hace con muchos mods."}
+  - {id: nmDcB62a, name: ModernFix, optional: true, why: "Arranca antes y corrige fugas de memoria. Suele tardar en salir para cada Minecraft nuevo."}
+  - {id: Wnxd13zP, name: Clumps, why: "Junta los orbes de experiencia: menos tirones en granjas."}
+  - {id: l6YH9Als, name: spark, why: "Mide el rendimiento de verdad; Colmena lo usa en Rendimiento."}
+  - {id: Ps1zyz6x, name: ScalableLux, optional: true, why: "Calcula la luz más deprisa al generar y construir."}

@@ -1,0 +1,15 @@
+schema: 1
+id: creativo
+version: 1
+name: Creativo y construcción
+summary: Herramientas para construir a lo grande y zonas protegidas para que nadie estropee lo de los demás.
+kind: plugin
+software: [paper, purpur]
+items:
+  - {id: 1u6JkXh5, name: WorldEdit, why: "Copiar, pegar, rellenar y dar forma a miles de bloques con una orden."}
+  - {id: DKY9btbd, name: WorldGuard, why: "Zonas donde solo construye quien tú digas; usa las selecciones de WorldEdit."}
+  - {id: Vebnzrzj, name: LuckPerms, why: "Reparte las órdenes de construcción solo a quien deba tenerlas."}
+  - {id: Lu3KuzdV, name: CoreProtect, why: "Deshace lo que alguien rompa, aunque sea a mano."}
+  - {id: evkiwA7V, name: Axiom, optional: true, why: "Editor visual dentro del juego. Quien lo use necesita el mod Axiom en su Minecraft."}
+notes:
+  - "Pon el modo de juego en Creativo desde Ajustes: la receta no cambia los ajustes del servidor."

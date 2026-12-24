@@ -1,0 +1,12 @@
+schema: 1
+id: otras-versiones
+version: 1
+name: Entrar con otra versión del juego
+summary: Deja entrar a quien tiene un Minecraft más nuevo o más viejo que el del servidor.
+kind: plugin
+software: [paper, purpur, folia]
+items:
+  - {id: P1OZGk5p, name: ViaVersion, why: "Traduce para quien ya actualizó su Minecraft y tu servidor todavía no."}
+  - {id: NpvuJQoq, name: ViaBackwards, why: "Lo mismo al revés, para quien se quedó en una versión anterior."}
+notes:
+  - "Los bloques y objetos que no existen en la versión del jugador se le enseñan como otros parecidos."

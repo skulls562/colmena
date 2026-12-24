@@ -1,0 +1,15 @@
+schema: 1
+id: administrar
+version: 1
+name: Cuidar un servidor abierto
+summary: Para servidores donde entra gente que no conoces, con permisos, registro de cambios y antitrampas.
+kind: plugin
+software: [paper, purpur, folia]
+items:
+  - {id: Vebnzrzj, name: LuckPerms, why: "Moderadores con las órdenes justas en vez de repartir operador."}
+  - {id: Lu3KuzdV, name: CoreProtect, why: "Saber quién hizo cada destrozo y revertirlo por zona y hora."}
+  - {id: LJNGWSvH, name: Grim Anticheat, why: "Detecta los trucos de movimiento y combate más habituales simulando al jugador."}
+  - {id: gG7VFbG0, name: TAB, optional: true, why: "Lista de jugadores con rangos visibles, para saber quién modera."}
+notes:
+  - "Ningún antitrampas es perfecto: mira sus avisos antes de vetar a alguien."
+  - "Añade la portería o la lista blanca si solo quieres gente conocida."

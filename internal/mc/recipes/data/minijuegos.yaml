@@ -1,0 +1,16 @@
+schema: 1
+id: minijuegos
+version: 1
+name: Base para minijuegos
+summary: Varios mundos, zonas con reglas propias y carteles flotantes; encima pones el minijuego que quieras.
+kind: plugin
+software: [paper, purpur]
+items:
+  - {id: 3wmN97b8, name: Multiverse-Core, why: "Un mundo para la sala de espera y otro para cada juego, con reglas distintas."}
+  - {id: DKY9btbd, name: WorldGuard, why: "Apaga las peleas en la sala y evita que rompan los escenarios."}
+  - {id: 1u6JkXh5, name: WorldEdit, why: "Para montar y reiniciar escenarios. WorldGuard lo necesita."}
+  - {id: Vebnzrzj, name: LuckPerms, why: "Permisos por mundo: lo que vale en un juego no vale en otro."}
+  - {id: lKEzGugV, name: PlaceholderAPI, why: "Lo piden casi todos los plugins de minijuegos para enseñar puntos y nombres."}
+  - {id: w02MKsTg, name: DecentHolograms, why: "Textos flotantes para explicar cada juego y enseñar clasificaciones."}
+notes:
+  - "Colmena no elige el minijuego por ti: búscalo en la tienda cuando tengas la base."

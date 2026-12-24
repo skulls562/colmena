@@ -30,7 +30,7 @@ const reserved = "se está actualizando"
 
 // Run hace un cambio en segundo plano y se queda con el plan. El Ref de la tarea es el id del cambio.
 func (e *Engine) Run(ctx context.Context, inst *instance.Instance, plan *Plan, o RunOptions) (Update, task.Task, error) {
-	u, t, err := e.begin(ctx, inst, e.complete(inst, plan), o)
+	u, t, err := e.begin(ctx, inst, e.Complete(inst, plan), o)
 	if err != nil {
 		plan.Finish()
 	}

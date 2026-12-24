@@ -1,0 +1,17 @@
+# Los ids son los de Modrinth: ningún archivo de estos plugins va dentro de Colmena.
+schema: 1
+id: supervivencia
+version: 1
+name: Supervivencia con amigos
+summary: Lo que casi todos los servidores de supervivencia acaban poniendo, sin tocar cómo se juega.
+kind: plugin
+software: [paper, purpur]
+items:
+  - {id: hXiIvTyT, name: EssentialsX, why: "Casas, warps, /tpa, avisos de entrada y economía básica en un solo plugin."}
+  - {id: Vebnzrzj, name: LuckPerms, why: "Decide quién puede usar cada orden, con grupos y sin hacer operador a nadie."}
+  - {id: Lu3KuzdV, name: CoreProtect, why: "Apunta quién rompió o robó qué y lo deshace en un momento."}
+  - {id: O4o4mKaq, name: GriefPrevention, why: "Cada jugador protege su terreno él solo con una pala dorada."}
+  - {id: fALzjamp, name: Chunky, why: "Genera el mapa antes de que lleguen los jugadores: quita los tirones al explorar."}
+  - {id: 1u6JkXh5, name: WorldEdit, optional: true, why: "Para que quien administra construya o arregle zonas grandes. Da mucho poder: solo para gente de confianza."}
+notes:
+  - "GriefPrevention y CoreProtect funcionan desde el primer día; en LuckPerms crea tus grupos con /lp editor."
