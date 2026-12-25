@@ -13,6 +13,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/host"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/mc/assistant"
@@ -26,6 +27,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/worlds"
 	"github.com/skulls562/colmena/internal/mc/worlds/mapa"
+	"github.com/skulls562/colmena/internal/playit"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
@@ -78,6 +80,10 @@ type Options struct {
 	RequireConfined *atomic.Bool
 	// Textures son las texturas originales de Minecraft. Puede ser nil.
 	Textures *textures.Service
+	// DataDir es la carpeta de datos, para medir su disco.
+	DataDir string
+	// Playit enlaza instancias con Playit.gg. Puede ser nil.
+	Playit *playit.Manager
 	// Folders enseña y abre carpetas de este equipo; nil si no se pueden elegir.
 	Folders Folders
 	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
@@ -99,6 +105,7 @@ type Server struct {
 	ticks     *tick.Sampler
 	preflight *preflight.Checker
 	maps      *mapa.Service
+	host      host.Sampler
 	upkeep    upkeep
 	// sources limita lo que cada usuario puede pedir a las tiendas de Internet.
 	sources perUserLimit
@@ -161,6 +168,11 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/folder/move", admin, (*Server).moveInstance},
 	{"POST", "/api/instances/{id}/folder/open", admin, (*Server).openFolder},
 	{"GET", "/api/instances/{id}/metrics", viewer, (*Server).metrics},
+	{"GET", "/api/host", viewer, (*Server).hostUsage},
+	{"GET", "/api/instances/{id}/host", viewer, (*Server).instanceHost},
+	{"GET", "/api/instances/{id}/playit", admin, (*Server).getPlayit},
+	{"POST", "/api/instances/{id}/playit", admin, (*Server).connectPlayit},
+	{"DELETE", "/api/instances/{id}/playit", admin, (*Server).disconnectPlayit},
 	{"GET", "/api/instances/{id}/console", viewer, (*Server).console},
 	{"GET", "/api/instances/{id}/files", viewer, (*Server).listFiles},
 	{"DELETE", "/api/instances/{id}/files", editor, (*Server).deleteFile},

@@ -13,6 +13,7 @@
 	import InstanceNotices from '#lib/components/InstanceNotices.svelte';
 	import McInstance from '#lib/components/mc/McInstance.svelte';
 	import McRestartDialog from '#lib/components/mc/McRestartDialog.svelte';
+	import Meters from '#lib/components/Meters.svelte';
 	import MetricsTab from '#lib/components/MetricsTab.svelte';
 	import PlayersTab from '#lib/components/PlayersTab.svelte';
 	import SchedulerTab from '#lib/components/SchedulerTab.svelte';
@@ -148,6 +149,7 @@
 	{#key inst.id}
 	<div class="page body">
 		<InstanceNotices {inst} {restoringNow} />
+		<div class="usage"><Meters instance={inst} /></div>
 
 		<div class="tabs" role="tablist" aria-label={t('detail.sections')}>
 			{#each TABS as x, i (x.key)}
@@ -215,5 +217,8 @@
 <style>
 	.body {
 		padding-top: 16px;
+	}
+	.usage {
+		margin-bottom: 14px;
 	}
 </style>

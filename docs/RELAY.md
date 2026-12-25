@@ -206,7 +206,7 @@ Son servicios ajenos a Colmena, con sus propias condiciones y límites.
 
 ## Playit y otros túneles
 
-[Playit](https://playit.gg) es un servicio ajeno, con plan gratuito, que hace lo mismo sin VPS ni dominio. Puedes usarlo por tu cuenta, con su propio programa, pero:
+[Playit](https://playit.gg) es un servicio ajeno, con plan gratuito, que hace lo mismo sin VPS ni dominio. Desde *Red y túnel* (o *Ajustes*, en otros juegos) un administrador puede pulsar **Conectar con Playit**: aprueba el enlace en su cuenta, crea en playit.gg el túnel hacia el puerto que indica Colmena y la dirección aparece sola. También puedes usar su programa por tu cuenta y pegar la dirección. En los dos casos:
 
 > **Se salta el control de la portería.** El programa de Playit corre en tu equipo y es él quien llama a tu servidor, así que Colmena no ve la dirección real de esos jugadores, sino una de tu propio equipo (`127.…`). Aprobar una de
 > esas ya no es aprobar a una persona en su casa: **puede entrar otro que llegue por Playit con el mismo nombre**. Y si lo apuntas al puerto interno del juego, ni siquiera pasa por la portería (con la IP real encendida, el juego corta esas conexiones).

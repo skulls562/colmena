@@ -203,6 +203,11 @@ func (s *Server) deleteInstance(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.Tasks.Forget(id)
 	s.Restarts.Forget(id)
+	if s.Playit != nil {
+		if err := s.Playit.Disconnect(r.Context(), id); err != nil {
+			s.Log.Warn("playit: desconectar al borrar", "instance", id, "error", err)
+		}
+	}
 	s.record(r, currentUser(r).Username, "instance.delete", id, name, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil

@@ -19,6 +19,7 @@
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, InstanceAction } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
+	import Meters from '../Meters.svelte';
 	import QrCode from '../QrCode.svelte';
 	import IncidentsPanel from './IncidentsPanel.svelte';
 	import McInviteCard from './McInviteCard.svelte';
@@ -195,6 +196,8 @@
 					<a class="btn sm" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.net.review')}</a>
 				</section>
 			{/if}
+
+			<Meters instance={inst} />
 
 			<section class="addr" aria-labelledby="addr-h">
 				<div class="addrtxt">

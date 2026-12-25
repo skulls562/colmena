@@ -144,6 +144,8 @@ function installFlow(id: string) {
 }
 
 /** Subida simulada: avanza por tramos para ver la barra de progreso. */
+const playitLinks = new Set<string>();
+
 export function mockUpload(url: string, files: File[], onProgress: (p: UploadProgress) => void): UploadHandle {
 	const u = new URL(url, 'http://x');
 	const id = /\/instances\/([a-z0-9]+)\//.exec(u.pathname)?.[1] ?? '';
@@ -270,6 +272,15 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		installFlow(id);
 		return { inst };
 	};
+	if (path === '/api/host' || /^\/api\/instances\/[a-z0-9]+\/host$/.test(path))
+		return json(200, { cpu: 37, ram_used_mb: 9800, ram_total_mb: 16384, disk_used: 420e9, disk_total: 500e9 });
+	const link = /^\/api\/instances\/([a-z0-9]+)\/playit$/.exec(path);
+	if (link) {
+		if (method === 'POST') playitLinks.add(link[1]);
+		if (method === 'DELETE') playitLinks.delete(link[1]);
+		return json(200, { supported: true, ...(playitLinks.has(link[1]) ? { status: 'waiting', claim_url: 'https://playit.gg/claim/0123456789' } : { status: 'off' }) });
+	}
+
 	if (path === '/api/instances') {
 		if (method === 'GET') return json(200, STATE.instances.map(visible));
 		const r = create(body);

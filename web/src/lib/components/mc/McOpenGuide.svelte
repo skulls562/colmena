@@ -6,6 +6,7 @@
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import type { McAccess } from '#lib/minecraft/types.ts';
+	import PlayitCard from '../PlayitCard.svelte';
 	import NetTabs from './NetTabs.svelte';
 
 	let { inst, access, onaccess, ongate }: { inst: Instance; access: McAccess; onaccess: (a: McAccess) => void; ongate: () => void } = $props();
@@ -76,16 +77,20 @@
 					<p>{t('mc.net.g.playitWarn')}</p>
 				</div>
 			</div>
-			<ol>
-				{#each steps('mc.net.g.playit', 3) as k (k)}<li>{t(k, { port })}</li>{/each}
-			</ol>
-			{#if can.admin}
-				<form class="paste" onsubmit={savePlayit}>
-					<label for="pl-addr">{t('mc.net.g.playitField')}</label>
-					<input id="pl-addr" class="input mono" value={playit ?? access.playit ?? ''} oninput={(e) => (playit = e.currentTarget.value)} placeholder="nombre.playit.gg:12345" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" />
-					<button class="btn sm" type="submit">{t('mc.net.g.save')}</button>
-				</form>
-			{/if}
+			{#if can.admin}<PlayitCard id={inst.id} {port} />{/if}
+			<details>
+				<summary>{t('mc.net.g.playitManual')}</summary>
+				<ol>
+					{#each steps('mc.net.g.playit', 3) as k (k)}<li>{t(k, { port })}</li>{/each}
+				</ol>
+				{#if can.admin}
+					<form class="paste" onsubmit={savePlayit}>
+						<label for="pl-addr">{t('mc.net.g.playitField')}</label>
+						<input id="pl-addr" class="input mono" value={playit ?? access.playit ?? ''} oninput={(e) => (playit = e.currentTarget.value)} placeholder="nombre.playit.gg:12345" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" />
+						<button class="btn sm" type="submit">{t('mc.net.g.save')}</button>
+					</form>
+				{/if}
+			</details>
 			{#if access.playit}
 				<p><span class="mono">{access.playit}</span> <button class="btn sm ghost" onclick={() => copy(access.playit!)}>{t('mc.ov.copy')}</button></p>
 			{/if}

@@ -22,6 +22,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/playit"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/tunnel"
@@ -383,7 +384,7 @@ func (s *Server) setWhitelist(r *http.Request, now server.Situation, on bool) er
 
 // ---- direcciones de fuera de casa ----
 
-const playitSetting = "minecraft.playit."
+const playitSetting = playit.AddressSetting
 
 // hostPort es un nombre o una IPv4 con puerto opcional: lo que se escribe en Minecraft.
 var hostPort = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$`)

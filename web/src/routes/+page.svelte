@@ -5,6 +5,7 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { onMount } from 'svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Meters from '#lib/components/Meters.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
@@ -155,6 +156,8 @@
 			{#if filtering}<button class="btn sm ghost" onclick={reset}>{t('lib.clear')}</button>{/if}
 		</div>
 	{/if}
+
+	{#if instances.loaded && instances.list.length}<div class="usage"><Meters /></div>{/if}
 
 	<div class="body" aria-busy={instances.loading && !instances.loaded}>
 		{#if !instances.loaded && !instances.error}
@@ -396,6 +399,9 @@
 		.cell.feat {
 			grid-column: span 2;
 		}
+	}
+	.usage {
+		margin-bottom: 18px;
 	}
 	.sub {
 		margin: 28px 0 10px;

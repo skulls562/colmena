@@ -6,6 +6,8 @@
 	import { can, errorMessage, instances, templates, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance, PatchInstanceBody } from '#lib/types.ts';
 	import { coerceVariables, validateVariable } from '#lib/variables.ts';
+	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
+	import PlayitCard from './PlayitCard.svelte';
 	import FolderCard from './FolderCard.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import VariableField from './VariableField.svelte';
@@ -233,6 +235,7 @@
 
 {#if can.admin}
 	<FolderCard {instance} />
+	{#if instance.template !== MC_TEMPLATE && instance.ports[0]}<section class="card playit-box" aria-label="Playit.gg"><h2>Playit.gg</h2><PlayitCard id={instance.id} port={instance.ports[0].port} /></section>{/if}
 	<section class="card danger-zone" aria-labelledby="dz">
 		<div>
 			<h2 id="dz">{t('settings.dangerTitle')}</h2>
@@ -252,6 +255,12 @@
 />
 
 <style>
+	.playit-box {
+		padding: 16px;
+		margin-top: 16px;
+		display: grid;
+		gap: 10px;
+	}
 	.top {
 		display: flex;
 		gap: 12px;

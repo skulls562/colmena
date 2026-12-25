@@ -86,6 +86,11 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/instances/{id}/folder/move` | admin | `202` Task (ver *Carpetas de los servidores*) |
 | `POST /api/instances/{id}/folder/open` | admin | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
 | `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
+| `GET /api/host` | viewer | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
+| `GET /api/instances/{id}/host` | viewer | `200` HostUsage con el disco donde vive esta instancia |
+| `GET /api/instances/{id}/playit` | admin | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |
+| `POST /api/instances/{id}/playit` | admin | `200` Playit. Empieza el enlace (devuelve `claim_url` para aprobar) o reintenta tras un error; `409` si no hay agente para este sistema |
+| `DELETE /api/instances/{id}/playit` | admin | `200` Playit. Para el agente y olvida la clave y la dirección. No borra nada en la cuenta de Playit |
 | `GET /api/instances/{id}/console` | viewer | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
 | `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator con permiso | `200` TrashEntry (va a la papelera) |

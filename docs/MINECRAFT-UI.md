@@ -196,7 +196,7 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
     en línea solo si el servidor no mandó uno parecido), «Reiniciar ahora» con `restart_required`, solicitudes con **Aceptar/Rechazar** (con `name_known` pide confirmar; un `404` al decidir dice «ya no estaba» y recarga),
     aprobados con «Quitar», rechazados con «Olvidar», entradas recientes e invitaciones (`POST …/access/invites`; la ficha «cómo conectarse» con QR local y texto para compartir solo se enseña al crearla, y sin `address` dice
     que hace falta el relay propio o un dominio con comodín).
-  - *Abrir a amigos*: guía estática en pestañas (casa con reenvío de puerto, Playit.gg con el aviso de que **se salta la portería**, Tailscale o ZeroTier). Ningún enlace lleva datos del usuario. Debajo, plegado,
+  - *Abrir a amigos*: guía estática en pestañas (casa con reenvío de puerto, Playit.gg con *Conectar con Playit* y el aviso de que **se salta la portería**, Tailscale o ZeroTier). Ningún enlace lleva datos del usuario. Debajo, plegado,
     **«Avanzado: relay propio»**: estado de `GET /api/tunnel`, emparejar con código (error `field: "code"` junto al campo; el `503` como aviso), pausar, desvincular, publicar con subdominio (`PUT …/tunnel`) y la
     frase «Necesitas tu propio servidor con IP pública; Colmena no ofrece ni exige ninguno». Solo lo gestiona un admin.
   - Aviso en vivo: la consola ya entiende `{type:"access", access:{request,name,invited,pending}}` (`parseServerMessage`) y sube el contador de la barra lateral, el punto de «Más» en el móvil y el aviso del Resumen. Un

@@ -36,6 +36,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/textures"
 	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/netguard"
+	"github.com/skulls562/colmena/internal/playit"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
@@ -267,7 +268,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  &update.Checker{Updater: update.New(cfg.Version)},
-		Textures: games.textures, Folders: newFolders(),
+		Textures: games.textures, Folders: newFolders(), DataDir: c.dir, Playit: games.playit,
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -304,6 +305,12 @@ func Run(ctx context.Context, cfg Config) error {
 		resume()
 	}
 	access.Tunnel.Start()
+	views := manager.List()
+	ids := make([]string, len(views))
+	for i, v := range views {
+		ids[i] = v.ID
+	}
+	games.playit.Resume(live, ids)
 	jobs.schedules.Run()
 	if cfg.Ready != nil {
 		cfg.Ready(addr, code, fingerprint)
@@ -322,6 +329,7 @@ func Run(ctx context.Context, cfg Config) error {
 	jobs.restarts.Shutdown()
 	jobs.tasks.Shutdown()
 	access.Tunnel.Stop()
+	games.playit.Shutdown()
 	manager.Shutdown(down)
 	games.gate.Shutdown(down)
 	notices.Shutdown()
@@ -405,6 +413,7 @@ type games struct {
 	// requireConfined impide encender un juego que no quede confinado.
 	requireConfined *atomic.Bool
 	textures        *textures.Service
+	playit          *playit.Manager
 }
 
 func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error) {
@@ -458,7 +467,9 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		return nil, err
 	}
-	return &games{m, catalog, minecraft, shop, guard, iso, require, originals}, nil
+	links := playit.New(playit.Options{Store: c.store, Sealer: c.auth, Fetcher: installer, Isolator: iso,
+		Dir: filepath.Join(c.dir, "playit"), UserAgent: agent, Log: log})
+	return &games{m, catalog, minecraft, shop, guard, iso, require, originals, links}, nil
 }
 
 // isolateOptions dice qué no puede ver ningún juego. La carpeta de datos ya queda fuera de lo permitido salvo que

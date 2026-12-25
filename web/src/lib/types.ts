@@ -422,7 +422,30 @@ export interface ConsoleConnection {
 }
 
 /** Todo lo que la interfaz necesita del servidor. */
+export interface HostUsage {
+	/** -1: este sistema no lo dice. Un total 0 es «no se sabe». */
+	cpu: number;
+	ram_used_mb: number;
+	ram_total_mb: number;
+	disk_used: number;
+	disk_total: number;
+}
+
+export interface PlayitState {
+	supported: boolean;
+	status: 'off' | 'waiting' | 'downloading' | 'no_tunnel' | 'online' | 'error';
+	error?: 'rejected' | 'expired' | 'download' | 'start' | 'revoked' | 'api';
+	claim_url?: string;
+	address?: string;
+	local_port?: string;
+}
+
 export interface Backend extends MinecraftBackend {
+	/** Sin id, el equipo; con id, con el disco de esa instancia. */
+	hostUsage(id?: string): Promise<HostUsage>;
+	playit(id: string): Promise<PlayitState>;
+	playitConnect(id: string): Promise<PlayitState>;
+	playitDisconnect(id: string): Promise<PlayitState>;
 	health(): Promise<Health>;
 	setup(c: Credentials): Promise<User>;
 	login(c: Credentials): Promise<User>;

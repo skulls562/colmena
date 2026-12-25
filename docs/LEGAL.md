@@ -21,7 +21,8 @@
 - **Bibliotecas de terceros** del túnel: `yamux` (HashiCorp, MPL-2.0, sin modificar), `go-proxyproto` (Apache-2.0) y `golang.org/x/time` (BSD-3). Las tres son compatibles con MIT; al publicar ejecutables hay que
   incluir sus avisos y decir dónde está el código de yamux (https://github.com/hashicorp/yamux).
 - **El relay** (`colmena-relay`) es avanzado y opcional: solo para quien ya tiene su propio servidor. Lo instala y lo administra cada quien, bajo su responsabilidad; el proyecto no ofrece ninguno. [RELAY.md](RELAY.md) trae plantillas de términos y privacidad, que no son asesoramiento legal.
-- **Playit.gg, Tailscale y ZeroTier** son servicios ajenos con sus propias condiciones: se mencionan como alternativas gratuitas, no se integran ni se reparten.
+- **Playit.gg, Tailscale y ZeroTier** son servicios ajenos con sus propias condiciones. Tailscale y ZeroTier solo se mencionan.
+- **Agente de Playit** ([playit-agent](https://github.com/playit-cloud/playit-agent), BSD-2-Clause, © Developed Methods LLC): no se reparte con Colmena. Si un administrador pulsa *Conectar con Playit*, su servidor baja el binario oficial desde GitHub y comprueba su huella. La cuenta y las condiciones de Playit son del usuario.
 - **Asistente de IA:** apagado de fábrica; cada persona conecta su propia clave (OpenAI-compatible o Anthropic) o un Ollama local y acepta las condiciones de ese proveedor. Colmena no incluye claves ni modelos.
 - **Licencias de dependencias:** ver [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 - Pendiente antes de publicar: que una persona lea el texto vigente del EULA y las normas de uso de cada fuente.
