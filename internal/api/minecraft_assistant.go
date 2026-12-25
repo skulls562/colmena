@@ -422,6 +422,8 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 		Items *[]string `json:"items"`
 		RAMMB *int      `json:"ram_mb"`
 		Port  *int      `json:"port"`
+		// Whitelist, si falta, queda como venga el juego.
+		Whitelist *bool `json:"whitelist"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -438,7 +440,7 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 	if in.Items != nil {
 		ids = append([]string{}, *in.Items...)
 	}
-	view, t, err := s.startPlan(r, user, d, in.Name, ids, in.RAMMB, in.Port)
+	view, t, err := s.startPlan(r, user, d, in.Name, ids, in.RAMMB, in.Port, in.Whitelist)
 	if err != nil {
 		s.Assistant.Return(d)
 		return err
@@ -448,7 +450,7 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) startPlan(r *http.Request, user string, d assistant.Draft, name string, ids []string, ram, port *int) (instance.View, *task.Task, error) {
+func (s *Server) startPlan(r *http.Request, user string, d assistant.Draft, name string, ids []string, ram, port *int, whitelist *bool) (instance.View, *task.Task, error) {
 	items, err := d.Only(ids)
 	if err != nil {
 		return instance.View{}, nil, err
@@ -459,6 +461,9 @@ func (s *Server) startPlan(r *http.Request, user string, d assistant.Draft, name
 	}
 	if ram != nil {
 		vars["ram_mb"] = float64(*ram)
+	}
+	if whitelist != nil {
+		vars["whitelist"] = *whitelist
 	}
 	id := minecraftID
 	input := instance.Input{Name: &name, Template: &id, Variables: vars}

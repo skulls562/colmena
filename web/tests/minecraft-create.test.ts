@@ -82,7 +82,7 @@ describe('cuerpo de la creación', () => {
 		expect(b.variables?.ram_mb).toBe(6144);
 	});
 	it('no manda variables que la plantilla no declara (la red y quién entra se guardan aparte)', () => {
-		expect(Object.keys(buildCreateBody(ok()).variables ?? {}).sort()).toEqual(['difficulty', 'eula_accepted', 'gamemode', 'jvm_profile', 'max_players', 'mc_version', 'motd', 'online_mode', 'ram_mb', 'software']);
+		expect(Object.keys(buildCreateBody(ok()).variables ?? {}).sort()).toEqual(['difficulty', 'eula_accepted', 'gamemode', 'jvm_profile', 'max_players', 'mc_version', 'motd', 'online_mode', 'ram_mb', 'software', 'whitelist']);
 	});
 	it('eula_accepted nunca es true sin marcar', () => {
 		expect(buildCreateBody({ ...ok(), eula: false }).variables?.eula_accepted).toBe(false);

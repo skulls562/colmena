@@ -163,6 +163,8 @@ export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
 			difficulty: d.difficulty,
 			gamemode: d.gamemode,
 			online_mode: d.online_mode,
+			// Se escribe ya al instalar, aunque se cierre la página. Con portería no se toca: la apaga al ponerse.
+			...(d.access === 'gate' ? {} : { whitelist: d.access === 'whitelist' }),
 			ram_mb: d.ram_mb,
 			jvm_profile: d.jvm_profile
 		},

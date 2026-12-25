@@ -65,6 +65,10 @@ variables:
     description: Apagado, cualquiera puede entrar con el nombre de otro, también con el de un operador.
     type: bool
     default: true
+  - key: whitelist
+    label: Lista blanca
+    description: Solo entran los nombres de la lista. Sin elegir, lo que traiga esa versión de Minecraft.
+    type: bool
   - key: ram_mb
     label: Memoria para el juego (MB)
     description: Java usa además unos 500 MB o una cuarta parte más, lo que sea mayor.
@@ -136,6 +140,7 @@ install:
       difficulty: "{{vars.difficulty}}"
       gamemode: "{{vars.gamemode}}"
       online_mode: "{{vars.online_mode}}"
+      whitelist: "{{vars.whitelist}}"
 
 commands:
   - key: say

@@ -44,7 +44,7 @@ const part: Record<string, string> = {
 	'mc.ov.stopped': 'Stopped',
 	'mc.ov.stoppedSub': 'Start it to play. The pre-start check will warn you first if something is going to fail.',
 	'mc.ov.address': 'Address for your friends',
-	'mc.ov.addressHelp': 'Paste it into “Multiplayer → Add Server”.',
+	'mc.ov.addressHelp': 'Paste it into “Multiplayer → Add Server”. If it starts with 192.168 or 10., it only works at home.',
 	'mc.ov.copy': 'Copy',
 	'mc.ov.qr': 'QR code with the server address',
 	'mc.ov.qrHelp': 'To scan from your phone.',

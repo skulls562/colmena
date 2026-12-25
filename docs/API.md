@@ -1286,6 +1286,7 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 | `GET /api/instances/{id}/minecraft/restart` | viewer | → `{"operation": Operation\|null}`: la que está en marcha o la última |
 | `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
 | `DELETE /api/instances/{id}/minecraft/restart` | operator | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
+| `PUT /api/instances/{id}/minecraft/playit` | admin | `{"address"}` → `200` Access. Guarda la dirección que dio Playit.gg (`nombre` o IPv4, con puerto opcional); vacía, la borra. Access y el `address` del overview traen además `tailscale`, `playit` y, en el overview, `tunnel` |
 | `GET /api/instances/{id}/minecraft/invite` | viewer | → **InviteCard** sin código |
 | `POST /api/instances/{id}/minecraft/invite` | operator | `{"label"?, "hours"?}` → `201` **InviteCard** con un código recién creado. `409` sin portería o sin túnel |
 

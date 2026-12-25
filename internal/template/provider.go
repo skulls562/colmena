@@ -36,7 +36,7 @@ var providers = map[string]map[string]paramRule{
 	MinecraftServer: {
 		"software": required, "mc_version": required, "eula": acceptance, "port": portNumber, "ram_mb": required,
 		"loader_version": optional, "jvm_profile": optional, "jvm_args": optional,
-		"motd": optional, "max_players": optional, "difficulty": optional, "gamemode": optional, "online_mode": optional,
+		"motd": optional, "max_players": optional, "difficulty": optional, "gamemode": optional, "online_mode": optional, "whitelist": optional,
 	},
 }
 

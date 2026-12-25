@@ -47,7 +47,8 @@ export interface McPreflightItem {
 }
 export interface McOverview {
 	world: { name: string; size_bytes: number; seed?: string; difficulty: string; gamemode: string };
-	address: { java: string };
+	/** `java` es la de casa; las demás sirven desde fuera y solo vienen si las hay. */
+	address: { java: string; tunnel?: string; tailscale?: string; playit?: string };
 	health: { ram_mb: number; ram_max_mb: number; tps?: number; mspt?: number };
 	last_backup_at: string | null;
 	preflight: McPreflightItem[];
@@ -614,6 +615,9 @@ export interface McAccess {
 	inside: number;
 	invites: McInviteSummary[];
 	tunnel: McPublished;
+	/** Dirección por Tailscale y la de Playit pegada a mano; vacías si no hay. */
+	tailscale?: string;
+	playit?: string;
 	/** Avisos para enseñar tal cual. */
 	warnings: string[];
 }
@@ -1041,6 +1045,7 @@ export interface MinecraftBackend {
 	mcAccess(id: string): Promise<McAccess>;
 	/** Sin `realIp`, la IP real se queda como estaba. */
 	mcAccessMode(id: string, mode: McAccessMode, realIp?: boolean): Promise<McAccess>;
+	mcPlayit(id: string, address: string): Promise<McAccess>;
 	mcAccessRequests(id: string): Promise<AccessRequest[]>;
 	/** Devuelve la lista de solicitudes que quedan. */
 	mcAccessDecide(id: string, request: string, allow: boolean): Promise<AccessRequest[]>;

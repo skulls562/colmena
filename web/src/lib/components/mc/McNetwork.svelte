@@ -90,7 +90,7 @@
 				<McAllowed {inst} {list} {sessions} reload={() => load(true)} />
 				<McInvites {inst} {access} reload={() => load(true)} />
 			{:else}
-				<McOpenGuide {access} ongate={() => (view = 'who')} />
+				<McOpenGuide {inst} {access} onaccess={setAccess} ongate={() => (view = 'who')} />
 				<McRelay {inst} {access} onaccess={setAccess} />
 			{/if}
 		</div>

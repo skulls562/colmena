@@ -10,6 +10,11 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Jugar fuera de casa.** La guía de «Red y túnel» explica cómo compartir el equipo por Tailscale (y detecta su dirección) y cómo usar Playit.gg (y guardar la dirección que dé). El *Resumen* enseña junto a la de casa las direcciones que sirven desde fuera, listas para copiar. Colmena no crea cuentas ni instala nada. **Sin probar aún con un Tailscale ni un Playit reales.**
+- **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
+
+### Arreglado
+- **«Cualquiera con la dirección» deja la lista blanca apagada al instalar**, también si cierras la página antes de que termine (desde Minecraft 26.3 venía encendida y vacía y no entraba nadie). Vale para los servidores que crees desde ahora; en los que ya tienes se apaga en *Jugadores*.
 - **Modpack desde un archivo.** Al crear un servidor con modpack se puede subir un `.mrpack` o `.zip` propio, con avance de la subida y la misma revisión que los de tienda (solo administradores).
 - **Las recetas enseñan su avance** mientras se aplican y avisan de cómo terminaron, como las actualizaciones.
 - **Avisos en el teléfono y en el PC, apagados por defecto.** En *Cuenta*, cada usuario los activa en cada dispositivo y Colmena le avisa, aunque la tenga cerrada, si un servidor se cae, si alguien pide entrar en la portería o si falla una copia; solo de lo que su cuenta puede ver. Van cifrados y lo repetido se espacia. Piden HTTPS con un certificado de confianza (`tailscale serve`) y, en el iPhone, la app en la pantalla de inicio: [INSTALAR-IPHONE.md](docs/INSTALAR-IPHONE.md#avisos-en-el-teléfono). Probados con Edge en Windows. **Sin probar aún en un iPhone, un Android ni Firefox reales.**

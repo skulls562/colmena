@@ -130,6 +130,7 @@ function accessView(inst: any, s: AccessState, offline: boolean): McAccess {
 			phase: !tunnel.paired ? 'off' : tunnel.paused ? 'paused' : 'connected',
 			error: s.tunnelName === 'ocupado' ? 'ese nombre ya es de otra cuenta del relay' : ''
 		},
+		playit: inst.playit ?? '',
 		warnings
 	};
 }
@@ -196,13 +197,20 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 		return null;
 	}
 
-	const m = /^\/api\/instances\/([a-z0-9]+)\/(access|tunnel)(?:\/(.+))?$/.exec(path);
+	const m = /^\/api\/instances\/([a-z0-9]+)\/(access|tunnel|playit)(?:\/(.+))?$/.exec(path);
 	if (!m) return null;
 	const inst = c.inst(m[1]);
 	if (!inst) return c.fail(404, 'not_found', 'esa instancia no existe');
 	const s = state(inst);
 	const rest = m[3] ?? '';
 	const view = () => accessView(inst, s, offlineOf(inst));
+
+	if (m[2] === 'playit') {
+		if (method !== 'PUT' || rest) return null;
+		if (!admin) return forbid('un administrador');
+		inst.playit = String(body?.address ?? '').trim();
+		return c.json(200, view());
+	}
 
 	if (m[2] === 'tunnel') {
 		if (method !== 'PUT' || rest) return null;

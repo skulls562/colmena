@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -97,6 +98,10 @@ type accessView struct {
 	Inside          int           `json:"inside"`
 	Invites         []inviteView  `json:"invites"`
 	Tunnel          publishedView `json:"tunnel"`
+	// Tailscale es la dirección para quien comparta el equipo por Tailscale, y Playit, la que dio Playit.gg
+	// y el administrador pegó aquí. Vacías si no hay.
+	Tailscale string `json:"tailscale"`
+	Playit    string `json:"playit"`
 	// Warnings es lo que conviene saber de esta combinación, para enseñarlo tal cual.
 	Warnings []string `json:"warnings"`
 }
@@ -156,6 +161,9 @@ func (s *Server) viewAccess(r *http.Request) (accessView, error) {
 		v.Invites = append(v.Invites, inviteView{x.ID, x.Label, x.ExpiresAt})
 	}
 	if v.Tunnel, err = s.viewPublished(ctx, id); err != nil {
+		return accessView{}, err
+	}
+	if v.Tailscale, v.Playit, err = s.outsideAddresses(ctx, id, now.Port); err != nil {
 		return accessView{}, err
 	}
 	v.Warnings = accessWarnings(v)
@@ -276,6 +284,45 @@ func (s *Server) setWhitelist(r *http.Request, now server.Situation, on bool) er
 		}
 		return nil
 	})
+}
+
+// ---- direcciones de fuera de casa ----
+
+const playitSetting = "minecraft.playit."
+
+// hostPort es un nombre o una IPv4 con puerto opcional: lo que se escribe en Minecraft.
+var hostPort = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$`)
+
+func (s *Server) outsideAddresses(ctx context.Context, id string, port int) (tailscale, playit string, err error) {
+	if ip := server.TailscaleAddress(); ip != "" {
+		tailscale = net.JoinHostPort(ip, strconv.Itoa(port))
+	}
+	playit, err = s.Store.Setting(ctx, playitSetting+id)
+	return tailscale, playit, err
+}
+
+// putPlayit guarda la dirección que dio Playit.gg para enseñarla junto a las demás; vacía, la borra.
+func (s *Server) putPlayit(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Address string `json:"address"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	address := strings.TrimSpace(in.Address)
+	if address != "" && (len(address) > 100 || !hostPort.MatchString(address)) {
+		return badRequest("address", "pega solo la dirección que te dio Playit, como nombre.playit.gg:12345")
+	}
+	inst, _, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	err = s.Store.SetSetting(r.Context(), playitSetting+inst.ID(), address)
+	s.audited(r, "access.playit", inst.ID(), address, err)
+	if err != nil {
+		return err
+	}
+	return s.getAccess(w, r)
 }
 
 // ---- solicitudes ----

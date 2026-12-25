@@ -179,6 +179,7 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		},
 		mcAccess: async (id) => normalizeAccess(await request('GET', acc(id))),
 		mcAccessMode: async (id, mode, realIp) => normalizeAccess(await request('PUT', acc(id), realIp === undefined ? { mode } : { mode, real_ip: realIp })),
+		mcPlayit: async (id, address) => normalizeAccess(await request('PUT', acc(id).replace(/access$/, 'playit'), { address })),
 		mcAccessRequests: async (id) => arr(await request('GET', `${acc(id)}/requests`), 'requests'),
 		mcAccessDecide: async (id, rq, allow) => arr(await request('POST', `${acc(id)}/requests/${enc(rq)}/${allow ? 'approve' : 'reject'}`), 'requests'),
 		mcAccessAllowed: async (id) => {

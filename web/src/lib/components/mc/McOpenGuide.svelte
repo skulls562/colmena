@@ -1,11 +1,34 @@
 <script lang="ts">
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import ShieldWarning from 'phosphor-svelte/lib/ShieldWarning';
+	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
+	import type { Instance } from '#lib/types.ts';
 	import type { McAccess } from '#lib/minecraft/types.ts';
 	import NetTabs from './NetTabs.svelte';
 
-	let { access, ongate }: { access: McAccess; ongate: () => void } = $props();
+	let { inst, access, onaccess, ongate }: { inst: Instance; access: McAccess; onaccess: (a: McAccess) => void; ongate: () => void } = $props();
+
+	let playit = $state<string | null>(null);
+	async function savePlayit(e: Event) {
+		e.preventDefault();
+		try {
+			onaccess(await api.mcPlayit(inst.id, (playit ?? access.playit ?? '').trim()));
+			playit = null;
+			toast(t('mc.net.g.playitSaved'));
+		} catch (err) {
+			toast(errorMessage(err), 'error');
+		}
+	}
+	async function copy(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toast(t('mc.copied'));
+		} catch {
+			toast(t('console.copyFail'), 'error');
+		}
+	}
 
 	/** Guía estática: no lleva ningún dato del usuario en ningún enlace. */
 	let way = $state('home');
@@ -56,18 +79,31 @@
 			<ol>
 				{#each steps('mc.net.g.playit', 3) as k (k)}<li>{t(k, { port })}</li>{/each}
 			</ol>
+			{#if can.admin}
+				<form class="paste" onsubmit={savePlayit}>
+					<label for="pl-addr">{t('mc.net.g.playitField')}</label>
+					<input id="pl-addr" class="input mono" value={playit ?? access.playit ?? ''} oninput={(e) => (playit = e.currentTarget.value)} placeholder="nombre.playit.gg:12345" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" />
+					<button class="btn sm" type="submit">{t('mc.net.g.save')}</button>
+				</form>
+			{/if}
+			{#if access.playit}
+				<p><span class="mono">{access.playit}</span> <button class="btn sm ghost" onclick={() => copy(access.playit!)}>{t('mc.ov.copy')}</button></p>
+			{/if}
 			<p class="hint">{t('mc.net.g.playitAdvice')}</p>
 			<a class="btn sm ext" href="https://playit.gg" target="_blank" rel="noopener noreferrer">{t('mc.net.g.playitLink')}<ArrowSquareOut size={14} /></a>
 		{:else}
 			<p>{t('mc.net.g.vpnIntro')}</p>
+			<div class="note warn" role="note"><p>{t('mc.net.g.vpnWarn')}</p></div>
+			{#if access.tailscale}
+				<p>{t('mc.net.g.vpnFound')} <span class="mono">{access.tailscale}</span> <button class="btn sm ghost" onclick={() => copy(access.tailscale!)}>{t('mc.ov.copy')}</button></p>
+			{:else}
+				<p class="hint">{t('mc.net.g.vpnMissing')}</p>
+			{/if}
 			<ol>
 				{#each steps('mc.net.g.vpn', 3) as k (k)}<li>{t(k, { port })}</li>{/each}
 			</ol>
 			<p class="hint">{t('mc.net.g.vpnNote')}</p>
-			<div class="links">
-				<a class="btn sm ext" href="https://tailscale.com" target="_blank" rel="noopener noreferrer">{t('mc.net.g.vpnLinkA')}<ArrowSquareOut size={14} /></a>
-				<a class="btn sm ext" href="https://zerotier.com" target="_blank" rel="noopener noreferrer">{t('mc.net.g.vpnLinkB')}<ArrowSquareOut size={14} /></a>
-			</div>
+			<a class="btn sm ext" href="https://tailscale.com/download" target="_blank" rel="noopener noreferrer">{t('mc.net.g.vpnLinkA')}<ArrowSquareOut size={14} /></a>
 		{/if}
 		<p class="hint foot">{t('mc.net.g.foot')}</p>
 	</div>
@@ -131,9 +167,10 @@
 	.ext {
 		text-decoration: none;
 	}
-	.links {
+	.paste {
 		display: flex;
 		gap: 8px;
+		align-items: center;
 		flex-wrap: wrap;
 	}
 	.foot {

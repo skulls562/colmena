@@ -448,6 +448,6 @@ export function wizardFromPlan(base: CreateDraft, d: PlanDraft, kind: CreateDraf
 }
 
 /** Cuerpo de `POST …/plans/{plan}/create`: la casilla del EULA solo sale `true` si la persona la marcó. */
-export function planCreateBody(w: Pick<CreateDraft, 'name' | 'eula' | 'ram_mb' | 'port'>, d: PlanDraft, selected: ReadonlySet<string>) {
-	return { name: w.name.trim(), eula_accepted: w.eula === true, items: itemsToSend(d, selected), ram_mb: w.ram_mb, port: w.port };
+export function planCreateBody(w: Pick<CreateDraft, 'name' | 'eula' | 'ram_mb' | 'port' | 'access'>, d: PlanDraft, selected: ReadonlySet<string>) {
+	return { name: w.name.trim(), eula_accepted: w.eula === true, items: itemsToSend(d, selected), ram_mb: w.ram_mb, port: w.port, ...(w.access === 'gate' ? {} : { whitelist: w.access === 'whitelist' }) };
 }

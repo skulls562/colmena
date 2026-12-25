@@ -289,7 +289,7 @@ describe('borrador del plan', () => {
 	});
 	it('el cuerpo de crear lleva la casilla del EULA solo si la persona la marcó', () => {
 		const w = { ...emptyDraft(), name: ' Casa ', ram_mb: 4096, port: 25570 };
-		expect(planCreateBody(w, draft, new Set(['ess']))).toEqual({ name: 'Casa', eula_accepted: false, items: ['ess'], ram_mb: 4096, port: 25570 });
+		expect(planCreateBody(w, draft, new Set(['ess']))).toEqual({ name: 'Casa', eula_accepted: false, items: ['ess'], ram_mb: 4096, port: 25570, whitelist: false });
 		expect(planCreateBody({ ...w, eula: true }, draft, new Set()).eula_accepted).toBe(true);
 	});
 });

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/netip"
 	"os"
 	"path"
 	"strconv"
@@ -186,6 +187,22 @@ func LocalAddress() string {
 		return a.IP.String()
 	}
 	return "localhost"
+}
+
+// tailnet es el rango que Tailscale reparte a sus equipos.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
+// TailscaleAddress es la IPv4 de este equipo en su red de Tailscale; "" si no tiene ninguna.
+func TailscaleAddress() string {
+	addrs, _ := net.InterfaceAddrs() // sin la lista, como si no hubiera Tailscale
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(n.IP); ok && tailnet.Contains(ip.Unmap()) {
+				return ip.Unmap().String()
+			}
+		}
+	}
+	return ""
 }
 
 // world mide el mundo y sus dimensiones (Paper las guardó durante años en carpetas aparte) y

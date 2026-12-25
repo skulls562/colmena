@@ -34,6 +34,7 @@ const SAME_OK = new Set<string>([
 	'mc.wd.dpReplaceNamed',
 	'mc.rs.banner',
 	'mc.net.g.playit',
+	'mc.net.g.vpn',
 	'mc.net.rl.codePh',
 	'mc.net.rl.kvRelay',
 	'mc.act.adminTag',

@@ -225,6 +225,23 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	}
 	pace := s.ticks.Read(inst, sum.Installed.Software, sum.Installed.MCVersion)
 	view.Health.TPS, view.Health.MSPT = pace.TPS, pace.MSPT
+	tailscale, playit, err := s.outsideAddresses(r.Context(), inst.ID(), now.Port)
+	if err != nil {
+		return err
+	}
+	published, err := s.viewPublished(r.Context(), inst.ID())
+	if err != nil {
+		return err
+	}
+	if published.Enabled && published.Address != nil {
+		view.Address["tunnel"] = *published.Address
+	}
+	if tailscale != "" {
+		view.Address["tailscale"] = tailscale
+	}
+	if playit != "" {
+		view.Address["playit"] = playit
+	}
 	s.writeJSON(w, http.StatusOK, view)
 	return nil
 }

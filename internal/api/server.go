@@ -204,6 +204,7 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/minecraft/restart", viewer, (*Server).getRestart},
 	{"POST", "/api/instances/{id}/minecraft/restart", operator, (*Server).beginRestart},
 	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, (*Server).cancelRestart},
+	{"PUT", "/api/instances/{id}/minecraft/playit", admin, (*Server).putPlayit},
 	{"GET", "/api/instances/{id}/minecraft/invite", viewer, (*Server).getInvite},
 	{"POST", "/api/instances/{id}/minecraft/invite", operator, (*Server).makeInvite},
 	{"GET", "/api/instances/{id}/minecraft/updates", viewer, (*Server).listUpdates},

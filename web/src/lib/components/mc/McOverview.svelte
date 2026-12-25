@@ -116,6 +116,10 @@
 		}
 	}
 
+	const outside = $derived(
+		(['tunnel', 'tailscale', 'playit'] as const).flatMap((k) => (ov?.address[k] ? [{ k, v: ov.address[k]! }] : []))
+	);
+
 	const waiting = $derived(accessAlerts.pending[inst.id] ?? 0);
 	const running = $derived(inst.state === 'running');
 	const ramMax = $derived(ov?.health.ram_max_mb || inst.ram_max_mb || inst.limits.ram_mb);
@@ -197,6 +201,15 @@
 					<button class="btn sm" onclick={() => copy(ov!.address.java)}><Copy size={16} />{t('mc.ov.copy')}</button>
 					<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
 				</div>
+						{#each outside as o (o.k)}
+							<div class="outside">
+								<strong>{t(`mc.ov.addr.${o.k}` as MessageKey)}</strong>
+								<span class="mono">{o.v}</span>
+								<button class="btn sm ghost" onclick={() => copy(o.v)}><Copy size={16} />{t('mc.ov.copy')}</button>
+								<p class="hint">{t(`mc.ov.addr.${o.k}Help` as MessageKey)}</p>
+							</div>
+						{/each}
+						{#if !outside.length}<p class="hint"><a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.addr.none')}</a></p>{/if}
 					{:else}
 						<div class="skeleton" style="height:28px;width:220px"></div>
 					{/if}
@@ -383,6 +396,25 @@
 	}
 	.addrbtns .btn {
 		margin-top: 0;
+	}
+	.outside {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		margin-top: 12px;
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+	.outside strong {
+		font-weight: 500;
+	}
+	.addrtxt .outside .btn {
+		margin-top: 0;
+	}
+	.outside p {
+		flex-basis: 100%;
+		max-width: 60ch;
 	}
 	.qr {
 		display: grid;

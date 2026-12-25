@@ -24,6 +24,9 @@
 	let name = $state('');
 	let reason = $state('');
 	let nameErr = $state(false);
+	let friend = $state('');
+	let role = $state<'player' | 'op'>('player');
+	let friendErr = $state(false);
 	let sheet = $state<{ open: boolean; name: string }>({ open: false, name: '' });
 
 	const running = $derived(inst.state === 'running');
@@ -52,7 +55,17 @@
 		if (ok) load();
 		return ok;
 	}
-	async function add(action: 'op' | 'whitelist_add' | 'ban') {
+	/** Un solo alta: a la lista blanca y, si toca, operador. */
+	async function addFriend() {
+		const player = normalizeName(friend);
+		friendErr = !isValidName(player);
+		if (friendErr) return;
+		if (!(await go('whitelist_add', { player }, t('mc.add.whitelist_add', { name: player })))) return;
+		if (role === 'op' && !(await go('op', { player }, t('mc.add.op', { name: player })))) return;
+		friend = '';
+		role = 'player';
+	}
+	async function add(action: 'ban') {
 		const player = normalizeName(name);
 		if (!isValidName(player)) {
 			nameErr = true;
@@ -85,6 +98,31 @@
 			</p>
 			{#if data.offline_mode}<p class="note warn">{t('mc.pl.offlineMode')}</p>{/if}
 			{#if data.problems.length}<p class="note warn">{t('mc.pl.problems', { files: data.problems.join(', ') })}</p>{/if}
+		{/if}
+
+		{#if data}
+			<section class="friend" aria-labelledby="fr-h">
+				<strong id="fr-h">{t('mc.pl.friendH')}</strong>
+				<form class="add" onsubmit={(e) => { e.preventDefault(); addFriend(); }}>
+					<div class="field">
+						<label for="fr-name">{t('mc.pl.friendName')}</label>
+						<input id="fr-name" class="input" list="pl-known" bind:value={friend} oninput={() => (friendErr = false)} aria-invalid={friendErr ? 'true' : undefined} aria-describedby={friendErr ? 'fr-name-e' : undefined} placeholder={t('mc.console.playerPh')} maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" />
+						{#if friendErr}<p class="err" id="fr-name-e" role="alert">{t('mc.err.player')}</p>{/if}
+					</div>
+					<div class="field">
+						<label for="fr-role">{t('mc.pl.friendRole')}</label>
+						<select id="fr-role" class="input" bind:value={role}>
+							<option value="player">{t('mc.pl.rolePlayer')}</option>
+							<option value="op">{t('mc.pl.roleOp')}</option>
+						</select>
+					</div>
+					<button class="btn primary" type="submit" disabled={!canAct}>{t('mc.pl.addBtn')}</button>
+				</form>
+				<datalist id="pl-known">{#each data.known.filter(isValidName) as n (n)}<option value={n}></option>{/each}</datalist>
+				{#if !running}<p class="note">{t('mc.pl.needRunning')}</p>{:else if !can.operate}<p class="note">{t('console.viewerOnly')}</p>{/if}
+				{#if !data.whitelist_enabled}<p class="hint">{t('mc.pl.friendOpen')}</p>{/if}
+				{#if can.admin}<p class="hint"><a href="/admin?seccion=usuarios">{t('mc.pl.panelUsers')}</a></p>{/if}
+			</section>
 		{/if}
 
 		<div class="seg" role="tablist" aria-label={t('mc.nav.jugadores')}>
@@ -145,14 +183,13 @@
 				</div>
 			{/if}
 			{@const list = view === 'ops' ? data.ops : view === 'whitelist' ? data.whitelist : data.banned.map((b) => b.name)}
-			<form class="add" onsubmit={(e) => { e.preventDefault(); add(view === 'ops' ? 'op' : view === 'whitelist' ? 'whitelist_add' : 'ban'); }}>
-				<div class="field">
-					<label for="pl-name">{t(`mc.pl.add.${view}` as MessageKey)}</label>
-					<input id="pl-name" class="input" list="pl-known" bind:value={name} oninput={() => (nameErr = false)} aria-invalid={nameErr ? 'true' : undefined} aria-describedby={nameErr ? 'pl-name-e' : undefined} placeholder={t('mc.console.playerPh')} maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" />
-					<datalist id="pl-known">{#each data.known.filter(isValidName) as n (n)}<option value={n}></option>{/each}</datalist>
-					{#if nameErr}<p class="err" id="pl-name-e" role="alert">{t('mc.err.player')}</p>{/if}
-				</div>
-				{#if view === 'banned'}
+			{#if view === 'banned'}
+				<form class="add" onsubmit={(e) => { e.preventDefault(); add('ban'); }}>
+					<div class="field">
+						<label for="pl-name">{t('mc.pl.add.banned')}</label>
+						<input id="pl-name" class="input" list="pl-known" bind:value={name} oninput={() => (nameErr = false)} aria-invalid={nameErr ? 'true' : undefined} aria-describedby={nameErr ? 'pl-name-e' : undefined} placeholder={t('mc.console.playerPh')} maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" />
+						{#if nameErr}<p class="err" id="pl-name-e" role="alert">{t('mc.err.player')}</p>{/if}
+					</div>
 					<div class="field">
 						<label for="pl-reason">{t('mc.pl.reason')}</label>
 						<select id="pl-reason" class="input" bind:value={reason}>
@@ -160,10 +197,9 @@
 							{#each REASONS as r (r)}<option value={r}>{r}</option>{/each}
 						</select>
 					</div>
-				{/if}
-				<button class="btn" type="submit" disabled={!canAct}>{t('mc.pl.addBtn')}</button>
-			</form>
-			{#if !running}<p class="note">{t('mc.pl.needRunning')}</p>{:else if !can.operate}<p class="note">{t('console.viewerOnly')}</p>{/if}
+					<button class="btn" type="submit" disabled={!canAct}>{t('mc.pl.addBtn')}</button>
+				</form>
+			{/if}
 			{#if list.length === 0}
 				<EmptyState title={t(`mc.pl.empty.${view}` as MessageKey)} />
 			{:else}
@@ -283,6 +319,18 @@
 	}
 	.add .field {
 		flex: 1 1 200px;
+	}
+	.friend {
+		display: grid;
+		gap: 8px;
+		padding: 12px 14px;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--well);
+	}
+	.friend strong {
+		font-weight: 500;
+		font-size: 14px;
 	}
 	.toggle {
 		display: flex;

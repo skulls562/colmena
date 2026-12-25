@@ -82,9 +82,10 @@ func parse(p map[string]string) (config, error) {
 	}
 	c := config{software: sw, version: p["mc_version"], loader: p["loader_version"], ramMB: ram, profile: p["jvm_profile"], extra: p["jvm_args"], wanted: map[string]string{}}
 	for param, key := range map[string]string{
-		"port": props.ServerPort, "motd": "motd", "max_players": "max-players", "difficulty": "difficulty", "gamemode": "gamemode", "online_mode": "online-mode",
+		"port": props.ServerPort, "motd": "motd", "max_players": "max-players", "difficulty": "difficulty", "gamemode": "gamemode", "online_mode": "online-mode", "whitelist": "white-list",
 	} {
-		if value, given := p[param]; given {
+		// Vacía es «sin elegir»: se queda lo que traiga el juego o lo que ya hubiera.
+		if value, given := p[param]; given && (param != "whitelist" || value != "") {
 			c.wanted[key] = value
 		}
 	}
