@@ -66,8 +66,10 @@ type Notice struct{ Instance, InstanceName, Schedule, Event, Message string }
 type Options struct {
 	Store   *store.Store
 	Actions Actions
-	Clock   Clock
-	Log     *slog.Logger
+	// Sealer cifra las direcciones de los avisos.
+	Sealer Sealer
+	Clock  Clock
+	Log    *slog.Logger
 	// Audit anota lo que pasa sin una petición delante.
 	Audit func(user, action, target, detail string, err error)
 }
@@ -126,6 +128,9 @@ func (e *Engine) dbContext() (context.Context, context.CancelFunc) {
 
 // Load lee las tareas guardadas y cierra las ejecuciones que quedaron abiertas.
 func (e *Engine) Load(ctx context.Context) error {
+	if err := e.sealWebhooks(ctx); err != nil {
+		e.Log.Warn("quedan direcciones de avisos sin cifrar en la base de datos; se intentará al volver a arrancar", "error", err)
+	}
 	docs, err := e.Store.Docs(ctx, store.Schedules, "")
 	if err != nil {
 		return fmt.Errorf("leer las tareas programadas: %w", err)

@@ -154,7 +154,7 @@ func (f *fixture) reopen() {
 	if f.Engine != nil {
 		f.Shutdown()
 	}
-	f.Engine = New(Options{Store: f.db, Actions: f.act, Clock: f.clock, Log: slog.New(slog.DiscardHandler),
+	f.Engine = New(Options{Store: f.db, Sealer: fakeSealer("k"), Actions: f.act, Clock: f.clock, Log: slog.New(slog.DiscardHandler),
 		Audit: func(user, action, _, detail string, _ error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()

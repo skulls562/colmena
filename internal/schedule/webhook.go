@@ -25,7 +25,15 @@ const (
 	maxWebhooks   = 50
 	maxURL        = 2000
 	notifyTimeout = 15 * time.Second
+	// sealedSetting queda guardado cuando ya no hay direcciones en claro, ni restos en el archivo.
+	sealedSetting = "webhooks.sealed"
 )
+
+// Sealer cifra secretos. Es auth.Service.
+type Sealer interface {
+	SealSecret(name, secret string) string
+	OpenSecret(name, sealed string) (string, error)
+}
 
 // Webhook es un destino de avisos. La dirección suele llevar una clave dentro, así que nunca
 // se devuelve: solo su servidor.
@@ -39,7 +47,19 @@ type Webhook struct {
 
 type storedWebhook struct {
 	Webhook
-	URL string `json:"url"`
+	// Sealed es la dirección cifrada.
+	Sealed string `json:"sealed,omitempty"`
+	// URL es la dirección en claro de lo que guardó una versión anterior, hasta que Load la cifre.
+	URL string `json:"url,omitempty"`
+}
+
+func sealName(id string) string { return "webhook:" + id }
+
+func (w storedWebhook) address(s Sealer) (string, error) {
+	if w.Sealed == "" {
+		return w.URL, nil
+	}
+	return s.OpenSecret(sealName(w.ID), w.Sealed)
 }
 
 // WebhookInput son los datos de un aviso nuevo.
@@ -64,6 +84,39 @@ func (e *Engine) webhooks(ctx context.Context) ([]storedWebhook, error) {
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// sealWebhooks cifra las direcciones que una versión anterior guardó en claro y quita sus restos del
+// archivo de la base de datos. Si algo falla, lo que quede en claro sigue sirviendo y se vuelve a
+// intentar en el próximo arranque.
+func (e *Engine) sealWebhooks(ctx context.Context) error {
+	list, err := e.webhooks(ctx)
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(w storedWebhook) bool { return w.Sealed != "" })
+	done, err := e.Store.Setting(ctx, sealedSetting)
+	if err != nil || done != "" && len(list) == 0 {
+		return err
+	}
+	if err := e.Store.SetSetting(ctx, sealedSetting, ""); err != nil {
+		return err
+	}
+	for _, w := range list {
+		sealed := w
+		sealed.Sealed, sealed.URL = e.Sealer.SealSecret(sealName(w.ID), w.URL), ""
+		// Antes de perder la original se comprueba que la cifrada se puede leer.
+		if got, err := sealed.address(e.Sealer); err != nil || got != w.URL {
+			return fmt.Errorf("la dirección del aviso %s no se pudo cifrar", w.ID)
+		}
+		if err := e.Store.UpdateDoc(ctx, store.Webhooks, w.ID, toJSON(sealed)); err != nil {
+			return err
+		}
+	}
+	if err := e.Store.Compact(ctx); err != nil {
+		return err
+	}
+	return e.Store.SetSetting(ctx, sealedSetting, "1")
 }
 
 func (e *Engine) webhookIDs(ctx context.Context) (map[string]bool, error) {
@@ -106,7 +159,8 @@ func (e *Engine) CreateWebhook(ctx context.Context, in WebhookInput) (Webhook, e
 	if len(list) >= maxWebhooks {
 		return Webhook{}, fault.Conflict("ya hay %d avisos; borra alguno", maxWebhooks)
 	}
-	w := storedWebhook{Webhook{task.NewID(), name, u.Host, in.AllowPrivate, e.now()}, in.URL}
+	w := storedWebhook{Webhook: Webhook{task.NewID(), name, u.Host, in.AllowPrivate, e.now()}}
+	w.Sealed = e.Sealer.SealSecret(sealName(w.ID), in.URL)
 	return w.Webhook, e.Store.PutDoc(ctx, store.Webhooks, store.Doc{ID: w.ID, Data: toJSON(w), CreatedAt: w.CreatedAt})
 }
 
@@ -139,7 +193,8 @@ func (e *Engine) usedBy(webhook string) string {
 
 // Notifier envía avisos a los webhooks guardados.
 type Notifier struct {
-	Store *store.Store
+	Store  *store.Store
+	Sealer Sealer
 	// client se cambia en pruebas.
 	client func(netguard.Policy) *http.Client
 }
@@ -158,8 +213,12 @@ func (n Notifier) Send(ctx context.Context, id string, notice Notice) error {
 	if err := json.Unmarshal(d.Data, &w); err != nil {
 		return err
 	}
+	address, err := w.address(n.Sealer)
+	if err != nil {
+		return fault.Conflict("no se puede leer la dirección del aviso «%s» porque cambió session.key: crea otro y ponlo en sus tareas", w.Name)
+	}
 	policy := netguard.Policy{HTTPSOnly: true, AllowPrivate: w.AllowPrivate}
-	if _, err := policy.CheckURL(w.URL); err != nil {
+	if _, err := policy.CheckURL(address); err != nil {
 		return fault.Conflict("aviso «%s»: %v", w.Name, err)
 	}
 	body := toJSON(map[string]any{
@@ -169,7 +228,7 @@ func (n Notifier) Send(ctx context.Context, id string, notice Notice) error {
 		"instance":         map[string]string{"id": notice.Instance, "name": notice.InstanceName},
 		"schedule":         notice.Schedule, "event": notice.Event,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
 	if err != nil {
 		return fault.Conflict("aviso «%s»: la dirección no es válida", w.Name)
 	}

@@ -328,9 +328,9 @@ func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.M
 	if err != nil {
 		return nil, err
 	}
-	live := schedule.Live{Manager: manager, Backups: backups, Notifier: schedule.Notifier{Store: c.store}}
+	live := schedule.Live{Manager: manager, Backups: backups, Notifier: schedule.Notifier{Store: c.store, Sealer: c.auth}}
 	live.Restarts = api.NewRestarts(manager, live, restart.Config{Log: log, Audit: audit})
-	engine := schedule.New(schedule.Options{Store: c.store, Log: log, Audit: audit, Actions: live})
+	engine := schedule.New(schedule.Options{Store: c.store, Sealer: c.auth, Log: log, Audit: audit, Actions: live})
 	if err := engine.Load(ctx); err != nil {
 		return nil, err
 	}

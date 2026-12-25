@@ -16,6 +16,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Tope de procesos por servidor** (4096 contando hilos en Linux, 512 en Windows): un plugin que los lanza sin fin ya no agota el equipo.
 - **Servicio de Linux más cerrado:** sin acceso a dispositivos (`PrivateDevices`), sin ver los procesos de otros usuarios (`ProtectProc`) y solo con las familias de red que usa (`RestrictAddressFamilies`).
 - **Relay:** unas pocas direcciones ajenas ya no pueden llenar una cuenta ni impedir que tu Colmena se reconecte. El 30 % de los cupos se reserva a direcciones que ya jugaron o desde las que ya entró una Colmena; quien entra por primera vez dispone de 28 de los 40.
+- **Las direcciones de los avisos (webhooks) se guardan cifradas.** Las que ya tenías se cifran solas la primera vez que arranca esta versión, y el archivo de la base de datos se reescribe para que no queden restos (con una base grande puede tardar unos segundos). Una versión anterior de Colmena no sabrá leerlas.
 
 ## [0.1.0-beta.2] - 2026-12-25
 

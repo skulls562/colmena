@@ -240,6 +240,23 @@ func (s *Store) migrate() error {
 	return nil
 }
 
+// Compact reescribe el archivo entero. SQLite no borra lo que se cambia o se elimina: lo deja en huecos
+// del archivo, donde se puede leer hasta que algo caiga encima. Necesita sitio libre para otra copia.
+func (s *Store) Compact(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
+		return fmt.Errorf("reescribir la base de datos: %w", err)
+	}
+	// Lo nuevo está aún en el archivo -wal, junto a lo que se quería quitar.
+	var busy, pages, moved int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &moved); err != nil {
+		return fmt.Errorf("vaciar el registro de la base de datos: %w", err)
+	}
+	if busy != 0 {
+		return errors.New("otro programa está usando la base de datos")
+	}
+	return nil
+}
+
 // Close cierra la base de datos.
 func (s *Store) Close() error { return s.db.Close() }
 

@@ -136,8 +136,8 @@ func setup(t *testing.T, publicURL string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine := schedule.New(schedule.Options{Store: db, Log: log, Audit: audit,
-		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db}}})
+	engine := schedule.New(schedule.Options{Store: db, Sealer: accounts, Log: log, Audit: audit,
+		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db, Sealer: accounts}}})
 	m.Observe(engine.Handle)
 	access, err := NewAccess(ctx, guard, m, tunnel.Options{Store: db, Sealer: accounts, Log: log})
 	if err != nil {

@@ -135,7 +135,7 @@ func setupLive(t *testing.T, in instance.Input) *live {
 	audit := func(string, string, string, string, error) {}
 	l.backups, err = backup.New(backup.Options{Store: db, Manager: l.manager, Tasks: tasks, Log: log, Dir: filepath.Join(dir, "copias"), Audit: audit})
 	must(t, err)
-	l.opts = Options{Store: db, Actions: Live{Manager: l.manager, Backups: l.backups, Notifier: Notifier{Store: db}}, Clock: l.clock, Log: log, Audit: audit}
+	l.opts = Options{Store: db, Actions: Live{Manager: l.manager, Backups: l.backups, Notifier: Notifier{Store: db, Sealer: fakeSealer("k")}}, Sealer: fakeSealer("k"), Clock: l.clock, Log: log, Audit: audit}
 	l.open()
 
 	in.Name, in.Template, in.Variables = ptr("Mundo"), ptr("testgame"), map[string]any{"bots": 0}

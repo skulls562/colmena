@@ -135,7 +135,7 @@ nuevas por minuto por dirección, saludo de 1 KB en 5 segundos y corte tras 2 mi
 usa el resto: si esperas a más de 28 personas nuevas a la vez, sube `--conns`. Dura lo que se guardan las direcciones (`keep_ip_hours`); con `0` no hay reserva. Del mismo modo, parte de los turnos para conectar una Colmena se
 reserva a las casas desde las que ya entró alguna, hasta que se reinicie el relay. No protege de un ataque que llene las 500 conexiones de todo el relay.
 
-Si dejas el relay a más gente, baja los de cada cuenta de modo que
+Si dejas el relay a más gente, baja los límites de cada cuenta de modo que
 la suma quepa en tu VPS.
 
 Desinstalar: `curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall-relay.sh | sudo sh` (con `sh -s -- --purge` borra también la clave y las cuentas).
