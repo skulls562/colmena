@@ -9,6 +9,7 @@ import type {
 	AssistantApplied,
 	AssistantConversation,
 	ContentInstallResult,
+	ContentUpdatePlan,
 	ContentItem,
 	ContentList,
 	McAutoRestart,
@@ -46,6 +47,11 @@ const asChange = (v: unknown): ContentInstallResult => {
 	const o = (v ?? {}) as Partial<ContentInstallResult>;
 	return { installed: arr<ContentItem>(v, 'installed'), warnings: o.warnings, optional: o.optional, restart_required: o.restart_required };
 };
+const asPlan = (v: unknown): ContentUpdatePlan => {
+	const o = (v ?? {}) as Partial<ContentUpdatePlan>;
+	return { updates: arr(v, 'updates'), skipped: arr(v, 'skipped'), adds: Array.isArray(o.adds) ? o.adds : [], confirm: typeof o.confirm === 'string' ? o.confirm : '' };
+};
+const contentUpdatePath = (id: string, ids: string[]) => `/api/instances/${encodeURIComponent(id)}/content/${ids.length ? 'update' : 'update-all'}`;
 const arr = <T>(v: unknown, key: string): T[] => (Array.isArray(v) ? (v as T[]) : Array.isArray((v as Record<string, unknown> | undefined)?.[key]) ? ((v as Record<string, T[]>)[key]) : []);
 const asWorlds = (v: unknown): McWorldsView => {
 	const o = (v ?? {}) as Partial<McWorldsView>;
@@ -104,8 +110,9 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcContentRollback: async (id) => asList(await request('POST', `/api/instances/${enc(id)}/content/rollback`)),
 		mcContentInstall: async (id, b) => asChange(await request('POST', `/api/instances/${enc(id)}/content`, b)),
 		mcContentRemove: (id, contentId, source, force) => request<void>('DELETE', `/api/instances/${enc(id)}/content/${enc(contentId)}?source=${enc(source)}${force ? '&force=true' : ''}`),
-		// Sin ids, el servidor actualiza todo lo que tenga una versión nueva.
-		mcContentUpdate: async (id, ids) => asChange(await request('POST', `/api/instances/${enc(id)}/content/update`, ids.length ? { ids } : {})),
+		// Sin ids, el servidor actualiza todo lo que tenga una versión nueva (ruta `update-all`).
+		mcContentUpdatePreview: async (id, ids) => asPlan(await request('POST', contentUpdatePath(id, ids), { ...(ids.length ? { ids } : {}), dry_run: true })),
+		mcContentUpdate: async (id, ids, confirm) => asChange(await request('POST', contentUpdatePath(id, ids), { ...(ids.length ? { ids } : {}), ...(confirm ? { confirm } : {}) })),
 		mcPlayers: (id) => request('GET', `${inst(id)}/players`),
 		mcActions: async (id) => {
 			const r = await request<{ actions?: never[]; prefs?: { order?: string[]; pinned?: string[]; hidden?: string[] } }>('GET', `${inst(id)}/actions`);

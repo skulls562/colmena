@@ -175,12 +175,12 @@ export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
 
 /**
  * Cuerpo de `POST /api/minecraft/modpacks/install`: el paquete (por su `token` de la vista previa) pone el software, la versión y el cargador;
- * lo demás es como en `buildCreateBody`. Ningún guion del paquete se conserva: `keep_scripts` va vacío a propósito.
+ * `confirm` es el sello de esa vista previa (el servidor comprueba que el pack sigue siendo el mismo); lo demás es como en `buildCreateBody`. Ningún guion del paquete se conserva: `keep_scripts` va vacío a propósito.
  */
-export function buildModpackBody(d: CreateDraft, token: string): ModpackInstallBody {
+export function buildModpackBody(d: CreateDraft, token: string, confirm?: string): ModpackInstallBody {
 	const b = buildCreateBody(d);
 	const { software: _software, mc_version: _version, modpack: _modpack, ...variables } = b.variables ?? {};
-	return { token, name: b.name, variables, ports: b.ports, limits: { ram_mb: 0 }, restart: b.restart, tags: ['modpack'], keep_scripts: [] };
+	return { token, name: b.name, variables, ports: b.ports, limits: { ram_mb: 0 }, restart: b.restart, tags: ['modpack'], keep_scripts: [], ...(confirm ? { confirm } : {}) };
 }
 
 /** Puerto libre más cercano a partir del habitual. */

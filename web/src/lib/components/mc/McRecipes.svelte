@@ -1,7 +1,8 @@
 <!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api.ts';
+	import { api } from '#lib/api.ts';
+	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
@@ -46,13 +47,15 @@
 	const confirmRisks = $derived((preview?.risks ?? []).filter((x) => x.level === 'confirm'));
 	const allAccepted = $derived(confirmRisks.every((x) => accepted[x.id]));
 
+	const failText = (e: unknown) => (isRateLimited(e) ? t('rate.action', { n: rateWait(e) }) : errorMessage(e));
+
 	async function openPreview(r: McRecipe) {
 		previewing = r.id;
 		accepted = {};
 		try {
 			preview = await api.mcRecipePreview(inst.id, r.id, selectedFor(r));
 		} catch (e) {
-			toast(errorMessage(e), 'error');
+			toast(failText(e), 'error');
 		} finally {
 			previewing = null;
 		}
@@ -72,11 +75,11 @@
 			toast(t('mc.rec.applied'));
 			preview = null;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 409 && e.code === 'plan_changed') {
+			if (isPlanChanged(e)) {
 				toast(t('mc.rec.planChanged'), 'error');
 				await openPreview(r);
 			} else {
-				toast(errorMessage(e), 'error');
+				toast(failText(e), 'error');
 			}
 		} finally {
 			applying = false;

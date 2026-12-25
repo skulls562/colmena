@@ -98,12 +98,14 @@ describe('prueba de identidad: maqueta', () => {
 		store.set('colmena.mock.session', 'ana');
 	};
 
-	it('crear un administrador exige la contraseña; crear un operador no', async () => {
+	it('crear un administrador o un operador exige la contraseña; crear un lector no', async () => {
 		await expect(api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin' })).rejects.toMatchObject({ status: 400, field: 'admin_password' });
 		await expect(api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin', admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
 		const u = await api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin', admin_password: MOCK_PASSWORD });
 		expect(u).toMatchObject({ username: 'segundo', role: 'admin' });
-		await expect(api.createUser({ username: 'oper', password: 'x'.repeat(12), role: 'operator' })).resolves.toMatchObject({ role: 'operator' });
+		await expect(api.createUser({ username: 'oper', password: 'x'.repeat(12), role: 'operator' })).rejects.toMatchObject({ status: 400, field: 'admin_password' });
+		await expect(api.createUser({ username: 'oper', password: 'x'.repeat(12), role: 'operator', admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ role: 'operator' });
+		await expect(api.createUser({ username: 'lector', password: 'x'.repeat(12), role: 'viewer' })).resolves.toMatchObject({ role: 'viewer' });
 	});
 	it('cambiar el rol o la contraseña de otra cuenta exige la prueba', async () => {
 		await expect(api.patchUser(ids.leo, { role: 'operator' })).rejects.toMatchObject({ field: 'admin_password' });

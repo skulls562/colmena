@@ -217,14 +217,15 @@ export function createHttpBackend(
 		listUsers: async () => list(fromApiUser)(await request('GET', '/api/users')),
 		createUser: async (b) => fromApiUser(await request('POST', '/api/users', b)),
 		patchUser: async (id, b) => fromApiUser(await request('PATCH', `/api/users/${enc(id)}`, b)),
-		deleteUser: (id) => request<void>('DELETE', `/api/users/${enc(id)}`),
+		// Borrar una cuenta pide la prueba de identidad en el cuerpo (como `DELETE …/totp`).
+		deleteUser: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}`, proof),
 		resetUserTotp: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}/totp`, proof),
 		audit: async (limit) => list(fromApiAudit)(await request('GET', `/api/audit?limit=${limit}`)),
 		listWebhooks: async () => list(fromApiWebhook)(await request('GET', '/api/webhooks')),
 		createWebhook: async (b) => fromApiWebhook(await request('POST', '/api/webhooks', b)),
 		deleteWebhook: (id) => request<void>('DELETE', `/api/webhooks/${enc(id)}`),
 		getSecurity: async () => fromApiSecurity(await request('GET', '/api/settings/security')),
-		putSecurity: async (b) => fromApiSecurity(await request('PUT', '/api/settings/security', b)),
+		putSecurity: async (b, proof) => fromApiSecurity(await request('PUT', '/api/settings/security', { ...b, ...proof })),
 
 		listFiles: async (id, path) => fromApiListing(await request('GET', `${inst(id)}/files?${q(path)}`)),
 		readFile: async (id, path) => fromApiText(await request('GET', `${inst(id)}/files/content?${q(path)}`)),

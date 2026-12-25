@@ -173,6 +173,13 @@ export interface ContentInstallResult {
 	optional?: { id: string; name: string; kind: string }[];
 	restart_required?: boolean;
 }
+/** Vista previa de `POST …/content/update` (`dry_run`): qué se subiría, qué se salta, las dependencias nuevas y el sello del plan. */
+export interface ContentUpdatePlan {
+	updates: { id: string; source: string; name: string; from: string; to: string; channel?: string }[];
+	skipped: { name: string; reason: string }[];
+	adds: string[];
+	confirm: string;
+}
 export interface ContentSearchParams {
 	source: ContentSourceId;
 	q: string;
@@ -232,6 +239,8 @@ export interface ModpackPreview {
 	warnings: string[];
 	manual: unknown[];
 	scripts: ModpackScript[];
+	/** Sello del pack: se devuelve al instalar para comprobar que es el mismo que se vio. */
+	confirm?: string;
 }
 
 /* ---------- Jugadores, acciones y doctor (M4, contrato firme: docs/API.md) ---------- */
@@ -763,6 +772,8 @@ export interface McUpdatePreview {
 	notes: string[];
 	blocked: boolean;
 	token?: string;
+	/** Sello del plan (contenido y modpacks): se manda al aplicar para comprobar que sigue siendo el mismo. */
+	confirm?: string;
 }
 export interface McUpdateCheck {
 	ok: boolean;
@@ -815,6 +826,8 @@ export interface McUpdateRequest extends McUpdateHow {
 	source?: string;
 	id?: string;
 	version_id?: string;
+	/** Sello que dio la vista previa (`confirm` de `McUpdatePreview`). */
+	confirm?: string;
 }
 export interface McUpdateStarted {
 	update: McUpdateEntry;
@@ -936,6 +949,8 @@ export interface ModpackInstallBody {
 	tags?: string[];
 	/** Guiones del pack que se conservan; sin esto, ninguno. */
 	keep_scripts?: string[];
+	/** Sello de la vista previa (`ModpackPreview.confirm`). */
+	confirm?: string;
 }
 
 /** Lo que la interfaz usa del servidor para Minecraft. Se mezcla en `Backend` (types.ts). */
@@ -959,7 +974,10 @@ export interface MinecraftBackend {
 	mcModpackInstall(b: ModpackInstallBody): Promise<{ instance: Instance }>;
 	mcContentInstall(id: string, b: { source: ContentSourceId; content_id: string; version_id?: string; force?: boolean }): Promise<ContentInstallResult>;
 	mcContentRemove(id: string, contentId: string, source: string, force?: boolean): Promise<void>;
-	mcContentUpdate(id: string, ids: string[]): Promise<ContentInstallResult>;
+	/** Vista previa de la actualización (`dry_run`); trae el sello `confirm`. Sin ids, todo lo que tenga versión nueva. */
+	mcContentUpdatePreview(id: string, ids: string[]): Promise<ContentUpdatePlan>;
+	/** Aplica la actualización; con `confirm` el servidor comprueba que el plan no cambió (`409 plan_changed`). */
+	mcContentUpdate(id: string, ids: string[], confirm?: string): Promise<ContentInstallResult>;
 	mcPlayers(id: string): Promise<McPlayers>;
 	mcActions(id: string): Promise<McActionsView>;
 	mcActionPreview(id: string, b: McActionRequest): Promise<McActionPreview>;

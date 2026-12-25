@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
+	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { revertConfirmation } from '#lib/minecraft/guards.ts';
@@ -88,7 +89,7 @@
 			preview = await api.mcUpdatePreview(inst.id, req);
 			previewReq = req;
 		} catch (e) {
-			toast(errorMessage(e), 'error');
+			toast(isRateLimited(e) ? t('rate.action', { n: rateWait(e) }) : errorMessage(e), 'error');
 		} finally {
 			previewing = false;
 		}
@@ -97,9 +98,12 @@
 	async function start() {
 		if (!previewReq || !preview || applying || blocked || !allAccepted) return;
 		applying = true;
+		const req = previewReq;
 		try {
 			await api.mcUpdateStart(inst.id, {
-				...previewReq,
+				...req,
+				// El sello de la vista previa (contenido y modpacks): el servidor comprueba que el plan no cambió.
+				...(preview.confirm ? { confirm: preview.confirm } : {}),
 				auto_revert: autoRevert,
 				accept: confirmRisks.map((r) => r.id)
 			});
@@ -109,7 +113,11 @@
 			follower.poke();
 			await load();
 		} catch (e) {
-			toast(errorMessage(e), 'error');
+			if (isPlanChanged(e)) {
+				// No se aplicó nada: se vuelve a pedir la vista previa y la persona decide otra vez.
+				toast(t('seal.changed'), 'error');
+				await askPreview(req);
+			} else toast(isRateLimited(e) ? t('rate.action', { n: rateWait(e) }) : errorMessage(e), 'error');
 		} finally {
 			applying = false;
 		}

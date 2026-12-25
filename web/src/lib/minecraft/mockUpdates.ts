@@ -8,6 +8,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { startTask, tasksOf, type Ctx } from '../mockExtra';
+import { checkMockSeal, mockSeal } from './mockSeal';
 
 const iso = (t = Date.now()) => new Date(t).toISOString();
 const rid = (n = 8) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
@@ -95,7 +96,18 @@ export function handleUpdates(c: Ctx, inst: any, rest: string): Response | null 
 			? [risk('plugins-stale', 'confirm', 'Un plugin cambia de versión mayor', 'CoreProtect pasa de 22.4 a 23.0: la base de datos se migra y no se puede volver sin la copia previa.', ['CoreProtect'])]
 			: [risk('world-newer', 'confirm', 'El mundo se abrirá con una versión más nueva', 'Después de abrirlo no se puede volver a una versión anterior sin restaurar la copia.'), ...(body.mc_version === '1.8' ? [risk('too-old', 'blocked', 'Esa versión ya no tiene soporte', 'Colmena no puede arrancar la 1.8.')] : [])];
 		const title = body.kind === 'content' ? 'Actualizar plugins y mods' : `Cambiar a Minecraft ${body.mc_version}`;
-		if (body.dry_run) return c.json(200, preview(body.kind, title, [{ action: 'update', name: body.kind === 'content' ? 'CoreProtect' : 'Paper', from: body.kind === 'content' ? '22.4' : '1.21.3', to: body.kind === 'content' ? '23.0' : body.mc_version }], risks, ['El servidor se apaga, se hace una copia completa y se comprueba que vuelve a arrancar.']));
+		// Contenido y modpacks llevan el sello del plan: la vista previa lo da y «aplicar» lo comprueba (los demás tipos, no).
+		const sealed = body.kind === 'content' || body.kind === 'modpack';
+		const sealKey = `upd:${inst.id}:${body.kind}`;
+		const sealLines = ['CoreProtect/22.4>23.0'];
+		if (body.dry_run) {
+			const pv = preview(body.kind, title, [{ action: 'update', name: body.kind === 'content' ? 'CoreProtect' : 'Paper', from: body.kind === 'content' ? '22.4' : '1.21.3', to: body.kind === 'content' ? '23.0' : body.mc_version }], risks, ['El servidor se apaga, se hace una copia completa y se comprueba que vuelve a arrancar.']);
+			return c.json(200, sealed ? { ...pv, confirm: mockSeal(sealKey, sealLines) } : pv);
+		}
+		if (sealed) {
+			const stale = checkMockSeal(c, sealKey, body.confirm, sealLines);
+			if (stale) return stale;
+		}
 		const bad = checkRisks(c, body, risks);
 		if (bad) return bad;
 		return startUpdate(c, inst, m, body, title, body.mc_version === '1.20.4');

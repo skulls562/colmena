@@ -5,10 +5,13 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import { Cooldown } from '#lib/cooldown.svelte.ts';
+	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import PlanHelper from '#lib/components/mc/PlanHelper.svelte';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import RateLimitNote from '#lib/components/RateLimitNote.svelte';
 	import { formatMb } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import {
@@ -49,6 +52,12 @@
 	let modpacks = $state<ModpackHit[]>([]);
 	let modpackQuery = $state('');
 	let modpacksSoon = $state(false);
+	/** Pausa tras un `429` de la tienda de modpacks: mientras dura no se busca y al acabar se busca sola. */
+	const packWait = new Cooldown(() => {});
+	let packLimited = $state(false);
+	let packRetry = $state(0);
+	/** Pausa del teclado antes de buscar (el cupo es de 30 peticiones por minuto y por persona). */
+	const TYPING_PAUSE_MS = 450;
 	/** Lo que el servidor leyó del paquete elegido (nada se instala todavía). */
 	let preview = $state<ModpackPreview | null>(null);
 	let previewing = $state(false);
@@ -74,7 +83,10 @@
 	onMount(() => {
 		api.mcSoftware().then((s) => (software = s)).catch((e) => (softwareError = errorMessage(e)));
 	});
-	onDestroy(() => clearInterval(timer));
+	onDestroy(() => {
+		clearInterval(timer);
+		packWait.stop();
+	});
 
 	const usedPorts = () => new Set(instances.list.flatMap((i) => i.ports.map((p) => p.port)));
 	const ctx = $derived({ usedPorts: usedPorts(), versions });
@@ -147,16 +159,22 @@
 		try {
 			modpacks = await api.mcModpacks(modpackQuery);
 			modpacksSoon = false;
+			packLimited = false;
 		} catch (err) {
 			const status = (err as { status?: number }).status;
-			if (status === 404 || status === 501) modpacksSoon = true;
+			if (isRateLimited(err)) {
+				packLimited = true;
+				packWait.start(rateWait(err));
+			} else if (status === 404 || status === 501) modpacksSoon = true;
 			else softwareError = errorMessage(err);
 		}
 	}
 	$effect(() => {
 		if (step !== 'software' || d.kind !== 'modpack') return;
 		modpackQuery;
-		const timeoutId = setTimeout(loadModpacks, modpackQuery ? 250 : 0);
+		packRetry;
+		if (packWait.left > 0) return;
+		const timeoutId = setTimeout(loadModpacks, modpackQuery ? TYPING_PAUSE_MS : 0);
 		return () => clearTimeout(timeoutId);
 	});
 	function pickNetwork(m: CreateDraft['network']) {
@@ -185,7 +203,7 @@
 			if (!ramTouched && preview.recommended_ram_mb) d.ram_mb = preview.recommended_ram_mb;
 			return true;
 		} catch (err) {
-			previewError = errorMessage(err);
+			previewError = isRateLimited(err) ? t('rate.action', { n: rateWait(err) }) : errorMessage(err);
 			return false;
 		} finally {
 			previewing = false;
@@ -227,13 +245,19 @@
 			const inst = plan
 				? (await api.mcPlanCreate(plan.draft.id, planCreateBody(d, plan.draft, new Set(plan.picked)))).instance
 				: d.kind === 'modpack' && preview
-					? (await api.mcModpackInstall(buildModpackBody(d, preview.token))).instance
+					? (await api.mcModpackInstall(buildModpackBody(d, preview.token, preview.confirm))).instance
 					: await api.createInstance(buildCreateBody(d));
 			upsertInstance(inst);
 			created = inst;
 			track(inst);
 		} catch (err) {
-			error = errorMessage(err);
+			if (d.kind === 'modpack' && isPlanChanged(err)) {
+				// El pack ya no es el que se vio (salió otra versión): no se creó nada. Se vuelve a leer y la persona decide otra vez.
+				preview = null;
+				previewFor = '';
+				await loadPreview();
+				error = t('seal.changed');
+			} else error = isRateLimited(err) ? t('rate.action', { n: rateWait(err) }) : errorMessage(err);
 		} finally {
 			creating = false;
 		}
@@ -403,7 +427,9 @@
 						<ComingSoon title={t('mc.cr.packSoonTitle')} body={t('mc.cr.packSoonBody')}><button class="btn" onclick={() => { pickKind('mods'); }}>{t('mc.cr.packUseMods')}</button></ComingSoon>
 					{:else}
 						<div class="field"><label for="mp-q">{t('mc.ct.search')}</label><input id="mp-q" class="input" type="search" bind:value={modpackQuery} autocomplete="off" /></div>
-						{#if modpacks.length === 0}
+						{#if packLimited}
+							<RateLimitNote left={packWait.left} total={packWait.total} onretry={() => ((packLimited = false), packRetry++)} />
+						{:else if modpacks.length === 0}
 							<EmptyState title={t('mc.ct.noResults')} body={t('mc.ct.noResultsBody')} />
 						{:else}
 							<div class="list" role="radiogroup" aria-label={t('mc.cr.packTitle')}>

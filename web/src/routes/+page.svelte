@@ -8,7 +8,7 @@
 	import MapView from '#lib/components/MapView.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 	import { can, instances, refreshInstances, session } from '#lib/stores.svelte.ts';
 	import type { InstanceState } from '#lib/types.ts';
 
@@ -70,7 +70,7 @@
 		</div>
 	</div>
 
-	{#if session.user?.warning}<p class="warn-line" role="status">{session.user.warning}</p>{/if}
+	{#if session.user?.warning}<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. --><p class="warn-line" role="status" lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
 
 	{#if instances.loaded && instances.list.length}
 		<div class="status" role="group" aria-label={t('lib.statusLine')}>
