@@ -145,8 +145,8 @@ func (r *Runner) run(ctx context.Context, e *entry, s Spec) {
 	}
 	t := e.Task
 	r.mu.Unlock()
-	close(e.done)
 	r.publish(e.instance, t)
+	close(e.done)
 }
 
 func (r *Runner) execute(ctx context.Context, e *entry, s Spec) (err error) {
