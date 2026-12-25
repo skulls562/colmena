@@ -2,11 +2,17 @@ package api
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -413,5 +419,105 @@ func TestWorldBadJunctionDoesNotBreakAPI(t *testing.T) {
 	adm.want(200, "POST", base+"/reset", `{"name":"otro"}`)
 	if exists(dir, "otro/region/a") {
 		t.Error("no se reinició el otro mundo sano")
+	}
+}
+
+// TestWorldUploadConflictLargeBodyReturns409JSON comprueba que al rechazar una subida grande
+// (varios MB) con 409 porque el mundo ya existe, el servidor no corta la conexión dejando el
+// cuerpo sin leer y el cliente recibe el 409 completo con su JSON.
+func TestWorldUploadConflictLargeBodyReturns409JSON(t *testing.T) {
+	h := setup(t, "")
+	h.api.MaxUpload = 16 << 20
+	adm := h.admin()
+	id := adm.minecraft()
+	base := "/api/instances/" + id + "/minecraft/worlds"
+	h.plant(id, map[string]string{"world/level.dat": levelDat("26.3"), "world/region/viejo": "1"})
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, err := mw.CreateFormFile("file", "mundo-grande.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(bytes.Repeat([]byte("A"), 8<<20)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	payload := body.Bytes()
+	ctype := mw.FormDataContentType()
+
+	// 1) Cliente HTTP/1.1 que envía el cuerpo en bloques (como un navegador con XHR/fetch):
+	// tras recibir las cabeceras, el servidor detecta el conflicto enseguida; si no descarta
+	// el cuerpo, cierra el socket con RST mientras el cliente sigue subiendo.
+	u, err := url.Parse(h.server.URL + base + "/upload")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.DialTimeout("tcp", u.Host, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+
+	rawReq := fmt.Sprintf(
+		"POST %s HTTP/1.1\r\nHost: %s\r\nOrigin: %s\r\nCookie: %s=%s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n",
+		u.RequestURI(), u.Host, h.server.URL, cookieName, adm.cookie, ctype, len(payload),
+	)
+	if _, err := io.WriteString(conn, rawReq); err != nil {
+		t.Fatalf("escribir cabeceras: %v", err)
+	}
+	const chunk = 64 << 10
+	for off := 0; off < len(payload); off += chunk {
+		if off == chunk {
+			time.Sleep(20 * time.Millisecond) // da tiempo al servidor a rechazar tras leer cabeceras
+		}
+		end := min(off+chunk, len(payload))
+		if _, err := conn.Write(payload[off:end]); err != nil {
+			t.Fatalf("el servidor cortó la conexión tras %d/%d bytes: %v", off, len(payload), err)
+		}
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodPost})
+	if err != nil {
+		t.Fatalf("no llegó la respuesta 409 completa: %v", err)
+	}
+	rawBody, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatalf("leer cuerpo de respuesta: %v", err)
+	}
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("estado=%d cuerpo=%s; quería 409", resp.StatusCode, rawBody)
+	}
+	var got struct{ Error apiError }
+	if err := json.Unmarshal(rawBody, &got); err != nil {
+		t.Fatalf("JSON inválido (%v): %s", err, rawBody)
+	}
+	if got.Error.Code != "conflict" || got.Error.Field != "replace" || got.Error.Message == "" {
+		t.Fatalf("error inesperado: %+v", got.Error)
+	}
+
+	// 2) También con http.Client estándar enviando varios MB.
+	req, err := http.NewRequest(http.MethodPost, h.server.URL+base+"/upload", bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", h.server.URL)
+	req.Header.Set("Cookie", cookieName+"="+adm.cookie)
+	req.Header.Set("Content-Type", ctype)
+	hc := &http.Client{Timeout: 15 * time.Second}
+	hresp, err := hc.Do(req)
+	if err != nil {
+		t.Fatalf("http.Client falló con cuerpo grande: %v", err)
+	}
+	hbody, err := io.ReadAll(hresp.Body)
+	_ = hresp.Body.Close()
+	if err != nil {
+		t.Fatalf("leer respuesta de http.Client: %v", err)
+	}
+	if hresp.StatusCode != http.StatusConflict || !strings.Contains(string(hbody), `"field":"replace"`) {
+		t.Fatalf("http.Client estado=%d cuerpo=%s; quería 409 con field=replace", hresp.StatusCode, hbody)
 	}
 }

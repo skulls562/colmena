@@ -382,6 +382,7 @@ func (s *Server) eachPart(w http.ResponseWriter, r *http.Request, limit int64, d
 	r.Body = &steadyReader{ReadCloser: http.MaxBytesReader(w, r.Body, limit), rc: http.NewResponseController(w)}
 	form, err := r.MultipartReader()
 	if err != nil {
+		discardRemaining(w, r.Body)
 		return &apiError{http.StatusUnsupportedMediaType, "unsupported_media_type", "envía los archivos como multipart/form-data", ""}
 	}
 	for n := 0; ; n++ {
@@ -394,11 +395,23 @@ func (s *Server) eachPart(w http.ResponseWriter, r *http.Request, limit int64, d
 			return s.uploadError(err)
 		}
 		if part.FormName() != "file" || part.FileName() == "" {
+			discardRemaining(w, r.Body)
 			return badRequest("file", "cada parte debe ser un archivo en el campo «file»")
 		}
 		if err := do(part.FileName(), part); err != nil {
+			var tooLarge *http.MaxBytesError
+			if !errors.As(err, &tooLarge) && r.Context().Err() == nil {
+				discardRemaining(w, r.Body)
+			}
 			return s.uploadError(err)
 		}
+	}
+}
+
+// discardRemaining drena lo que quede de un cuerpo ya acotado por MaxBytesReader.
+func discardRemaining(w http.ResponseWriter, body io.Reader) {
+	if _, err := io.Copy(io.Discard, body); err != nil {
+		w.Header().Set("Connection", "close")
 	}
 }
 

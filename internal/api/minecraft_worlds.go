@@ -270,14 +270,17 @@ func (s *Server) uploadWorld(w http.ResponseWriter, r *http.Request) error {
 	query := r.URL.Query()
 	inst, now, err := s.stoppedMinecraft(r)
 	if err != nil {
+		discardBody(w, r, s.MaxUpload+maxBody)
 		return err
 	}
 	target := worlds.Target{Name: query.Get("name"), Replace: query.Get("replace") == "true", Keep: query.Get("activate") == "false", Wanted: now.Version}
-	// Antes de recibir gigas en balde.
+	// Antes de guardar gigas en disco; si hay error, se descarta el cuerpo para que el cliente
+	// reciba el 409/400 sin corte de conexión (RST).
 	if err := s.use(r, false, func(_ *instance.Instance, f *files.Folder) error {
 		target.Name, err = s.worlds.Resolve(f.Root(), target)
 		return err
 	}); err != nil {
+		discardBody(w, r, s.MaxUpload+maxBody)
 		return err
 	}
 	up, err := s.receive(w, r, inst, s.MaxUpload)
@@ -301,9 +304,26 @@ func (s *Server) uploadWorld(w http.ResponseWriter, r *http.Request) error {
 	return s.changedWorlds(w, r, http.StatusCreated, now, copied, staged.Notes)
 }
 
+// discardBody descarta un cuerpo aún sin leer hasta limit antes de contestar un error, evitando
+// que Go cierre el socket con RST cuando queda más de 256 KiB por leer.
+func discardBody(w http.ResponseWriter, r *http.Request, limit int64) {
+	if r.Body == nil || r.Body == http.NoBody || limit <= 0 {
+		return
+	}
+	if r.ContentLength > limit {
+		w.Header().Set("Connection", "close")
+		return
+	}
+	reader := &steadyReader{ReadCloser: http.MaxBytesReader(w, r.Body, limit), rc: http.NewResponseController(w)}
+	if _, err := io.Copy(io.Discard, reader); err != nil {
+		w.Header().Set("Connection", "close")
+	}
+}
+
 // receive recibe un único archivo de un formulario sin reservar la instancia: un envío lento no la bloquea.
 func (s *Server) receive(w http.ResponseWriter, r *http.Request, inst *instance.Instance, limit int64) (*worlds.Upload, error) {
 	if r.ContentLength > limit+maxBody {
+		w.Header().Set("Connection", "close")
 		return nil, fault.TooLarge("el archivo supera el máximo de %d MB", limit>>20)
 	}
 	up, err := worlds.Receive(inst.Dir())
