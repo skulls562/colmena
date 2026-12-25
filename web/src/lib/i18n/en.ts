@@ -1,57 +1,21 @@
 import type es from './es';
+import partA from './en.partA';
+import partB from './en.partB';
+import mcC from './en.mcC';
+import mcD from './en.mcD';
+import mcE from './en.mcE';
+import misc from './en.misc';
+import pwa from './en.pwa';
 
-// Pendiente de traducir: cualquier clave ausente cae al español (ver index.ts).
+// Inglés completo: mismas claves y marcadores {x} que es.ts (lo comprueba tests/i18n-en.test.ts).
+// Se reparte en fragmentos para que ningún archivo pase de ~400 líneas.
 const en: Partial<Record<keyof typeof es, string>> = {
-	'nav.library': 'Instances',
-	'action.start': 'Start',
-	'action.stop': 'Stop',
-	'action.restart': 'Restart',
-	'action.kill': 'Force stop',
-	'reauth.title': 'Confirm with your password',
-	'reauth.lead': 'This action gives or takes away power over an account. Enter your password to confirm it is you.',
-	'reauth.password': 'Your password',
-	'reauth.passwordEmpty': 'Enter your password.',
-	'reauth.code': 'Code from your app or a recovery code',
-	'reauth.codeEmpty': 'Enter the code from your verification app.',
-	'reauth.codeHelp': '6 digits from your app, or a recovery code.',
-	'reauth.codeSpent': 'If it fails for another reason the code is already spent: wait for the next one.',
-	'reauth.confirm': 'Confirm',
-	'reauth.busy': 'Checking...',
-	'reauth.throttled': 'Too many attempts. Wait {n} before trying again.',
-	'reauth.waitDone': 'You can try again now.',
-	'admin.content': 'Content',
-	'admin.cf.title': 'CurseForge key',
-	'admin.cf.lead': 'Plugins, mods and modpacks from Modrinth and Hangar need nothing. To search and install from CurseForge, its terms require each person to use their own key: Colmena ships none and works just as completely without it.',
-	'admin.cf.set': 'Key saved',
-	'admin.cf.setHelp': 'It is encrypted on this computer and never shown again.',
-	'admin.cf.unset': 'No key',
-	'admin.cf.label': 'Paste your API key',
-	'admin.cf.replace': 'Replace the saved key',
-	'admin.cf.keptPlaceholder': 'Leave empty to keep the current one',
-	'admin.cf.keyHelp': 'It is not shown back and not stored in the browser.',
-	'admin.cf.err.empty': 'Paste the key before saving.',
-	'admin.cf.err.format': 'The key is not valid: no spaces, 8 to 400 characters.',
-	'admin.cf.save': 'Save key',
-	'admin.cf.saving': 'Saving…',
-	'admin.cf.remove': 'Delete key',
-	'admin.cf.removeTitle': 'Delete the CurseForge key?',
-	'admin.cf.removeBody': 'You will not be able to search or install from CurseForge until you add another. Anything already installed stays.',
-	'admin.cf.saved': 'CurseForge key saved.',
-	'admin.cf.removed': 'CurseForge key deleted.',
-	'admin.cf.unverified': 'Saved, but it could not be checked with CurseForge (offline?). It will be checked when used.',
-	'admin.cf.howTitle': 'How to get your key',
-	'admin.cf.how1': 'Sign in with your account to the CurseForge for Studios developer console:',
-	'admin.cf.console': 'console.curseforge.com',
-	'admin.cf.newTab': '(opens in a new tab)',
-	'admin.cf.how2': 'Go to the "API keys" section.',
-	'admin.cf.how3': 'Copy your key (create one there if you have none).',
-	'admin.cf.how4': 'Paste it above and save.',
-	'admin.cf.privacy': 'The key is personal: it is stored encrypted on this computer, never included in the program, and never shown again.',
-	'admin.cf.limits': 'CurseForge\'s API has usage limits per key: if you run out, wait a while and try again.',
-	'admin.cf.manual': 'Some authors do not let other apps download their files ("manual download"): Colmena respects that and tells you which page to open so you can download it and upload it by hand.',
-	'admin.cf.terms': 'By using it you accept CurseForge\'s terms. Colmena is not affiliated with CurseForge.',
-	'mc.ct.cfAdd': 'Add my key',
-	'mc.ct.cfAskAdmin': 'Ask whoever administers this Colmena.',
-	'admin.ownPassword': 'Change your own password in "My account".'
+	...partA,
+	...partB,
+	...mcC,
+	...mcD,
+	...mcE,
+	...pwa,
+	...misc
 };
 export default en;

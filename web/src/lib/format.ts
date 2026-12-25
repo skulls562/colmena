@@ -1,3 +1,5 @@
+import { intlLocale, t } from './i18n/index';
+
 export function formatMb(mb: number): string {
 	if (mb >= 1024) {
 		const g = mb / 1024;
@@ -7,7 +9,7 @@ export function formatMb(mb: number): string {
 }
 
 /** 0 significa «sin límite» en la API. */
-export function formatLimit(mb: number, none = 'sin límite'): string {
+export function formatLimit(mb: number, none = t('common.noLimit')): string {
 	return mb > 0 ? formatMb(mb) : none;
 }
 
@@ -48,7 +50,7 @@ export function formatBytes(n: number): string {
 	const u = ['B', 'KB', 'MB', 'GB', 'TB'];
 	const i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
 	const v = n / 1024 ** i;
-	return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1).replace('.', ',')} ${u[i]}`;
+	return `${v >= 100 || i === 0 ? Math.round(v) : v.toLocaleString(intlLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${u[i]}`;
 }
 export const fileSizeMb = (n: number) => Math.ceil(n / (1024 * 1024));
 
@@ -56,19 +58,23 @@ export function formatDateTime(iso: string | number, tz?: string): string {
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return '';
 	try {
-		return d.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz || undefined });
+		return d.toLocaleString(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz || undefined });
 	} catch {
-		return d.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+		return d.toLocaleString(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 	}
 }
 
-/** «hace 5 min», «hace 2 h», «hace 3 d»; fechas futuras como «en 5 min». */
+/** «hace 5 min» / «5 min ago»; futuro: «en 5 min» / «in 5 min». Usa Intl con el idioma de la interfaz. */
 export function relativeTime(iso: string | number, now: number = Date.now()): string {
 	const ms = new Date(iso).getTime();
 	if (Number.isNaN(ms)) return '';
 	const diff = Math.round((ms - now) / 1000);
 	const abs = Math.abs(diff);
-	const [n, u] = abs < 60 ? [abs, 's'] : abs < 3600 ? [Math.round(abs / 60), 'min'] : abs < 86400 ? [Math.round(abs / 3600), 'h'] : [Math.round(abs / 86400), 'd'];
-	if (abs < 5) return 'ahora';
-	return diff < 0 ? `hace ${n} ${u}` : `en ${n} ${u}`;
+	const rtf = new Intl.RelativeTimeFormat(intlLocale(), { numeric: 'auto', style: 'short' });
+	if (abs < 5) return rtf.format(0, 'second');
+	const sign = diff < 0 ? -1 : 1;
+	if (abs < 60) return rtf.format(sign * abs, 'second');
+	if (abs < 3600) return rtf.format(sign * Math.round(abs / 60), 'minute');
+	if (abs < 86400) return rtf.format(sign * Math.round(abs / 3600), 'hour');
+	return rtf.format(sign * Math.round(abs / 86400), 'day');
 }

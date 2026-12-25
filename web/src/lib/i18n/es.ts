@@ -1,4 +1,6 @@
 import mc from './es.mc';
+import misc from './es.misc';
+import pwa from './es.pwa';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -826,7 +828,9 @@ const es = {
 	'admin.secLead': 'Las cuentas de estos roles que no la tengan solo podrán usar «Mi cuenta» hasta activarla.',
 	'admin.secSelf': 'Tu rol está marcado y tú aún no tienes la verificación activada.',
 	'admin.secSelfLink': 'Actívala primero.'
-	,...mc
+	,...mc,
+	...pwa,
+	...misc
 } as const;
 
 export default es as Record<keyof typeof es, string>;

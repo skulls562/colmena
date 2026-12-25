@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 	import { api, ApiError } from '#lib/api.ts';
 	import QrCode from '#lib/components/QrCode.svelte';
 	import { t } from '#lib/i18n/index.ts';
@@ -142,6 +143,10 @@
 		{#if totp?.required && !totp.enabled}
 			<p class="note bad lock" role="alert"><strong>{t('acct.requiredTitle')}</strong> {t('acct.requiredBody')}</p>
 		{/if}
+
+		<section aria-label={t('lang.label')} class="blk">
+			<div class="form"><LanguageSelect id="lang-acct" /></div>
+		</section>
 
 		<section aria-labelledby="h-2fa" class="blk">
 			<h2 id="h-2fa">{t('acct.totp')}</h2>

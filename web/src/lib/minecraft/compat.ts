@@ -1,4 +1,5 @@
 import type { AuditFinding, ContentDependency, ContentHit, ContentItem, ContentKind, McSoftwareKind } from './types';
+import { t } from '../i18n';
 
 /** Qué «loader» de una tienda sirve para cada software del servidor (el primero es el propio). */
 const ACCEPTED: Record<string, string[]> = {
@@ -69,17 +70,17 @@ export function auditContent(items: readonly ContentItem[], c: { software: strin
 	for (const i of items) byName.set(slug(i.name), [...(byName.get(slug(i.name)) ?? []), i]);
 	for (const [, group] of byName) {
 		if (group.length > 1) {
-			out.push({ id: `dup:${group[0].id}`, severity: 'warn', code: 'duplicate', title: `«${group[0].name}» está instalado dos veces`, detail: 'Dos archivos del mismo mod o plugin suelen provocar errores al arrancar. Deja el más nuevo.', items: group.map((g) => g.file) });
+			out.push({ id: `dup:${group[0].id}`, severity: 'warn', code: 'duplicate', title: t('compat.dup.title', { name: group[0].name }), detail: t('compat.dup.detail'), items: group.map((g) => g.file) });
 		}
 	}
 	for (const i of items) {
 		if (i.kind === 'mod' && i.side.server === 'unsupported') {
-			out.push({ id: `client:${i.id}`, severity: 'bad', code: 'client_only', title: `«${i.name}» es solo para el cliente`, detail: 'Este mod no funciona en un servidor y puede impedir que arranque. Quítalo; tus jugadores lo instalan en su juego.', items: [i.file] });
+			out.push({ id: `client:${i.id}`, severity: 'bad', code: 'client_only', title: t('compat.client.title', { name: i.name }), detail: t('compat.client.detail'), items: [i.file] });
 		}
 		if (!i.loaders.some((l) => accepted.includes(l))) {
-			out.push({ id: `loader:${i.id}`, severity: 'bad', code: 'wrong_loader', title: `«${i.name}» no es para ${c.software}`, detail: `Está hecho para ${i.loaders.join(', ') || 'otro software'}. Busca la versión de ${c.software}.`, items: [i.file] });
+			out.push({ id: `loader:${i.id}`, severity: 'bad', code: 'wrong_loader', title: t('compat.loader.title', { name: i.name, software: c.software }), detail: t('compat.loader.detail', { loaders: i.loaders.join(', ') || t('compat.loader.other'), software: c.software }), items: [i.file] });
 		} else if (!i.mc_versions.some((v) => versionMatches(c.mc_version, v))) {
-			out.push({ id: `ver:${i.id}`, severity: 'warn', code: 'wrong_version', title: `«${i.name}» no declara la versión ${c.mc_version}`, detail: `Su archivo es para ${i.mc_versions.join(', ') || 'otras versiones'}. Puede funcionar, pero es la primera sospecha si algo falla.`, items: [i.file] });
+			out.push({ id: `ver:${i.id}`, severity: 'warn', code: 'wrong_version', title: t('compat.ver.title', { name: i.name, version: c.mc_version }), detail: t('compat.ver.detail', { versions: i.mc_versions.join(', ') || t('compat.ver.other') }), items: [i.file] });
 		}
 	}
 	const have = new Set(items.flatMap((i) => [i.id, slug(i.name)]));
@@ -93,7 +94,7 @@ export function auditContent(items: readonly ContentItem[], c: { software: strin
 		}
 	}
 	for (const [id, m] of missing) {
-		out.push({ id: `dep:${id}`, severity: 'bad', code: 'missing_dependency', title: `Falta «${m.dep.name}»`, detail: `Lo necesita ${m.by.join(', ')}. Instálalo desde la tienda.`, items: m.by });
+		out.push({ id: `dep:${id}`, severity: 'bad', code: 'missing_dependency', title: t('compat.dep.title', { name: m.dep.name }), detail: t('compat.dep.detail', { by: m.by.join(', ') }), items: m.by });
 	}
 	return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'bad' ? -1 : 1));
 }

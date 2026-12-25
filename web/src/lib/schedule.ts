@@ -47,7 +47,7 @@ export interface ScheduleDraft {
 }
 
 let uidSeq = 0;
-export const newStep = (action: StepAction = 'backup'): StepDraft => ({ uid: ++uidSeq, action, seconds: 60, command: '', args: {}, webhook: '', message: '{instance}: {schedule} terminó' });
+export const newStep = (action: StepAction = 'backup'): StepDraft => ({ uid: ++uidSeq, action, seconds: 60, command: '', args: {}, webhook: '', message: t('sched.defaultMsg') });
 
 export function emptyDraft(): ScheduleDraft {
 	return {
@@ -203,9 +203,9 @@ export function describeTrigger(tr: Trigger): string {
 	if (tr.type === 'cron') return describeCron(tr.cron);
 	if (tr.type === 'interval') {
 		const { value, unit } = splitInterval(tr.every_s);
-		return `Cada ${value} ${unit === 'min' ? (value === 1 ? 'minuto' : 'minutos') : unit === 'h' ? (value === 1 ? 'hora' : 'horas') : value === 1 ? 'día' : 'días'}`;
+		return t(unit === 'min' ? 'sched.everyMin' : unit === 'h' ? 'sched.everyHour' : 'sched.everyDay', { n: value });
 	}
-	return t(`event.${tr.event}` as MessageKey) === `event.${tr.event}` ? `Cuando ocurra «${tr.event}»` : t(`event.${tr.event}` as MessageKey);
+	return t(`event.${tr.event}` as MessageKey) === `event.${tr.event}` ? t('sched.whenEvent', { event: tr.event }) : t(`event.${tr.event}` as MessageKey);
 }
 
 export function describeStep(s: Step, tpl: Template | undefined, webhooks: readonly Webhook[]): string {

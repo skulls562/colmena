@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import LanguageSelect from './LanguageSelect.svelte';
 	import Logo from './Logo.svelte';
 
 	let { title, lead, children, aside }: { title: string; lead: string; children: Snippet; aside?: Snippet } = $props();
@@ -13,6 +14,7 @@
 		{@render children()}
 	</div>
 	{#if aside}<div class="aside">{@render aside()}</div>{/if}
+	<div class="lang"><LanguageSelect id="lang-auth" /></div>
 </div>
 
 <style>
@@ -42,6 +44,9 @@
 	.lead {
 		margin-top: -6px;
 		font-size: 14px;
+	}
+	.lang {
+		width: min(400px, 100%);
 	}
 	.aside {
 		width: min(400px, 100%);

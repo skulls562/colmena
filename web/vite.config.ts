@@ -10,6 +10,7 @@ export default defineConfig({
 		sveltekit({
 			// class: y {@const} siguen soportados; el aviso de deprecación solo añade ruido.
 			compilerOptions: { warningFilter: (w) => !['class_directive_deprecated', 'const_tag_deprecated'].includes(w.code) },
+			serviceWorker: { register: false }, // lo registra src/lib/pwa/register.ts (solo en contexto seguro y sin DNT)
 			// SPA: todo cae en index.html y el router del cliente decide.
 			adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', precompress: false, strict: false })
 		})
