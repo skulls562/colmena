@@ -16,7 +16,7 @@
 #   COLMENA_VERSION=0.1.0                    versión concreta (por defecto, la última)
 #   COLMENA_REPO=dueño/repo                  repositorio de GitHub (por defecto skulls562/colmena)
 #   COLMENA_NO_START=1                       instala pero no inicia el servicio
-#   COLMENA_BASE_URL=...                     otra dirección (o file://carpeta) con los archivos; para pruebas
+#   COLMENA_BASE_URL=...                     otra dirección https:// (o file://carpeta) con los archivos; para pruebas
 #   DESTDIR=/ruta                            instala bajo esa carpeta en vez de /; para pruebas
 set -eu
 
@@ -44,7 +44,7 @@ detect_arch() {
 }
 
 fetch() { # fetch <nombre>: lo descarga a $TMP
-	curl -fsSL --retry 3 --connect-timeout 15 -o "$TMP/$1" "$BASE_URL/$1" || die "no se pudo descargar $BASE_URL/$1"
+	curl --proto "$PROTO" -fsSL --retry 3 --connect-timeout 15 -o "$TMP/$1" "$BASE_URL/$1" || die "no se pudo descargar $BASE_URL/$1"
 }
 
 verified() { # verified <nombre>: lo descarga y comprueba su huella contra SHA256SUMS
@@ -90,8 +90,10 @@ main() {
 	[ -n "$DESTDIR" ] || [ -d /run/systemd/system ] || die "este instalador necesita systemd; sin él, sigue los pasos a mano de docs/RELAY.md"
 	arch=$(detect_arch)
 
+	PROTO='=https' # tampoco se aceptan redirecciones a http
 	if [ -n "${COLMENA_BASE_URL:-}" ]; then
 		BASE_URL=$COLMENA_BASE_URL
+		PROTO='=https,file'
 	elif [ "$VERSION" = latest ]; then
 		BASE_URL="https://github.com/$REPO/releases/latest/download"
 	else

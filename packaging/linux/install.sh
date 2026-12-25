@@ -14,7 +14,7 @@
 #   COLMENA_REPO=dueño/repo repositorio de GitHub (por defecto skulls562/colmena)
 #   COLMENA_LISTEN=...      dónde escuchar (por defecto 127.0.0.1:8420; solo se escribe si no existe /etc/default/colmena)
 #   COLMENA_NO_START=1      instala pero no inicia el servicio
-#   COLMENA_BASE_URL=...    otra dirección (o file://carpeta) con los archivos de la release; para pruebas
+#   COLMENA_BASE_URL=...    otra dirección https:// (o file://carpeta) con los archivos de la release; para pruebas
 #   DESTDIR=/ruta         instala bajo esa carpeta en vez de /; para pruebas y empaquetado
 set -eu
 
@@ -51,7 +51,7 @@ sha256_of() {
 }
 
 fetch() { # fetch <nombre> <destino>
-	curl -fsSL --retry 3 --connect-timeout 15 -o "$2" "$BASE_URL/$1" || die "no se pudo descargar $BASE_URL/$1"
+	curl --proto "$PROTO" -fsSL --retry 3 --connect-timeout 15 -o "$2" "$BASE_URL/$1" || die "no se pudo descargar $BASE_URL/$1"
 }
 
 # verified <nombre>: lo descarga a $TMP/<nombre> y comprueba su huella contra SHA256SUMS.
@@ -81,8 +81,10 @@ main() {
 	need install
 	arch=$(detect_arch)
 
+	PROTO='=https' # tampoco se aceptan redirecciones a http
 	if [ -n "${COLMENA_BASE_URL:-}" ]; then
 		BASE_URL=$COLMENA_BASE_URL
+		PROTO='=https,file'
 	elif [ "$VERSION" = latest ]; then
 		BASE_URL="https://github.com/$REPO/releases/latest/download"
 	else

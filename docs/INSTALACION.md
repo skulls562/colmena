@@ -38,8 +38,15 @@ solos; si descargas a mano, compruébalo tú:
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-Esto detecta una descarga dañada o alterada en el camino. No protege si alguien se hiciera con el propio repositorio de
-releases: el binario todavía no va firmado (ver [SEGURIDAD.md](SEGURIDAD.md)).
+Esto detecta una descarga dañada o alterada en el camino, pero no un archivo cambiado en la propia página de releases, porque
+`SHA256SUMS` está al lado. Para eso, desde la próxima versión cada archivo lleva una **procedencia firmada** por GitHub, que dice de qué
+repositorio y commit salió. Se comprueba con el [programa de GitHub](https://cli.github.com):
+
+```sh
+gh attestation verify colmena-linux-amd64 --repo skulls562/colmena
+```
+
+Los scripts de instalación no la comprueban. Lo que sigue sin cubrir está en [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Windows
 

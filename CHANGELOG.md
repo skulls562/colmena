@@ -18,6 +18,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Relay:** unas pocas direcciones ajenas ya no pueden llenar una cuenta ni impedir que tu Colmena se reconecte. El 30 % de los cupos se reserva a direcciones que ya jugaron o desde las que ya entró una Colmena; quien entra por primera vez dispone de 28 de los 40.
 - **Las direcciones de los avisos (webhooks) se guardan cifradas.** Las que ya tenías se cifran solas la primera vez que arranca esta versión, y el archivo de la base de datos se reescribe para que no queden restos (con una base grande puede tardar unos segundos). Una versión anterior de Colmena no sabrá leerlas.
 - **«Abrir Colmena» (Windows) comprueba quién escucha en el puerto** antes de abrir el navegador: si no es un Colmena de tu cuenta, lo dice y no lo abre, porque podría ser una página que imite la entrada.
+- **Publicación:** cada archivo de una release lleva una procedencia firmada (`gh attestation verify`). Las acciones de GitHub y el compilador del instalador van fijados a una versión exacta, y los instaladores de Linux solo descargan por HTTPS, también si los redirigen.
 
 ### Corregido
 - **«Abrir Colmena» y `Abrir-Colmena.cmd` no hacían nada** con Windows PowerShell 5.1: el script no encontraba su propia carpeta.
