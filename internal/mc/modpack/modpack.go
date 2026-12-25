@@ -8,6 +8,8 @@ package modpack
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -90,6 +92,9 @@ type Preview struct {
 	Ignored  []string
 	Manual   []content.ManualFile
 	Warnings []string
+	// Seal resume lo que se instalaría: cambia si cambia cualquier archivo, guion o dato del pack.
+	// Se devuelve al instalar para comprobar que es el mismo que se vio.
+	Seal string
 }
 
 func (s *stored) preview(token string) Preview {
@@ -97,12 +102,57 @@ func (s *stored) preview(token string) Preview {
 		Token: token, Format: s.format, Name: s.name, Version: s.version, Software: s.software, MCVersion: s.mc, Loader: s.loader,
 		Files: len(s.files), Size: s.extracted, ClientOnly: s.clientOnly, Scripts: append([]Script{}, s.scripts...),
 		Ignored: append([]string{}, s.ignored...), Manual: append([]content.ManualFile{}, s.manual...), Warnings: append([]string{}, s.warnings...),
+		Seal: s.seal(),
 	}
 	for _, f := range s.files {
 		p.Size += f.size
 	}
 	return p
 }
+
+// seal es el sello del pack: sus datos y, uno a uno, los archivos que descarga y los guiones que trae.
+func (s *stored) seal() string {
+	h := sha256.New()
+	put := func(parts ...any) { fmt.Fprintln(h, len(parts), fmt.Sprint(parts...)) }
+	put(s.format, s.name, s.version, s.software, s.mc, s.loader, s.source, s.project, s.versionID, s.extracted, s.clientOnly)
+	for _, f := range s.files {
+		put("file", f.path, f.url, f.algorithm, f.sum, f.size)
+	}
+	for _, m := range s.manual {
+		put("manual", m.Name, m.File, m.URL, m.SHA1)
+	}
+	for _, sc := range s.scripts {
+		put("script", sc.Path, sc.Size, sc.Truncated, sc.Keepable, sc.Text)
+	}
+	for _, name := range s.ignored {
+		put("ignored", name)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// Verify comprueba que el pack preparado con ese token es el que se vio, el del sello confirm.
+func (s *Service) Verify(token, confirm string) error {
+	p, err := s.Look(token)
+	if err != nil {
+		return err
+	}
+	if p.Seal != confirm {
+		return ErrChanged
+	}
+	return nil
+}
+
+// Discard olvida un pack que nadie va a instalar. Si está en uso, lo deja.
+func (s *Service) Discard(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if x, ok := s.packs[token]; ok && x.busy == 0 {
+		s.drop(token)
+	}
+}
+
+// ErrChanged es el error de confirmar un pack distinto del que se vio.
+var ErrChanged = fault.Conflict("el modpack cambió desde que lo viste: vuelve a mirarlo")
 
 // open abre la carpeta de los packs.
 func (s *Service) open() (*os.Root, error) { return os.OpenRoot(s.Dir) }

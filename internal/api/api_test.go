@@ -59,6 +59,8 @@ type harness struct {
 	// mc son las fuentes de Minecraft de mentira y javas, los Java que se encuentran.
 	mc    *mctest.Fake
 	javas []string
+	// dir es la carpeta de datos del servidor de prueba.
+	dir string
 	// port es el del último servidor de Minecraft creado con paper.
 	port int
 }
@@ -99,7 +101,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	exe, _ := os.Executable()
 	var logs safeBuffer
 	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := &harness{t: t, log: &logs, mc: mctest.New(t)}
+	h := &harness{t: t, log: &logs, mc: mctest.New(t), dir: dir}
 	installer := install.New(h.mc.Client(), "Colmena/prueba")
 	minecraft := server.New(server.Options{
 		DataDir: dir, UserAgent: "Colmena/prueba", Installer: installer, Isolator: iso, HTTP: h.mc.Client(),

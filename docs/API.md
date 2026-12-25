@@ -945,8 +945,8 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `POST /api/instances/{id}/content` | operator | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
 | `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator | `204`. `409` si otro lo necesita, salvo `force=true` |
 | `POST /api/instances/{id}/content/upload?force=&replace=` | operator | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
-| `POST /api/instances/{id}/content/update` | operator | `{ids?, dry_run?}` → **ContentUpdate**. Sin `ids`, todo |
-| `POST /api/instances/{id}/content/update-all` | operator | `{dry_run?}` → **ContentUpdate** |
+| `POST /api/instances/{id}/content/update` | operator | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
+| `POST /api/instances/{id}/content/update-all` | operator | `{dry_run?, confirm?}` → **ContentUpdate** |
 | `POST /api/instances/{id}/content/rollback` | operator | Deshace el último cambio. `{undone, items, undo}` |
 | `GET /api/instances/{id}/content/audit` | viewer | `{findings: [Finding]}`. No usa Internet |
 | `GET /api/settings/minecraft/curseforge` | admin | `{key_set}`. La clave nunca se devuelve |
@@ -996,6 +996,10 @@ el pedido; los demás, sus dependencias obligatorias. `optional` son las recomen
 **ContentUpdate**: lo de ContentChange y `{dry_run, updates: [{id, source, name, from, to, channel}], skipped: [{name, reason}], adds: [nombre]}`.
 Nunca pasa solo de una versión estable a una de prueba.
 
+**Sello del plan (`confirm`)**: la vista previa (`dry_run: true`) trae `confirm`, un sello de lo que se actualizaría. Al aplicar se puede mandar ese mismo `confirm`:
+el servidor recalcula el plan y, si ya no coincide (salió otra versión, cambió lo instalado), responde `409` `plan_changed` con `field: "confirm"` y no cambia nada;
+vuelve a pedir la vista previa. **`confirm` es opcional**: sin él se aplica como siempre, sin comprobar. Un sello que no vale queda en la auditoría como `content.update` fallida.
+
 **Finding**: `{id, severity, code, title, detail, fix, action?, items}`. `severity` es `bad` o `warn`; `items`, los archivos; `action`, el arreglo con
 un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplicate`, `client_only`, `missing_dependency`, `wrong_loader`,
 `wrong_version`, `incompatible`, `not_recognized`, `missing_file`, `changed_file`, `wrong_folder` o `manual_download`.
@@ -1013,6 +1017,9 @@ un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplica
 - `ignored` son archivos que un pack no puede traer: operadores, lista blanca, vetos, el propio servidor y lo de Colmena. De `server.properties` solo se toman
   los ajustes del mundo (vista, semilla, tipo de mundo…), nunca los de red, acceso ni administración.
 - `token` vale dos horas y se guardan los 5 últimos.
+- `confirm` es el sello del pack (cambia si cambia cualquier archivo, guion o dato). `install` acepta ese `confirm` (opcional): si el pack ya no es el que se vio
+  (p. ej. la tienda publicó otra versión entre la vista previa y la instalación) responde `409` `plan_changed` con `field: "confirm"` y no crea la instancia.
+  Queda en la auditoría como `modpack.install` fallida. Sin `confirm` se instala como siempre.
 
 `install` acepta `{token}` o `{source, id, version_id?}` y además `name?`, `variables` (con `eula_accepted: true` obligatorio), `ports?`, `limits?`, `restart?`,
 `autostart?`, `tags?` y `timezone?`, como `POST /api/instances`; `software`, `mc_version` y `loader_version` los pone el pack. La tarea `modpack.install` espera a que se
@@ -1267,7 +1274,7 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | Ruta | Rol | Cuerpo → respuesta |
 |---|---|---|
 | `GET /api/instances/{id}/minecraft/updates` | viewer | → `{"current", "updates"}` |
-| `POST /api/instances/{id}/minecraft/updates` | operator (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/updates` | operator (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | → `200` detalle de la actualización |
 | `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | → `202` tarea para deshacer la actualización |
 | `GET /api/instances/{id}/minecraft/staging` | viewer | → `{"copies", "copy_of", "max"}` |
@@ -1280,6 +1287,10 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | `GET /api/instances/{id}/minecraft/performance` | viewer | → `200` estado de rendimiento y spark |
 | `POST /api/instances/{id}/minecraft/performance/install` | operator | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `POST /api/instances/{id}/minecraft/performance/profile` | operator | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
+
+La vista previa de las acciones con `dry_run` trae también `confirm`, el sello del plan. En `POST …/updates` con `kind` `content` o `modpack`, mandar ese `confirm` al aplicar
+comprueba que el plan no cambió: si cambió, `409` `plan_changed` con `field: "confirm"` (queda como `minecraft.update.start` fallida en la auditoría). Es **opcional**: sin él se aplica sin comprobar.
+El sello no cuenta los riesgos (como quién esté jugando), solo lo que se cambia.
 
 Errores específicos (`409`): `risks_not_accepted` (faltan IDs en `accept`; incluye `risks` en el objeto `error`), `plan_changed` (la receta cambió desde la vista previa, requiere volver a confirmar con `confirm`) y `upload_notice` (falta `accept_upload: true` para subir el perfil). Al arrancar, Colmena recupera operaciones de `staging` y `updates` que un corte dejó a medias.
 

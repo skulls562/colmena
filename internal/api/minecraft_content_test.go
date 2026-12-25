@@ -72,6 +72,15 @@ func (h *harness) publishModrinth() {
 	h.mc.Set(modrinthAPI+"version/mainv1", []byte(main))
 }
 
+// expireStoreCache hace como si hubieran pasado los minutos que las tiendas guardan sus listas:
+// lo que se publique ahora se ve en la siguiente consulta.
+func (h *harness) expireStoreCache() {
+	h.t.Helper()
+	if err := os.RemoveAll(filepath.Join(h.dir, "cache")); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func (c *client) send(path, name string, body []byte) reply {
 	c.h.t.Helper()
 	var b bytes.Buffer
@@ -387,4 +396,142 @@ func TestCurseForgeKey(t *testing.T) {
 	}
 	adm.want(200, "PUT", path, `{"key":""}`)
 	status(false)
+}
+
+func TestContentUpdatePlanSeal(t *testing.T) {
+	h := setup(t, "")
+	h.publishModrinth()
+	adm := h.admin()
+	id := adm.minecraft()
+	op := h.member(adm, "opera", store.RoleOperator)
+	base := "/api/instances/" + id + "/content"
+
+	op.want(201, "POST", base, `{"source":"modrinth","content_id":"main"}`)
+
+	type updateResp struct {
+		Installed []itemView   `json:"installed"`
+		Updates   []updateView `json:"updates"`
+		DryRun    bool         `json:"dry_run"`
+		Confirm   string       `json:"confirm"`
+	}
+
+	var prev updateResp
+	op.want(200, "POST", base+"/update-all", `{"dry_run":true}`).into(t, &prev)
+	if !prev.DryRun || len(prev.Updates) != 1 || prev.Confirm == "" {
+		t.Fatalf("vista previa sin sello: %+v", prev)
+	}
+
+	var prevOne updateResp
+	op.want(200, "POST", base+"/update", `{"ids":["main"],"dry_run":true}`).into(t, &prevOne)
+	if prevOne.Confirm == "" || prevOne.Confirm != prev.Confirm {
+		t.Fatalf("sello distinto para el mismo plan: %q vs %q", prevOne.Confirm, prev.Confirm)
+	}
+
+	// Sello equivocado: 409 plan_changed y nada cambia.
+	r := op.want(409, "POST", base+"/update", `{"ids":["main"],"confirm":"000000000000000000000000"}`)
+	if r.code() != "plan_changed" || !strings.Contains(r.body, `"field":"confirm"`) {
+		t.Fatalf("esperaba 409 plan_changed con field=confirm: %s", r.body)
+	}
+
+	// Cambia la versión publicada entre la vista previa y la aplicación.
+	jar3 := pluginJar(t, "Main3")
+	url3 := "https://cdn.modrinth.com/data/mainv3.jar"
+	h.mc.Set(url3, jar3)
+	v3 := fmt.Sprintf(`{"id":"mainv3","project_id":"main","version_number":"3.0","version_type":"release","date_published":"2026-03-01T00:00:00Z","loaders":["paper"],"game_versions":["26.3"],"files":[{"hashes":{"sha512":%q},"url":%q,"filename":"Main-3.0.jar","primary":true,"size":%d}],"dependencies":[{"project_id":"lib","dependency_type":"required"}]}`, sha512Of(jar3), url3, len(jar3))
+	h.mc.Set(modrinthAPI+"version_files/update", []byte(`{"`+sha512Of(pluginJar(t, "Main"))+`":`+v3+`}`))
+	h.expireStoreCache()
+
+	r = op.want(409, "POST", base+"/update-all", fmt.Sprintf(`{"confirm":%q}`, prev.Confirm))
+	if r.code() != "plan_changed" || !strings.Contains(r.body, `"field":"confirm"`) {
+		t.Fatalf("plan cambiado debía dar 409 plan_changed: %s", r.body)
+	}
+
+	// Nueva vista previa → nuevo sello → aplicar con ese sello sí entra.
+	var prev2 updateResp
+	op.want(200, "POST", base+"/update-all", `{"dry_run":true}`).into(t, &prev2)
+	if prev2.Confirm == "" || prev2.Confirm == prev.Confirm {
+		t.Fatalf("el sello debía cambiar: antes=%q después=%q", prev.Confirm, prev2.Confirm)
+	}
+	var applied updateResp
+	op.want(200, "POST", base+"/update-all", fmt.Sprintf(`{"confirm":%q}`, prev2.Confirm)).into(t, &applied)
+	if len(applied.Installed) != 1 || applied.Installed[0].Version != "3.0" {
+		t.Fatalf("aplicación con sello válido falló: %+v", applied)
+	}
+}
+
+func TestModpackPlanSeal(t *testing.T) {
+	h := setup(t, "")
+	h.publishModrinth()
+	h.plantJava(25)
+	h.publishFabric()
+	adm := h.admin()
+
+	// 1) Subida directa de modpack: preview devuelve confirm, install valida si se envía.
+	var uploaded struct {
+		packView
+		Confirm string `json:"confirm"`
+	}
+	r := adm.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil))
+	if r.status != 201 {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	r.into(t, &uploaded)
+	if uploaded.Confirm == "" {
+		t.Fatalf("upload de modpack sin confirm: %s", r.body)
+	}
+
+	bad := adm.want(409, "POST", "/api/minecraft/modpacks/install",
+		fmt.Sprintf(`{"token":%q,"confirm":"000000000000000000000000","variables":{"eula_accepted":true,"ram_mb":1024}}`, uploaded.Token))
+	if bad.code() != "plan_changed" || !strings.Contains(bad.body, `"field":"confirm"`) {
+		t.Fatalf("esperaba 409 plan_changed: %s", bad.body)
+	}
+	if n := len(h.api.Manager.List()); n != 0 {
+		t.Fatalf("un sello inválido no debe crear instancia: %d", n)
+	}
+
+	// 2) Desde tienda: cambia el pack entre preview e install con source+id+confirm.
+	pack1 := h.modpack(nil)
+	url1 := "https://cdn.modrinth.com/data/p1.mrpack"
+	h.mc.Set(url1, pack1)
+	v1 := fmt.Sprintf(`{"id":"pv1","project_id":"p","version_number":"1.0","version_type":"release","date_published":"2026-01-01T00:00:00Z","loaders":["fabric"],"game_versions":["26.3"],"files":[{"hashes":{"sha512":%q},"url":%q,"filename":"p1.mrpack"}]}`, sha512Of(pack1), url1)
+	h.mc.Set(modrinthAPI+"project/p/version", []byte("["+v1+"]"))
+
+	var preview1 struct {
+		Token   string `json:"token"`
+		Confirm string `json:"confirm"`
+	}
+	adm.want(200, "POST", "/api/minecraft/modpacks/preview", `{"source":"modrinth","id":"p"}`).into(t, &preview1)
+	if preview1.Confirm == "" {
+		t.Fatalf("preview de modpack sin confirm")
+	}
+
+	// Cambia la versión del modpack en la tienda.
+	pack2 := h.modpack(map[string]string{
+		"modrinth.index.json": `{"formatVersion":1,"game":"minecraft","versionId":"2.0","name":"Mi pack","files":[],"dependencies":{"minecraft":"26.3","fabric-loader":"0.20.1"}}`,
+	})
+	url2 := "https://cdn.modrinth.com/data/p2.mrpack"
+	h.mc.Set(url2, pack2)
+	v2 := fmt.Sprintf(`{"id":"pv2","project_id":"p","version_number":"2.0","version_type":"release","date_published":"2026-02-01T00:00:00Z","loaders":["fabric"],"game_versions":["26.3"],"files":[{"hashes":{"sha512":%q},"url":%q,"filename":"p2.mrpack"}]}`, sha512Of(pack2), url2)
+	h.mc.Set(modrinthAPI+"project/p/version", []byte("["+v2+"]"))
+	h.expireStoreCache()
+
+	changed := adm.want(409, "POST", "/api/minecraft/modpacks/install",
+		fmt.Sprintf(`{"source":"modrinth","id":"p","confirm":%q,"variables":{"eula_accepted":true,"ram_mb":1024}}`, preview1.Confirm))
+	if changed.code() != "plan_changed" || !strings.Contains(changed.body, `"field":"confirm"`) {
+		t.Fatalf("modpack cambiado debía dar 409 plan_changed: %s", changed.body)
+	}
+	if n := len(h.api.Manager.List()); n != 0 {
+		t.Fatalf("un modpack cambiado no debe crear instancia: %d", n)
+	}
+
+	// Con el sello válido del token subido, sí instala.
+	var out struct {
+		Instance instance.View
+		Task     task.Task
+	}
+	adm.want(202, "POST", "/api/minecraft/modpacks/install",
+		fmt.Sprintf(`{"token":%q,"confirm":%q,"variables":{"eula_accepted":true,"ram_mb":1024}}`, uploaded.Token, uploaded.Confirm)).into(t, &out)
+	if done := adm.finished(out.Instance.ID, out.Task.ID); done.Status != task.Done {
+		t.Fatalf("instalación con sello válido falló: %+v", done)
+	}
 }

@@ -434,23 +434,25 @@ func (s *Server) removeContent(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) updateContent(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		IDs    []string `json:"ids"`
-		DryRun bool     `json:"dry_run"`
+		IDs     []string `json:"ids"`
+		DryRun  bool     `json:"dry_run"`
+		Confirm string   `json:"confirm"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	return s.updateItems(w, r, in.IDs, in.DryRun)
+	return s.updateItems(w, r, in.IDs, in.DryRun, in.Confirm)
 }
 
 func (s *Server) updateAllContent(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		DryRun bool `json:"dry_run"`
+		DryRun  bool   `json:"dry_run"`
+		Confirm string `json:"confirm"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	return s.updateItems(w, r, nil, in.DryRun)
+	return s.updateItems(w, r, nil, in.DryRun, in.Confirm)
 }
 
 type updateView struct {
@@ -462,9 +464,16 @@ type updateView struct {
 	Channel content.Channel `json:"channel"`
 }
 
-func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []string, dry bool) error {
+// updateItems enseña (dry) o aplica una actualización de plugins o mods. confirm es el sello de la
+// vista previa: si llega, se aplica solo si el plan de ahora es el mismo; vacío no se comprueba.
+func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []string, dry bool, confirm string) error {
 	var out content.UpdateResult
 	var err error
+	if !dry && confirm != "" {
+		if err := s.confirmUpdate(w, r, ids, confirm); err != nil {
+			return err
+		}
+	}
 	if dry { // solo mira: no hace falta reservar la instancia
 		inst, _, merr := s.minecraft(r)
 		if merr != nil {
@@ -496,7 +505,12 @@ func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []strin
 		Skipped []skipped    `json:"skipped"`
 		// Adds son dependencias nuevas que traen las actualizaciones.
 		Adds []string `json:"adds"`
-	}{viewChange(out.Result), dry, []updateView{}, []skipped{}, append([]string{}, out.Adds...)}
+		// Confirm es el sello del plan, para aplicarlo después; solo en la vista previa.
+		Confirm string `json:"confirm,omitempty"`
+	}{viewChange(out.Result), dry, []updateView{}, []skipped{}, append([]string{}, out.Adds...), ""}
+	if dry {
+		view.Confirm = sealUpdates(out)
+	}
 	for _, u := range out.Updates {
 		view.Updates = append(view.Updates, updateView{u.Item.ID, u.Item.Source, u.Item.Name, u.Item.Version, u.To.Number, u.To.Channel})
 	}
@@ -504,6 +518,25 @@ func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []strin
 		view.Skipped = append(view.Skipped, skipped(x))
 	}
 	s.writeJSON(w, http.StatusOK, view)
+	return nil
+}
+
+// confirmUpdate recalcula el plan y lo compara con el sello que vio el cliente. Un sello que ya no
+// vale se anota en la auditoría, porque es un cambio que no se aplicó.
+func (s *Server) confirmUpdate(w http.ResponseWriter, r *http.Request, ids []string, confirm string) error {
+	inst, _, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	patient(w, contentTimeout)
+	now, err := s.Library.Content.Update(r.Context(), content.Place{Dir: inst.Dir()}, ids, true, nil)
+	if err != nil {
+		return contentError(err)
+	}
+	if err := checkSeal(confirm, sealUpdates(now)); err != nil {
+		s.audited(r, "content.update", inst.ID(), shorten(strings.Join(ids, ", ")), err)
+		return err
+	}
 	return nil
 }
 

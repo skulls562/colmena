@@ -597,3 +597,37 @@ func (f *fixture) expireAll() {
 	defer f.mu.Unlock()
 	clear(f.packs)
 }
+
+func TestSealFollowsThePack(t *testing.T) {
+	f := setup(t)
+	f.serve("fabric", "26.3")
+	same := func() []entry {
+		return []entry{e(modrinthIndex, index(f.mod("a.jar", "uno"))), e("overrides/ok.sh", "echo hola")}
+	}
+	a, err := f.receive(same()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.receive(same()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.receive(e(modrinthIndex, index(f.mod("a.jar", "uno"))), e("overrides/ok.sh", "echo otra cosa"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Seal == "" || a.Seal != b.Seal || a.Token == b.Token || a.Seal == other.Seal {
+		t.Errorf("sellos: %q %q %q", a.Seal, b.Seal, other.Seal)
+	}
+	if err := f.Verify(a.Token, a.Seal); err != nil {
+		t.Errorf("el sello propio debe valer: %v", err)
+	}
+	if err := f.Verify(a.Token, other.Seal); !errors.Is(err, ErrChanged) {
+		t.Errorf("un sello ajeno debe dar ErrChanged: %v", err)
+	}
+	f.Discard(b.Token)
+	if _, err := f.Look(b.Token); err == nil {
+		t.Error("Discard debía olvidar el pack")
+	}
+	f.expireAll()
+}

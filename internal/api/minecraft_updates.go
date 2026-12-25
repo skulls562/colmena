@@ -116,7 +116,12 @@ func (h howInput) options(r *http.Request) (updates.RunOptions, error) {
 func (s *Server) carryPlan(w http.ResponseWriter, r *http.Request, inst *instance.Instance, plan *updates.Plan, how howInput) error {
 	if how.DryRun {
 		defer plan.Finish()
-		s.writeJSON(w, http.StatusOK, s.upkeep.updates.Complete(inst, plan).Preview)
+		preview := s.upkeep.updates.Complete(inst, plan).Preview
+		s.writeJSON(w, http.StatusOK, struct {
+			updates.Preview
+			// Confirm es el sello del plan, para aplicarlo después.
+			Confirm string `json:"confirm"`
+		}{preview, sealPreview(plan.Preview)})
 		return nil
 	}
 	o, err := how.options(r)
@@ -186,7 +191,9 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in struct {
 		howInput
-		Kind updates.Kind `json:"kind"`
+		// Confirm es el sello de la vista previa de content o modpack; si llega, se aplica solo si el plan sigue igual.
+		Confirm string       `json:"confirm"`
+		Kind    updates.Kind `json:"kind"`
 		// IDs son para content; MCVersion, Loader y RemoveStuck, para server; lo demás, para modpack.
 		IDs         []string `json:"ids"`
 		MCVersion   string   `json:"mc_version"`
@@ -218,6 +225,13 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return upkeepError(err)
+	}
+	if !in.DryRun && (in.Kind == updates.Content || in.Kind == updates.Modpack) {
+		if err := checkSeal(in.Confirm, sealPreview(plan.Preview)); err != nil {
+			plan.Finish()
+			s.audited(r, "minecraft.update.start", inst.ID(), shorten(plan.Title), err)
+			return err
+		}
 	}
 	return s.carryPlan(w, r, inst, plan, in.howInput)
 }

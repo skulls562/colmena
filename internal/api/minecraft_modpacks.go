@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -88,12 +89,14 @@ type packView struct {
 	Warnings   []string             `json:"warnings"`
 	// RecommendedRAM es la memoria sugerida en este equipo.
 	RecommendedRAM int `json:"recommended_ram_mb"`
+	// Confirm es el sello del pack: devolverlo al instalar comprueba que es el mismo que se vio.
+	Confirm string `json:"confirm"`
 }
 
 func viewPack(p modpack.Preview) packView {
 	return packView{
 		p.Token, p.Format, p.Name, p.Version, p.Software, p.MCVersion, p.Loader, p.Files, p.Size, p.ClientOnly, p.Scripts, p.Ignored, p.Manual, p.Warnings,
-		java.Suggest(true, isolate.TotalRAMMB()),
+		java.Suggest(true, isolate.TotalRAMMB()), p.Seal,
 	}
 }
 
@@ -144,6 +147,8 @@ type modpackInput struct {
 	MCVersion     string   `json:"mc_version"`
 	LoaderVersion string   `json:"loader_version"`
 	KeepScripts   []string `json:"keep_scripts"`
+	// Confirm es el sello que dio la vista previa; si llega, se instala solo si el pack sigue siendo ese.
+	Confirm string `json:"confirm"`
 
 	// Lo demás es como en POST /api/instances.
 	Name      *string           `json:"name"`
@@ -176,6 +181,15 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 			return contentError(err)
 		}
 		in.Token = p.Token
+		if err := s.sealModpack(r, in, p.Seal); err != nil {
+			s.Library.Modpacks.Discard(p.Token)
+			return err
+		}
+	} else if in.Confirm != "" {
+		if err := s.Library.Modpacks.Verify(in.Token, in.Confirm); err != nil {
+			s.audited(r, "modpack.install", "", shorten("sello del modpack"), asPlanChanged(err))
+			return asPlanChanged(err)
+		}
 	}
 	plan, err := s.Library.Modpacks.Prepare(in.Token, modpack.Choice{Software: in.Software, MCVersion: in.MCVersion, Loader: in.LoaderVersion, KeepScripts: in.KeepScripts})
 	if err != nil {
@@ -189,6 +203,23 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Location", "/api/instances/"+view.ID)
 	s.writeJSON(w, http.StatusAccepted, map[string]any{"instance": visible(r, view), "task": t})
 	return nil
+}
+
+// sealModpack compara el sello recibido con el del pack recién descargado.
+func (s *Server) sealModpack(r *http.Request, in modpackInput, now string) error {
+	err := checkSeal(in.Confirm, now)
+	if err != nil {
+		s.audited(r, "modpack.install", "", shorten(in.ID+" sello del modpack"), err)
+	}
+	return err
+}
+
+// asPlanChanged convierte el pack distinto en el 409 plan_changed; lo demás pasa igual.
+func asPlanChanged(err error) error {
+	if errors.Is(err, modpack.ErrChanged) {
+		return errPlanChanged
+	}
+	return err
 }
 
 // startModpack crea la instancia y su tarea. Si da error, plan sigue siendo de quien llama.

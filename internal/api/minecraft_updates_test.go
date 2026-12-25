@@ -703,3 +703,59 @@ func TestUpkeepDoubleAndConcurrentRevert(t *testing.T) {
 		release()
 	})
 }
+
+func TestUpkeepUpdatePlanSeal(t *testing.T) {
+	h := setupUpkeep(t)
+	h.publishUpkeepModrinth()
+	h.publishFabric()
+	adm := h.admin()
+	id := adm.minecraft()
+	base := "/api/instances/" + id + "/minecraft"
+
+	adm.want(201, "POST", "/api/instances/"+id+"/content", `{"source":"modrinth","content_id":"main","version_id":"mainv1"}`)
+
+	var prev struct {
+		updates.Preview
+		Confirm string `json:"confirm"`
+	}
+	adm.want(200, "POST", base+"/updates", `{"kind":"content","dry_run":true}`).into(t, &prev)
+	if prev.Confirm == "" {
+		t.Fatalf("preview de updates sin confirm: %+v", prev)
+	}
+
+	bad := adm.want(409, "POST", base+"/updates", `{"kind":"content","confirm":"000000000000000000000000"}`)
+	if bad.code() != "plan_changed" || !strings.Contains(bad.body, `"field":"confirm"`) {
+		t.Fatalf("esperaba 409 plan_changed: %s", bad.body)
+	}
+
+	var started struct {
+		Update updates.Update `json:"update"`
+		Task   task.Task      `json:"task"`
+	}
+	adm.want(202, "POST", base+"/updates", fmt.Sprintf(`{"kind":"content","confirm":%q}`, prev.Confirm)).into(t, &started)
+	if tk := adm.finished(id, started.Task.ID); tk.Status != task.Done {
+		t.Fatalf("actualización con sello válido falló: %+v", tk)
+	}
+
+	// También para kind=modpack.
+	fabID := adm.fabric()
+	fabBase := "/api/instances/" + fabID + "/minecraft"
+	var pack packView
+	if r := adm.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil)); r.status != 201 {
+		t.Fatalf("upload modpack: %d %s", r.status, r.body)
+	} else {
+		r.into(t, &pack)
+	}
+	var mpPrev struct {
+		updates.Preview
+		Confirm string `json:"confirm"`
+	}
+	adm.want(200, "POST", fabBase+"/updates", fmt.Sprintf(`{"kind":"modpack","token":%q,"dry_run":true}`, pack.Token)).into(t, &mpPrev)
+	if mpPrev.Confirm == "" {
+		t.Fatalf("preview de modpack update sin confirm: %+v", mpPrev)
+	}
+	badMP := adm.want(409, "POST", fabBase+"/updates", fmt.Sprintf(`{"kind":"modpack","token":%q,"confirm":"000000000000000000000000"}`, pack.Token))
+	if badMP.code() != "plan_changed" || !strings.Contains(badMP.body, `"field":"confirm"`) {
+		t.Fatalf("esperaba 409 plan_changed para modpack update: %s", badMP.body)
+	}
+}
