@@ -9,7 +9,9 @@ import (
 	"path"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
+	"github.com/skulls562/colmena/internal/archive"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/mc/content"
@@ -46,8 +48,34 @@ func (s *Service) Check(ctx context.Context, root *os.Root, wanted string, r Res
 	if !w.Exists {
 		return fault.Conflict("ese mundo todavía no se ha creado: se generará al encender el servidor")
 	}
-	if r.Dimension != "" && len(existing(root, dimensionPaths(w.Name, r.Dimension))) == 0 {
-		return fault.NotFound("ese mundo no tiene esa dimensión")
+	gone := parts(root, w.Name)
+	if r.Dimension != "" {
+		gone = existing(root, dimensionPaths(w.Name, r.Dimension))
+		if len(gone) == 0 {
+			return fault.NotFound("ese mundo no tiene esa dimensión")
+		}
+	}
+	return checkDeletable(ctx, root, gone)
+}
+
+// checkDeletable comprueba que las carpetas que se van a borrar no contengan enlaces, archivos
+// especiales ni nombres no UTF-8: la copia previa los omite (internal/backup/create.go).
+func checkDeletable(ctx context.Context, root *os.Root, dirs []string) error {
+	for _, dir := range dirs {
+		err := archive.Walk(ctx, root, dir, checkEntry)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return files.Explain(err)
+		}
+	}
+	return nil
+}
+
+func checkEntry(full string, info fs.FileInfo) error {
+	if !utf8.ValidString(full) {
+		return fault.Conflict("el mundo contiene nombres no válidos (no UTF-8) que la copia de seguridad omite; revísalo antes de borrarlo")
+	}
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return fault.Conflict("el mundo contiene enlaces o archivos especiales que la copia de seguridad omite; quítalos antes de borrarlo")
 	}
 	return nil
 }

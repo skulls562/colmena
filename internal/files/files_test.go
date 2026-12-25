@@ -394,6 +394,9 @@ func TestShortNamesOfThePrivateFolder(t *testing.T) {
 	if info, err := f.root.Stat("COLMEN~1"); err != nil || !info.IsDir() {
 		t.Skip("este disco no crea nombres cortos")
 	}
+	if !IsPrivateAlias(f.root, "COLMEN~1") || IsPrivateAlias(f.root, "config") {
+		t.Error("IsPrivateAlias no reconoció el alias corto")
+	}
 	for op, err := range every(f, "COLMEN~1/tmp") {
 		if err == nil {
 			t.Errorf("%s entró por el nombre corto", op)

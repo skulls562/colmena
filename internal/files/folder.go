@@ -75,19 +75,19 @@ func (f *Folder) clean(field, p string) (string, error) {
 		return "", fault.Invalid(field, "%v", err)
 	}
 	first, _, _ := strings.Cut(name, "/")
-	if strings.EqualFold(first, Private) || f.isPrivateAlias(first) {
+	if strings.EqualFold(first, Private) || IsPrivateAlias(f.root, first) {
 		return "", fault.Invalid(field, "la carpeta %s es de uso interno", Private)
 	}
 	return name, nil
 }
 
-// isPrivateAlias detecta el nombre corto que Windows inventa para la carpeta (COLMEN~1).
-func (f *Folder) isPrivateAlias(first string) bool {
-	if runtime.GOOS != "windows" || !strings.Contains(first, "~") {
+// IsPrivateAlias detecta el nombre corto que Windows inventa para la carpeta interna (COLMEN~1).
+func IsPrivateAlias(root *os.Root, first string) bool {
+	if runtime.GOOS != "windows" || root == nil || !strings.Contains(first, "~") {
 		return false
 	}
-	a, err1 := f.root.Stat(first)
-	b, err2 := f.root.Stat(Private)
+	a, err1 := root.Stat(first)
+	b, err2 := root.Stat(Private)
 	return err1 == nil && err2 == nil && os.SameFile(a, b)
 }
 

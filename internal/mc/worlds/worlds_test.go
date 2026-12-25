@@ -12,8 +12,10 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -699,5 +701,125 @@ func TestDescribeTextIsBounded(t *testing.T) {
 	}
 	if got := describeText([]byte(`"` + strings.Repeat("ñ", 5000) + `\n\u202e"`)); len([]rune(got)) != maxPackText {
 		t.Errorf("%d", len([]rune(got)))
+	}
+}
+
+// makeLink crea un enlace a carpeta (unión en Windows, enlace simbólico en Unix).
+func makeLink(t *testing.T, target, name string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		must(t, os.Symlink(target, name))
+		return
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", name, target).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// ---- seguridad y casos límite (1-3) ----
+
+func TestReservedAndHiddenFoldersIgnored(t *testing.T) {
+	lvl := levelDat("1.21.11")
+	f := setup(t, map[string]string{
+		"world/level.dat":   lvl,
+		"cache/level.dat":   lvl,
+		"LOGS/level.dat":    lvl,
+		".fabric/level.dat": lvl,
+		".oculto/level.dat": lvl,
+	})
+	if got := names(f.list()); got != "world" {
+		t.Fatalf("listó carpetas reservadas u ocultas: %q", got)
+	}
+	for _, bad := range []string{"cache", "LOGS", ".fabric", ".oculto"} {
+		wantKind(t, f.s.Reset(ctx, f.root, "", Reset{World: bad}), fault.KindNotFound, "no existe")
+		if _, err := os.Stat(filepath.Join(f.dir, bad, "level.dat")); err != nil {
+			t.Errorf("%s se borró pese a estar reservada u oculta", bad)
+		}
+	}
+	// También si alguien edita server.properties para apuntar a una oculta o reservada.
+	for _, bad := range []string{".fabric", "CACHE"} {
+		f := setup(t, map[string]string{
+			"server.properties": "level-name=" + bad + "\n",
+			bad + "/level.dat":  lvl,
+			"otro/level.dat":    lvl,
+		})
+		if l := f.list(); names(l) != "otro" || l.Worlds[0].Active {
+			t.Errorf("%q: %s", bad, names(l))
+		}
+	}
+}
+
+func TestResetAndPlaceRejectLinksInWorld(t *testing.T) {
+	f := setup(t, oldPaper())
+	outside := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(outside, "dato.txt"), []byte("valioso"), 0o600))
+	makeLink(t, outside, filepath.Join(f.dir, "world", "extra"))
+
+	wantKind(t, f.s.Check(ctx, f.root, "", Reset{World: "world"}), fault.KindConflict, "enlaces")
+	wantKind(t, f.s.Reset(ctx, f.root, "", Reset{World: "world"}), fault.KindConflict, "enlaces")
+	if _, err := os.Stat(filepath.Join(f.dir, "world", "level.dat")); err != nil {
+		t.Fatal("se borró el mundo pese a tener enlaces que la copia omite")
+	}
+
+	data := zipOf(t, map[string]string{"level.dat": levelDat("1.21.11"), "region/a": "1"})
+	_, _, err := f.upload(data, Target{Replace: true})
+	wantKind(t, err, fault.KindConflict, "enlaces")
+	if _, err := os.Stat(filepath.Join(f.dir, "world", "region", "r.0.0.mca")); err != nil {
+		t.Fatal("Place sustituyó un mundo con enlaces que la copia omite")
+	}
+
+	// También rechaza nombres que no son UTF-8 válido.
+	info, err := f.root.Lstat("world/level.dat")
+	must(t, err)
+	wantKind(t, checkEntry("world/\xff\xfe", info), fault.KindConflict, "no UTF-8")
+}
+
+func TestShortAliasOfPrivateFolder(t *testing.T) {
+	f := setup(t, map[string]string{
+		"server.properties": "level-name=COLMEN~1\n",
+		".colmena/level.dat": levelDat("1.21.11"),
+		"otro/level.dat":    levelDat("1.21.11"),
+	})
+	if info, err := f.root.Stat("COLMEN~1"); err != nil || !info.IsDir() {
+		t.Skip("este disco no crea nombres cortos 8.3")
+	}
+	if l := f.list(); names(l) != "otro" || l.Worlds[0].Active {
+		t.Fatalf("COLMEN~1 se trató como mundo: %s", names(l))
+	}
+	if err := f.s.Reset(ctx, f.root, "", Reset{World: "COLMEN~1"}); err == nil {
+		t.Error("Reset aceptó COLMEN~1")
+	}
+	if v := VersionOf(f.root, "COLMEN~1"); v != "" {
+		t.Errorf("VersionOf leyó COLMEN~1: %q", v)
+	}
+	if _, err := f.s.Resolve(f.root, Target{Name: "COLMEN~1"}); !fault.Is(err, fault.KindInvalid) {
+		t.Errorf("Resolve aceptó COLMEN~1: %v", err)
+	}
+}
+
+func TestUpperCaseDimensionSuffixes(t *testing.T) {
+	lvl := levelDat("1.21.11")
+	f := setup(t, map[string]string{
+		"world/level.dat":         lvl,
+		"world_NETHER/level.dat":  lvl,
+		"world_THE_END/level.dat": lvl,
+	})
+	if got := names(f.list()); got != "world" {
+		t.Fatalf("sufijos en mayúsculas aparecieron como mundos aparte: %q", got)
+	}
+	for _, bad := range []string{"x_NETHER", "x_The_End", "x_THE_END"} {
+		wantKind(t, func() error { _, err := f.s.Resolve(f.root, Target{Name: bad}); return err }(), fault.KindInvalid, "usa el servidor")
+	}
+	// Subir un archivo con carpetas en mayúsculas también debe reconocerlas como un solo mundo.
+	other := setup(t, nil)
+	data := zipOf(t, map[string]string{
+		"w/level.dat":         lvl,
+		"w_NETHER/level.dat":  lvl,
+		"w_NETHER/DIM-1/a":    "1",
+		"w_THE_END/level.dat": lvl,
+		"w_THE_END/DIM1/a":    "1",
+	})
+	if name, _, err := other.upload(data, Target{Name: "nuevo"}); err != nil || name != "nuevo" {
+		t.Errorf("upload con sufijos en mayúsculas: %q %v", name, err)
 	}
 }

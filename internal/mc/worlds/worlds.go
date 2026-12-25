@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -117,12 +118,12 @@ func (s *Service) List(ctx context.Context, root *os.Root, wanted string) (Listi
 	if err != nil {
 		return Listing{}, files.Explain(err)
 	}
-	active, valid := activeName(file)
+	active, valid := activeName(root, file)
 	if valid && !slices.Contains(names, active) {
 		names = append(names, active)
 	}
 	for _, name := range names {
-		if base := baseOf(name); base != "" && slices.Contains(names, base) {
+		if base := baseOf(name); base != "" && hasFolder(names, base) {
 			continue // es el Nether o el End de otro
 		}
 		if len(out.Worlds) >= maxWorlds {
@@ -163,22 +164,33 @@ func (s *Service) Find(ctx context.Context, root *os.Root, wanted, name string) 
 
 // activeName es el mundo que abre el servidor. No vale si el nombre lleva a otra parte: con un
 // server.properties editado a mano podría ser cualquier cosa.
-func activeName(f props.File) (string, bool) {
+func activeName(root *os.Root, f props.File) (string, bool) {
 	name := server.LevelName(f)
-	return name, folderName(name) && !slices.Contains(reserved, strings.ToLower(name))
+	return name, folderName(root, name) && !isReserved(name)
+}
+
+func isReserved(name string) bool {
+	return slices.Contains(reserved, strings.ToLower(name))
+}
+
+func hasFolder(names []string, target string) bool {
+	if slices.Contains(names, target) {
+		return true
+	}
+	return runtime.GOOS == "windows" && slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, target) })
 }
 
 // folderName indica si un nombre es el de una carpeta de primer nivel en la que puede haber un mundo.
-func folderName(name string) bool {
+func folderName(root *os.Root, name string) bool {
 	clean, err := safepath.Clean(name)
-	return err == nil && clean == name && name != "." && !strings.Contains(name, "/") && !strings.EqualFold(name, files.Private)
+	return err == nil && clean == name && !strings.HasPrefix(name, ".") && !strings.Contains(name, "/") && !strings.EqualFold(name, files.Private) && !files.IsPrivateAlias(root, name)
 }
 
 // baseOf quita el sufijo de una carpeta aparte de Paper; vacío si no lo lleva.
 func baseOf(name string) string {
 	for _, suffix := range []string{netherSuffix, endSuffix} {
-		if base, ok := strings.CutSuffix(name, suffix); ok && base != "" {
-			return base
+		if len(name) > len(suffix) && strings.EqualFold(name[len(name)-len(suffix):], suffix) {
+			return name[:len(name)-len(suffix)]
 		}
 	}
 	return ""
@@ -192,7 +204,7 @@ func folders(root *os.Root) ([]string, error) {
 	}
 	var out []string
 	for _, item := range items {
-		if item.IsDir() && folderName(item.Name()) && isFile(root, path.Join(item.Name(), levelFile)) {
+		if item.IsDir() && folderName(root, item.Name()) && !isReserved(item.Name()) && isFile(root, path.Join(item.Name(), levelFile)) {
 			out = append(out, item.Name())
 		}
 	}
@@ -285,7 +297,7 @@ var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z ._-]{0,39}$`)
 // VersionOf es la versión de Minecraft con la que se guardó por última vez un mundo, vacía si no hay
 // mundo o no se sabe (antes de la 1.9 no se anotaba).
 func VersionOf(root *os.Root, name string) string {
-	if !folderName(name) {
+	if !folderName(root, name) || isReserved(name) {
 		return ""
 	}
 	l, _ := readLevel(root, path.Join(name, levelFile))
@@ -375,10 +387,10 @@ var (
 // dimensionOf dice a qué dimensión pertenece rel, una ruta dentro de la carpeta dir del mundo name.
 // Vacío es que a ninguna en particular, que cuenta como el mundo normal.
 func dimensionOf(name, dir, rel string) string {
-	switch dir {
-	case name + netherSuffix:
+	switch {
+	case strings.EqualFold(dir, name+netherSuffix):
 		return Nether
-	case name + endSuffix:
+	case strings.EqualFold(dir, name+endSuffix):
 		return End
 	}
 	segments := strings.SplitN(rel, "/", 4)

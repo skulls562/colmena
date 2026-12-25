@@ -117,21 +117,28 @@ func (s *Service) Resolve(root *os.Root, t Target) (string, error) {
 	}
 	name := cmp.Or(t.Name, server.LevelName(file))
 	switch {
-	case !folderName(name) || len(name) > 64 || strings.HasPrefix(name, "."):
+	case !folderName(root, name) || len(name) > 64 || strings.HasPrefix(name, "."):
 		return "", fault.Invalid("name", "el nombre debe ser el de una carpeta normal, sin rutas y de hasta 64 letras")
-	case baseOf(name) != "" || slices.Contains(reserved, strings.ToLower(name)):
+	case baseOf(name) != "" || isReserved(name):
 		return "", fault.Invalid("name", "ese nombre lo usa el servidor para otra cosa; elige otro")
 	}
+	existing := parts(root, name)
 	if t.Replace {
 		if others := foreign(root, name); others != "" {
 			return "", fault.Conflict("ya hay una carpeta «%s» que no es un mundo; elige otro nombre", others)
 		}
+		if err := checkDeletable(context.Background(), root, existing); err != nil {
+			return "", err
+		}
 		return name, nil
 	}
-	for _, dir := range parts(root, name) {
+	for _, dir := range existing {
 		if dir != name || !onlyPacks(root, name) {
 			return "", &fault.Error{Kind: fault.KindConflict, Field: "replace", Message: "ya hay un mundo «" + name + "»; confirma que quieres sustituirlo (antes se hace una copia)"}
 		}
+	}
+	if err := checkDeletable(context.Background(), root, existing); err != nil {
+		return "", err
 	}
 	return name, nil
 }
@@ -274,12 +281,22 @@ func locate(levels []string) (found, error) {
 		least = min(least, depth(dir))
 	}
 	var mains []string
-	has := func(dir string) bool { return slices.Contains(levels, dir) }
+	find := func(dir string) string {
+		if slices.Contains(levels, dir) {
+			return dir
+		}
+		for _, candidate := range levels {
+			if strings.EqualFold(candidate, dir) {
+				return candidate
+			}
+		}
+		return ""
+	}
 	for _, dir := range levels {
 		if depth(dir) != least {
 			continue
 		}
-		if base := baseOf(path.Base(dir)); base == "" || !has(path.Join(path.Dir(dir), base)) {
+		if base := baseOf(path.Base(dir)); base == "" || find(path.Join(path.Dir(dir), base)) == "" {
 			mains = append(mains, dir)
 		}
 	}
@@ -291,12 +308,8 @@ func locate(levels []string) (found, error) {
 	}
 	f := found{main: mains[0]}
 	if f.main != "." {
-		if has(f.main + netherSuffix) {
-			f.nether = f.main + netherSuffix
-		}
-		if has(f.main + endSuffix) {
-			f.end = f.main + endSuffix
-		}
+		f.nether = find(f.main + netherSuffix)
+		f.end = find(f.main + endSuffix)
 	}
 	return f, nil
 }
