@@ -8,6 +8,9 @@ versiones.
 Al publicar una versión, la sección `## [Sin publicar]
 
 ### Corregido
+- **Modpacks: solo lo del servidor.** Los mods que son solo de cliente ya no se instalan ni se piden a mano; antes podían tumbar el servidor («invalid dist DEDICATED_SERVER»). Uno que otro necesita en el servidor sí se conserva. La vista previa los separa (cliente y servidor, solo servidor, solo cliente, sin dato) y la revisión guarda la lista de lo que se dejó fuera y por qué.
+- **Modpacks de CurseForge:** si el autor publica un paquete para servidores, se usa ese; si no se puede, se sigue con el normal y se avisa.
+- **Alerta de mod de cliente:** dice qué mod es, si el registro lo nombra, y lleva a la revisión.
 - **Crear con modpack:** el asistente solo buscaba en Modrinth; ahora se elige Modrinth o CurseForge (con aviso y enlace si falta tu clave) y se ven las descargas manuales del pack.
 - **Puerto al crear:** ya no se propone uno que esté usando otro programa del equipo (nueva ruta `GET /api/minecraft/ports/suggest`, solo administrador).
 - **Crear servidor:** «Con túnel» decía «próximamente»; ahora dice que se configura después en «Red y túnel».

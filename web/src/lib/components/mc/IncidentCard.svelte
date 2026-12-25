@@ -104,6 +104,7 @@
 			</details>
 		{/if}
 		<span class="acts">
+			{#if incident.rule === 'client_mod'}<a class="btn sm" href="?tab=contenido&vista=revision" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.pk.openAudit')}</a>{/if}
 			{#if can.operate}<a class="btn sm ghost" href="?tab=asistente&incidente={incident.id}" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.as.askAbout')}</a>{/if}
 			{#if can.operate}<button class="btn sm ghost" disabled={dismissing} onclick={dismiss}>{t('mc.inc.dismiss')}</button>{/if}
 		</span>

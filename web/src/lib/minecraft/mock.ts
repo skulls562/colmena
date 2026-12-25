@@ -236,7 +236,7 @@ export function handleMinecraft(c: Ctx): Response | null {
 	const denied = () => c.fail(403, 'forbidden', 'tu rol solo puede mirar');
 
 	if (area === 'content') {
-		if (rest === '' && method === 'GET') return c.json(200, { items: s.content, undo: null, offline: false });
+		if (rest === '' && method === 'GET') return c.json(200, { items: s.content, undo: null, offline: false, left_out: inst.mockLeftOut ?? [] });
 		if (rest === 'audit' && method === 'GET') return c.json(200, { findings: mockAudit(inst) });
 		if (!operate) return denied();
 		if (rest === 'rollback' && method === 'POST') return c.fail(409, 'conflict', 'no hay nada que deshacer');

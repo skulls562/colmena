@@ -7,6 +7,7 @@ import mcE from './en.mcE';
 import misc from './en.misc';
 import pwa from './en.pwa';
 import seal from './en.seal';
+import packs from './en.packs';
 
 // Inglés completo: mismas claves y marcadores {x} que es.ts (lo comprueba tests/i18n-en.test.ts).
 // Se reparte en fragmentos para que ningún archivo pase de ~400 líneas.
@@ -18,6 +19,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...mcE,
 	...pwa,
 	...seal,
+	...packs,
 	...misc
 };
 export default en;

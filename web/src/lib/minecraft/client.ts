@@ -40,8 +40,8 @@ const inst = (id: string) => `/api/instances/${enc(id)}/minecraft`;
 const acc = (id: string) => `/api/instances/${enc(id)}/access`;
 /** `{items, undo}` (o el arreglo suelto); `rollback` responde con `items` y `undo` también. */
 const asList = (v: unknown): ContentList => {
-	const o = (v ?? {}) as { items?: unknown; undo?: ContentList['undo']; offline?: boolean };
-	return { items: arr<ContentItem>(v, 'items'), undo: Array.isArray(v) ? null : (o.undo ?? null), offline: Array.isArray(v) ? undefined : o.offline };
+	const o = (v ?? {}) as { items?: unknown; undo?: ContentList['undo']; offline?: boolean; left_out?: ContentList['left_out'] };
+	return { items: arr<ContentItem>(v, 'items'), undo: Array.isArray(v) ? null : (o.undo ?? null), offline: Array.isArray(v) ? undefined : o.offline, ...(Array.isArray(o.left_out) ? { left_out: o.left_out } : {}) };
 };
 const asChange = (v: unknown): ContentInstallResult => {
 	const o = (v ?? {}) as Partial<ContentInstallResult>;

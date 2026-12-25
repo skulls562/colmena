@@ -8,6 +8,7 @@
 	import { Cooldown } from '#lib/cooldown.svelte.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import ComingSoon from '#lib/components/ComingSoon.svelte';
+	import ModReasons from '#lib/components/mc/ModReasons.svelte';
 	import PlanHelper from '#lib/components/mc/PlanHelper.svelte';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -39,6 +40,7 @@
 	} from '#lib/minecraft/create.ts';
 	import { planCreateBody, safeHref, wizardFromPlan } from '#lib/minecraft/assistant.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
+	import { packGroups } from '#lib/minecraft/packmods.ts';
 	import type { McCreateKind, McSoftware, McVersion, ModpackHit, ModpackPreview, ModpackSource, PlanDraft } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, instances, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance, Task } from '#lib/types.ts';
@@ -70,6 +72,8 @@
 	const TYPING_PAUSE_MS = 450;
 	/** Lo que el servidor leyó del paquete elegido (nada se instala todavía). */
 	let preview = $state<ModpackPreview | null>(null);
+	const packMods = $derived(packGroups(preview?.mods));
+	const serverMods = $derived(packMods.reduce((n, g) => n + (g.group === 'client' ? 0 : g.mods.length), 0));
 	let previewing = $state(false);
 	let previewError = $state<string | null>(null);
 	let softwareError = $state<string | null>(null);
@@ -620,7 +624,16 @@
 					{#if plan && planNames.length}<p class="note" role="status">{t('mc.plan.willInstall', { list: planNames.join(', ') })}</p>{/if}
 					{#if d.kind === 'modpack' && preview}
 						<div class="packinfo">
-							<p>{t('mc.cr.packInfo', { files: preview.files, client: preview.client_only })}</p>
+							{#if packMods.length}
+								<div>
+									<p class="packhead">{t('mc.pk.toInstall', { n: serverMods })}{#if preview.server_pack}{' '}{t('mc.pk.serverPack')}{/if}</p>
+									{#each packMods as g (g.group)}
+										<ModReasons title={t(`mc.pk.group.${g.group}` as MessageKey, { n: g.mods.length })} help={t(`mc.pk.help.${g.group}` as MessageKey)} mods={g.mods} open={g.group === 'client'} />
+									{/each}
+								</div>
+							{:else}
+								<p>{t('mc.cr.packInfo', { files: preview.files, client: preview.client_only })}</p>
+							{/if}
 							{#each preview.warnings as w (w)}<p class="note warn" role="status">{w}</p>{/each}
 							{#if preview.manual?.length}
 							<div class="note warn" role="status">
@@ -930,6 +943,9 @@
 	.packinfo {
 		display: grid;
 		gap: 10px;
+	}
+	.packhead {
+		margin: 0 0 10px;
 	}
 	.script {
 		margin: 0 0 10px;

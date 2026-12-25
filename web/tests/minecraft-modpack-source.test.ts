@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHttpBackend } from '../src/lib/api';
+import { packGroups, reasonText } from '../src/lib/minecraft/packmods';
 
 const res = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+describe('de qué lado es cada mod de un modpack', () => {
+	it('agrupa en orden, sin grupos vacíos, y lo que no conoce es «sin dato»', () => {
+		const m = (name: string, group: string) => ({ name, file: `${name}.jar`, group }) as never;
+		const got = packGroups([m('a', 'client'), m('b', 'both'), m('c', 'marciano'), m('d', 'client')]);
+		expect(got.map((g) => [g.group, g.mods.map((x) => x.name)])).toEqual([['both', ['b']], ['client', ['a', 'd']], ['unknown', ['c']]]);
+		expect(packGroups(undefined)).toEqual([]);
+	});
+	it('dice el motivo y quién lo necesita; uno desconocido no se inventa', () => {
+		expect(reasonText({ why: 'needed', by: ['Chipped', 'Otro'] })).toBe('parece de cliente, pero lo necesita Chipped, Otro');
+		expect(reasonText({ why: 'file' })).toBe('lo dice el propio mod');
+		expect(reasonText({ why: 'marciano' })).toBe('');
+		expect(reasonText({})).toBe('');
+	});
+});
 
 describe('modpacks por tienda', () => {
 	it('la búsqueda manda la fuente y el texto', async () => {
@@ -28,6 +44,11 @@ describe('modpacks por tienda', () => {
 		expect(hits.every((m) => m.source === 'curseforge')).toBe(true);
 		const p = await api.mcModpackPreview({ source: 'curseforge', id: hits[0].id });
 		expect(p.format).toBe('curseforge');
+		expect(p.server_pack).toBe(true);
+		expect(packGroups(p.mods).map((g) => g.group)).toEqual(['both', 'server', 'client', 'unknown']);
+		expect(p.client_only).toBe(packGroups(p.mods)[2].mods.length);
+		const { instance } = await api.mcModpackInstall({ token: p.token, name: 'Con pack', ports: { game: 25999 }, variables: { eula_accepted: true, ram_mb: 4096 } } as never);
+		expect((await api.mcContentList(instance.id)).left_out?.map((m) => m.name)).toEqual(['Embeddium', 'Freecam', 'OptiFine']);
 		expect(p.manual[0]).toMatchObject({ name: expect.any(String), url: expect.stringContaining('curseforge.com') });
 	});
 });

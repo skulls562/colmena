@@ -370,7 +370,7 @@ func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have ser
 			}
 		}
 		p.Risks = append(p.Risks, Risk{ID: "client_left_out", Level: Info, Title: "Los mods que son solo de cliente no se instalan", Items: names,
-			Detail: "En un servidor no hacen nada o lo hacen caer. Al descargar los demás puede aparecer alguno más; la lista final queda en Contenido → Revisión."})
+			Detail: "En un servidor no hacen nada o lo hacen caer. Al descargar los demás puede aparecer alguno más; la lista final queda en Plugins y mods → Revisión."})
 	}
 	p.Notes = append(p.Notes, look.Warnings...)
 	if len(look.Scripts) > 0 {

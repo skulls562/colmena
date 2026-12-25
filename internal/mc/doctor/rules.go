@@ -137,7 +137,7 @@ var rules = []rule{
 			`|^` + trace + `Cannot load class net\.minecraft\.client\.[\w.$]{1,120} in environment type SERVER`),
 		title:  "Hay un mod que solo sirve para el cliente{who}",
 		detail: "Un mod intenta usar partes del juego que solo existen en el ordenador de quien juega (net/minecraft/client). En un servidor no se puede cargar.",
-		hint:   "Quítalo: suele ser de mapas, gráficos o interfaz. En Contenido → Revisión salen los que son solo para clientes, y ahí mismo se quitan."},
+		hint:   "Quítalo: suele ser de mapas, gráficos o interfaz. En Plugins y mods → Revisión salen los que son solo para clientes, y ahí mismo se quitan."},
 	{id: "plugin_api", sev: Bad, where: either, levels: errorOnly,
 		re:     rx(`^(?:` + className + `: )?Unsupported API version (?P<api>\d+(?:\.\d+){1,2})`),
 		title:  "Un plugin es de otra versión de Minecraft",

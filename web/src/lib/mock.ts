@@ -10,6 +10,7 @@ import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
 import { getDraft, MOCK_THINK_MS, planItemIds } from './minecraft/mockAssistant';
+import { MOCK_PACK_MODS } from './minecraft/mockData';
 import { checkMockSeal, mockSeal } from './minecraft/mockSeal';
 import type { UploadHandle, UploadProgress } from './types';
 
@@ -280,7 +281,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
 		return json(200, {
 			confirm: mockSeal(`modpack:${body.id}`, [String(body.id), '1.0.0']),
-			token: `mock-${body.id}`, format: body.source === 'curseforge' ? 'curseforge' : 'modrinth', name: String(body.id), version: '1.0.0', software: 'fabric', mc_version: '1.21.1', loader_version: '0.16.9', files: 42, size: 61_000_000, client_only: 6,
+			token: `mock-${body.id}`, format: body.source === 'curseforge' ? 'curseforge' : 'modrinth', name: String(body.id), version: '1.0.0', software: 'fabric', mc_version: '1.21.1', loader_version: '0.16.9', files: 5, size: 61_000_000, client_only: 3, mods: MOCK_PACK_MODS, server_pack: body.source === 'curseforge',
 			recommended_ram_mb: 6144, ignored: ['ops.json'], warnings: [],
 			manual: body.source === 'curseforge' ? [{ name: 'Mod de ejemplo', file: 'ejemplo-1.0.jar', url: 'https://www.curseforge.com/minecraft/mc-mods/ejemplo' }] : [],
 			scripts: [{ path: 'start.sh', size: 64, text: '#!/bin/sh\njava -Xmx4G -jar server.jar nogui\n', truncated: false }]
@@ -291,6 +292,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		const stale = checkMockSeal({ fail } as never, `modpack:${packId}`, body.confirm, [packId, '1.0.0']);
 		if (stale) return stale;
 		const r = create({ ...body, template: 'minecraft-java', variables: { ...(body.variables ?? {}), software: 'fabric', mc_version: '1.21.1' } });
+		if (r.inst) r.inst.mockLeftOut = MOCK_PACK_MODS.filter((m) => m.group === 'client').map(({ name, file, why }) => ({ name, file, why }));
 		return r.error ?? json(202, { instance: visible(r.inst), task: { id: 'mock-task', kind: 'modpack.install', state: 'running' } });
 	}
 

@@ -63,6 +63,8 @@ Las rutas y formas que proponía la interfaz se respetaron. Los campos de más s
 - **Modpacks**: (1) `POST /api/minecraft/modpacks/preview` `{source, id}` o `…/upload` con un archivo; (2) enseñar nombre, versión, cargador, tamaño y, si hay
   `scripts`, su contenido con una casilla por guion **sin marcar** (solo en los `keepable`); (3) `POST …/install` `{token, keep_scripts, name, variables:{eula_accepted:true, ram_mb, …}, ports}` →
   `202 {instance, task}`; (4) seguir la tarea `modpack.install` de la instancia. Si `software` viene vacío, pedir cargador y versión de Minecraft.
+  La vista previa trae `mods` por grupos (`both`, `server`, `client`, `unknown`) con su motivo: el último paso los enseña separados, con «Solo cliente, no se instalan» abierto
+  (`packmods.ts`, `ModReasons.svelte`). Lo que se dejó fuera (`left_out`) sale plegado en Revisión, y la alerta `client_mod` enlaza a ella con `?tab=contenido&vista=revision`.
 - **Clave de CurseForge** en Ajustes (admin): `GET/PUT /api/settings/minecraft/curseforge`. Nunca se devuelve; solo `key_set`.
 
 Las instalaciones responden al terminar y pueden tardar minutos: enseña el avance con las tareas de la instancia (WebSocket) y no pongas un plazo corto a la petición.

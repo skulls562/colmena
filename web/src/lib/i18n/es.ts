@@ -2,6 +2,7 @@ import mc from './es.mc';
 import misc from './es.misc';
 import pwa from './es.pwa';
 import seal from './es.seal';
+import packs from './es.packs';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -832,6 +833,7 @@ const es = {
 	,...mc,
 	...pwa,
 	...seal,
+	...packs,
 	...misc
 } as const;
 

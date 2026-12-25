@@ -166,6 +166,26 @@ export interface ContentList {
 	items: ContentItem[];
 	undo: ContentUndo | null;
 	offline?: boolean;
+	/** Lo que no se instaló del modpack por ser solo de cliente. Falta en `rollback` y en servidores viejos. */
+	left_out?: ModpackLeftOut[];
+}
+/** Por qué un mod se toma por solo de cliente (o se queda aunque lo parezca: `needed`, `undecided`). */
+export type ModpackModWhy = 'pack' | 'store' | 'file' | 'known' | 'needed' | 'undecided';
+export type ModpackModGroup = 'both' | 'server' | 'client' | 'unknown';
+export interface ModpackMod {
+	name: string;
+	file: string;
+	group: ModpackModGroup;
+	why?: ModpackModWhy;
+	/** Quién lo necesita, con `needed` y `undecided`. */
+	by?: string[];
+}
+export interface ModpackLeftOut {
+	name: string;
+	file: string;
+	why?: ModpackModWhy;
+	source?: string;
+	id?: string;
 }
 export interface ContentInstallResult {
 	installed: ContentItem[];
@@ -241,6 +261,10 @@ export interface ModpackPreview {
 	files: number;
 	size: number;
 	client_only: number;
+	/** Los mods que trae, cada uno en su grupo; los de `client` no se instalan. Falta en servidores viejos. */
+	mods?: ModpackMod[];
+	/** Se usa el paquete para servidores que publica su autor. */
+	server_pack?: boolean;
 	recommended_ram_mb: number;
 	ignored: string[];
 	warnings: string[];

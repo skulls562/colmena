@@ -957,7 +957,7 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `POST /api/minecraft/modpacks/preview` | admin | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
 | `POST /api/minecraft/modpacks/upload` | admin | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
 | `POST /api/minecraft/modpacks/install` | admin | Crea una instancia con el pack. `202` `{instance, task}` |
-| `GET /api/instances/{id}/content` | viewer | `{items: [ContentItem], undo, offline}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no |
+| `GET /api/instances/{id}/content` | viewer | `{items: [ContentItem], undo, offline, left_out}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no. `left_out` son los mods del modpack que no se instalaron por ser solo de cliente: `[{name, file, why, source?, id?}]` |
 | `POST /api/instances/{id}/content` | operator | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
 | `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator | `204`. `409` si otro lo necesita, salvo `force=true` |
 | `POST /api/instances/{id}/content/upload?force=&replace=` | operator | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
@@ -1028,11 +1028,20 @@ un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplica
 **ModpackPreview**:
 ```json
 {"token": "k3f9x2m7qat8d2k5w9xz", "format": "modrinth", "name": "Vanilla Fabric", "version": "vf_26.3", "software": "fabric", "mc_version": "26.3", "loader_version": "0.19.5",
- "files": 13, "size": 24117248, "client_only": 6, "recommended_ram_mb": 4096, "ignored": ["ops.json"], "warnings": [], "manual": [],
+ "files": 13, "size": 24117248, "client_only": 6, "recommended_ram_mb": 4096, "ignored": ["ops.json"], "warnings": [], "manual": [], "server_pack": false,
+ "mods": [{"name": "Chipped", "file": "chipped-3.0.7.jar", "group": "both"}, {"name": "Freecam", "file": "freecam-1.2.1.jar", "group": "client", "why": "store"},
+          {"name": "Athena", "file": "athena-3.1.2.jar", "group": "unknown", "why": "undecided", "by": ["Chipped"]}],
  "scripts": [{"path": "start.sh", "size": 120, "text": "#!/bin/sh\n...", "truncated": false, "keepable": true}]}
 ```
 - `format`: `modrinth` (`.mrpack`), `curseforge` (`manifest.json`; necesita la clave) o `files` (paquete de servidor). En el último, `software` puede
   venir vacío: entonces hay que mandar `software`, `mc_version` y, si se quiere, `loader_version` al instalar.
+- **`mods` dice de qué lado es cada mod** (`group`): `both` (cliente y servidor), `server`, `client` (**no se instala** ni se pide a mano) o `unknown` (nadie lo dice: se instala).
+  Se decide con lo mismo que la revisión: lo que dice el pack (`why: "pack"`), la tienda (`store`, por su etiqueta o por la huella del archivo), el propio jar (`file`) o los
+  problemas conocidos (`known`). Uno que parece de cliente se queda si otro que se queda lo necesita **en el servidor** (`needed`, con `by`); si solo se sabe que lo pide, sin el
+  jar delante, sale `undecided`. **Al instalar se vuelve a mirar con los jar ya descargados**, que dicen en qué lado hace falta cada dependencia: puede quedar fuera alguno más
+  que en la vista previa. Lo que se dejó fuera queda en `left_out` de `GET …/content`. `client_only` es cuántos hay en `client`; `files` y `size` ya no los cuentan.
+- `server_pack: true`: en CurseForge, si la versión publica un paquete para servidores, se usa ese (el cargador y las versiones salen del pack normal). Si no se puede usar,
+  se sigue con el normal y se dice en `warnings`.
 - **`scripts` son los programas y guiones que trae el pack. No se instalan** salvo los que se pongan en `keep_scripts`; enseña su contenido y pide una
   confirmación aparte. Solo se admiten los `keepable`: textos que se enseñan enteros (hasta 20 KB). Colmena no los ejecuta nunca, tampoco los confirmados.
 - `ignored` son archivos que un pack no puede traer: operadores, lista blanca, vetos, el propio servidor y lo de Colmena. De `server.properties` solo se toman

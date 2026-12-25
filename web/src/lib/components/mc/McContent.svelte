@@ -6,11 +6,12 @@
 	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
 	import XCircle from 'phosphor-svelte/lib/XCircle';
 	import { onDestroy, onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { auditContent, compatibility, contentKindFor, filterHits, searchLoader } from '#lib/minecraft/compat.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
-	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind } from '#lib/minecraft/types.ts';
+	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind, ModpackLeftOut } from '#lib/minecraft/types.ts';
 	import { Cooldown } from '#lib/cooldown.svelte.ts';
 	import { ApiError, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
@@ -22,6 +23,7 @@
 	import RateLimitNote from '../RateLimitNote.svelte';
 	import McContentUpdate from './McContentUpdate.svelte';
 	import McRecipes from './McRecipes.svelte';
+	import ModReasons from './ModReasons.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 	type View = 'store' | 'recipes' | 'installed' | 'audit';
@@ -32,7 +34,8 @@
 	const kind = $derived(contentKindFor(kindOfSoftware));
 	const ctx = $derived({ software, mc_version: version, kind: kind ?? ('plugin' as const) });
 
-	let view = $state<View>('store');
+	// `?vista=revision` la abre directamente (enlace de las alertas).
+	let view = $state<View>(page.url.searchParams.get('vista') === 'revision' ? 'audit' : 'store');
 	let sources = $state<ContentSource[]>([]);
 	let source = $state<ContentSourceId>('modrinth');
 	let query = $state('');
@@ -50,6 +53,7 @@
 	let keyMissing = $state(false);
 	let installed = $state<ContentItem[]>([]);
 	let undo = $state<ContentUndo | null>(null);
+	let leftOut = $state<ModpackLeftOut[]>([]);
 	/** Revisión del servidor; si todavía no la tiene, se calcula aquí con `auditContent`. */
 	let serverFindings = $state<AuditFinding[] | null>(null);
 	/** Una instalación o baja que el servidor dejó en pausa porque pide confirmación (`409` con código propio). */
@@ -72,6 +76,7 @@
 			const r = await api.mcContentList(inst.id);
 			installed = r.items;
 			undo = r.undo;
+			leftOut = r.left_out ?? [];
 			loadError = null;
 			api.mcContentAudit(inst.id).then((f) => (serverFindings = f)).catch(() => (serverFindings = null));
 		} catch (e) {
@@ -330,6 +335,7 @@
 					{/each}
 				</ul>
 			{/if}
+			{#if leftOut.length}<div class="left"><ModReasons title={t('mc.pk.leftOut', { n: leftOut.length })} help={t('mc.pk.leftOutHelp')} mods={leftOut} /></div>{/if}
 		{/if}
 	</div>
 {/if}
@@ -537,6 +543,9 @@
 	.finds {
 		display: grid;
 		gap: 10px;
+		max-width: 760px;
+	}
+	.left {
 		max-width: 760px;
 	}
 	.finds li {

@@ -1,6 +1,6 @@
 /** Datos de ejemplo de la maqueta de Minecraft (VITE_MOCK=1). Inventados; no entran en la compilación normal. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ContentHit, ContentSource, McSoftware, McVersion, ModpackHit } from './types';
+import type { ContentHit, ContentSource, McSoftware, McVersion, ModpackHit, ModpackMod } from './types';
 
 export const SOFTWARE: McSoftware[] = [
 	{ id: 'vanilla', kind: 'vanilla', name: 'Vanilla', description: 'El servidor oficial de Mojang, sin cambios. Ideal para una experiencia pura.', experimental: false },
@@ -75,6 +75,18 @@ export const HITS: ContentHit[] = [
 	mod('voicechat', 'Simple Voice Chat', 'Chat de voz cercano dentro del juego (abre un puerto UDP).', 'henkelmax', 19_900_000, '2.5.26', BOTH, [], ['fabric', 'quilt', 'forge', 'neoforge']),
 	mod('create', 'Create', 'Máquinas, engranajes y contraptions. Pide NeoForge o Forge.', 'simibubi', 63_000_000, '6.0.4', BOTH, [], ['neoforge', 'forge'], ['1.21.1', '1.20.6']),
 	mod('farmersdelight', 'Farmer’s Delight', 'Cocina y agricultura más profundas.', 'vectorwing', 31_000_000, '1.2.6', BOTH, [FABRIC_API], ['fabric', 'quilt'], ['1.21.1', '1.20.6'])
+];
+
+/** Los mods de cualquier modpack de la maqueta, con un caso de cada grupo y motivo. */
+export const MOCK_PACK_MODS: ModpackMod[] = [
+	{ name: 'Athena', file: 'athena-3.1.2.jar', group: 'unknown', why: 'undecided', by: ['Chipped'] },
+	{ name: 'Chipped', file: 'chipped-3.0.7.jar', group: 'both' },
+	{ name: 'Chunky', file: 'Chunky-1.3.146.jar', group: 'server' },
+	{ name: 'Embeddium', file: 'embeddium-0.3.31.jar', group: 'client', why: 'store' },
+	{ name: 'Freecam', file: 'freecam-1.2.1.jar', group: 'client', why: 'pack' },
+	{ name: 'Lithostitched', file: 'lithostitched-1.4.4.jar', group: 'both', why: 'needed', by: ['Tectonic'] },
+	{ name: 'Mod sin ficha', file: 'mod-sin-ficha.jar', group: 'unknown' },
+	{ name: 'OptiFine', file: 'OptiFine_HD_U.jar', group: 'client', why: 'known' }
 ];
 
 export const MODPACKS: ModpackHit[] = [
