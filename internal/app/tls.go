@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -103,7 +104,7 @@ func (c *certificates) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		c.log.Error("no se pudo renovar el certificado HTTPS; sigue el anterior", "expires", c.current.Leaf.NotAfter, "error", err)
 		return c.current, nil
 	}
-	if !slices.Equal(cert.Certificate[0], c.current.Certificate[0]) {
+	if !slices.EqualFunc(cert.Certificate, c.current.Certificate, bytes.Equal) { // también si solo cambian los intermedios
 		c.current = cert
 		c.log.Info("certificado HTTPS cambiado", "sha256", fingerprint(cert), "expires", cert.Leaf.NotAfter)
 	}

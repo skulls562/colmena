@@ -152,6 +152,18 @@ func TestOwnersCertificate(t *testing.T) {
 	check(first, "a medio cambiar")
 	copyFile(t, filepath.Join(b, httpsKeyFile), key)
 	check(second, "renovado")
+	// Añadir el certificado intermedio que faltaba no cambia la huella, pero también hay que servirlo.
+	leaf, err := os.ReadFile(crt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(crt, append(leaf, leaf...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check(second, "con intermedios")
+	if got, _ := c.get(nil); len(got.Certificate) != 2 {
+		t.Error("sigue la cadena de antes")
+	}
 	if entries, err := os.ReadDir(data); err != nil || len(entries) != 0 {
 		t.Errorf("con uno propio no se crea otro: %v %v", entries, err)
 	}
