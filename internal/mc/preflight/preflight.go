@@ -5,6 +5,7 @@ package preflight
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -80,7 +81,45 @@ func (c *Checker) address() string {
 	return server.LocalAddress()
 }
 
+// isLocal indica si host es una IP loopback o pertenece a una interfaz local de este equipo.
+func (c *Checker) isLocal(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() {
+		return true
+	}
+	if c.Address != nil {
+		if addr, err := netip.ParseAddr(c.Address()); err == nil && addr.Unmap() == ip {
+			return true
+		}
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		var nip net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			nip = v.IP
+		case *net.IPAddr:
+			nip = v.IP
+		}
+		if local, ok := netip.AddrFromSlice(nip); ok && local.Unmap() == ip {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Checker) dial(ctx context.Context, address string) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil || !c.isLocal(host) {
+		return errors.New("dirección fuera de este equipo")
+	}
 	ctx, cancel := context.WithTimeout(ctx, reachWait)
 	defer cancel()
 	if c.Dial != nil {
@@ -280,6 +319,9 @@ func (r *run) reach(ctx context.Context) Check {
 	}
 	if host == "" {
 		host = r.c.address()
+	}
+	if !r.c.isLocal(host) {
+		return check(server.OK, "Alcance en red no comprobado", "La dirección configurada ("+host+") no pertenece a este equipo, así que no se intenta conectar. "+router, "")
 	}
 	where := net.JoinHostPort(host, port)
 	if r.in.Phase != players.PhaseRunning {

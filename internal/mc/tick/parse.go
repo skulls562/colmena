@@ -117,11 +117,28 @@ func readQuery(line string, into *Reading) (mine, last bool) {
 }
 
 // unknown es lo que contesta un servidor que no tiene el comando, en una línea o en dos.
-var unknown = regexp.MustCompile(head + `Unknown (?:or incomplete )?command`)
+var (
+	unknown      = regexp.MustCompile(head + `Unknown (?:or incomplete )?command`)
+	herePatterns = map[string]*regexp.Regexp{
+		"tps":        compileHere("tps"),
+		"mspt":       compileHere("mspt"),
+		"tick query": compileHere("tick query"),
+	}
+)
+
+func compileHere(command string) *regexp.Regexp {
+	return regexp.MustCompile(head + regexp.QuoteMeta(command) + `<--\[HERE\]$`)
+}
 
 func rejected(line, command string) (mine, last bool) {
 	if strings.HasSuffix(line, command+"<--[HERE]") {
-		return true, true
+		re := herePatterns[command]
+		if re == nil {
+			re = compileHere(command)
+		}
+		if re.MatchString(line) {
+			return true, true
+		}
 	}
 	// Los antiguos lo dicen en una sola línea, y a los nuevos les falta la de arriba.
 	return unknown.MatchString(line), strings.Contains(line, "/help")

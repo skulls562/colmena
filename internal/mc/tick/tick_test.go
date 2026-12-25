@@ -190,3 +190,59 @@ func TestMissingCommandIsNotRepeated(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+func TestChatCannotSpoofRejectedCommand(t *testing.T) {
+	hostile := []struct {
+		line, cmd string
+	}{
+		{"[16:29:12 INFO]: * usuario tick query<--[HERE]", "tick query"},
+		{"[16:29:12 INFO]: <usuario> tick query<--[HERE]", "tick query"},
+		{"[16:29:12 INFO]: * usuario tps<--[HERE]", "tps"},
+		{"[16:29:12 INFO]: <usuario> mspt<--[HERE]", "mspt"},
+		{"[16:29:12] [Server thread/INFO]: [Not Secure] <usuario> tick query<--[HERE]", "tick query"},
+	}
+	for _, c := range hostile {
+		if mine, last := rejected(c.line, c.cmd); mine || last {
+			t.Errorf("chat hostil aceptado como rechazo (%q, %q): mine=%v last=%v", c.line, c.cmd, mine, last)
+		}
+	}
+
+	legit := []struct {
+		line, cmd string
+	}{
+		{"[16:29:17 INFO]: mspt<--[HERE]", "mspt"},
+		{"[16:29:17 INFO]: tick query<--[HERE]", "tick query"},
+		{"[16:29:24] [Server thread/INFO]: System chat: tick query<--[HERE]", "tick query"},
+		{"[24dic.2026 12:34:56.789] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: tick query<--[HERE]", "tick query"},
+	}
+	for _, c := range legit {
+		if mine, last := rejected(c.line, c.cmd); !mine || !last {
+			t.Errorf("línea legítima rechazada (%q, %q): mine=%v last=%v", c.line, c.cmd, mine, last)
+		}
+	}
+
+	// Un jugador usando /me no puede anular la medición de TPS ni marcar el comando como inexistente.
+	f := server1(replies["vanilla 26.3"])
+	f.noise = []string{
+		"[16:29:24] [Server thread/INFO]: * usuario tick query<--[HERE]",
+		"[16:29:24] [Server thread/INFO]: <usuario> tick query<--[HERE]",
+	}
+	s := New(slog.New(slog.DiscardHandler))
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	for i := range 2 {
+		s.Read(f, "vanilla", "26.3")
+		s.wg.Wait()
+		tps, mspt := s.Read(f, "vanilla", "26.3").pair()
+		if tps != 20 || mspt != 0.2 {
+			t.Fatalf("pasada %d: esperaba 20 TPS y 0.2 MSPT, obtuve %v / %v", i+1, tps, mspt)
+		}
+		now = now.Add(every)
+	}
+	if len(f.asked) != 2 {
+		t.Errorf("el comando no debía quedar marcado como ausente: %v", f.asked)
+	}
+	if len(f.seen) != len(f.noise)*2 {
+		t.Errorf("el chat hostil no debía ocultarse de la consola: %q", f.seen)
+	}
+}

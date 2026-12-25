@@ -284,3 +284,24 @@ func TestRealDial(t *testing.T) {
 		t.Error("carpeta inexistente")
 	}
 }
+
+func TestReachDoesNotDialNonLocalServerIP(t *testing.T) {
+	for _, ip := range []string{"10.1.2.3", "externo.ejemplo"} {
+		f := setup(t, "server-ip="+ip+"\n")
+		f.in.Phase, f.in.Online = players.PhaseRunning, true
+		f.want("reach", true, server.OK, "no comprobado", "")
+		if len(f.dials) != 0 {
+			t.Errorf("server-ip=%s abrió conexión a %v", ip, f.dials)
+		}
+	}
+
+	// Incluso llamando a dial directamente, no se conecta a direcciones que no son de este equipo.
+	called := false
+	c := &Checker{Inspector: &server.Inspector{}, Dial: func(context.Context, string) error {
+		called = true
+		return nil
+	}}
+	if err := c.dial(context.Background(), "10.1.2.3:25565"); err == nil || called {
+		t.Errorf("dial debía rechazar 10.1.2.3 sin conectar: err=%v called=%v", err, called)
+	}
+}
