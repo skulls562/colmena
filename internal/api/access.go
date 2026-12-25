@@ -57,23 +57,47 @@ func Doors(g *gate.Service) func(instance.Door) (func(), error) {
 // Sleepers es lo que necesita el Manager para escuchar por los servidores apagados.
 func Sleepers(g *gate.Service) func(instance.Door, instance.Waker) (func(), error) {
 	return func(d instance.Door, w instance.Waker) (func(), error) {
-		return g.Sleep(gate.Door(d), listedWaker{w, d.Dir})
+		return g.Sleep(gate.Door(d), &listedWaker{Waker: w, dir: d.Dir})
 	}
 }
+
+const listedCacheTTL = 2 * time.Second
 
 // listedWaker añade quién está en la lista blanca o es operador del juego, y no vetado.
 type listedWaker struct {
 	instance.Waker
 	dir string
+
+	mu     sync.Mutex
+	cached players.Lists
+	until  time.Time
 }
 
-func (w listedWaker) Listed(name string) bool {
+func (w *listedWaker) readLists() (players.Lists, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	now := time.Now()
+	if now.Before(w.until) {
+		return w.cached, true
+	}
 	root, err := os.OpenRoot(w.dir)
 	if err != nil {
-		return false
+		return players.Lists{}, false
 	}
 	defer root.Close()
-	lists := players.ReadLists(root)
+	w.cached = players.ReadLists(root)
+	w.until = now.Add(listedCacheTTL)
+	return w.cached, true
+}
+
+func (w *listedWaker) Listed(name string) bool {
+	lists, ok := w.readLists()
+	if !ok || lists.OfflineMode {
+		return false
+	}
+	if slices.Contains(lists.Problems, props.FileName) || slices.Contains(lists.Problems, "banned-players.json") {
+		return false
+	}
 	is := func(other string) bool { return strings.EqualFold(other, name) }
 	if slices.ContainsFunc(lists.Banned, func(b players.Ban) bool { return is(b.Name) }) {
 		return false
@@ -215,6 +239,9 @@ func accessWarnings(v accessView) []string {
 	}
 	if (v.Tunnel.Enabled || v.Mode == modeGate) && (!v.RealIP || v.RestartRequired) {
 		out = append(out, "Para el juego, quien pasa por Colmena viene de 127.0.0.1: no vetes por dirección desde el juego (ban-ip) o echarás a todos. Quita el acceso desde aquí.")
+	}
+	if v.Wake.On && v.OfflineMode && v.Mode != modeGate {
+		out = append(out, "«Encender al entrar» no funciona sin portería mientras no se comprueben las cuentas de Minecraft: cualquiera podría falsificar un nombre para encenderlo.")
 	}
 	return out
 }

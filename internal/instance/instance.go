@@ -46,6 +46,7 @@ type Instance struct {
 
 	writers   int    // operaciones que están tocando sus archivos
 	exclusive string // por qué nadie más puede tocarla (una restauración), vacío si nada
+	seizeGen  uint64 // distingue reservas consecutivas al soltarla en StartHeld
 }
 
 // setTemplate asocia la plantilla y normaliza las variables guardadas. Llamar con mu.

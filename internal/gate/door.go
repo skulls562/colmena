@@ -39,7 +39,8 @@ type door struct {
 	s        *Service
 	ctx      context.Context
 	listener net.Listener
-	waker    Waker // solo si el servidor está apagado y se enciende al intentar entrar
+	waker    Waker      // solo si el servidor está apagado y se enciende al intentar entrar
+	wakeMu   sync.Mutex // serializa el despertar para no quemar el cupo en paralelo
 	lists    atomic.Pointer[lists]
 	// loading hace que una lectura vieja de las listas no se publique después de una nueva.
 	loading sync.Mutex

@@ -61,6 +61,19 @@ func (i *Instance) SetInstalled(why string) {
 	i.setInstall(Install{Status: InstallFailed, Error: why})
 }
 
+// StartHeld suelta la reserva de Seize y enciende la instancia sin hueco entre medias para que no
+// se cuele un encendido al entrar.
+func (i *Instance) StartHeld() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.exclusive == "" {
+		return errors.New("encender sin haber reservado la instancia")
+	}
+	i.seizeGen++
+	i.exclusive = ""
+	return i.startLocked(true)
+}
+
 // halfCopied es lo que se lee si Colmena se cierra a mitad de una copia.
 const halfCopied = "la copia no llegó a terminar; borra esta instancia y crea otra"
 

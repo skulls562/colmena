@@ -139,6 +139,16 @@ func (j *job) let() {
 	}
 }
 
+// start enciende la instancia; si aún está reservada, suelta la reserva a la vez.
+func (j *job) start() error {
+	if j.release != nil {
+		j.release = nil
+		return j.inst.StartHeld()
+	}
+	_, err := j.e.Manager.Start(j.inst.ID())
+	return err
+}
+
 // hold vuelve a reservar la instancia. Insiste un poco: alguien puede estar acabando de leer sus archivos.
 func (j *job) hold(ctx context.Context) error {
 	if j.release != nil {
@@ -189,7 +199,6 @@ func (j *job) run(ctx context.Context, p *task.Progress) error {
 	}
 	j.u.Phase = PhaseCheck
 	j.save(ctx)
-	j.let()
 	check := j.check(ctx, p)
 	j.u.Check = &check
 	if check.OK {
@@ -249,6 +258,8 @@ func (j *job) back(ctx context.Context, p *task.Progress, why error) error {
 	check.OK = true
 	if j.u.Before.Online {
 		check = j.check(ctx, p)
+	} else {
+		j.let()
 	}
 	j.u.RevertCheck = &check
 	p.Message("Se volvió a la copia de antes: el servidor está como estaba.")
@@ -286,7 +297,6 @@ func (j *job) restore(ctx context.Context, p *task.Progress, user string) error 
 	j.inst.SetInstalled("")
 	at := now()
 	j.u.Status, j.u.RevertedAt, j.u.RevertedBy = Reverted, &at, user
-	j.let()
 	return nil
 }
 
@@ -306,9 +316,7 @@ func (j *job) resume() error {
 	if !j.u.Before.Online {
 		return nil
 	}
-	j.let()
-	_, err := j.e.Manager.Start(j.inst.ID())
-	return err
+	return j.start()
 }
 
 // check enciende el servidor y mira si llega a «listo» y sigue bien un rato después.
@@ -316,7 +324,7 @@ func (j *job) check(ctx context.Context, p *task.Progress) Check {
 	p.Step("Encendiendo para comprobar", 0)
 	out := newCheck()
 	began := now()
-	if _, err := j.e.Manager.Start(j.inst.ID()); err != nil {
+	if err := j.start(); err != nil {
 		out.Error = fault.Text(err)
 		return out
 	}
@@ -478,8 +486,7 @@ func (j *job) revert(ctx context.Context, p *task.Progress) error {
 	stay := j.u.Before.Online || online
 	if err := j.restore(ctx, p, j.user); err != nil {
 		if online && j.release != nil { // no se tocó nada: que siga como estaba
-			j.let()
-			if _, serr := j.e.Manager.Start(j.inst.ID()); serr != nil && !fault.Is(serr, fault.KindConflict) {
+			if serr := j.start(); serr != nil && !fault.Is(serr, fault.KindConflict) {
 				err = errors.Join(err, serr)
 			}
 		}

@@ -191,11 +191,15 @@ func (i *Instance) Seize(reason string) (release func(), err error) {
 	if err := i.reservedLocked(); err != nil {
 		return nil, err
 	}
+	i.seizeGen++
+	gen := i.seizeGen
 	i.exclusive = reason
 	return sync.OnceFunc(func() {
 		i.mu.Lock()
 		defer i.mu.Unlock()
-		i.exclusive = ""
+		if i.seizeGen == gen {
+			i.exclusive = ""
+		}
 	}), nil
 }
 
@@ -203,6 +207,7 @@ func (i *Instance) Seize(reason string) (release func(), err error) {
 func (i *Instance) Block(reason string) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	i.seizeGen++
 	i.exclusive = reason
 }
 

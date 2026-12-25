@@ -78,17 +78,17 @@ func (s *Service) Restore(ctx context.Context, instanceID, id string, o RestoreO
 	job := &restoration{s: s, inst: inst, set: set, from: r, user: o.User}
 	t, err := s.Tasks.Start(task.Spec{Instance: instanceID, Kind: "backup_restore", User: o.User, Ref: id, Run: job.run,
 		After: func(err error) {
-			if job.dirty {
+			switch {
+			case job.dirty:
 				inst.Block(halfRestored) // se libera al reiniciar Colmena, que termina de ordenarla
-			} else {
+			case o.StartAfter:
+				if serr := inst.StartHeld(); serr != nil {
+					s.Log.Warn("encender tras restaurar", "instance", instanceID, "error", serr)
+				}
+			default:
 				release()
 			}
 			s.Audit(o.User, "backup.restore_end", instanceID, id, err)
-			if o.StartAfter && !job.dirty {
-				if _, err := s.Manager.Start(instanceID); err != nil {
-					s.Log.Warn("encender tras restaurar", "instance", instanceID, "error", err)
-				}
-			}
 		}})
 	if err != nil {
 		release()

@@ -457,9 +457,11 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	if err := i.reservedLocked(); err != nil {
 		return err
 	}
+	i.unsleep()
 	trash := filepath.Join(m.trashDir(), fmt.Sprintf("%s-%d", id, time.Now().UnixMilli()))
 	moved, err := moveDir(i.dir, trash)
 	if err != nil {
+		i.resleep()
 		m.log.Error("mover a la papelera", "instance", id, "error", err)
 		return conflict("no se pudo mover la carpeta a la papelera; cierra los programas que la estén usando")
 	}
@@ -467,10 +469,10 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 		if moved {
 			err = errors.Join(err, os.Rename(trash, i.dir))
 		}
+		i.resleep()
 		return fmt.Errorf("borrar la instancia: %w", err)
 	}
 	i.deleted = true
-	i.unsleep()
 	delete(m.instances, id)
 	i.hub.Close()
 	m.notify(Event{Instance: id, Kind: EventDeleted})
@@ -537,6 +539,7 @@ func (m *Manager) Reinstall(id string) (View, error) {
 			return err
 		}
 		i.cfg.Install = Install{Status: InstallPending}
+		i.unsleep()
 		m.beginInstall(i)
 		return nil
 	})
@@ -598,6 +601,7 @@ func (i *Instance) setInstall(s Install) bool {
 	if err := i.m.save(ctx, i.id, i.cfg, i.createdAt, i.updatedAt); err != nil {
 		i.m.log.Error("guardar el avance de la instalación", "instance", i.id, "error", err)
 	}
+	i.resleep()
 	return true
 }
 

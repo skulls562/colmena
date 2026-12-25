@@ -56,17 +56,32 @@ func (s *Service) wakeAllowed(instance string) bool {
 // wake contesta a un intento de entrada en un servidor apagado. Encenderlo cierra esta puerta y
 // corta sus conexiones, así que primero se despide.
 func (d *door) wake(conn net.Conn, name, ip string) {
-	bye, start := motdAsleep, false
-	if d.mayWake(name, ip) {
-		if d.waker.Ready() && d.s.wakeAllowed(d.Instance) {
-			bye, start = byeWaking, true
-		} else {
+	if !d.mayWake(name, ip) {
+		mcwire.Refuse(conn, motdAsleep)
+		mcwire.Linger(conn)
+		return
+	}
+	d.wakeMu.Lock()
+	if d.ctx.Err() != nil {
+		d.wakeMu.Unlock()
+		mcwire.Refuse(conn, byeWaking)
+		mcwire.Linger(conn)
+		return
+	}
+	if !d.waker.Ready() || !d.s.wakeAllowed(d.Instance) {
+		d.wakeMu.Unlock()
+		bye := motdAsleep
+		if d.Gated {
 			bye = byeBusy
 		}
+		mcwire.Refuse(conn, bye)
+		mcwire.Linger(conn)
+		return
 	}
-	mcwire.Refuse(conn, bye)
+	mcwire.Refuse(conn, byeWaking)
 	mcwire.Linger(conn)
-	if start {
+	if d.ctx.Err() == nil {
 		d.waker.Wake()
 	}
+	d.wakeMu.Unlock()
 }

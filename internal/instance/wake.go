@@ -51,6 +51,9 @@ func (m *Manager) SetWake(ctx context.Context, id string, w Wake) error {
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if i.deleted {
+		return errNotFound
+	}
 	if _, ok := i.tpl.GatePort(); !ok || m.opts.Sleepers == nil {
 		return conflict("esta instancia no admite encenderse al entrar")
 	}
@@ -61,6 +64,9 @@ func (m *Manager) SetWake(ctx context.Context, id string, w Wake) error {
 		return err
 	}
 	i.cfg, i.updatedAt = cfg, now
+	if i.run != nil {
+		i.run.emptySince = time.Time{}
+	}
 	i.resleep()
 	return nil
 }
@@ -71,7 +77,7 @@ func (i *Instance) resleep() {
 	i.unsleep()
 	port, ok := i.tpl.GatePort()
 	if !ok || !i.cfg.Wake.On || i.m.opts.Sleepers == nil || i.deleted || i.m.closing.Load() ||
-		!i.idle() || i.state != StateStopped || i.broken != "" {
+		!i.idle() || i.state != StateStopped || i.cfg.Install.Status != InstallReady || i.broken != "" {
 		return
 	}
 	release, err := i.m.opts.Sleepers(Door{
