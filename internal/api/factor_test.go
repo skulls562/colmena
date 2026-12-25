@@ -124,7 +124,17 @@ func TestTwoFactorFlow(t *testing.T) {
 	adm.want(404, "DELETE", "/api/users/nadie/totp", "{}")
 	op.want(401, "GET", "/api/me", "")
 
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":[]}`)
+	// Dejar de exigir el segundo factor a un rol es quitar una protección: pide la prueba de quien actúa.
+	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[]}`)
+	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["admin"]}`) // quitar solo a operator también
+	if r := adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`}`); !strings.Contains(r.body, `"field":"admin_code"`) {
+		t.Errorf("con 2FA falta el código: %s", r.body)
+	}
+	if r := adm.want(200, "GET", "/api/settings/security", ""); !strings.Contains(r.body, `["admin","operator"]`) {
+		t.Errorf("un intento sin prueba cambió los roles: %s", r.body)
+	}
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","operator"]}`) // no quita nada: sin prueba
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`,"admin_code":"`+adminCodes[5]+`"}`)
 
 	// Un administrador nuevo da el mismo poder que quien lo crea: pide contraseña y código.
 	newAdmin := func(proof string) string {

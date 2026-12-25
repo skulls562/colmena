@@ -266,9 +266,16 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
+	var in adminProof
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
 	id := r.PathValue("id")
 	u, err := s.Store.UserByID(r.Context(), id)
 	if err != nil {
+		return err
+	}
+	if err := s.confirmActor(r, in, "user.delete", u.Username); err != nil {
 		return err
 	}
 	if err := s.Store.DeleteUser(r.Context(), id); err != nil {

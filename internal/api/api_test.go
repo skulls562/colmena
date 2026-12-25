@@ -672,9 +672,9 @@ func TestUsersFlow(t *testing.T) {
 	c.want(409, "PATCH", me, `{"role":"viewer",`+proof+`}`)
 	c.want(409, "PATCH", me, `{"password":"otra clave larga"}`) // sin pedir la actual, no
 	c.want(409, "DELETE", me+"/totp", "{}")
-	c.want(409, "DELETE", me, "")
-	c.want(204, "DELETE", other, "")
-	c.want(404, "DELETE", other, "")
+	c.want(409, "DELETE", me, "{"+proof+"}")
+	c.want(204, "DELETE", other, "{"+proof+"}")
+	c.want(404, "DELETE", other, "{"+proof+"}")
 	ana.want(401, "GET", "/api/me", "")
 	if audit := c.want(200, "GET", "/api/audit", "").body; !strings.Contains(audit, "rol operator, contraseña") || strings.Contains(audit, "otra clave") {
 		t.Error(audit)
@@ -720,6 +720,29 @@ func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
 	}
 	if strings.Contains(audit, "mala mala") || strings.Contains(audit, password) {
 		t.Error("la contraseña quedó en la auditoría")
+	}
+}
+
+// Borrar a otro usuario también pide la contraseña de quien actúa: con una sesión robada se
+// borrarían los demás administradores.
+func TestDeletingUsersNeedsTheActorsPassword(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	ana := h.member(c, "ana", store.RoleViewer)
+	var users []userView
+	c.want(200, "GET", "/api/users", "").into(t, &users)
+	other := "/api/users/" + users[1].ID
+	for _, in := range []string{"{}", `{"admin_password":""}`} {
+		if r := c.want(400, "DELETE", other, in); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
+			t.Errorf("%s: %s", in, r.body)
+		}
+	}
+	ana.want(200, "GET", "/api/me", "") // y no se borró
+	c.want(404, "DELETE", "/api/users/nadie", "{}")
+	c.want(204, "DELETE", other, `{"admin_password":"`+password+`"}`)
+	ana.want(401, "GET", "/api/me", "")
+	if audit := c.want(200, "GET", "/api/audit", "").body; !strings.Contains(audit, "user.delete") || strings.Contains(audit, password) {
+		t.Error(audit)
 	}
 }
 

@@ -123,11 +123,11 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/webhooks` | admin | `201` Webhook |
 | `DELETE /api/webhooks/{webhook}` | admin | `204` |
 | `GET /api/settings/security` | admin | `200` Security |
-| `PUT /api/settings/security` | admin | `200` Security |
+| `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista, pide la prueba de identidad, ver *User*) |
 | `GET /api/users` | admin | `200` User[] |
 | `POST /api/users` | admin | `201` User |
 | `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
-| `DELETE /api/users/{id}` | admin | `204` |
+| `DELETE /api/users/{id}` | admin | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `DELETE /api/users/{id}/totp` | admin | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
 | `GET /api/audit?limit=100` | admin | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
 
@@ -182,6 +182,7 @@ Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada l
 ```json
 {"totp_required_roles": ["admin"]}
 ```
+Para quitar roles de la lista: `{"totp_required_roles": [], "admin_password": "...", "admin_code": "123456"}`.
 Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
 (`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
 
@@ -212,6 +213,8 @@ recuperación):
 - `POST /api/users`: si `role` es `admin` u `operator` (crear un `viewer` no la pide).
 - `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar) o `password`.
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
+- `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
+- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`); los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir roles no la pide.
 
 La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción (el `password` de `POST`/`PATCH` es el de la
 cuenta afectada, no el tuyo). `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con
