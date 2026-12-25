@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/mctest/lab"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/task"
 )
 
 func TestMain(m *testing.M) {
@@ -497,4 +499,69 @@ func TestTheReviewExplainsWhyItDidNotStart(t *testing.T) {
 	if err == nil || len(u.Check.Findings) != 1 || u.Check.Findings[0].Code != "missing_dependency" || !strings.Contains(u.Error, "Falta «Vault»") {
 		t.Errorf("%+v %v", u, err)
 	}
+}
+
+func TestConcurrentRevertRunsOnlyOnce(t *testing.T) {
+	b := setup(t)
+	b.Settle = 20 * time.Millisecond
+	b.Publish(lab.Release{ID: "Uno", Version: "1.0"})
+	b.install("Uno")
+	b.Publish(lab.Release{ID: "Uno", Version: "2.0"})
+	u, err := b.do(Request{Kind: Content}, RunOptions{})
+	if err != nil || !u.Revertible {
+		t.Fatalf("%+v %v", u, err)
+	}
+
+	const workers = 8
+	start := make(chan struct{})
+	type outcome struct {
+		tk  task.Task
+		err error
+	}
+	results := make(chan outcome, workers)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			tk, err := b.Revert(b.Ctx, b.inst, u.ID, "ana")
+			results <- outcome{tk, err}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+
+	var won []task.Task
+	conflicts := 0
+	for res := range results {
+		switch {
+		case res.err == nil:
+			won = append(won, res.tk)
+		case fault.Is(res.err, fault.KindConflict):
+			conflicts++
+		default:
+			t.Errorf("error inesperado en carrera: %v", res.err)
+		}
+	}
+	if len(won) != 1 || conflicts != workers-1 {
+		t.Fatalf("solo una reversión debía arrancar: ganaron %d, conflictos %d", len(won), conflicts)
+	}
+	if err := b.Wait(b.inst.ID(), won[0]); err != nil {
+		t.Fatalf("la reversión ganadora falló: %v", err)
+	}
+	got, err := b.Get(b.Ctx, b.inst.ID(), u.ID)
+	if err != nil || got.Status != Reverted || got.Revertible || b.Jars(b.inst) != "Uno-1.0.jar" {
+		t.Fatalf("%+v %v %s", got, err, b.Jars(b.inst))
+	}
+	// Tras deshacer, no se puede volver a deshacer ni la instancia quedó reservada.
+	if _, err := b.Revert(b.Ctx, b.inst, u.ID, "ana"); !fault.Is(err, fault.KindConflict) {
+		t.Errorf("segunda reversión: %v", err)
+	}
+	release, err := b.inst.Seize("libre")
+	if err != nil {
+		t.Fatalf("la instancia quedó bloqueada tras rechazar la segunda reversión: %v", err)
+	}
+	release()
 }

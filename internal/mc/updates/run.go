@@ -453,6 +453,16 @@ func (e *Engine) Revert(ctx context.Context, inst *instance.Instance, id, user s
 	if err != nil {
 		return task.Task{}, err
 	}
+	// Volver a leer ya con la instancia reservada evita una doble reversión en carrera.
+	u, err = e.Get(ctx, inst.ID(), id)
+	if err != nil {
+		release()
+		return task.Task{}, err
+	}
+	if !u.Revertible {
+		release()
+		return task.Task{}, fault.Conflict("no se puede deshacer. %s", u.RevertNote)
+	}
 	u.instance = inst.ID()
 	j := &job{e: e, inst: inst, u: u, release: release, user: user, known: e.knownIncidents(ctx, inst.ID())}
 	t, err := e.Tasks.Start(task.Spec{Instance: inst.ID(), Kind: RevertTask, User: user, Ref: id, Run: j.revert, After: j.finish})
