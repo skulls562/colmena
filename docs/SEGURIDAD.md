@@ -10,11 +10,12 @@ interesante: quien controle Colmena controla esos programas. Por eso la regla de
 
 | ¿Quién o qué? | ¿Qué podría intentar? | ¿Qué hace Colmena? |
 |---|---|---|
-| Alguien de tu red | Abrir tu panel, adivinar contraseñas, quedarse con el primer administrador | Escucha solo en `127.0.0.1` salvo que tú lo cambies. El alta del primer administrador exige un **código de configuración inicial** que solo se muestra en la consola de Colmena y en un archivo de su carpeta de datos (`codigo-inicial.txt`, que solo lee su dueño y se borra al usarlo), también si llegas por un proxy. Límite de intentos de acceso (5 fallos por usuario y dirección, y 20 por dirección, cada 15 minutos). |
+| Alguien de tu red | Abrir tu panel, adivinar contraseñas, quedarse con el primer administrador | Escucha solo en `127.0.0.1` salvo que tú lo cambies. El alta del primer administrador exige un **código de configuración inicial** que solo se muestra en la consola de Colmena y en un archivo de su carpeta de datos (`codigo-inicial.txt`, que solo lee su dueño, porque [la carpeta está cerrada a las demás cuentas](#la-carpeta-de-datos), y se borra al usarlo), también si llegas por un proxy. Límite de intentos de acceso (5 fallos por usuario y dirección, y 20 por dirección, cada 15 minutos). |
 | Una página web maliciosa abierta en tu navegador | Usar tu sesión de Colmena sin que lo notes (CSRF) o engañar al navegador para que trate a Colmena como un sitio ajeno (DNS rebinding) | Cookie de sesión `HttpOnly` y `SameSite=Strict`. Toda petición que cambia algo (y la apertura de la consola en vivo) exige un `Origin` igual a la dirección por la que entraste. Se rechazan `Host` que no sean `localhost` o una IP (o tu `--public-url`). Encabezados de seguridad y una política de contenido (CSP) estrictos; sin recursos externos. |
 | Una plantilla o un archivo descargado con malas intenciones | Ejecutar comandos en tu equipo, salirse de la carpeta de la instancia, hacer que Colmena llame a tu red interna | Los comandos salen **solo** de la plantilla, nunca de un valor que escribe el usuario, y nunca pasan por un shell (se prohíben `.bat`, `.cmd`, `.ps1`, `.sh` como programa). Las rutas se validan y los archivos se abren con `os.Root`, que impide salir de la carpeta incluso con enlaces simbólicos y zips trucados. Las descargas son solo HTTPS, con huella obligatoria y tope de tamaño; el destino se comprueba al conectar para que no apunte a tu equipo ni a tu red local (SSRF). |
 | Alguien que se queda con una sesión de administrador (un equipo desatendido, una cookie robada) | Crear cuentas de administrador que le dejen entrar después, o quitar el segundo factor de otra cuenta | Cada cuenta puede activar la **verificación en dos pasos** (TOTP con códigos de recuperación), y un administrador puede exigirla a roles enteros. Crear administradores, cambiar roles, cambiar la contraseña de otra cuenta y restablecer el segundo factor de otro usuario **piden otra vez la contraseña de quien actúa** y, si tiene 2FA, un código. Cambiar la contraseña, activar o quitar el 2FA propio también las piden. |
 | Un usuario con pocos permisos | Hacer más de lo que le toca | Tres roles: *viewer* (mira), *operator* (arranca, para, escribe en la consola) y *admin* (crea y borra instancias, gestiona usuarios y ve la auditoría). El rol se vuelve a comprobar en cada mensaje de la consola. No se puede degradar ni borrar al último administrador. |
+| Otra cuenta de tu mismo PC | Leer la clave de sesión o la base de datos, crear antes que tú el primer administrador, cambiar el `.jar` de un servidor | La carpeta de datos solo deja entrar a la cuenta que ejecuta Colmena, a SYSTEM y a los administradores del equipo (en Linux y macOS, solo a tu usuario y a root). Ver [La carpeta de datos](#la-carpeta-de-datos), con sus límites. |
 | Un servidor de juego que se porta mal | Gastar toda la RAM o CPU, quedarse colgado, dejar procesos huérfanos | Límites de RAM y CPU por instancia y cierre de **todo** el árbol de procesos (ver [aislamiento](#qué-hace-y-qué-no-el-aislamiento)). |
 | Un descuido tuyo | Contraseñas filtradas en el historial o en los registros | La contraseña nunca va como opción de línea de comandos. Los valores marcados como secretos no se devuelven por la API y se tapan en la consola y en el registro de auditoría. Las contraseñas se guardan con Argon2id. |
 
@@ -92,6 +93,40 @@ Conviene tenerlo claro para no confiarse de más:
 - **La conexión con el relay** es TLS 1.3 con su clave fijada desde el emparejamiento. El código sirve una vez y vence; la credencial se guarda cifrada en Colmena y como huella en el relay.
 - **Las invitaciones** no aprueban a nadie: solo marcan la solicitud.
 - **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas. Se guardan 90 días como máximo.
+
+## La carpeta de datos
+
+Dentro están las cuentas, la clave de sesión, el código inicial y los programas de tus servidores. Cada vez que arranca,
+Colmena comprueba que nadie más pueda entrar y, si hace falta, lo corrige:
+
+- **Windows:** le pone una lista de permisos propia, sin heredar los de la carpeta de fuera, con control total para la
+  cuenta que ejecuta Colmena, `SYSTEM` y `Administradores` (así siguen funcionando el antivirus y las copias de Windows).
+  Vale para todo lo que hay dentro, salvo un archivo al que alguien le puso permisos a mano. Antes de darla por buena prueba a crear, leer y borrar un archivo; si no puede, deja los
+  permisos de antes. No cambia el propietario.
+- **Linux y macOS:** modo `0700` para la carpeta y `0600` para `session.key` y `colmena.db`, si son de tu usuario.
+
+Puedes verlo con `icacls "C:\ruta\de\datos"` o `ls -ld`.
+
+**Cuando no puede, arranca igual y avisa** en el registro (con el motivo) y a los administradores en la página principal:
+«La carpeta de datos no se pudo proteger: no la dejes en un equipo con otras cuentas». Pasa si:
+
+- el disco no guarda permisos (**FAT32 o exFAT**, lo normal en pendrives), es extraíble o es una **unidad de red**;
+- la carpeta tiene cosas que no son de Colmena, o es la raíz de un disco: cerrarla dejaría a otras cuentas sin lo suyo. En ese
+  caso solo se cierran `session.key`, `colmena.db` y `codigo-inicial.txt`, **no** los archivos de los servidores;
+- la carpeta es de otra cuenta, o está reservada para otra.
+
+Lo que esto **no** cubre:
+
+- **`colmena.exe` en la versión portable.** Colmena protege `datos\`, no la carpeta donde descomprimiste el programa. Si
+  otra cuenta puede escribir ahí, puede cambiar `colmena.exe` por otro (o apartar `datos\` y dejar otra carpeta suya, que
+  Colmena usaría con el aviso de arriba). Por eso la portable debe ir dentro de tu carpeta de
+  usuario ([INSTALACION.md](INSTALACION.md#versión-portable-windows)).
+- Un **administrador** del equipo (o root): puede leerlo todo.
+- Las **copias de seguridad** que mandes a una carpeta elegida por ti: usan los permisos de esa carpeta.
+- Lo que alguien hubiera leído o cambiado **antes** de que se cerrara. Si tuviste los datos a la vista en un PC compartido,
+  cambia las contraseñas y, con Colmena parada, borra `session.key`: crea otra y se cierran todas las sesiones. Con ella se
+  cifran la verificación en dos pasos y las claves de CurseForge o del asistente, así que tendrás que volver a escribirlas,
+  y a quien tuviera la verificación en dos pasos hay que quitársela antes con `colmena init --reset --disable-2fa`.
 
 ## Qué hace y qué no el aislamiento
 

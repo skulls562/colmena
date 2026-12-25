@@ -20,6 +20,9 @@ usa esa sección como notas de la versión.
 ### Arreglado
 - En Windows, la comprobación previa no veía ocupado un puerto que otro programa tenía abierto solo por IPv4.
 
+### Seguridad
+- **La carpeta de datos se cierra a las demás cuentas del equipo.** En Windows heredaba los permisos de la carpeta de fuera: con la versión portable en `C:\` o `D:\`, otra cuenta del PC podía leer la clave de sesión o cambiar un servidor. Ahora solo entran la cuenta que ejecuta Colmena, SYSTEM y los administradores; en Linux y macOS se corrige el modo si la carpeta ya existía más abierta. Si no se puede (FAT32, exFAT, red, carpeta compartida con otras cosas), Colmena arranca y lo avisa. La portable conviene tenerla dentro de tu carpeta de usuario: `colmena.exe` no queda cubierto.
+
 ## [0.1.0-alpha] - 2026-12-25
 
 Primera versión pública, en **alfa**: pensada para probarla. No se ha probado con jugadores reales ni en un VPS.
