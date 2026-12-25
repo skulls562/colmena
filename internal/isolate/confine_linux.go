@@ -36,7 +36,7 @@ const (
 	// Versiones de Landlock que cambian algo aquí.
 	abiRename   = 2 // mover archivos entre carpetas; sin ella no se puede guardar un mundo
 	abiTruncate = 3 // impedir que vacíe archivos ajenos
-	abiSignals  = 6 // impedir que mande señales fuera
+	abiScopes   = 6 // impedir que mande señales fuera o use sus sockets abstractos
 
 	maxLinkScan  = 4000
 	maxLinkDepth = 3
@@ -116,6 +116,8 @@ func confinementWarning(c Confinement) string {
 		return "este juego no corre confinado: sus plugins y mods pueden leer los datos de Colmena y los de otras instancias. " + c.Detail
 	case LevelPartial:
 		return "este juego corre confinado, pero con este núcleo un plugin malicioso aún podría vaciar archivos de Colmena sin leerlos; se arregla con Linux 6.2 o posterior"
+	case LevelOff:
+		return "este juego no corre confinado porque Colmena se arrancó con --no-confine: sus plugins y mods pueden leer los datos de Colmena y los de otras instancias"
 	}
 	return ""
 }
@@ -376,8 +378,8 @@ func restrict(abi int, grants []grant) error {
 		handled &^= unix.LANDLOCK_ACCESS_FS_TRUNCATE
 	}
 	attr := unix.LandlockRulesetAttr{Handled_access_fs: handled}
-	if abi >= abiSignals {
-		attr.Scoped = unix.LANDLOCK_SCOPE_SIGNAL
+	if abi >= abiScopes {
+		attr.Scoped = unix.LANDLOCK_SCOPE_SIGNAL | unix.LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
 	}
 	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {

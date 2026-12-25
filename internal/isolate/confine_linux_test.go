@@ -99,7 +99,7 @@ func TestConfinedGameOnlyReachesItsFolder(t *testing.T) {
 	if iso.(*linuxIsolator).abi >= abiTruncate {
 		denied["vaciar la clave"] = `truncate -s 0 "$DATOS/session.key"`
 	}
-	if iso.(*linuxIsolator).abi >= abiSignals {
+	if iso.(*linuxIsolator).abi >= abiScopes {
 		denied["señales a Colmena"] = `kill -0 ` + strconv.Itoa(os.Getpid())
 	}
 	for name, script := range denied {

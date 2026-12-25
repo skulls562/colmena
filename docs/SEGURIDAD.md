@@ -17,7 +17,7 @@ interesante: quien controle Colmena controla esos programas. Por eso la regla de
 | Un usuario con pocos permisos | Hacer más de lo que le toca | Tres roles: *viewer* (mira), *operator* (arranca, para, escribe en la consola y, **solo si se le marca el permiso, cambia los archivos y los plugins de las instancias**) y *admin* (crea y borra instancias, gestiona usuarios y ve la auditoría). **Un operator con ese permiso equivale en la práctica a un administrador y a tu usuario del equipo:** puede subir un programa o un plugin y ejecutarlo con el usuario con el que corre Colmena y, donde los juegos no van [confinados](#juegos-confinados-linux), leer la clave de sesión y la base de datos, y hacerse administrador. Por eso darlo, crear un operator o ascender a alguien a ese rol pide tu contraseña, como crear un administrador. **Los roles son globales:** un operator lo es de **todas** las instancias, no de una sola. Dalo solo a gente de plena confianza. El rol se vuelve a comprobar en cada mensaje de la consola. No se puede degradar ni borrar al último administrador. |
 | Otra cuenta de tu mismo PC | Leer la clave de sesión o la base de datos, crear antes que tú el primer administrador, cambiar el `.jar` de un servidor, ocupar el puerto con una página de entrada falsa | La carpeta de datos solo deja entrar a la cuenta que ejecuta Colmena, a SYSTEM y a los administradores del equipo (en Linux y macOS, solo a tu usuario y a root). Ver [La carpeta de datos](#la-carpeta-de-datos), con sus límites. En Windows, «Abrir Colmena» comprueba que quien escucha en el puerto es un Colmena de tu cuenta antes de abrir el navegador; si escribes la dirección a mano, no hay quien lo compruebe. |
 | Un servidor de juego que se porta mal | Gastar toda la RAM o CPU, lanzar procesos sin fin, quedarse colgado, dejar procesos huérfanos | Límites de RAM, CPU y número de procesos por instancia y cierre de **todo** el árbol de procesos (ver [aislamiento](#qué-hace-y-qué-no-el-aislamiento)). |
-| Un plugin o un mod malicioso | Leer la clave de sesión o la base de datos y hacerse administrador, tocar otra instancia o tus archivos | En **Linux**, cada juego corre [confinado a su carpeta](#juegos-confinados-linux). En Windows y macOS, **nada**: puede lo mismo que tu usuario. |
+| Un plugin o un mod malicioso | Leer la clave de sesión o la base de datos y hacerse administrador, tocar otra instancia o tus archivos | En **Linux**, cada juego corre [confinado a su carpeta](#juegos-confinados-linux), [con límites](#lo-que-el-confinamiento-no-cubre): ejecutando Colmena a mano, uno hostil puede escapar. En Windows y macOS, **nada**: puede lo mismo que tu usuario. |
 | Un descuido tuyo | Contraseñas filtradas en el historial o en los registros | La contraseña nunca va como opción de línea de comandos. Los valores marcados como secretos no se devuelven por la API y se tapan en la consola y en el registro de auditoría. Las contraseñas se guardan con Argon2id. |
 
 **La cookie de sesión y los puertos.** Un navegador no distingue puertos: la cookie de `http://127.0.0.1:8420` llega también a
@@ -42,7 +42,8 @@ Conviene tenerlo claro para no confiarse de más:
 - **No te protege de un administrador malicioso.** Un administrador es de confianza: puede crear instancias. Un
   operador con el permiso **«Instalar contenido y cambiar archivos»** también: un plugin, un mod o un guion son programas, así que
   puede ejecutar cualquiera en este equipo (con el usuario de Colmena) y, con ello, convertirse en administrador. En Linux,
-  con los [juegos confinados](#juegos-confinados-linux), le cuesta mucho más, pero no lo tomes como permiso para repartirlo.
+  con los [juegos confinados](#juegos-confinados-linux) y el servicio, le cuesta mucho más (a mano y con tu usuario de escritorio,
+  [puede salirse](#lo-que-el-confinamiento-no-cubre)), pero no lo tomes como permiso para repartirlo.
 - **Un operador sin ese permiso** enciende, apaga, usa la consola, gestiona jugadores y hace copias en todas las instancias, pero no
   instala, sube ni cambia archivos, tampoco con el asistente. No es una barrera perfecta: si un plugin ya instalado deja descargar o
   ejecutar cosas desde la consola del juego, podrá usarlo. El permiso empieza apagado en los operadores nuevos; los que venían de una
@@ -195,7 +196,8 @@ instaladores de Forge y NeoForge.
 | Solo leer y ejecutar | `/usr`, `/etc`, `/lib*`, `/bin`, `/sbin`, `/proc`, `/sys`, la carpeta de su Java y el DNS del equipo |
 | Nada | La carpeta de datos (`session.key`, `colmena.db`, copias), las demás instancias, `/home`, `/tmp`, `/opt`, `/var`, los discos montados y la clave de `--tls-key`, aunque esté en `/etc` |
 
-Tampoco puede leer la memoria ni el entorno de Colmena y, desde Linux 6.12, ni mandarle señales. La red sigue abierta.
+Tampoco puede leer la memoria ni el entorno de Colmena y, desde Linux 6.12, ni mandarle señales ni conectarse a los sockets Unix
+abstractos (sin ruta en disco) de programas de fuera. La red sigue abierta.
 
 **Qué núcleo hace falta.** Linux 6.2 o posterior (Ubuntu 24.04, Debian 13). Con 5.19 a 6.1 (Debian 12) funciona, con un aviso: un
 plugin podría vaciar un archivo de Colmena sin leerlo. Con uno más viejo, como el 5.15 de Ubuntu 22.04, o con Landlock apagado, **el
@@ -214,11 +216,20 @@ sin confinar. Está apagado por defecto; quitarlo pide tu contraseña.
 - Si dentro de la carpeta hay **otro nombre de un archivo secreto de Colmena** (un enlace duro que dejó un plugin antes de esta
   versión), el juego no enciende y dice cuál es. Cambia tus contraseñas: pudo leerlo.
 
-**Lo que no cubre.** Todos los juegos siguen siendo el mismo usuario del sistema, y Landlock no vigila los cambios de permisos: uno
-malicioso no puede leer un archivo de Colmena, pero sí quitarle los permisos (`chmod`) y dejarla sin arrancar. Tampoco cubre los
-enlaces duros que un plugin dejara antes entre dos instancias, la red (también la de este mismo equipo) ni **los servicios que
-escuchan en un archivo**, como Docker o el bus de tu sesión de escritorio: por ahí se escapa si Colmena corre con tu usuario. Usa el
-servicio, cuyo usuario no los tiene. Y no deshace lo que un plugin ya hubiera leído.
+#### Lo que el confinamiento no cubre
+
+- **Sockets Unix con ruta.** Landlock no filtra `connect()` a un socket que sea un archivo, aunque esté en una carpeta que el
+  juego no puede abrir: basta con que los permisos normales del sistema dejen a su usuario. **Si ejecutas Colmena a mano con tu
+  usuario de escritorio, un plugin hostil puede salirse del confinamiento**: con `systemd-run --user` o `tmux` lanza programas
+  sin confinar, con `ssh-agent` usa tus claves SSH y con Docker (si tu usuario puede usarlo) controla el equipo. **Con el
+  servicio systemd el riesgo es mucho menor**, porque el usuario `colmena` no tiene sesión, agente ni grupo `docker`; no es
+  nulo, porque los sockets del sistema abiertos a cualquier usuario siguen a su alcance. No metas `colmena` en `docker` ni en
+  otros grupos.
+- **`chmod`, `chown` y fechas (`utime`).** Landlock no los controla. Con el mismo usuario, un juego malicioso no puede leer así un
+  archivo de Colmena, pero sí cambiarle los permisos o las fechas y dejarla sin arrancar.
+- **La red**, también la de este mismo equipo.
+- **Separar usuarios.** Todos los juegos siguen siendo el mismo usuario del sistema.
+- **Lo de antes.** No deshace lo que un plugin ya hubiera leído, ni cubre los enlaces duros que dejara entre dos instancias.
 
 ## Buenas prácticas
 
