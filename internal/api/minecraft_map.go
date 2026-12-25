@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"image/png"
 	"net/http"
 	"os"
 
@@ -27,7 +28,7 @@ func (s *Server) minecraftMap(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return missing
 	}
-	q := mapa.Request{Dir: inst.Dir(), World: name, Online: inst.Online()}
+	q := mapa.Request{Dir: inst.Dir(), World: name, Online: inst.Online(), Running: inst.Online}
 	if s.Textures != nil {
 		q.Palette, q.Look = s.Textures.Palette()
 	}
@@ -43,7 +44,11 @@ func (s *Server) minecraftMap(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if img == nil {
+	if len(img) == 0 {
+		return missing
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(img))
+	if err != nil || cfg.Width != mapa.Width || cfg.Height != mapa.Height {
 		return missing
 	}
 	w.Header().Set("Content-Type", "image/png")

@@ -21,6 +21,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/skulls562/colmena/internal/archive"
 )
@@ -31,9 +32,10 @@ const (
 	Height = 288
 
 	sectorSize = 4096
-	// maxChunk y maxTotal son lo más que se descomprime, de un trozo y en todo el mapa.
-	maxChunk = 8 << 20
-	maxTotal = 768 << 20
+	// maxChunk, maxPacked y maxTotal acotan lo descomprimido por trozo, lo leído comprimido y el total.
+	maxChunk  = 8 << 20
+	maxPacked = 32 << 20
+	maxTotal  = 128 << 20
 	// minCover es lo menos que se enseña, un trozo; por debajo de lowCover la ventana del punto de
 	// aparición se da por vacía y se busca dónde está el terreno.
 	minCover = 16 * 16
@@ -48,6 +50,11 @@ const (
 // ErrEmpty indica que no hay terreno que enseñar alrededor del punto de aparición.
 var ErrEmpty = errors.New("no hay terreno que dibujar")
 
+var (
+	errPackedLimit = errors.New("el mundo ocupa demasiado al leerlo")
+	errTotalLimit  = errors.New("el mundo ocupa demasiado al descomprimirlo")
+)
+
 type canvas struct {
 	img     *image.RGBA
 	height  []int16
@@ -57,6 +64,7 @@ type canvas struct {
 	// x0 y z0 son el bloque de la esquina noroeste.
 	x0, z0 int
 	buf    bytes.Buffer
+	packed int
 	total  int
 }
 
@@ -68,9 +76,17 @@ func Render(ctx context.Context, root *os.Root, world string, palette map[string
 			out, err = nil, fmt.Errorf("mundo dañado: %v", p)
 		}
 	}()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	c := &canvas{palette: palette}
-	sx, sz := c.spawn(root, world)
-	dir, regions := regionDir(root, world)
+	sx, sz, err := c.spawn(ctx, root, world)
+	if err != nil {
+		return nil, err
+	}
+	dir, regions := regionDir(ctx, root, world)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if dir == "" {
 		return nil, ErrEmpty
 	}
@@ -79,8 +95,12 @@ func Render(ctx context.Context, root *os.Root, world string, palette map[string
 	}
 	// El terreno puede estar lejos del punto de aparición (o este no haberse podido leer).
 	if c.done < lowCover {
-		if x, z, ok := middle(root, dir, regions, sx, sz); ok {
-			other := &canvas{total: c.total, palette: palette}
+		x, z, ok, err := middle(ctx, root, dir, regions, sx, sz)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			other := &canvas{packed: c.packed, total: c.total, palette: palette}
 			if err := other.draw(ctx, root, dir, x, z); err != nil {
 				return nil, err
 			}
@@ -119,8 +139,11 @@ type regionPos struct{ x, z int }
 
 // regionDir es la carpeta del mundo normal que tiene archivos region, y cuáles. Según la versión es una
 // u otra, y la que no se usa puede haber quedado vacía.
-func regionDir(root *os.Root, world string) (string, []regionPos) {
+func regionDir(ctx context.Context, root *os.Root, world string) (string, []regionPos) {
 	for _, dir := range []string{path.Join(world, "dimensions/minecraft/overworld/region"), path.Join(world, "region")} {
+		if ctx.Err() != nil {
+			return "", nil
+		}
 		if !plainDir(root, dir) {
 			continue
 		}
@@ -145,11 +168,14 @@ func regionDir(root *os.Root, world string) (string, []regionPos) {
 }
 
 // middle es el bloque central (la mediana) de los trozos que existen en las regiones más cercanas a (x, z).
-func middle(root *os.Root, dir string, regions []regionPos, x, z int) (int, int, bool) {
+func middle(ctx context.Context, root *os.Root, dir string, regions []regionPos, x, z int) (int, int, bool, error) {
 	far := func(p regionPos) int { return max(abs(p.x*512+256-x), abs(p.z*512+256-z)) }
 	slices.SortFunc(regions, func(a, b regionPos) int { return cmp.Compare(far(a), far(b)) })
 	var xs, zs, anyX, anyZ []int
 	for _, p := range regions[:min(len(regions), maxRegions)] {
+		if err := ctx.Err(); err != nil {
+			return 0, 0, false, err
+		}
 		f, _, err := open(root, path.Join(dir, fmt.Sprintf("r.%d.%d.mca", p.x, p.z)))
 		if err != nil {
 			continue
@@ -160,14 +186,19 @@ func middle(root *os.Root, dir string, regions []regionPos, x, z int) (int, int,
 		if err != nil {
 			continue
 		}
+		seen := map[uint32]bool{}
 		for i := range 1024 {
+			entry := binary.BigEndian.Uint32(table[4*i:])
+			offset, size := entry>>8, entry&0xff
 			// Un trozo a medio generar, sin bloques, ocupa un solo sector.
-			if size := table[4*i+3]; size > 0 {
-				cx, cz := p.x*32+i%32, p.z*32+i/32
-				anyX, anyZ = append(anyX, cx), append(anyZ, cz)
-				if size > 1 {
-					xs, zs = append(xs, cx), append(zs, cz)
-				}
+			if offset < 2 || size == 0 || seen[offset] {
+				continue
+			}
+			seen[offset] = true
+			cx, cz := p.x*32+i%32, p.z*32+i/32
+			anyX, anyZ = append(anyX, cx), append(anyZ, cz)
+			if size > 1 {
+				xs, zs = append(xs, cx), append(zs, cz)
 			}
 		}
 	}
@@ -175,20 +206,24 @@ func middle(root *os.Root, dir string, regions []regionPos, x, z int) (int, int,
 		xs, zs = anyX, anyZ
 	}
 	if len(xs) == 0 {
-		return 0, 0, false
+		return 0, 0, false, nil
 	}
 	slices.Sort(xs)
 	slices.Sort(zs)
-	return xs[len(xs)/2]*16 + 8, zs[len(zs)/2]*16 + 8, true
+	return xs[len(xs)/2]*16 + 8, zs[len(zs)/2]*16 + 8, true, nil
 }
 
 func abs(n int) int { return max(n, -n) }
 
 // plainDir indica que es una carpeta y que ningún tramo de la ruta es un enlace.
 func plainDir(root *os.Root, name string) bool {
-	for p := name; p != "."; p = path.Dir(p) {
+	name = path.Clean(name)
+	if name == "" || name == "/" || name == ".." || strings.HasPrefix(name, "../") {
+		return false
+	}
+	for p := name; p != "." && p != "/"; p = path.Dir(p) {
 		info, err := root.Lstat(p)
-		if err != nil || !info.IsDir() {
+		if err != nil || !info.IsDir() || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 			return false
 		}
 	}
@@ -196,6 +231,9 @@ func plainDir(root *os.Root, name string) bool {
 }
 
 func open(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
+	if dir := path.Dir(name); dir != "." && !plainDir(root, dir) {
+		return nil, nil, archive.ErrNotRegular
+	}
 	info, err := root.Lstat(name)
 	if err != nil {
 		return nil, nil, err
@@ -203,23 +241,43 @@ func open(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
 	if !info.Mode().IsRegular() {
 		return nil, nil, archive.ErrNotRegular
 	}
-	return archive.OpenRegular(root, name)
+	f, opened, err := archive.OpenRegular(root, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !os.SameFile(info, opened) {
+		f.Close()
+		return nil, nil, archive.ErrNotRegular
+	}
+	return f, opened, nil
 }
 
 // spawn lee el punto de aparición de level.dat; si no se puede, el origen.
-func (c *canvas) spawn(root *os.Root, world string) (int, int) {
+func (c *canvas) spawn(ctx context.Context, root *os.Root, world string) (int, int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
+	}
 	f, _, err := open(root, path.Join(world, "level.dat"))
 	if err != nil {
-		return 0, 0
+		return 0, 0, nil
 	}
 	defer f.Close()
-	gz, err := gzip.NewReader(io.LimitReader(f, maxChunk))
+	packed := &boundedReader{ctx: ctx, r: io.LimitReader(f, maxChunk), used: &c.packed, limit: maxPacked}
+	gz, err := gzip.NewReader(packed)
 	if err != nil {
-		return 0, 0
+		if fatal(ctx, err) {
+			return 0, 0, err
+		}
+		return 0, 0, nil
 	}
-	doc, err := c.inflate(gz)
+	defer gz.Close()
+	gz.Multistream(false)
+	doc, err := c.inflate(ctx, gz)
 	if err != nil {
-		return 0, 0
+		if fatal(ctx, err) {
+			return 0, 0, err
+		}
+		return 0, 0, nil
 	}
 	data, _ := doc["Data"].(compound)
 	x, okx := data["SpawnX"].(int64)
@@ -240,15 +298,72 @@ func (c *canvas) spawn(root *os.Root, world string) (int, int) {
 		}
 	}
 	const edge = 30_000_000
-	return int(max(-edge, min(edge, x))), int(max(-edge, min(edge, z)))
+	return int(max(-edge, min(edge, x))), int(max(-edge, min(edge, z))), nil
+}
+
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+type boundedReader struct {
+	ctx   context.Context
+	r     io.Reader
+	used  *int
+	limit int
+}
+
+func (b *boundedReader) Read(p []byte) (int, error) {
+	if err := b.ctx.Err(); err != nil {
+		return 0, err
+	}
+	left := b.limit - *b.used
+	if left < 0 {
+		return 0, errPackedLimit
+	}
+	if len(p) > left+1 {
+		p = p[:left+1]
+	}
+	n, err := b.r.Read(p)
+	*b.used += n
+	if *b.used > b.limit {
+		return n, errPackedLimit
+	}
+	return n, err
+}
+
+func fatal(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, errPackedLimit) || errors.Is(err, errTotalLimit)
 }
 
 // inflate descomprime con tope y lee el NBT.
-func (c *canvas) inflate(r io.Reader) (compound, error) {
+func (c *canvas) inflate(ctx context.Context, r io.Reader) (compound, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	left := maxTotal - c.total
+	if left < 0 {
+		return nil, errTotalLimit
+	}
+	limit := min(int64(maxChunk), int64(left))
 	c.buf.Reset()
-	n, err := c.buf.ReadFrom(io.LimitReader(r, maxChunk+1))
+	n, err := c.buf.ReadFrom(io.LimitReader(ctxReader{ctx, r}, limit+1))
 	c.total += int(n)
-	if err != nil || n > maxChunk {
+	if err != nil {
+		return nil, err
+	}
+	if c.total > maxTotal {
+		return nil, errTotalLimit
+	}
+	if n > maxChunk {
 		return nil, errBad
 	}
 	return parse(c.buf.Bytes())
@@ -265,6 +380,7 @@ func (c *canvas) region(ctx context.Context, root *os.Root, name string, rx, rz 
 	if _, err := f.ReadAt(table[:], 0); err != nil {
 		return nil
 	}
+	seen := map[int64]bool{}
 	for i := range 1024 {
 		cx, cz := rx*32+i%32, rz*32+i/32
 		if cx*16+15 < c.x0 || cx*16 >= c.x0+Width || cz*16+15 < c.z0 || cz*16 >= c.z0+Height {
@@ -274,44 +390,67 @@ func (c *canvas) region(ctx context.Context, root *os.Root, name string, rx, rz 
 			return err
 		}
 		if c.total > maxTotal {
-			return errors.New("el mundo ocupa demasiado al descomprimirlo")
+			return errTotalLimit
+		}
+		if c.packed > maxPacked {
+			return errPackedLimit
 		}
 		entry := binary.BigEndian.Uint32(table[4*i:])
 		offset, size := int64(entry>>8)*sectorSize, int(entry&0xff)*sectorSize
-		if offset < 2*sectorSize || size == 0 || offset >= info.Size() {
+		if offset < 2*sectorSize || size == 0 || offset >= info.Size() || seen[offset] {
 			continue
 		}
-		c.chunk(io.NewSectionReader(f, offset, int64(size)), size, cx, cz)
+		seen[offset] = true
+		if err := c.chunk(ctx, io.NewSectionReader(f, offset, int64(size)), size, cx, cz); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (c *canvas) chunk(r io.Reader, size, cx, cz int) {
+func (c *canvas) chunk(ctx context.Context, r io.Reader, size, cx, cz int) error {
 	var head [5]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
-		return
+		return nil
 	}
 	length := int(binary.BigEndian.Uint32(head[:4])) - 1
 	if length <= 0 || length > size-5 {
-		return
+		return nil
 	}
-	var plain io.Reader = io.LimitReader(r, int64(length))
-	var err error
+	packed := &boundedReader{ctx: ctx, r: io.LimitReader(r, int64(length)), used: &c.packed, limit: maxPacked}
+	var plain io.Reader = packed
 	switch head[4] {
 	case 1:
-		plain, err = gzip.NewReader(plain)
+		gz, err := gzip.NewReader(packed)
+		if err != nil {
+			if fatal(ctx, err) {
+				return err
+			}
+			return nil
+		}
+		defer gz.Close()
+		gz.Multistream(false)
+		plain = gz
 	case 2:
-		plain, err = zlib.NewReader(plain)
+		zr, err := zlib.NewReader(packed)
+		if err != nil {
+			if fatal(ctx, err) {
+				return err
+			}
+			return nil
+		}
+		defer zr.Close()
+		plain = zr
 	case 3:
 	default: // LZ4 o trozo aparte (.mcc): no se dibujan
-		return
+		return nil
 	}
+	doc, err := c.inflate(ctx, plain)
 	if err != nil {
-		return
-	}
-	doc, err := c.inflate(plain)
-	if err != nil {
-		return
+		if fatal(ctx, err) {
+			return err
+		}
+		return nil
 	}
 	version, _ := doc["DataVersion"].(int64)
 	if level, ok := doc["Level"].(compound); ok {
@@ -322,6 +461,7 @@ func (c *canvas) chunk(r io.Reader, size, cx, cz int) {
 		list, _ = doc["Sections"].([]any)
 	}
 	c.columns(sections(list, version < spanUntil), cx*16-c.x0, cz*16-c.z0)
+	return nil
 }
 
 // section es un cubo de 16 de lado.
