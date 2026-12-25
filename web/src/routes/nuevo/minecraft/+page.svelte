@@ -19,7 +19,7 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import { type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSoftware, type MessageKey } from '#lib/i18n/index.ts';
 	import {
 		accessProperties,
 		buildCreateBody,
@@ -638,7 +638,7 @@
 						{#each options as s (s.id)}
 							<label class="opt" class:on={d.software === s.id}>
 								<input type="radio" class="sr-only" name="sw" checked={d.software === s.id} onchange={() => pickSoftware(s.id)} />
-								<span class="otxt"><strong>{s.name}{#if s.experimental} <span class="exp">{t('mc.cr.experimental')}</span>{/if}</strong><span class="muted small">{s.description}</span></span>
+								<span class="otxt"><strong>{s.name}{#if s.experimental} <span class="exp">{t('mc.cr.experimental')}</span>{/if}</strong><span class="muted small">{tSoftware(s.id, s.description)}</span></span>
 							</label>
 						{/each}
 					</div>

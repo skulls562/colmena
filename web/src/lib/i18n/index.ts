@@ -1,5 +1,8 @@
 import es from './es';
 import en from './en';
+import { PROPS_EN, SOFTWARE_EN, type PropCatalogField } from './en.catalog';
+
+export type { PropCatalogField, PropCatalogText } from './en.catalog';
 
 export type MessageKey = keyof typeof es;
 type Dict = Partial<Record<MessageKey, string>>;
@@ -78,4 +81,22 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
 	const raw = (one && (dicts[locale]?.[one] ?? es[one])) || dicts[locale]?.[key] || es[key] || key;
 	if (!params) return raw;
 	return raw.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
+}
+
+/**
+ * Traduce un texto de `server.properties` (Label, Description o Locked) por `Setting.Key`.
+ * En español, si el valor llega vacío o si no hay traducción, devuelve tal cual lo que mandó la API.
+ */
+export function tProp(key: string, field: PropCatalogField, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return PROPS_EN[key]?.[field] ?? fallback;
+}
+
+/**
+ * Traduce la descripción de un software de Minecraft por `Software.ID`.
+ * En español, si el valor llega vacío o si no hay traducción, devuelve tal cual lo que mandó la API.
+ */
+export function tSoftware(id: string, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return SOFTWARE_EN[id] ?? fallback;
 }

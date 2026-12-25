@@ -1,4 +1,4 @@
-import { getLocale, t, type MessageKey } from '../i18n';
+import { t, tProp, type MessageKey } from '../i18n';
 import type { McProperties, McSettingDef } from './types';
 import { compareMc, isMcVersion } from './version';
 
@@ -97,15 +97,14 @@ export const defOf = (key: string): PropDef | undefined => BY_KEY.get(key);
  */
 export function defsFor(settings: readonly McSettingDef[] | undefined, mc?: string): PropDef[] {
 	if (settings?.length) {
-		const en = getLocale() === 'en';
 		return settings.map((x) => {
 			const base = BY_KEY.get(x.key);
 			return {
 				key: x.key,
 				type: x.type,
-				// En inglés manda nuestra traducción del catálogo; el servidor solo manda español.
-				label: (en && base?.label) || x.label || base?.label || x.key,
-				help: (en && base?.help) || x.description || base?.help || '',
+				// En inglés se traduce por clave desde el diccionario; si falta o en español, queda lo que llega de la API.
+				label: tProp(x.key, 'label', x.label || base?.label || x.key),
+				help: tProp(x.key, 'description', x.description || base?.help || ''),
 				group: base?.group ?? 'other',
 				simple: x.group === 'simple',
 				restart: base?.restart ?? true,
@@ -114,7 +113,7 @@ export function defsFor(settings: readonly McSettingDef[] | undefined, mc?: stri
 				max: x.max ?? base?.max,
 				maxLength: base?.maxLength,
 				locked: !!x.locked || !!x.secret,
-				lockedReason: x.locked || undefined,
+				lockedReason: x.locked ? tProp(x.key, 'locked', x.locked) : undefined,
 				secret: x.secret,
 				default: x.default
 			};
