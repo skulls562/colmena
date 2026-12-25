@@ -5,23 +5,36 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 [versionado semántico](https://semver.org/lang/es/). Mientras la versión sea `0.x`, cualquier cosa puede cambiar entre
 versiones.
 
-Al publicar una versión, la sección `## [Sin publicar]` se renombra a `## [X.Y.Z] - AAAA-MM-DD`: el flujo de release
-usa esa sección como notas de la versión.
+Al publicar una versión, la sección `## [Sin publicar]
 
-## [Sin publicar]
+## [0.1.0-beta.1] - 2026-12-25
+
+Primera **beta**: ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos. Pasó una revisión de seguridad completa y se probó a mano en Windows; **sigue sin probarse con jugadores reales por internet ni en un VPS**. Los ejecutables y el instalador no están firmados.
 
 ### Añadido
 - **Mundos de Minecraft:** verlos por dimensiones, subirlos y bajarlos, empezar de nuevo un mundo o una dimensión, elegir la semilla y poner paquetes de datos; siempre con una copia antes de borrar.
-- **Reinicio con aviso:** cuenta atrás en el chat o esperar a que no quede nadie, con cancelación, también como tarea programada (`smart_restart`).
-- **TPS y MSPT** en el resumen, sin ensuciar la consola.
-- La **comprobación previa** propone arreglos y mira la memoria libre, el mundo, los ajustes que ya no se leen y hasta dónde se llega.
-- **Ficha para invitar** con los pasos y un texto listo para copiar.
+- **Reinicio con aviso:** cuenta atrás en el chat o esperar a que no quede nadie, con cancelación, también como tarea programada (`smart_restart`); un reinicio fallido ya no desaparece sin avisar.
+- **Actualizaciones seguras** de Minecraft y de plugins o mods, con vuelta atrás y aviso de lo que se pierde; **copia de pruebas** para ensayar un cambio; **recetas**; **TPS, MSPT y rendimiento** (spark).
+- **Sello de plan** en las actualizaciones de contenido y de modpacks: lo que se aplica es lo que viste en la vista previa (409 `plan_changed` si cambió). Opcional para quien llame a la API; la interfaz lo envía siempre.
+- **Límite de ritmo** (30 por minuto y usuario) en las consultas a Modrinth, CurseForge y Hangar, con aviso claro en la interfaz.
+- **Interfaz completa en inglés**, con selector de idioma.
+- **App instalable (PWA)** y vista móvil «Hoy» (encender y apagar, solicitudes de entrada, consola reciente). El service worker nunca guarda nada de `/api`. Guía: `docs/INSTALAR-IPHONE.md`.
+- **Respaldo para instalar Java:** si la API de Adoptium falla o te bloquea, se usan los lanzamientos de GitHub de Temurin, con suma SHA-256 obligatoria.
+- La **comprobación previa** propone arreglos y mira la memoria libre, el mundo, los ajustes que ya no se leen y hasta dónde se llega; **ficha para invitar** con los pasos y un texto listo para copiar.
 
 ### Arreglado
 - En Windows, la comprobación previa no veía ocupado un puerto que otro programa tenía abierto solo por IPv4.
+- Subir un mundo grande cuando ya existe uno ya no se ve como «No se pudo conectar con el servidor»: llega el aviso de confirmar el reemplazo.
+- «Reiniciar mundo» ya no puede borrar carpetas como `cache` o `logs`, ni un alias corto como `COLMEN~1`; una unión rota marca solo ese mundo como dañado; si la marcha atrás falla no se borra el mundo viejo.
+- Un jugador ya no puede falsear la medición de TPS escribiendo en el chat; un `level.dat` o un datapack malicioso ya no cuelga el listado de mundos.
+- Un fallo intermitente al cerrar tareas en Windows.
 
 ### Seguridad
 - **La carpeta de datos se cierra a las demás cuentas del equipo.** En Windows heredaba los permisos de la carpeta de fuera: con la versión portable en `C:\` o `D:\`, otra cuenta del PC podía leer la clave de sesión o cambiar un servidor. Ahora solo entran la cuenta que ejecuta Colmena, SYSTEM y los administradores; en Linux y macOS se corrige el modo si la carpeta ya existía más abierta. Si no se puede (FAT32, exFAT, red, carpeta compartida con otras cosas), Colmena arranca y lo avisa. La portable conviene tenerla dentro de tu carpeta de usuario: `colmena.exe` no queda cubierto.
+- **Revisión de seguridad completa antes de la beta.** Un operador equivale a un administrador (puede subir un plugin, que es código): ahora crear o ascender a operador pide la contraseña del administrador, y la documentación lo dice con claridad; los roles son globales.
+- Un lector ya no ve las claves de los plugins ni las direcciones IP completas de los jugadores en la consola y los archivos.
+- Borrar usuarios y quitar la verificación en dos pasos obligatoria piden la contraseña del administrador.
+- El instalador de Windows verifica con SHA-256 los scripts de apoyo y solo usa los de la carpeta local con `-Local` o `-Binario`.
 
 ## [0.1.0-alpha] - 2026-12-25
 
