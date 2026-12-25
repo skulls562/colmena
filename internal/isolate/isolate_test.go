@@ -247,6 +247,21 @@ func TestCPULimit(t *testing.T) {
 	}
 }
 
+// TestServiceUnitKeepsTheLimits: con estas opciones de systemd los juegos correrían sin límites. La
+// primera anula clone3(), que es como nacen dentro de su cgroup; las otras lo dejan de solo lectura.
+func TestServiceUnitKeepsTheLimits(t *testing.T) {
+	unit, err := os.ReadFile("../../packaging/linux/colmena.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?m)^Delegate=yes\r?$`).Match(unit) {
+		t.Error("falta Delegate=yes")
+	}
+	if bad := regexp.MustCompile(`(?m)^(RestrictNamespaces|ProtectControlGroups|ProtectKernelTunables|MemoryDenyWriteExecute)=.*$`).Find(unit); bad != nil {
+		t.Errorf("sobra %s", bad)
+	}
+}
+
 func TestStartErrors(t *testing.T) {
 	iso, err := New()
 	if err != nil {

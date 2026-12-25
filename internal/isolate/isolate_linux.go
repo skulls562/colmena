@@ -22,7 +22,10 @@ const (
 	// markerEnv marca cada proceso del juego para encontrarlo aunque cambie de grupo.
 	markerEnv   = "COLMENA_INSTANCE"
 	cpuPeriodUS = 100_000
-	clockTick   = time.Second / 100 // USER_HZ es 100 en todas las arquitecturas que compilamos
+	// maxTasks frena a un juego o un plugin que lanza procesos sin fin. Cuenta hilos, y Java usa
+	// cientos: un servidor sano no se acerca.
+	maxTasks  = 4096
+	clockTick = time.Second / 100 // USER_HZ es 100 en todas las arquitecturas que compilamos
 )
 
 type linuxIsolator struct {
@@ -71,10 +74,12 @@ func prepareCgroup() (string, error) {
 		_ = os.Remove(panel)
 		return "", err
 	}
-	// Por separado: es habitual que solo uno de los dos esté delegado.
+	// Por separado: es habitual que solo alguno esté delegado.
 	control := filepath.Join(parent, "cgroup.subtree_control")
 	memErr := os.WriteFile(control, []byte("+memory"), 0)
 	cpuErr := os.WriteFile(control, []byte("+cpu"), 0)
+	// Si falla, lo dice cada instancia al no poder poner su tope.
+	_ = os.WriteFile(control, []byte("+pids"), 0)
 	if memErr != nil && cpuErr != nil {
 		// Deja todo como estaba: hay otros procesos en el cgroup o falta el permiso.
 		_ = os.WriteFile(filepath.Join(parent, "cgroup.procs"), self, 0)
@@ -205,6 +210,7 @@ func createCgroup(dir string, limits Limits) (string, []string, error) {
 			warnings = append(warnings, fmt.Sprintf("no se pudo aplicar el límite %s: %v", file, err))
 		}
 	}
+	set("pids.max", strconv.Itoa(maxTasks))
 	if limits.RAMMB > 0 {
 		set("memory.max", strconv.Itoa(limits.RAMMB<<20))
 		// Al agotarla se cierra el juego entero, no un subproceso suelto.

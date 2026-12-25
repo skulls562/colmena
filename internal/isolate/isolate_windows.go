@@ -24,6 +24,8 @@ const (
 	cpuRateEnable  = 0x1
 	cpuRateHardCap = 0x4
 	maxTrackedPIDs = 1024
+	// maxProcesses frena a un juego o un plugin que lanza procesos sin fin. Aquí no cuentan los hilos.
+	maxProcesses = 512
 
 	// Mensajes que el Job envía a su puerto de finalización.
 	msgMemoryLimit = 10
@@ -168,7 +170,8 @@ func createJob(limits Limits) (windows.Handle, []string, error) {
 	// Si Colmena muere, Windows cierra el Job y con él todos los procesos del juego.
 	// Y si el juego falla, termina sin quedarse esperando en un cuadro de error.
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
-		windows.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+		windows.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION | windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+	info.BasicLimitInformation.ActiveProcessLimit = maxProcesses
 	if limits.RAMMB > 0 {
 		info.BasicLimitInformation.LimitFlags |= windows.JOB_OBJECT_LIMIT_JOB_MEMORY
 		info.JobMemoryLimit = uintptr(limits.RAMMB) << 20

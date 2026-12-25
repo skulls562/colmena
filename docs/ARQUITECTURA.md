@@ -124,14 +124,16 @@ acciones que la API y registra cada ejecución, también las que se perdieron po
 | Sistema | Implementación | Qué da |
 |---|---|---|
 | Windows | **Job Object** por instancia | Límite de RAM y tope duro de CPU, cierre de todo el árbol (también si Colmena muere), parada con Ctrl+C a la consola del juego. |
-| Linux | **Grupo de procesos + cgroup v2** por instancia (si el sistema delega cgroups) | Límite de RAM (`memory.max`) y CPU (`cpu.max`), detección de falta de memoria, cierre del árbol con `cgroup.kill`, `SIGKILL` al juego si Colmena muere. Sin cgroups sigue funcionando sin límites y lo avisa. |
+| Linux | **Grupo de procesos + cgroup v2** por instancia (si el sistema delega cgroups) | Límite de RAM (`memory.max`), CPU (`cpu.max`) y procesos (`pids.max`), detección de falta de memoria, cierre del árbol con `cgroup.kill`, `SIGKILL` al juego si Colmena muere. Sin cgroups sigue funcionando sin límites y lo avisa. |
 | macOS y otros Unix | **Grupo de procesos** | Cierra el grupo con señales (`SIGINT`/`SIGKILL`) y mide uso con `ps`. **No limita RAM ni CPU** y lo avisa en la instancia. Un subproceso que cree su propio grupo escaparía del cierre, y si Colmena muere de golpe el juego puede seguir vivo. Compila y pasa `go vet`, pero no se ha probado en un Mac real. |
 
 **El usuario del sistema con que corre el juego**, hoy:
 
 - **Windows:** el del usuario que ejecutó Colmena. El juego puede leer y escribir lo mismo que ese usuario.
 - **Linux con el servicio systemd:** el usuario `colmena`, sin shell ni contraseña, con la unidad endurecida
-  (`ProtectSystem=strict`, `ProtectHome`, `NoNewPrivileges`, sin capacidades, escritura solo en `/var/lib/colmena`).
+  (`ProtectSystem=strict`, `ProtectHome`, `PrivateDevices`, `ProtectProc`, `NoNewPrivileges`, sin capacidades, escritura solo
+  en `/var/lib/colmena`). No lleva `RestrictNamespaces`: systemd anula con ella `clone3()`, y cada juego nace dentro de su
+  cgroup con esa llamada; sin ella perdería sus límites.
   **Todas las instancias comparten ese usuario y esa carpeta**: un juego malicioso puede tocar a las otras instancias.
 - **Linux a mano:** el usuario que ejecutó Colmena.
 

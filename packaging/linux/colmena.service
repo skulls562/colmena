@@ -24,7 +24,7 @@ KillMode=mixed
 TimeoutStopSec=90
 LimitNOFILE=65536
 
-# Cgroups v2 para los límites de RAM y CPU de cada instancia: systemd delega su carpeta al usuario colmena.
+# Cgroups v2 para los límites de RAM, CPU y procesos de cada instancia: systemd delega su carpeta al usuario colmena.
 # (No se activan ProtectControlGroups ni ProtectKernelTunables: dejarían /sys/fs/cgroup de solo lectura.)
 Delegate=yes
 
@@ -33,6 +33,10 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+# Sin discos ni otros dispositivos: solo /dev/null, /dev/urandom y parecidos.
+PrivateDevices=yes
+# No ve los procesos de otros usuarios. Los juegos son del mismo, y Colmena los sigue viendo.
+ProtectProc=invisible
 StateDirectory=colmena
 StateDirectoryMode=0700
 ReadWritePaths=/var/lib/colmena
@@ -42,10 +46,17 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectClock=yes
 ProtectHostname=yes
+# AF_NETLINK es para preguntar las direcciones del equipo.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# A propósito NO están:
+#  - RestrictNamespaces: anula clone3(), que es como cada juego nace dentro de su cgroup. Los juegos
+#    arrancarían fuera de él, sin sus límites de RAM, CPU y procesos.
+#  - MemoryDenyWriteExecute: Java no arranca con ella.
+#  - SystemCallFilter: sin probar con todas las versiones de Java.
 
 [Install]
 WantedBy=multi-user.target
