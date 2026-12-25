@@ -494,4 +494,3 @@ func (s *Server) withOutdated(r *http.Request, dir string, list []content.Findin
 	old, offline, err := s.Library.Content.Outdated(r.Context(), dir)
 	return append(list, old...), offline, err
 }
-

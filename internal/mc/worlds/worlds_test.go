@@ -777,9 +777,9 @@ func TestResetAndPlaceRejectLinksInWorld(t *testing.T) {
 
 func TestShortAliasOfPrivateFolder(t *testing.T) {
 	f := setup(t, map[string]string{
-		"server.properties": "level-name=COLMEN~1\n",
+		"server.properties":  "level-name=COLMEN~1\n",
 		".colmena/level.dat": levelDat("1.21.11"),
-		"otro/level.dat":    levelDat("1.21.11"),
+		"otro/level.dat":     levelDat("1.21.11"),
 	})
 	if info, err := f.root.Stat("COLMEN~1"); err != nil || !info.IsDir() {
 		t.Skip("este disco no crea nombres cortos 8.3")
