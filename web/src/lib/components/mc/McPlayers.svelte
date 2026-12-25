@@ -60,8 +60,9 @@
 		const player = normalizeName(friend);
 		friendErr = !isValidName(player);
 		if (friendErr) return;
-		if (!(await go('whitelist_add', { player }, t('mc.add.whitelist_add', { name: player })))) return;
+		// Primero la que pide confirmación: cancelarla no debe dejar al jugador en la lista blanca.
 		if (role === 'op' && !(await go('op', { player }, t('mc.add.op', { name: player })))) return;
+		if (!(await go('whitelist_add', { player }, t('mc.add.whitelist_add', { name: player })))) return;
 		friend = '';
 		role = 'player';
 	}

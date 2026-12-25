@@ -490,3 +490,14 @@ collect:
 		t.Errorf("a la consola solo debe llegar lo del catálogo: %q", sent)
 	}
 }
+
+func TestPlayitAddressPort(t *testing.T) {
+	for address, want := range map[string]bool{
+		"a.playit.gg": true, "a.playit.gg:1": true, "a.playit.gg:65535": true,
+		"a.playit.gg:0": false, "a.playit.gg:65536": false, "a.playit.gg:99999": false,
+	} {
+		if validAddress(address) != want {
+			t.Errorf("%s: se esperaba %v", address, want)
+		}
+	}
+}

@@ -18,6 +18,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
 
 ### Arreglado
+- **Jugar fuera de casa:** guardar la dirección de Playit daba siempre error y la pantalla no enseñaba las de Tailscale ni Playit. Ahora solo se toma como Tailscale la red que de verdad lo es y está activa, y un puerto fuera de 1 a 65535 no se acepta.
+- **Cancelar al añadir a un operador** ya no lo deja en la lista blanca.
 - **«Cualquiera con la dirección» deja la lista blanca apagada al instalar**, también si cierras la página antes de que termine (desde Minecraft 26.3 venía encendida y vacía y no entraba nadie). Vale para los servidores que crees desde ahora; en los que ya tienes se apaga en *Jugadores*.
 - **Modpack desde un archivo.** Al crear un servidor con modpack se puede subir un `.mrpack` o `.zip` propio, con avance de la subida y la misma revisión que los de tienda (solo administradores).
 - **Las recetas enseñan su avance** mientras se aplican y avisan de cómo terminaron, como las actualizaciones.

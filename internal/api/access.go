@@ -361,6 +361,16 @@ const playitSetting = "minecraft.playit."
 // hostPort es un nombre o una IPv4 con puerto opcional: lo que se escribe en Minecraft.
 var hostPort = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]{1,5})?$`)
 
+// validAddress es hostPort con un puerto, si lo trae, entre 1 y 65535.
+func validAddress(address string) bool {
+	if len(address) > 100 || !hostPort.MatchString(address) {
+		return false
+	}
+	_, text, found := strings.Cut(address, ":")
+	port, err := strconv.Atoi(text)
+	return !found || (err == nil && port >= 1 && port <= 65535)
+}
+
 func (s *Server) outsideAddresses(ctx context.Context, id string, port int) (tailscale, playit string, err error) {
 	if ip := server.TailscaleAddress(); ip != "" {
 		tailscale = net.JoinHostPort(ip, strconv.Itoa(port))
@@ -378,7 +388,7 @@ func (s *Server) putPlayit(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	address := strings.TrimSpace(in.Address)
-	if address != "" && (len(address) > 100 || !hostPort.MatchString(address)) {
+	if address != "" && !validAddress(address) {
 		return badRequest("address", "pega solo la dirección que te dio Playit, como nombre.playit.gg:12345")
 	}
 	inst, _, err := s.minecraft(r)

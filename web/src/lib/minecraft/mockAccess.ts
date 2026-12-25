@@ -199,7 +199,7 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 		return null;
 	}
 
-	const m = /^\/api\/instances\/([a-z0-9]+)\/(access|tunnel|playit)(?:\/(.+))?$/.exec(path);
+	const m = /^\/api\/instances\/([a-z0-9]+)\/(access|tunnel|minecraft\/playit)(?:\/(.+))?$/.exec(path);
 	if (!m) return null;
 	const inst = c.inst(m[1]);
 	if (!inst) return c.fail(404, 'not_found', 'esa instancia no existe');
@@ -207,7 +207,7 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 	const rest = m[3] ?? '';
 	const view = () => accessView(inst, s, offlineOf(inst));
 
-	if (m[2] === 'playit') {
+	if (m[2] === 'minecraft/playit') {
 		if (method !== 'PUT' || rest) return null;
 		if (!admin) return forbid('un administrador');
 		inst.playit = String(body?.address ?? '').trim();

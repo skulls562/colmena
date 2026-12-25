@@ -10,7 +10,9 @@ import (
 	"net/netip"
 	"os"
 	"path"
+	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -194,17 +196,31 @@ func LocalAddress() string {
 // tailnet es el rango que Tailscale reparte a sus equipos.
 var tailnet = netip.MustParsePrefix("100.64.0.0/10")
 
-// TailscaleAddress es la IPv4 de este equipo en su red de Tailscale; "" si no tiene ninguna.
+// TailscaleAddress es la IPv4 de este equipo en su red de Tailscale; "" si no tiene ninguna. No basta
+// el rango: otras redes (y algunos operadores de Internet) también reparten direcciones 100.64/10.
 func TailscaleAddress() string {
-	addrs, _ := net.InterfaceAddrs() // sin la lista, como si no hubiera Tailscale
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok {
-			if ip, ok := netip.AddrFromSlice(n.IP); ok && tailnet.Contains(ip.Unmap()) {
-				return ip.Unmap().String()
+	list, _ := net.Interfaces() // sin la lista, como si no hubiera Tailscale
+	for _, i := range list {
+		if i.Flags&net.FlagUp == 0 || !tailscaleInterface(i.Name, runtime.GOOS) {
+			continue
+		}
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok {
+				if ip, ok := netip.AddrFromSlice(n.IP); ok && tailnet.Contains(ip.Unmap()) {
+					return ip.Unmap().String()
+				}
 			}
 		}
 	}
 	return ""
+}
+
+// tailscaleInterface reconoce por el nombre la red de Tailscale: «tailscale0» en Linux, «Tailscale» en
+// Windows y un «utunN» cualquiera en macOS.
+func tailscaleInterface(name, goos string) bool {
+	name = strings.ToLower(name)
+	return strings.HasPrefix(name, "tailscale") || (goos == "darwin" && strings.HasPrefix(name, "utun"))
 }
 
 // world mide el mundo y sus dimensiones (Paper las guardó durante años en carpetas aparte) y

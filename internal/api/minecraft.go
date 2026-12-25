@@ -230,12 +230,14 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	published, err := s.viewPublished(r.Context(), inst.ID())
-	if err != nil {
-		return err
-	}
-	if published.Enabled && published.Address != nil {
-		view.Address["tunnel"] = *published.Address
+	if s.Access != nil {
+		published, err := s.viewPublished(r.Context(), inst.ID())
+		if err != nil {
+			return err
+		}
+		if published.Enabled && published.Address != nil {
+			view.Address["tunnel"] = *published.Address
+		}
 	}
 	if tailscale != "" {
 		view.Address["tailscale"] = tailscale
