@@ -105,6 +105,10 @@ mueven carpetas, todas o ninguna. Lo que se quita se borra de verdad al final, y
 cuando termina. Si no puede abrirlo, el servidor no se enciende: falla cerrado. Las listas viven en SQLite (`access_*`) y se consultan en memoria; quitar a alguien lo echa en ese momento. Al dejar la portería vuelve
 la dirección que hubiera en `server-ip`.
 
+**IP real.** Es opcional y solo existe con `gate`, porque quien llegue al puerto del juego puede inventar su dirección. El proveedor confirma en `install.Command.RealIP` que ese software la entiende y que dejó puesta la opción
+(`mc/server/realip.go`; `colmena.lock.json` recuerda que la puso Colmena), y con esa respuesta la portería antepone una cabecera PROXY v2 (`mcwire.ProxyHeader`). Las preguntas de estado de Colmena también la llevan. Quien llega
+por el túnel aparece con el puerto 0: el suyo no viaja.
+
 **Túnel.** Colmena llama al relay por TLS 1.3 fijando su clave (la trae el código de emparejamiento), se presenta con su credencial y abre yamux encima. Por cada jugador el relay abre un canal que empieza con una cabecera
 PROXY v2 (dirección real y nombre del túnel). `tunnel` la lee y pasa la conexión a `gate` dentro del mismo proceso: el puerto público nunca interpreta esa cabecera. El relay elige el túnel por el nombre del saludo de
 Minecraft y cierra sin contestar lo que no trae uno suyo.
@@ -198,7 +202,7 @@ instala tal cual, sin cambiarla por Quilted Fabric API.
   crear usuarios dinámicos, repartir la propiedad de cada carpeta y decidir cómo se delegan los cgroups. Hasta entonces,
   quien necesite aislamiento fuerte entre juegos que no se fían entre sí debe usar una máquina virtual o un contenedor por
   grupo de confianza.
-- **Minecraft:** Bedrock, también por el túnel (necesita UDP). Detrás de la portería el juego ve a todos como `127.0.0.1`: pasarle la dirección real (Paper admite PROXY v2) está sin hacer. La comprobación previa no sabe si se llega
+- **Minecraft:** Bedrock, también por el túnel (necesita UDP). La dirección real solo se pasa a Paper, Purpur y Folia y con la portería: con el túnel solo, o con otro software, el juego ve `127.0.0.1`. La comprobación previa no sabe si se llega
   desde Internet sin el túnel: haría falta preguntar a un servicio de fuera, y no se hace.
 - **Renovar los Java descargados:** Colmena baja el último parche de cada versión la primera vez y no lo actualiza después
   (para forzarlo, borra su carpeta en `runtimes/` y reinstala).

@@ -74,6 +74,8 @@ type Gate struct {
 	On bool `json:"on"`
 	// Port es el puerto del juego en este equipo. Está reservado mientras On.
 	Port int `json:"port"`
+	// RealIP pide que el juego vea la dirección real de cada jugador, si su software lo admite.
+	RealIP bool `json:"real_ip,omitempty"`
 }
 
 // Input son los cambios que pide un usuario. Un campo nil no se toca.

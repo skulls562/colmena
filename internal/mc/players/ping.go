@@ -10,8 +10,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"time"
+
+	"github.com/skulls562/colmena/internal/gate/mcwire"
 )
 
 const (
@@ -34,7 +37,9 @@ type Status struct {
 
 // Ping pregunta a un servidor de Minecraft Java por su estado (el mismo protocolo que usa la lista
 // de servidores del juego). Todo lo que contesta es dato no confiable: se acota y se valida.
-func Ping(ctx context.Context, address string, port int) (Status, error) {
+//
+// proxied dice que ese servidor exige antes una cabecera PROXY (ver mcwire.ProxyHeader).
+func Ping(ctx context.Context, address string, port int, proxied bool) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
 	var d net.Dialer
@@ -52,7 +57,14 @@ func Ping(ctx context.Context, address string, port int) (Status, error) {
 	handshake = appendString(handshake, address)
 	handshake = binary.BigEndian.AppendUint16(handshake, uint16(port))
 	handshake = append(handshake, varint(1)...) // siguiente paso: estado
-	if _, err := conn.Write(append(append(varint(len(handshake)), handshake...), 1, 0)); err != nil {
+	var hello []byte
+	if proxied {
+		if hello, err = mcwire.ProxyHeader(netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), 0), port); err != nil {
+			return Status{}, err
+		}
+	}
+	hello = append(append(hello, varint(len(handshake))...), handshake...)
+	if _, err := conn.Write(append(hello, 1, 0)); err != nil {
 		return Status{}, err
 	}
 	body, err := readStatus(bufio.NewReader(conn))

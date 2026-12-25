@@ -87,6 +87,9 @@ type Door struct {
 	// Host es la dirección de este equipo elegida para los jugadores: la portería escucha en ella
 	// o, sin Gated, es donde escucha el juego. Vacía, todas.
 	Host string
+	// RealIP indica que el juego exige una cabecera PROXY con la dirección real de cada jugador. Solo con Gated:
+	// así nadie de la red llega a su puerto a inventarla.
+	RealIP bool
 }
 
 // Service lleva las porterías de todas las instancias encendidas.
@@ -168,7 +171,7 @@ func (s *Service) door(instance string) *door {
 func (s *Service) Serve(conn net.Conn, instance string, from netip.Addr) {
 	defer conn.Close()
 	if d := s.door(instance); d != nil {
-		d.handle(conn, from, Tunnel)
+		d.handle(conn, netip.AddrPortFrom(from, 0), Tunnel) // el puerto del jugador no viaja por el túnel
 		return
 	}
 	s.asleep(conn)

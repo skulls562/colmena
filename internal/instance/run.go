@@ -107,11 +107,11 @@ func (i *Instance) spawn() (*run, error) {
 	if err := install.WriteOnStart(i.dir, i.tpl, ctx); err != nil {
 		return nil, err
 	}
-	spec, host, err := i.launchSpec(ctx, start)
+	spec, command, err := i.launchSpec(ctx, start)
 	if err != nil {
 		return nil, err
 	}
-	release, err := i.openDoor(host)
+	release, err := i.openDoor(command)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (i *Instance) spawn() (*run, error) {
 		return nil, err
 	}
 	r := &run{
-		gate: i.cfg.Gate, release: release,
+		gate: Gate{On: i.cfg.Gate.On, Port: i.cfg.Gate.Port, RealIP: command.RealIP}, release: release,
 		proc: proc, parser: console.NewParser(i.tpl.Patterns()), stop: i.tpl.Stop,
 		commands: make(chan string, commandQueue), done: make(chan struct{}),
 	}

@@ -366,7 +366,7 @@ otra plantilla.
 - `software` es lo instalado; hasta entonces, lo elegido con `build` vacío.
 
 **Check** (`state`: `ok` | `warn` | `bad`; `fix` falta si no hay nada que hacer). `id`: `eula`, `version`, `java`, `port`, `ram`, `disk`, y
-solo si procede `online_mode` y `whitelist` (hay más en «Comprobación previa ampliada»). `POST …/preflight` devuelve lo mismo preguntando además a Internet si la versión
+solo si procede `online_mode`, `whitelist`, `gate` y `proxy_protocol` (Paper exige una cabecera PROXY que nadie le va a mandar; hay más en «Comprobación previa ampliada»). `POST …/preflight` devuelve lo mismo preguntando además a Internet si la versión
 sigue disponible y si se puede descargar Java. Ningún aviso impide encender.
 
 **Properties** (`server.properties`):
@@ -934,7 +934,7 @@ auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja 
 ### Límites conocidos de esta fase
 - Los incidentes viven en memoria. Al reiniciar Colmena se vuelve a leer lo que dejaron los archivos (`logs/latest.log`, `crash-reports/`, `hs_err_pid*.log`) de las instancias apagadas;
   los que salen del estado (`crashed`, `autorestart`, `gave_up`) se pierden. Los descartes y los ajustes de autoencendido sí se guardan.
-- El ping de estado del servidor va siempre a `127.0.0.1` y al puerto de la instancia; cuando la portería del túnel (M6) escuche en ese puerto, habrá que apuntarlo al interno.
+- El ping de estado del servidor va siempre a `127.0.0.1` y al puerto en el que escucha el juego: con la portería, el interno.
 - `ping_ms` por jugador no existe. `fwhitelist` (Floodgate) está pendiente. Crear instancias con la lista blanca apagada es una variable de la plantilla que aún falta.
 
 
@@ -1142,7 +1142,7 @@ Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet
 | Ruta | Rol | Cuerpo → respuesta |
 |---|---|---|
 | `GET /api/instances/{id}/access` | viewer | → **Access** |
-| `PUT /api/instances/{id}/access` | admin | `{"mode": "open"\|"whitelist"\|"gate"}` → **Access**. `409` mientras se instala |
+| `PUT /api/instances/{id}/access` | admin | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
 | `GET /api/instances/{id}/access/requests` | viewer | → `{"requests": [Request]}`, la última primero |
 | `POST /api/instances/{id}/access/requests/{request}/approve` | operator | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
 | `POST /api/instances/{id}/access/requests/{request}/reject` | operator | igual |
@@ -1166,9 +1166,12 @@ Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet
 Cambiar el modo con el servidor en marcha se guarda, pero vale al reiniciarlo: hasta entonces `restart_required` es `true`. Al elegir `gate` se apaga la lista
 blanca de Minecraft.
 
+**IP real** (`real_ip`): con `gate`, el juego ve a todos como `127.0.0.1` salvo que se pida pasarle la dirección real. Lo admiten Paper, Purpur y Folia desde Minecraft 1.19 (`real_ip_supported`); si es `false`, no lo ofrezcas. Al
+encender el servidor, Colmena pone `proxies.proxy-protocol: true` en `config/paper-global.yml` y manda delante de cada conexión una cabecera PROXY v2; al quitarlo, o al dejar la portería, lo devuelve a `false`. También vale al reiniciar.
+
 **Access:**
 ```json
-{"mode": "gate", "restart_required": false, "offline_mode": false, "port": 25565, "pending": 1, "allowed": 4, "inside": 2,
+{"mode": "gate", "restart_required": false, "offline_mode": false, "real_ip": false, "real_ip_supported": true, "port": 25565, "pending": 1, "allowed": 4, "inside": 2,
  "invites": [{"id": "k3m9x2ab7q", "label": "Para Ana", "expires_at": "2026-12-31T12:00:00Z"}],
  "tunnel": {"enabled": true, "name": "amigos", "address": "amigos.juegos.ejemplo.com", "open": true, "phase": "connected", "error": ""},
  "warnings": ["Para el juego, quien pasa por Colmena viene de 127.0.0.1: ..."]}

@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pires/go-proxyproto"
+
 	"github.com/skulls562/colmena/internal/gate/mcwire"
 )
 
@@ -25,6 +27,8 @@ const patience = 10 * time.Second
 
 // Login es una entrada que llegó al servidor, tal como la leyó.
 type Login struct {
+	// From es de dónde viene para el servidor.
+	From               string
 	Host, Loader, Name string
 	Raw                []byte
 }
@@ -46,9 +50,23 @@ func Serve(t testing.TB, motd string) *Server { t.Helper(); return ServeOn(t, 0,
 // ServeOn abre un servidor en un puerto de este equipo; 0 elige uno libre.
 func ServeOn(t testing.TB, port int, motd string) *Server {
 	t.Helper()
+	return serve(t, port, motd, false)
+}
+
+// ServeProxied es como ServeOn, pero corta a quien no empiece con una cabecera PROXY, como Paper.
+func ServeProxied(t testing.TB, port int, motd string) *Server {
+	t.Helper()
+	return serve(t, port, motd, true)
+}
+
+func serve(t testing.TB, port int, motd string, proxied bool) *Server {
+	t.Helper()
 	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if proxied {
+		l = &proxyproto.Listener{Listener: l, ConnPolicy: func(proxyproto.ConnPolicyOptions) (proxyproto.Policy, error) { return proxyproto.REQUIRE, nil }}
 	}
 	s := &Server{Port: l.Addr().(*net.TCPAddr).Port, MOTD: motd, l: l, conns: map[net.Conn]bool{}}
 	t.Cleanup(s.Close)
@@ -119,7 +137,7 @@ func (s *Server) handle(c net.Conn) {
 		return
 	}
 	s.mu.Lock()
-	s.logins = append(s.logins, Login{Host: h.Host, Loader: h.Loader, Name: name, Raw: append(append([]byte{}, body...), login...)})
+	s.logins = append(s.logins, Login{From: c.RemoteAddr().String(), Host: h.Host, Loader: h.Loader, Name: name, Raw: append(append([]byte{}, body...), login...)})
 	s.mu.Unlock()
 	fmt.Fprintf(c, "HOLA %s\n", name)
 	r := bufio.NewReader(c)

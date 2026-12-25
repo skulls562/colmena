@@ -99,7 +99,9 @@ Conviene tenerlo claro para no confiarse de más:
 - **La dirección es el control, y tiene límites.** Quien comparta la conexión de un amigo (su casa o, con CG-NAT, parte de su operador) comparte su dirección; en IPv6 se aprueba la red `/64`. Con `online-mode=true` además hace falta
   la cuenta de Minecraft. **Con `online-mode=false` el nombre se falsifica** y la dirección es lo único que queda.
 - **Lo que no cubre:** los puertos que abran los plugins (mapas web, voz, Geyser), y los programas de este mismo equipo, que alcanzan el puerto interno.
-- **No uses `ban-ip`** con portería o túnel: el juego ve a todos como `127.0.0.1`.
+- **No uses `ban-ip`** con portería o túnel: el juego ve a todos como `127.0.0.1`, salvo con la IP real encendida.
+- **IP real (opcional, solo con la portería y Paper, Purpur o Folia):** el juego se cree la dirección que le digan en su puerto interno. Por eso ese puerto escucha solo en `127.0.0.1` y Colmena no la enciende sin portería: nadie de la red puede inventarla.
+  **Los programas de este mismo equipo sí**, incluidos los plugins de otro servidor. Con ella, los plugins del servidor conocen las direcciones de tus jugadores y pueden guardarlas o enviarlas; un *viewer* las sigue viendo recortadas en la consola.
 - **Límites por servidor:** 100 conexiones (30 reservadas a conocidos), 8 por dirección, 8 segundos por paquete inicial y 30 solicitudes pendientes. Frenan abusos; **no paran un DDoS** que llene la conexión.
 - **El relay es de confianza.** Le dice a Colmena de dónde viene cada jugador: quien lo administre puede fingir la dirección de un amigo aprobado y, con `online-mode=false`, entrar como él. También ve nombres, direcciones y, en ese modo, la
   partida sin cifrar. Usa uno tuyo ([RELAY.md](RELAY.md)).

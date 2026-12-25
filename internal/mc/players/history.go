@@ -224,15 +224,15 @@ type cachedStatus struct {
 }
 
 // Status le pregunta a la instancia por su estado (el ping de la lista de servidores), con una copia
-// de unos segundos.
-func (t *Tracker) Status(ctx context.Context, instance string, port int) (Status, error) {
+// de unos segundos. proxied es el de Ping.
+func (t *Tracker) Status(ctx context.Context, instance string, port int, proxied bool) (Status, error) {
 	t.mu.Lock()
 	if c, ok := t.pings[instance]; ok && time.Since(c.at) < statusTTL {
 		t.mu.Unlock()
 		return c.status, c.err
 	}
 	t.mu.Unlock()
-	st, err := Ping(ctx, "127.0.0.1", port)
+	st, err := Ping(ctx, "127.0.0.1", port, proxied)
 	t.mu.Lock()
 	t.pings[instance] = cachedStatus{time.Now(), st, err}
 	t.mu.Unlock()

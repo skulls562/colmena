@@ -144,6 +144,9 @@ describe('cliente de acceso y túnel', () => {
 		await h.api.mcAccessMode('i1', 'gate');
 		expect(h.calls()[1]).toMatchObject(['/api/instances/i1/access', { method: 'PUT' }]);
 		expect(JSON.parse(h.calls()[1][1].body as string)).toEqual({ mode: 'gate' });
+		const real = harness(res(200, { mode: 'gate', real_ip: true, real_ip_supported: true }));
+		expect(await real.api.mcAccessMode('i1', 'gate', true)).toMatchObject({ real_ip: true, real_ip_supported: true });
+		expect(JSON.parse(real.calls()[0][1].body as string)).toEqual({ mode: 'gate', real_ip: true });
 		expect(await h.api.mcAccessRequests('i1')).toEqual([]);
 		await h.api.mcAccessDecide('i1', 'p/4', true);
 		expect(h.calls()[3]).toMatchObject(['/api/instances/i1/access/requests/p%2F4/approve', { method: 'POST' }]);
@@ -246,6 +249,15 @@ describe('maqueta de acceso y túnel', () => {
 		expect(await api.mcAccessMode(id, 'whitelist')).toMatchObject({ mode: 'whitelist', restart_required: true });
 		await expect(api.mcAccessMode(id, 'raro' as never)).rejects.toMatchObject({ status: 400 });
 		expect((await api.mcAccessMode(id, 'gate')).mode).toBe('gate');
+	});
+	it('la IP real solo va con la portería y pide reiniciar', async () => {
+		const api = await mock();
+		expect(await api.mcAccess(id)).toMatchObject({ mode: 'gate', real_ip: false, real_ip_supported: true });
+		await expect(api.mcAccessMode(id, 'open', true)).rejects.toMatchObject({ status: 400, field: 'real_ip' });
+		const on = await api.mcAccessMode(id, 'gate', true);
+		expect(on).toMatchObject({ real_ip: true, restart_required: true });
+		expect((await api.mcAccessMode(id, 'gate')).real_ip).toBe(true);
+		expect((await api.mcAccessMode(id, 'open')).real_ip).toBe(false);
 	});
 	it('las invitaciones se acaban a las 20 y la dirección falta sin relay', async () => {
 		const api = await mock();

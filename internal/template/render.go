@@ -209,6 +209,8 @@ type Context struct {
 	ColmenaExe string
 	// Loopback pide que el juego escuche solo en este equipo: delante está la portería.
 	Loopback bool
+	// RealIP pide además que el juego espere de la portería la dirección real de cada jugador.
+	RealIP bool
 }
 
 // Expand rellena los huecos de un texto de la plantilla. Los valores se insertan

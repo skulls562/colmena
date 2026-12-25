@@ -17,19 +17,19 @@ import (
 
 var shellExtensions = []string{".bat", ".cmd", ".ps1", ".sh"}
 
-// launchSpec convierte la plantilla y los ajustes en el proceso exacto a lanzar. host es la dirección
-// que se eligió para los jugadores, si el proveedor lo sabe.
-func (i *Instance) launchSpec(c template.Context, start template.Start) (spec isolate.Spec, host string, err error) {
+// launchSpec convierte la plantilla y los ajustes en el proceso exacto a lanzar. command es lo que dijo el
+// proveedor, con lo que hace falta para abrir el paso a los jugadores.
+func (i *Instance) launchSpec(c template.Context, start template.Start) (spec isolate.Spec, command install.Command, err error) {
 	t := i.tpl
-	command, err := i.program(c, start)
+	command, err = i.program(c, start)
 	if err != nil {
-		return isolate.Spec{}, "", err
+		return isolate.Spec{}, install.Command{}, err
 	}
 	spec = isolate.Spec{ID: i.id, Command: command.Path, Args: command.Args, Dir: i.workdir(start.Workdir), Limits: isolateLimits(c.Limits)}
 	for _, arg := range start.Args {
 		value, err := t.ExpandArg(arg, c)
 		if err != nil {
-			return isolate.Spec{}, "", err
+			return isolate.Spec{}, install.Command{}, err
 		}
 		spec.Args = append(spec.Args, value)
 	}
@@ -37,11 +37,11 @@ func (i *Instance) launchSpec(c template.Context, start template.Start) (spec is
 	for key, value := range start.Env {
 		value, err := t.Expand(value, c)
 		if err != nil {
-			return isolate.Spec{}, "", err
+			return isolate.Spec{}, install.Command{}, err
 		}
 		spec.Env = append(spec.Env, key+"="+value)
 	}
-	return spec, command.Listen, nil
+	return spec, command, nil
 }
 
 // program decide qué se ejecuta: lo dice el proveedor de la plantilla o su propio comando.

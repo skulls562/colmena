@@ -40,6 +40,8 @@ type Installed struct {
 	// a escribir si cambian; así no pisan lo que se edite en el archivo.
 	Applied     map[string]string `json:"applied"`
 	InstalledAt time.Time         `json:"installed_at"`
+	// RealIP indica que Colmena encendió la opción de Paper para recibir la dirección real (ver realip.go).
+	RealIP bool `json:"real_ip,omitempty"`
 }
 
 // Launch dice qué se arranca: un jar o, en Forge y NeoForge modernos, un archivo de opciones por

@@ -526,6 +526,25 @@ func TestEvidenceHidesIPsAndKeepsOneLine(t *testing.T) {
 	}
 }
 
+// TestHideAddressesFromPaper usa las formas en que Java escribe la dirección de un jugador: con la IP real
+// activada, son las que ve quien mira la consola.
+func TestHideAddressesFromPaper(t *testing.T) {
+	for _, line := range []string{
+		"[12:00:00 INFO]: Ana[/203.0.113.7:54321] logged in with entity id 12 at ([world]1.5, 64.0, -3.2)",
+		"[12:00:00 INFO]: Ana[/203.0.113.7:0] logged in with entity id 12 at ([world]1.5, 64.0, -3.2)",
+		"[12:00:00 INFO]: Ana[/[2001:db8:0:0:0:0:0:1]:54321] logged in with entity id 12 at ([world]1.5, 64.0, -3.2)",
+		"[12:00:00 INFO]: Ana[/[2001:db8:1:2:a:b:c:d]:0] logged in with entity id 12 at ([world]1.5, 64.0, -3.2)",
+		"[12:00:00 INFO]: Disconnecting Ana (/[2001:db8:0:0:0:0:0:1]:54321): You are banned from this server!",
+		"[12:00:00 INFO]: /203.0.113.7:54321 lost connection: Disconnected",
+		"[12:00:00 INFO]: Banned IP 2001:db8:0:0:0:0:0:1: spam",
+	} {
+		got := HideAddresses(line)
+		if strings.Contains(got, "203.0") || strings.Contains(got, "2001") || strings.Contains(got, "db8") || !strings.Contains(got, "[ip]") || !strings.HasPrefix(got, "[12:00:00 INFO]: ") {
+			t.Errorf("%s", got)
+		}
+	}
+}
+
 func TestGroupingNormalizesAndBounds(t *testing.T) {
 	w, inst := direct(t)
 	for i := range 5 {

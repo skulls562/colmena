@@ -21,7 +21,9 @@ import (
 
 // fakeMinecraft arranca el juego falso y anota lo que se le pidió.
 type fakeMinecraft struct {
-	exe  string
+	exe string
+	// deaf: su software no entiende la IP real.
+	deaf bool
 	mu   sync.Mutex
 	jobs []install.Job
 }
@@ -32,7 +34,7 @@ func (p *fakeMinecraft) Prepare(job install.Job) (install.Command, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.jobs = append(p.jobs, job)
-	return install.Command{Path: p.exe, Args: []string{testgame.Subcommand, "--startup=1ms", "--port=" + job.Params["port"]}}, nil
+	return install.Command{Path: p.exe, Args: []string{testgame.Subcommand, "--startup=1ms", "--port=" + job.Params["port"]}, RealIP: job.RealIP && !p.deaf}, nil
 }
 
 func (p *fakeMinecraft) last() install.Job {
@@ -167,6 +169,40 @@ func TestGateMovesTheGameToAnotherPort(t *testing.T) {
 	}
 	if err := f.SetGate(ctx, id, false); err != nil || f.gate(id).On {
 		t.Errorf("%v", err)
+	}
+}
+
+// TestRealIPGoesWithTheGate: la portería solo manda la cabecera si el juego que se encendió la espera, y
+// quitar la portería también la quita: sin ella, el juego creería a cualquiera de la red.
+func TestRealIPGoesWithTheGate(t *testing.T) {
+	f, mc, dm, id := gated(t)
+	if err := f.SetRealIP(ctx, id, true); !fault.Is(err, fault.KindConflict) {
+		t.Errorf("sin portería: %v", err)
+	}
+	if err := errors.Join(f.SetGate(ctx, id, true), f.SetRealIP(ctx, id, true)); err != nil {
+		t.Fatal(err)
+	}
+	i, _ := f.Get(id)
+	for _, deaf := range []bool{false, true} {
+		mc.deaf = deaf
+		f.gatedAgain(id)
+		d, _ := dm.state()
+		if job := mc.last(); !job.RealIP || !job.Loopback || d.RealIP == deaf || !d.Gated {
+			t.Errorf("sordo %v: %+v %+v", deaf, job, d)
+		}
+		if now, _ := i.ActiveGate(); now.RealIP == deaf || !i.Gate().RealIP {
+			t.Errorf("sordo %v: en uso %+v", deaf, now)
+		}
+		if _, err := f.Stop(id); err != nil {
+			t.Fatal(err)
+		}
+		f.state(id, StateStopped)
+	}
+	if err := errors.Join(f.SetGate(ctx, id, false), f.SetGate(ctx, id, true)); err != nil || f.gate(id).RealIP {
+		t.Errorf("%+v %v", f.gate(id), err)
+	}
+	if err := f.SetRealIP(ctx, "noexiste", true); !fault.Is(err, fault.KindNotFound) {
+		t.Error(err)
 	}
 }
 

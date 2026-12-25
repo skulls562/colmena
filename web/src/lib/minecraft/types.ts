@@ -603,6 +603,10 @@ export interface McAccess {
 	restart_required: boolean;
 	/** Con `true` el nombre se puede falsificar y lo que decide es la dirección. */
 	offline_mode: boolean;
+	/** El juego ve la dirección real de cada jugador. Solo con la portería. */
+	real_ip: boolean;
+	/** El software instalado lo admite (Paper, Purpur o Folia); si no, no se ofrece. */
+	real_ip_supported: boolean;
 	port: number;
 	pending: number;
 	allowed: number;
@@ -1034,7 +1038,8 @@ export interface MinecraftBackend {
 	mcPlanDraft(a: PlanAnswers): Promise<PlanDraft>;
 	mcPlanCreate(plan: string, b: PlanCreateBody): Promise<{ instance: Instance; task: { id: string } | null }>;
 	mcAccess(id: string): Promise<McAccess>;
-	mcAccessMode(id: string, mode: McAccessMode): Promise<McAccess>;
+	/** Sin `realIp`, la IP real se queda como estaba. */
+	mcAccessMode(id: string, mode: McAccessMode, realIp?: boolean): Promise<McAccess>;
 	mcAccessRequests(id: string): Promise<AccessRequest[]>;
 	/** Devuelve la lista de solicitudes que quedan. */
 	mcAccessDecide(id: string, request: string, allow: boolean): Promise<AccessRequest[]>;

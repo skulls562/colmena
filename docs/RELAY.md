@@ -209,7 +209,7 @@ Son servicios ajenos a Colmena, con sus propias condiciones y límites.
 [Playit](https://playit.gg) es un servicio ajeno, con plan gratuito, que hace lo mismo sin VPS ni dominio. Puedes usarlo por tu cuenta, con su propio programa, pero:
 
 > **Se salta el control de la portería.** El programa de Playit corre en tu equipo y es él quien llama a tu servidor, así que Colmena no ve la dirección real de esos jugadores, sino una de tu propio equipo (`127.…`). Aprobar una de
-> esas ya no es aprobar a una persona en su casa: **puede entrar otro que llegue por Playit con el mismo nombre**. Y si lo apuntas al puerto interno del juego, ni siquiera pasa por la portería.
+> esas ya no es aprobar a una persona en su casa: **puede entrar otro que llegue por Playit con el mismo nombre**. Y si lo apuntas al puerto interno del juego, ni siquiera pasa por la portería (con la IP real encendida, el juego corta esas conexiones).
 
 Si lo usas, deja `online-mode=true` y la **lista blanca** de Minecraft (modo `whitelist`), que comprueban la cuenta y no la dirección. Colmena no lo instala, no lo configura y no responde de él. No lo
 uses a la vez que la portería.

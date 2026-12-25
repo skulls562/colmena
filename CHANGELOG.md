@@ -11,6 +11,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ### Añadido
 - **HTTPS propio, apagado por defecto.** `--https` cifra el panel con un certificado que Colmena crea en la carpeta de datos, renueva sola y cuya huella SHA-256 enseña al arrancar; `--tls-cert` y `--tls-key` usan uno tuyo y lo recargan cuando cambia. Pensado para la red local y Tailscale, sin proxy. «Abrir Colmena» lo detecta e `install.ps1` tiene la opción `-Https`. El navegador avisa la primera vez, y el iPhone necesita un certificado de confianza (`tailscale serve`) para instalar la app: [INSTALACION.md](docs/INSTALACION.md#https-propio).
+- **IP real de los jugadores con la portería, apagada por defecto.** En Paper, Purpur y Folia desde Minecraft 1.19, un interruptor en «Red y túnel» hace que el juego y sus plugins vean de dónde viene cada uno, entre directo o por el túnel, en vez de `127.0.0.1`. Colmena cambia sola la opción `proxy-protocol` de Paper y la devuelve al apagarlo. Vale al reiniciar el servidor. Con otro software no aparece. La comprobación previa avisa si esa opción venía puesta de antes. **Sin probar aún con un Paper real y jugadores de fuera.**
 
 ### Seguridad
 - **Aviso si falta `--trust-proxy`.** Detrás de un proxy (Caddy, nginx, `tailscale serve`, Cloudflare Tunnel) y sin esa opción, 20 contraseñas malas de cualquiera dejaban a todos sin poder iniciar sesión. Ahora se avisa en el registro y a los administradores, y la guía del iPhone la incluye.

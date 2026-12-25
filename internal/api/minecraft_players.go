@@ -119,13 +119,13 @@ func (s *Server) minecraftPlayers(w http.ResponseWriter, r *http.Request) error 
 	for _, h := range s.Tracker.History(inst.ID()) {
 		v.History = append(v.History, visitView{h.Name, h.Sessions})
 	}
-	v.Online, v.Count = s.onlineNow(r.Context(), inst, view, now.LocalPort)
+	v.Online, v.Count = s.onlineNow(r.Context(), inst, view, now)
 	s.writeJSON(w, http.StatusOK, v)
 	return nil
 }
 
 // onlineNow junta quién está conectado según la consola y según el propio servidor.
-func (s *Server) onlineNow(ctx context.Context, inst *instance.Instance, view instance.View, port int) ([]onlineView, countView) {
+func (s *Server) onlineNow(ctx context.Context, inst *instance.Instance, view instance.View, now server.Situation) ([]onlineView, countView) {
 	online := []onlineView{}
 	count := countView{Source: "console"}
 	if view.State != instance.StateRunning {
@@ -156,7 +156,7 @@ func (s *Server) onlineNow(ctx context.Context, inst *instance.Instance, view in
 	if view.Metrics != nil {
 		count.Max = view.Metrics.PlayersMax
 	}
-	if st, err := s.Tracker.Status(ctx, inst.ID(), port); err == nil {
+	if st, err := s.Tracker.Status(ctx, inst.ID(), now.LocalPort, now.LocalRealIP); err == nil {
 		for _, name := range st.Sample {
 			add(name)
 		}

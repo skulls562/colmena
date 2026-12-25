@@ -15,6 +15,7 @@ const DOMAIN = 'juegos.ejemplo.com';
 interface AccessState {
 	mode: McAccessMode;
 	restartRequired: boolean;
+	realIp: boolean;
 	requests: AccessRequest[];
 	allowed: AccessAllowed[];
 	denied: AccessDenied[];
@@ -63,7 +64,7 @@ function hostile(): AccessRequest[] {
 }
 
 function seed(inst: any): AccessState {
-	const base: AccessState = { mode: 'open', restartRequired: false, requests: [], allowed: [], denied: [], sessions: [], invites: [], tunnelOn: false, tunnelName: '' };
+	const base: AccessState = { mode: 'open', restartRequired: false, realIp: false, requests: [], allowed: [], denied: [], sessions: [], invites: [], tunnelOn: false, tunnelName: '' };
 	if (inst.id === 'k3f9x2m7qa') {
 		return {
 			...base,
@@ -103,15 +104,19 @@ const trim = (ip: string, role: string): string => {
 };
 const publishedAddress = (s: AccessState) => (tunnel.paired && s.tunnelOn && s.tunnelName ? `${s.tunnelName}.${DOMAIN}` : null);
 
+const takesRealIp = (inst: any): boolean => ['paper', 'purpur', 'folia'].includes(String(inst.variables?.software));
+
 function accessView(inst: any, s: AccessState, offline: boolean): McAccess {
 	const warnings: string[] = [];
-	if (s.mode === 'gate') warnings.push('Para el juego, quien pasa por Colmena viene de 127.0.0.1: no uses «ban-ip» y mira las solicitudes aquí, no en el registro del juego.');
+	if (s.mode === 'gate' && (!s.realIp || s.restartRequired)) warnings.push('Para el juego, quien pasa por Colmena viene de 127.0.0.1: no uses «ban-ip» y mira las solicitudes aquí, no en el registro del juego.');
 	if (offline && s.mode !== 'open') warnings.push('El modo en línea del servidor está apagado: el juego no comprueba la cuenta de nadie y un nombre se puede falsificar. Lo que de verdad decide es la dirección.');
 	const addr = publishedAddress(s);
 	return {
 		mode: s.mode,
 		restart_required: s.restartRequired,
 		offline_mode: offline,
+		real_ip: s.realIp,
+		real_ip_supported: takesRealIp(inst),
 		port: Number(inst.ports?.[0]?.port ?? 25565),
 		pending: s.requests.length,
 		allowed: s.allowed.length,
@@ -219,8 +224,12 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 		if (inst.install?.status && inst.install.status !== 'ready') return c.fail(409, 'conflict', 'el servidor se está instalando: espera a que termine');
 		const mode = body?.mode;
 		if (mode !== 'open' && mode !== 'whitelist' && mode !== 'gate') return c.fail(400, 'invalid_request', 'el modo es open, whitelist o gate', 'mode');
-		s.restartRequired = mode !== s.mode && inst.state === 'running';
+		const realIp = mode === 'gate' && (body?.real_ip ?? s.realIp);
+		if (body?.real_ip === true && mode !== 'gate') return c.fail(400, 'invalid_request', 'la IP real solo se puede pasar con la portería', 'real_ip');
+		if (realIp && !takesRealIp(inst)) return c.fail(409, 'conflict', 'el servidor instalado no sabe recibir la IP real: solo Paper, Purpur y Folia desde Minecraft 1.19');
+		s.restartRequired = (mode !== s.mode || realIp !== s.realIp) && inst.state === 'running';
 		s.mode = mode;
+		s.realIp = realIp;
 		return c.json(200, view());
 	}
 	if (rest === 'requests' && method === 'GET') return c.json(200, { requests: s.requests.map((r) => ({ ...r, ip: trim(r.ip, role) })) });

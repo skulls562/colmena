@@ -130,7 +130,7 @@ func (p *Provider) Install(ctx context.Context, job install.Job) error {
 	}
 	now := Installed{
 		Software: rel.Software, MCVersion: rel.MCVersion, Build: rel.Build, JavaMajor: rel.JavaMajor,
-		Launch: launch, InstalledAt: time.Now().UTC().Truncate(time.Second),
+		Launch: launch, InstalledAt: time.Now().UTC().Truncate(time.Second), RealIP: before.RealIP,
 	}
 	applied, err := syncProps(job.Root, now.MCVersion, c.wanted, before.Applied, false)
 	if err != nil {
@@ -248,6 +248,10 @@ func (p *Provider) Prepare(job install.Job) (install.Command, error) {
 	if err := acceptEULA(job.Root); err != nil {
 		return install.Command{}, err
 	}
+	realIP := job.RealIP && job.Loopback && now.TakesRealIP()
+	if now, err = syncRealIP(job.Root, now, realIP); err != nil {
+		return install.Command{}, err
+	}
 	applied, err := syncProps(job.Root, now.MCVersion, c.wanted, now.Applied, job.Loopback)
 	if err != nil {
 		return install.Command{}, err
@@ -263,7 +267,7 @@ func (p *Provider) Prepare(job install.Job) (install.Command, error) {
 		}
 		listen, _ = file.Get(props.ServerIP)
 	}
-	return install.Command{Path: vm.Path, Args: append(flags, now.args(runtime.GOOS)...), Listen: listen}, nil
+	return install.Command{Path: vm.Path, Args: append(flags, now.args(runtime.GOOS)...), Listen: listen, RealIP: realIP}, nil
 }
 
 // heapFor reparte el límite de memoria de la instancia, si lo hay: Java usa más de lo que se le

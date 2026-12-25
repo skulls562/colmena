@@ -53,6 +53,9 @@ type Situation struct {
 	// este equipo.
 	Gated     bool
 	LocalPort int
+	// RealIP indica que se pidió pasarle la dirección real de los jugadores, y LocalRealIP, que el que está
+	// en marcha la exige en LocalPort.
+	RealIP, LocalRealIP bool
 }
 
 // Describe interpreta los datos de la plantilla de una instancia. No exige que sean válidos: la
@@ -246,11 +249,14 @@ func (i *Inspector) Preflight(ctx context.Context, s Situation, full bool) ([]Ch
 		checkPort(s), i.checkRAM(s), checkDisk(s.Dir),
 	}
 	if s.Gated {
-		checks = append(checks, checkGate(mc, file))
+		checks = append(checks, checkGate(mc, file, s.RealIP && now.TakesRealIP()))
 	} else if file.Value(mc, "online-mode") == "false" {
 		checks = append(checks, Check{"online_mode", Warn, "Entra cualquiera con cualquier nombre",
 			"No se comprueban las cuentas de Minecraft: alguien puede entrar con el nombre de un operador.",
 			"Enciende «Comprobar cuentas de Minecraft» en los ajustes o usa la lista blanca."})
+	}
+	if !(s.Gated && s.RealIP) && now.TakesRealIP() && !now.RealIP && expectsProxy(root) {
+		checks = append(checks, checkProxy(s.Gated))
 	}
 	if file.Value(mc, "white-list") == "true" && emptyWhitelist(root) {
 		checks = append(checks, Check{"whitelist", Warn, "Todavía no puede entrar nadie",
@@ -260,11 +266,22 @@ func (i *Inspector) Preflight(ctx context.Context, s Situation, full bool) ([]Ch
 	return checks, nil
 }
 
+// checkProxy avisa de una opción proxy-protocol que no puso Colmena y que se queda como está.
+func checkProxy(gated bool) Check {
+	const id = "proxy_protocol"
+	if gated {
+		return Check{id, Bad, "Nadie va a poder entrar", "«proxy-protocol» está en true en config/paper-global.yml y el juego corta a quien llega por la portería.",
+			"Enciende «Pasar al juego la IP real» en «Red y túnel», o ponla en false."}
+	}
+	return Check{id, Warn, "El juego espera un proxy delante", "«proxy-protocol» está en true en config/paper-global.yml: tus amigos no pueden entrar directamente y, si el puerto está abierto a la red, cualquiera puede inventar su dirección.",
+		"Si no usas un proxy delante, ponla en false."}
+}
+
 // checkGate mira lo que cambia cuando delante está la portería.
-func checkGate(mc string, file props.File) Check {
+func checkGate(mc string, file props.File, realIP bool) Check {
 	const id = "gate"
 	switch {
-	case file.Value(mc, "prevent-proxy-connections") == "true":
+	case !realIP && file.Value(mc, "prevent-proxy-connections") == "true":
 		return Check{id, Bad, "Nadie va a poder entrar", "«Rechazar proxys y VPN» está encendido y con la portería todas llegan desde este equipo.",
 			"Apágalo en los ajustes avanzados."}
 	case file.Value(mc, "online-mode") == "false":

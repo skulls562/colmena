@@ -83,8 +83,12 @@ type publishedView struct {
 type accessView struct {
 	Mode string `json:"mode"`
 	// RestartRequired indica que el servidor en marcha todavía usa el modo anterior.
-	RestartRequired bool          `json:"restart_required"`
-	OfflineMode     bool          `json:"offline_mode"`
+	RestartRequired bool `json:"restart_required"`
+	OfflineMode     bool `json:"offline_mode"`
+	// RealIP indica que el juego ve la dirección real de cada jugador, y RealIPSupported, que el software
+	// instalado lo admite.
+	RealIP          bool          `json:"real_ip"`
+	RealIPSupported bool          `json:"real_ip_supported"`
 	Port            int           `json:"port"`
 	Pending         int           `json:"pending"`
 	Allowed         int           `json:"allowed"`
@@ -120,6 +124,9 @@ func (s *Server) viewAccess(r *http.Request) (accessView, error) {
 			v.Mode = modeWhitelist
 		}
 		v.OfflineMode = file.Value(mc, "online-mode") == "false"
+		if installed, err := server.ReadLock(folder.Root()); err == nil {
+			v.RealIPSupported = installed.TakesRealIP()
+		}
 		return nil
 	})
 	if err != nil {
@@ -128,7 +135,8 @@ func (s *Server) viewAccess(r *http.Request) (accessView, error) {
 	if now.Gated {
 		v.Mode = modeGate
 	}
-	v.RestartRequired = s.accessPending(inst, now.Gated)
+	v.RealIP = now.RealIP && v.RealIPSupported
+	v.RestartRequired = s.accessPending(inst, now.Gated, v.RealIP)
 	requests, err := s.Access.Gate.Requests(ctx, id)
 	if err != nil {
 		return accessView{}, err
@@ -163,19 +171,19 @@ func accessWarnings(v accessView) []string {
 	if v.Mode == modeOpen && v.Tunnel.Enabled {
 		out = append(out, "Está publicado en Internet sin filtro: entra cualquiera que sepa la dirección.")
 	}
-	if v.Tunnel.Enabled || v.Mode == modeGate {
+	if (v.Tunnel.Enabled || v.Mode == modeGate) && (!v.RealIP || v.RestartRequired) {
 		out = append(out, "Para el juego, quien pasa por Colmena viene de 127.0.0.1: no vetes por dirección desde el juego (ban-ip) o echarás a todos. Quita el acceso desde aquí.")
 	}
 	return out
 }
 
 // accessPending dice si el servidor en marcha usa todavía un acceso distinto del elegido.
-func (s *Server) accessPending(inst *instance.Instance, gated bool) bool {
+func (s *Server) accessPending(inst *instance.Instance, gated, realIP bool) bool {
 	active, running := inst.ActiveGate()
 	if !running {
 		return false
 	}
-	if active.On != gated {
+	if active.On != gated || active.RealIP != realIP {
 		return true
 	}
 	changed, ok := s.Access.whitelists.Load(inst.ID())
@@ -190,12 +198,18 @@ func (s *Server) accessPending(inst *instance.Instance, gated bool) bool {
 func (s *Server) putAccess(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Mode string `json:"mode"`
+		// RealIP, si falta, se queda como estaba.
+		RealIP *bool `json:"real_ip"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
 	if in.Mode != modeOpen && in.Mode != modeWhitelist && in.Mode != modeGate {
 		return badRequest("mode", "elige open, whitelist o gate")
+	}
+	realIP := in.RealIP != nil && *in.RealIP
+	if realIP && in.Mode != modeGate {
+		return badRequest("real_ip", "la IP real solo se puede pasar con la portería: sin ella, cualquiera de la red podría inventarla")
 	}
 	inst, now, err := s.minecraft(r)
 	if err != nil {
@@ -204,8 +218,21 @@ func (s *Server) putAccess(w http.ResponseWriter, r *http.Request) error {
 	if inst.View().Install.Status != instance.InstallReady {
 		return fault.Conflict("espera a que termine la instalación")
 	}
-	err = s.setAccess(r, inst, now, in.Mode)
-	s.audited(r, "access.mode", inst.ID(), in.Mode, err)
+	if realIP {
+		installed, err := server.Installation(inst.Dir())
+		if err != nil {
+			return err
+		}
+		if !installed.TakesRealIP() {
+			return fault.Conflict("el servidor instalado no sabe recibir la IP real: solo Paper, Purpur y Folia desde Minecraft 1.19")
+		}
+	}
+	detail := in.Mode
+	if err = s.setAccess(r, inst, now, in.Mode); err == nil && in.RealIP != nil && in.Mode == modeGate {
+		detail += map[bool]string{true: " con IP real", false: " sin IP real"}[realIP]
+		err = s.Manager.SetRealIP(r.Context(), inst.ID(), realIP)
+	}
+	s.audited(r, "access.mode", inst.ID(), detail, err)
 	if err != nil {
 		return err
 	}

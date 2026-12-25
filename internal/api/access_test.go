@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -222,6 +223,104 @@ func TestAccessModes(t *testing.T) {
 	other := adm.instance()
 	adm.want(404, "PUT", "/api/instances/"+other+"/access", `{"mode":"gate"}`)
 	_ = h
+}
+
+// TestRealIPInTheGame enciende la IP real, reinicia y comprueba que el juego, la lista de jugadores y los
+// avisos lo notan, y que quien solo mira sigue sin ver direcciones.
+func TestRealIPInTheGame(t *testing.T) {
+	h, adm, id, game, player := gatedServer(t)
+	path := "/api/instances/" + id + "/access"
+	put := func(body string) (v accessView) {
+		t.Helper()
+		adm.want(200, "PUT", path, body).into(t, &v)
+		return v
+	}
+	if v := adm.access(id); v.RealIP || !v.RealIPSupported {
+		t.Errorf("apagada por defecto y posible en Paper: %+v", v)
+	}
+	for _, mode := range []string{modeOpen, modeWhitelist} {
+		if r := adm.want(400, "PUT", path, `{"mode":"`+mode+`","real_ip":true}`); !strings.Contains(r.body, `"field":"real_ip"`) {
+			t.Error(r.body)
+		}
+	}
+	if v := put(`{"mode":"gate","real_ip":true}`); !v.RealIP || !v.RestartRequired || !strings.Contains(strings.Join(v.Warnings, " "), "127.0.0.1") {
+		t.Errorf("hasta reiniciar sigue como antes: %+v", v)
+	}
+	if v := put(`{"mode":"gate"}`); !v.RealIP {
+		t.Error("sin decirlo, no cambia")
+	}
+	adm.want(202, "POST", "/api/instances/"+id+"/stop", "")
+	adm.state(id, instance.StateStopped)
+	game.Close()
+	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
+	adm.state(id, instance.StateRunning)
+	inst, err := h.api.Manager.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, _ := inst.ActiveGate()
+	game = mcfake.ServeProxied(t, active.Port, "Mundo real")
+	if text, err := os.ReadFile(filepath.Join(inst.Dir(), "config", "paper-global.yml")); err != nil || !strings.Contains(string(text), "proxy-protocol: true") {
+		t.Errorf("%s %v", text, err)
+	}
+	if v := adm.access(id); !v.RealIP || v.RestartRequired || len(v.Warnings) != 0 {
+		t.Errorf("%+v", v)
+	}
+
+	if _, err := player.Join("Ana"); err != nil {
+		t.Fatal(err)
+	}
+	soon(t, "la solicitud", func() bool { return adm.access(id).Pending == 1 })
+	var pending struct{ Requests []requestView }
+	adm.want(200, "GET", path+"/requests", "").into(t, &pending)
+	adm.want(200, "POST", path+"/requests/"+pending.Requests[0].ID+"/approve", "")
+	j, err := player.Join("Ana")
+	if err != nil || j.Kicked != "" {
+		t.Fatalf("%v %+v", err, j)
+	}
+	defer j.Close()
+	if l := game.Logins(); len(l) != 1 || l[0].From != j.LocalAddr().String() {
+		t.Errorf("el juego vio %+v; quería %s", l, j.LocalAddr())
+	}
+	// Las preguntas de la propia Colmena también tienen que llevar la cabecera.
+	var players playersView
+	adm.want(200, "GET", "/api/instances/"+id+"/minecraft/players", "").into(t, &players)
+	if players.Count.Source != "ping" {
+		t.Errorf("%+v", players.Count)
+	}
+	mira := h.member(adm, "mira", store.RoleViewer)
+	if r := mira.want(200, "GET", path+"/sessions", ""); strings.Contains(r.body, "127.0.0.1") {
+		t.Error(r.body)
+	}
+	mira.want(403, "PUT", path, `{"mode":"gate","real_ip":false}`)
+	if v := put(`{"mode":"gate","real_ip":false}`); v.RealIP || !v.RestartRequired {
+		t.Errorf("%+v", v)
+	}
+	if log := adm.want(200, "GET", "/api/audit", "").body; !strings.Contains(log, "gate con IP real") || !strings.Contains(log, "gate sin IP real") {
+		t.Error("falta en la auditoría")
+	}
+}
+
+// TestRealIPIsNotOfferedToOthers: Vanilla no entiende la cabecera.
+func TestRealIPIsNotOfferedToOthers(t *testing.T) {
+	h, adm, id, _, _ := gatedServer(t)
+	inst, err := h.api.Manager.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(inst.Dir(), "colmena.lock.json")
+	data, err := os.ReadFile(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lock, []byte(strings.Replace(string(data), `"paper"`, `"vanilla"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v := adm.access(id); v.RealIPSupported || v.RealIP {
+		t.Errorf("%+v", v)
+	}
+	adm.want(409, "PUT", "/api/instances/"+id+"/access", `{"mode":"gate","real_ip":true}`)
+	adm.want(200, "PUT", "/api/instances/"+id+"/access", `{"mode":"gate","real_ip":false}`)
 }
 
 func startRelay(t *testing.T) (r *relay.Relay, cfg relay.Config) {

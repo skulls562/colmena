@@ -563,6 +563,64 @@ func TestTunnelUsesTheRealAddress(t *testing.T) {
 	}
 }
 
+// TestRealAddressReachesTheServer: el servidor ve a cada uno desde su dirección entera, por la portería y por
+// el túnel, y el resto de los bytes no cambia.
+func TestRealAddressReachesTheServer(t *testing.T) {
+	r := build(t, true, nil)
+	r.release()
+	r.server = mcfake.ServeProxied(t, 0, "Mundo real")
+	r.door.Backend, r.door.RealIP = r.server.Port, true
+	var err error
+	if r.release, err = r.s.Open(r.door); err != nil {
+		t.Fatal(err)
+	}
+	r.approve("Amigo", local)
+	if motd, err := r.client.Ping(); err != nil || motd != "Mundo real" {
+		t.Errorf("%q %v", motd, err)
+	}
+	j := r.join("Amigo")
+	if got, err := j.Say("hola"); err != nil || got != "hola" {
+		t.Errorf("%q %v", got, err)
+	}
+	last := func() mcfake.Login { l := r.server.Logins(); return l[len(l)-1] }
+	if from := last().From; from != j.LocalAddr().String() {
+		t.Errorf("directo: %s, quería %s", from, j.LocalAddr())
+	}
+	want := string(mcfake.Hello("mc.example", mcwire.Login)[1:]) + string(mcfake.LoginStart("Amigo")[1:])
+	if string(last().Raw) != want {
+		t.Errorf("% x\nquería % x", last().Raw, want)
+	}
+	// En IPv6 se aprueba la red de la casa, pero el juego ve la dirección entera.
+	r.approve("Lejos", "2001:db8:1:2::/64")
+	r.approve("Lejos", "203.0.113.7")
+	for from, want := range map[string]string{"::ffff:203.0.113.7": "203.0.113.7:0", "2001:db8:1:2:a:b:c:d": "[2001:db8:1:2:a:b:c:d]:0"} {
+		c := tunnelPipe(t, r, from)
+		_, _ = c.Write(append(mcfake.Hello("x", mcwire.Login), mcfake.LoginStart("Lejos")...))
+		buf := make([]byte, 16)
+		if n, err := c.Read(buf); err != nil || string(buf[:n]) != "HOLA Lejos\n" {
+			t.Errorf("%s: %q %v", from, buf[:n], err)
+		}
+		if got := last().From; got != want {
+			t.Errorf("túnel desde %s: %s", from, got)
+		}
+	}
+	// Una cabecera inventada por quien llama sigue sin valer nada en el puerto público.
+	forged, err := mcwire.ProxyHeader(netip.MustParseAddrPort("203.0.113.7:1"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(r.server.Logins())
+	c, err := r.client.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, _ = c.Write(append(append(forged, mcfake.Hello("x", mcwire.Login)...), mcfake.LoginStart("Lejos")...))
+	if n, err := c.Read(make([]byte, 10)); n != 0 || err == nil || len(r.server.Logins()) != before {
+		t.Error("el puerto público creyó una cabecera ajena")
+	}
+}
+
 func TestOpenServerThroughTheTunnel(t *testing.T) {
 	r := build(t, false, nil)
 	if c, err := net.DialTimeout("tcp", r.client.Address, time.Second); err == nil {

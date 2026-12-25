@@ -150,7 +150,7 @@ func (d *door) accept() {
 		}
 		go func() {
 			defer conn.Close()
-			d.handle(conn, from.AddrPort().Addr(), Direct)
+			d.handle(conn, from.AddrPort(), Direct)
 		}()
 	}
 }
@@ -197,8 +197,8 @@ func (d *door) leave(conn net.Conn, ip string) {
 }
 
 // handle atiende una conexión de principio a fin. No la cierra.
-func (d *door) handle(conn net.Conn, from netip.Addr, via string) {
-	ip := mcwire.Address(from)
+func (d *door) handle(conn net.Conn, from netip.AddrPort, via string) {
+	ip := mcwire.Address(from.Addr())
 	if !d.enter(conn, ip) {
 		return
 	}
@@ -208,10 +208,10 @@ func (d *door) handle(conn net.Conn, from netip.Addr, via string) {
 		return // tráfico basura o conexión caída: se cierra sin contestar
 	}
 	if hello.Next == mcwire.Status {
-		d.status(conn, ip, hello)
+		d.status(conn, from, ip, hello)
 		return
 	}
-	d.login(conn, ip, via, hello)
+	d.login(conn, from, ip, via, hello)
 }
 
 func (s *Service) hello(conn net.Conn) (mcwire.Handshake, error) {
@@ -222,7 +222,7 @@ func (s *Service) hello(conn net.Conn) (mcwire.Handshake, error) {
 	return mcwire.ParseHandshake(body)
 }
 
-func (d *door) status(conn net.Conn, ip string, hello mcwire.Handshake) {
+func (d *door) status(conn net.Conn, from netip.AddrPort, ip string, hello mcwire.Handshake) {
 	if d.Gated && !d.lists.Load().known[ip] {
 		mcwire.AnswerStatus(conn, d.s.opts.Timeout, labelPrivate, motdPrivate)
 		return
@@ -233,10 +233,10 @@ func (d *door) status(conn net.Conn, ip string, hello mcwire.Handshake) {
 		return
 	}
 	defer back.Close()
-	d.pipe(conn, back, hello.Encode())
+	d.pipe(conn, back, from, hello.Encode())
 }
 
-func (d *door) login(conn net.Conn, ip, via string, hello mcwire.Handshake) {
+func (d *door) login(conn net.Conn, from netip.AddrPort, ip, via string, hello mcwire.Handshake) {
 	body, err := mcwire.Next(conn, maxPacket, d.s.opts.Timeout)
 	if err != nil {
 		return
@@ -273,7 +273,7 @@ func (d *door) login(conn net.Conn, ip, via string, hello mcwire.Handshake) {
 	}
 	defer back.Close()
 	defer d.visit(p)()
-	d.pipe(conn, back, append(hello.Encode(), login...))
+	d.pipe(conn, back, from, append(hello.Encode(), login...))
 }
 
 func (d *door) dial() (net.Conn, error) {
@@ -371,7 +371,15 @@ func (d *door) ask(name, ip, via, host string) {
 }
 
 // pipe une al jugador con el servidor hasta que uno de los dos termina. first es lo que ya se leyó.
-func (d *door) pipe(client, back net.Conn, first []byte) {
+func (d *door) pipe(client, back net.Conn, from netip.AddrPort, first []byte) {
+	if d.RealIP {
+		header, err := mcwire.ProxyHeader(from, d.Backend)
+		if err != nil {
+			d.s.opts.Log.Error("pasar la dirección de un jugador", "instance", d.Instance, "error", err)
+			return
+		}
+		first = append(header, first...)
+	}
 	if client.SetDeadline(time.Time{}) != nil {
 		return
 	}

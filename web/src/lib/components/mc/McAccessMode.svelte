@@ -18,6 +18,7 @@
 	let target = $state<McAccessMode | null>(null);
 	let confirmOpen = $state(false);
 	let restarting = $state(false);
+	let savingIp = $state(false);
 
 	const running = $derived(inst.state === 'running');
 	const modeName = (m: McAccessMode) => t(`mc.net.mode.${m}` as MessageKey);
@@ -44,6 +45,18 @@
 			toast(t('mc.net.modeSet'));
 		} catch (e) {
 			toast(errorMessage(e), 'error');
+		}
+	}
+	async function setRealIp(box: HTMLInputElement) {
+		savingIp = true;
+		try {
+			onaccess(await api.mcAccessMode(inst.id, 'gate', box.checked));
+			toast(t('mc.net.realIpSaved'));
+		} catch (e) {
+			box.checked = access.real_ip;
+			toast(errorMessage(e), 'error');
+		} finally {
+			savingIp = false;
 		}
 	}
 	async function restart() {
@@ -75,6 +88,19 @@
 		{/each}
 	</div>
 	{#if !can.admin}<p class="hint">{t('mc.net.onlyAdmin')}</p>{/if}
+
+	{#if access.mode === 'gate' && access.real_ip_supported}
+		<div class="realip">
+			<div>
+				<p id="n-realip">{t('mc.net.realIp')}</p>
+				<p class="hint" id="n-realip-d">{t('mc.net.realIpHelp')}</p>
+			</div>
+			<label class="check">
+				<input type="checkbox" role="switch" checked={access.real_ip} disabled={!can.admin || savingIp} aria-labelledby="n-realip" aria-describedby="n-realip-d" onchange={(e) => setRealIp(e.currentTarget)} />
+				<span>{access.real_ip ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
+			</label>
+		</div>
+	{/if}
 
 	<dl class="stats">
 		<div><dt>{t('mc.net.stat.inside')}</dt><dd class="mono">{access.inside}</dd></div>
@@ -169,6 +195,21 @@
 		font-size: 14px;
 		font-weight: 500;
 		color: var(--text);
+	}
+	.realip {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px 24px;
+		flex-wrap: wrap;
+	}
+	.realip > div {
+		display: grid;
+		gap: 4px;
+		flex: 1 1 280px;
+	}
+	.realip p {
+		margin: 0;
 	}
 	.stats {
 		display: flex;

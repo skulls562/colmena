@@ -155,6 +155,7 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
 - «Aprobar a mano cada entrada» del asistente de creación ya se puede activar: cuando termine la instalación, `PUT …/access {"mode":"gate"}`. «Solo gente aprobada (lista blanca)» puede usar
   `{"mode":"whitelist"}` en vez de escribir `white-list` en los ajustes.
 - La comprobación previa trae `id: "gate"` con la portería puesta.
+- Con `mode: "gate"` y `real_ip_supported: true` se enseña el interruptor «Pasar al juego la IP real» (`PUT …/access {"mode":"gate","real_ip":true}`); si no, no aparece.
 
 ### Mundos, comprobación previa, reinicio con aviso, TPS e invitar (M7a) — implementado; contrato completo en `docs/API.md` (sección «Mundos, comprobación previa…»)
 | Método y ruta | Forma |

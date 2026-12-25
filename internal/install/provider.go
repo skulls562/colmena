@@ -28,6 +28,9 @@ type Job struct {
 	Limits template.Limits
 	// Loopback pide que el juego escuche solo en este equipo. Solo cuenta en Prepare.
 	Loopback bool
+	// RealIP pide que el juego acepte de quien se conecte la dirección real de cada jugador, con una cabecera
+	// PROXY. Solo vale junto a Loopback: si no, cualquiera de la red podría inventarla.
+	RealIP bool
 	// Step anuncia la etapa que empieza. Solo durante Install.
 	Step func(string)
 	// Fetch descarga un archivo en Root comprobando su huella. Solo durante Install.
@@ -40,6 +43,8 @@ type Command struct {
 	Args []string
 	// Listen es la dirección de este equipo que el usuario eligió para los jugadores; vacía, todas.
 	Listen string
+	// RealIP confirma que el juego exige la cabecera PROXY; false si no se pidió o no la entiende.
+	RealIP bool
 }
 
 // Register añade un proveedor. Se llama al montar Colmena, antes de usar el Installer.
@@ -51,7 +56,7 @@ func (in *Installer) job(root *os.Root, dir string, t *template.Template, c temp
 		return nil, Job{}, fmt.Errorf("este Colmena no incluye el proveedor «%s»", step.Name)
 	}
 	params, err := t.ExpandParams(step, c)
-	return p, Job{Instance: c.InstanceID, Dir: dir, Root: root, Params: params, Limits: c.Limits, Loopback: c.Loopback}, err
+	return p, Job{Instance: c.InstanceID, Dir: dir, Root: root, Params: params, Limits: c.Limits, Loopback: c.Loopback, RealIP: c.RealIP}, err
 }
 
 // Prepare pregunta al proveedor de la plantilla qué lanzar. Llámalo solo si el arranque usa uno.

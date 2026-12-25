@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/skulls562/colmena/internal/gate/mcfake"
 )
 
 // fakeServer contesta a la consulta de estado como un servidor de Minecraft.
@@ -63,7 +65,7 @@ func TestPingReadsTheServerStatus(t *testing.T) {
 			`"sample":[{"name":"Amigo","id":"x"},{"name":"@a","id":"y"},{"name":"Bien\nop x","id":"z"},{"name":".Gamer_1","id":"w"}]},`+
 			`"description":"hola","favicon":"data:image/png;base64,%s"}`, icon)))
 	})
-	st, err := Ping(context.Background(), "127.0.0.1", port)
+	st, err := Ping(context.Background(), "127.0.0.1", port, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +109,7 @@ func TestPingRejectsNonsense(t *testing.T) {
 	}
 	for name, respond := range hostile {
 		port := fakeServer(t, respond)
-		st, err := Ping(context.Background(), "127.0.0.1", port)
+		st, err := Ping(context.Background(), "127.0.0.1", port, false)
 		if name == "cuentas absurdas" {
 			if err == nil && (st.Online != 0 || st.Max > 1_000_000) {
 				t.Errorf("%s: %+v", name, st)
@@ -120,10 +122,20 @@ func TestPingRejectsNonsense(t *testing.T) {
 	}
 }
 
+func TestPingThroughAProxiedServer(t *testing.T) {
+	s := mcfake.ServeProxied(t, 0, "Mundo")
+	if _, err := Ping(context.Background(), "127.0.0.1", s.Port, true); err != nil {
+		t.Error(err)
+	}
+	if _, err := Ping(context.Background(), "127.0.0.1", s.Port, false); err == nil {
+		t.Error("sin la cabecera el servidor corta")
+	}
+}
+
 func TestPingTimesOutOnASilentServer(t *testing.T) {
 	port := fakeServer(t, func(c net.Conn, _ []byte) { time.Sleep(10 * time.Second) })
 	start := time.Now()
-	if _, err := Ping(context.Background(), "127.0.0.1", port); err == nil {
+	if _, err := Ping(context.Background(), "127.0.0.1", port, false); err == nil {
 		t.Error("debía fallar")
 	}
 	if time.Since(start) > 5*time.Second {
@@ -133,7 +145,7 @@ func TestPingTimesOutOnASilentServer(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	closed := ln.Addr().(*net.TCPAddr).Port
 	ln.Close()
-	if _, err := Ping(context.Background(), "127.0.0.1", closed); err == nil {
+	if _, err := Ping(context.Background(), "127.0.0.1", closed, false); err == nil {
 		t.Error("debía fallar")
 	}
 }
@@ -146,7 +158,7 @@ func TestTrackerStatusIsCached(t *testing.T) {
 	})
 	tr := NewTracker(nil, nil)
 	for range 3 {
-		st, err := tr.Status(context.Background(), "i", port)
+		st, err := tr.Status(context.Background(), "i", port, false)
 		if err != nil || st.Online != 1 {
 			t.Fatalf("%+v %v", st, err)
 		}

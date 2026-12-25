@@ -26,6 +26,8 @@ export function normalizeAccess(v: unknown): McAccess {
 		mode: (ACCESS_MODES as readonly unknown[]).includes(o.mode) ? (o.mode as McAccessMode) : 'open',
 		restart_required: o.restart_required === true,
 		offline_mode: o.offline_mode === true,
+		real_ip: o.real_ip === true,
+		real_ip_supported: o.real_ip_supported === true,
 		port: asNum(o.port),
 		pending: Math.max(0, asNum(o.pending)),
 		allowed: Math.max(0, asNum(o.allowed)),

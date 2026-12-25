@@ -43,6 +43,9 @@ func Detach(dir string, network bool) error {
 	if err != nil {
 		return err
 	}
+	if now, err = syncRealIP(root, now, false); err != nil {
+		return err
+	}
 	applied := map[string]string{}
 	for key, value := range now.Applied {
 		if key != props.ServerIP {

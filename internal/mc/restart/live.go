@@ -54,16 +54,16 @@ func (l Live) Players(ctx context.Context, id string) int {
 	if !ok {
 		return n
 	}
-	address := 0
+	address, proxied := 0, false
 	for _, p := range view.Ports {
 		if p.Key == port.Key {
 			address = p.Port
 		}
 	}
 	if gate, running := i.ActiveGate(); running && gate.On {
-		address = gate.Port
+		address, proxied = gate.Port, gate.RealIP
 	}
-	if status, err := players.Ping(ctx, "127.0.0.1", address); err == nil {
+	if status, err := players.Ping(ctx, "127.0.0.1", address, proxied); err == nil {
 		n = max(n, status.Online)
 	}
 	return n
