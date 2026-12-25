@@ -6,9 +6,10 @@ Gestor de servidores de juegos, **100 % gratuito y de código abierto** (MIT). U
 experimental): crea servidores, mira su consola en vivo, gestiona sus archivos, haz copias de seguridad y prográmalas, todo
 desde una interfaz web. Su primer juego es **Minecraft Java**.
 
-> **Estado: alfa (v0.1.0-alpha).** Está pensado para probarlo y opinar, no para dejarlo a cargo de un servidor importante.
-> Funciona de punta a punta con el servidor de demostración y con Minecraft Java en pruebas automáticas y a mano en un solo
-> equipo, pero **no se ha probado con jugadores reales ni en un VPS**. Mira la tabla de abajo.
+> **Estado: beta (v0.1.0-beta.1).** Ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos,
+> pero sigue siendo una beta: pasó una revisión de seguridad completa y se ha probado a mano en Windows y en un Ubuntu de casa,
+> y **todavía no con jugadores reales por internet ni en un VPS**. Mira la tabla de abajo y no lo pongas a cargo de un servidor
+> importante sin copias de seguridad.
 
 ![Biblioteca de instancias](docs/img/biblioteca.png)
 
@@ -21,7 +22,7 @@ desde una interfaz web. Su primer juego es **Minecraft Java**.
 - **CurseForge solo con tu propia clave**, gratuita. Colmena no trae ninguna (ver [más abajo](#cómo-conseguir-tu-clave-de-curseforge)).
   Modrinth y Hangar no necesitan nada.
 
-## Qué funciona y qué no (alfa)
+## Qué funciona y qué no (beta)
 
 | Área | Estado |
 |---|---|
@@ -30,6 +31,8 @@ desde una interfaz web. Su primer juego es **Minecraft Java**.
 | Cuentas con roles, verificación en dos pasos (2FA/TOTP), auditoría | Funciona |
 | **Minecraft Java**: Vanilla, Paper y similares, Fabric, Forge, NeoForge; plugins, mods y modpacks (Modrinth, Hangar, CurseForge con tu clave) | Funciona en pruebas locales |
 | Doctor de errores, jugadores y acciones del servidor, portería (aprobar quién entra) | Funciona en pruebas locales |
+| Mundos (subir, bajar, reiniciar por dimensión), reinicio con aviso, actualizaciones seguras con vuelta atrás, copia de pruebas, recetas, TPS y rendimiento (spark) | Funciona en pruebas locales y a mano |
+| Interfaz en **español e inglés**; app instalable en el móvil (PWA, vista «Hoy»; en iPhone requiere HTTPS) | Funciona; **sin probar en un iPhone real** |
 | Asistente de IA (opcional, apagado de fábrica) | Funciona con un modelo falso en pruebas; sin probar en uso real prolongado |
 | Abrir el servidor a amigos por internet (IP pública + portería, Playit.gg, Tailscale/ZeroTier) | **Sin probar con jugadores reales** |
 | Relay propio (`colmena-relay`, avanzado y opcional) | Escrito y probado con pruebas; **sin probar en un VPS** |
@@ -51,7 +54,7 @@ curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install
 - **Después:** abre <http://127.0.0.1:8420> y crea tu administrador con el código de configuración inicial que Colmena
   muestra en su consola y guarda en `codigo-inicial.txt` (o usa `colmena init`).
 
-Aún no hay una release publicada: hasta entonces, compila desde el código (`scripts/build.sh` o `scripts/build.ps1`; hace falta
+Puedes descargar la beta de la página de *Releases*; si prefieres compilar desde el código (`scripts/build.sh` o `scripts/build.ps1`; hace falta
 Go 1.27 y Node 24). Guía completa (portable, `.deb`/`.rpm`, red local, proxy con HTTPS): [docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## Cómo abrir tu servidor a tus amigos, gratis
