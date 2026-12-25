@@ -254,6 +254,14 @@ COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
 - `--trust-proxy` hace que Colmena crea el `X-Forwarded-For` que añade el proxy, **solo si el proxy está en este mismo
   equipo**. Sirve para que el límite de intentos y la auditoría vean la IP real de cada persona y no la del proxy.
   Nunca lo actives si Colmena es alcanzable directamente por otros equipos.
+  - **Sin esta opción**, 20 contraseñas malas de cualquiera dejan a todos sin poder iniciar sesión durante 15 minutos: para
+    Colmena todos vienen de la misma dirección. Colmena lo avisa en el registro y, a los administradores, en la página
+    principal. Vale también para `tailscale serve` y Cloudflare Tunnel.
+  - **Con ella**, un programa de este mismo equipo puede inventarse la dirección y probar más contraseñas de las que tocan.
+    Es inherente: no la uses en un equipo con cuentas de gente en la que no confías.
+- **Usa un nombre solo para el panel** (`panel.ejemplo.com`), sin otros servicios en él ni en otros puertos suyos: el
+  navegador manda la cookie de sesión a todos los puertos de un mismo nombre. Con HTTPS la cookie se llama
+  `__Host-colmena_session`, así que otro subdominio tampoco puede cambiarla por la suya.
 - El proxy debe conservar el `Host` original y permitir **WebSocket** (la consola en vivo lo usa).
 
 Caddy (HTTPS automático):

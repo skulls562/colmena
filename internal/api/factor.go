@@ -51,7 +51,7 @@ func (s *Server) confirmActor(r *http.Request, p adminProof, action, target stri
 }
 
 func (s *Server) sessionValue(r *http.Request) string {
-	cookie, err := r.Cookie(cookieName)
+	cookie, err := r.Cookie(s.sessionCookieName(r))
 	if err != nil {
 		return ""
 	}

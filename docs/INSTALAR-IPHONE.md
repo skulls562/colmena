@@ -16,7 +16,7 @@ puedes usar la interfaz en el navegador, pero no instalarla. La forma gratuita y
    Tailscale te da una dirección `https://<equipo>.<red>.ts.net` con certificado válido, solo visible dentro de tu red de Tailscale.
 3. Dile a Colmena cuál es esa dirección, para que acepte las peticiones que llegan con ese nombre:
    ```
-   colmena --public-url https://<equipo>.<red>.ts.net
+   colmena --public-url https://<equipo>.<red>.ts.net --trust-proxy
    ```
    (ver «Detrás de un proxy con HTTPS» en [INSTALACION.md](INSTALACION.md#detrás-de-un-proxy-con-https)).
 

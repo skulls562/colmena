@@ -11,7 +11,16 @@ import (
 	"github.com/skulls562/colmena/internal/auth"
 )
 
-const cookieName = "colmena_session"
+const (
+	cookieName = "colmena_session"
+	// hostCookieName es la de HTTPS. Con ese prefijo el navegador solo la acepta de este mismo nombre:
+	// otro subdominio no puede poner la suya encima.
+	hostCookieName = "__Host-" + cookieName
+
+	proxyWarning = "Colmena está detrás de un proxy y no se arrancó con --trust-proxy: para ella todo el mundo entra desde la misma dirección, " +
+		"así que 20 contraseñas malas de cualquiera dejan a todos sin poder iniciar sesión durante 15 minutos, y la auditoría no sabe de dónde viene cada uno. " +
+		"Arráncala con --trust-proxy (docs/INSTALACION.md, «Detrás de un proxy con HTTPS»)."
+)
 
 func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +59,7 @@ func (s *Server) secure(csp string, next http.Handler) http.Handler {
 			s.writeError(w, &apiError{http.StatusForbidden, "bad_origin", "la petición viene de otro sitio", ""})
 			return
 		}
+		s.noticeProxy(r)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -107,6 +117,35 @@ func (s *Server) clientIP(r *http.Request) string {
 	return direct
 }
 
+// noticeProxy detecta un proxy de este equipo cuando falta --trust-proxy. Lo anota una vez; el aviso
+// queda para los administradores hasta que se reinicie Colmena.
+func (s *Server) noticeProxy(r *http.Request) {
+	if s.TrustProxy || r.Header.Get("X-Forwarded-For") == "" || s.untrustedProxy.Load() {
+		return
+	}
+	if addr, err := netip.ParseAddr(remoteIP(r)); err != nil || !addr.Unmap().IsLoopback() {
+		return
+	}
+	s.warnProxy()
+}
+
+func (s *Server) warnProxy() {
+	if !s.untrustedProxy.Swap(true) {
+		s.Log.Warn(proxyWarning)
+	}
+}
+
+// warnings son los problemas del equipo que se enseñan a un administrador, en un solo texto.
+func (s *Server) warnings() string {
+	switch {
+	case !s.untrustedProxy.Load():
+		return s.Warning
+	case s.Warning == "":
+		return proxyWarning
+	}
+	return strings.TrimSuffix(s.Warning, ".") + ". " + proxyWarning
+}
+
 // remoteIP es la dirección de la conexión.
 func remoteIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -116,11 +155,22 @@ func remoteIP(r *http.Request) string {
 	return host
 }
 
+// https indica que la dirección externa es HTTPS: lo pone un proxy, porque Colmena no cifra.
+func (s *Server) https() bool { return s.PublicURL != nil && s.PublicURL.Scheme == "https" }
+
+// sessionCookieName depende de por dónde se entra: por la IP de este equipo, sin HTTPS, el navegador
+// rechazaría una cookie con el prefijo.
+func (s *Server) sessionCookieName(r *http.Request) string {
+	if r.TLS != nil || (s.https() && strings.EqualFold(r.Host, s.PublicURL.Host)) {
+		return hostCookieName
+	}
+	return cookieName
+}
+
 func (s *Server) sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
-	secure := r.TLS != nil || (s.PublicURL != nil && s.PublicURL.Scheme == "https")
 	return &http.Cookie{
-		Name: cookieName, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: secure,
+		Name: s.sessionCookieName(r), Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || s.https(),
 	}
 }
 

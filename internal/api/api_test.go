@@ -514,6 +514,95 @@ func TestBehindAProxy(t *testing.T) {
 	}
 }
 
+// TestCookieBehindHTTPS: con HTTPS la cookie lleva el prefijo __Host-, que ningún otro subdominio
+// puede poner, y no vale con el nombre corriente. Entrando por la IP, sin HTTPS, sigue el de siempre.
+func TestCookieBehindHTTPS(t *testing.T) {
+	h := setup(t, "https://juegos.example")
+	c := &client{h: h}
+	c.want(201, "POST", "/api/setup", h.setupBody("admin", password))
+	c.want(200, "GET", "/api/me", "")
+
+	as := func(name, value string) func(*http.Request) {
+		return func(r *http.Request) {
+			r.Host = "JUEGOS.example"
+			r.Header.Set("Origin", "https://juegos.example")
+			r.Header.Set("Cookie", name+"="+value)
+		}
+	}
+	r := c.request("POST", "/api/login", creds("admin", password), as("nada", "x"))
+	set := r.header.Get("Set-Cookie")
+	value, _, _ := strings.Cut(strings.TrimPrefix(set, "__Host-colmena_session="), ";")
+	if r.status != 200 || !strings.HasPrefix(set, "__Host-colmena_session=") || !strings.Contains(set, "; Secure") || !strings.Contains(set, "Path=/;") || strings.Contains(set, "Domain") {
+		t.Fatalf("%d %s", r.status, set)
+	}
+	if r := c.request("GET", "/api/me", "", as(cookieName, value)); r.status != 401 {
+		t.Errorf("con el nombre que otro subdominio puede poner = %d", r.status)
+	}
+	if r := c.request("GET", "/api/me", "", as(hostCookieName, value)); r.status != 200 {
+		t.Errorf("%d %s", r.status, r.body)
+	}
+	if r := c.request("POST", "/api/logout", "", as(hostCookieName, value)); r.status != 204 || !strings.HasPrefix(r.header.Get("Set-Cookie"), "__Host-colmena_session=; ") {
+		t.Errorf("%d %s", r.status, r.header.Get("Set-Cookie"))
+	}
+	if r := c.request("GET", "/api/me", "", as(hostCookieName, value)); r.status != 401 {
+		t.Errorf("tras salir = %d", r.status)
+	}
+}
+
+// TestProxyWithoutTrustIsWarned: sin --trust-proxy, 20 contraseñas malas de cualquiera dejan a
+// todos sin poder entrar. El dueño tiene que saberlo.
+func TestProxyWithoutTrustIsWarned(t *testing.T) {
+	forwarded := func(r *http.Request) { r.Header.Set("X-Forwarded-For", "8.8.8.8") }
+	h := setup(t, "")
+	admin := h.admin()
+	if r := admin.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "warning") {
+		t.Error(r.body)
+	}
+	h.api.Warning = "Carpeta abierta."
+	for range 3 {
+		(&client{h: h}).request("GET", "/api/health", "", forwarded)
+	}
+	if r := admin.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, "Carpeta abierta. ") || !strings.Contains(r.body, "--trust-proxy") {
+		t.Error(r.body)
+	}
+	if n := strings.Count(h.log.String(), "no se arrancó con --trust-proxy"); n != 1 {
+		t.Errorf("se anotó %d veces", n)
+	}
+
+	// Con una dirección pública HTTPS hay un proxy seguro: se avisa sin esperar a nadie.
+	if r := setup(t, "https://juegos.example").admin().want(200, "GET", "/api/me", ""); !strings.Contains(r.body, "--trust-proxy") {
+		t.Error(r.body)
+	}
+	if r := setup(t, "http://servidor:8420").admin().want(200, "GET", "/api/me", ""); strings.Contains(r.body, "warning") {
+		t.Errorf("un nombre en la red local no es un proxy: %s", r.body)
+	}
+}
+
+func TestProxyWarningOnlyWhenItIsOne(t *testing.T) {
+	for _, c := range []struct {
+		trust          bool
+		remote, header string
+		want           bool
+	}{
+		{false, "127.0.0.1:1", "8.8.8.8", true},
+		{false, "[::1]:1", "8.8.8.8", true},
+		{true, "127.0.0.1:1", "8.8.8.8", false},
+		{false, "127.0.0.1:1", "", false},
+		{false, "192.168.1.9:1", "8.8.8.8", false}, // cualquiera de la red puede inventarlo
+	} {
+		s := &Server{Options: Options{TrustProxy: c.trust, Log: slog.New(slog.DiscardHandler)}}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = c.remote
+		if c.header != "" {
+			r.Header.Set("X-Forwarded-For", c.header)
+		}
+		s.noticeProxy(r)
+		if got := s.untrustedProxy.Load(); got != c.want {
+			t.Errorf("%+v: %v", c, got)
+		}
+	}
+}
+
 func TestClientIP(t *testing.T) {
 	cases := []struct {
 		trust                bool

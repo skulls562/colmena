@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/skulls562/colmena/internal/auth"
@@ -83,6 +84,8 @@ type Server struct {
 	upkeep    upkeep
 	// sources limita lo que cada usuario puede pedir a las tiendas de Internet.
 	sources perUserLimit
+	// untrustedProxy indica que hay un proxy delante y falta --trust-proxy.
+	untrustedProxy atomic.Bool
 }
 
 // access es quién puede usar una ruta.
@@ -271,6 +274,9 @@ var routes = []route{
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow}}
+	if s.https() && !s.TrustProxy {
+		s.warnProxy()
+	}
 	s.assistantDefaults()
 	s.worldDefaults()
 	s.upkeepDefaults()
@@ -333,7 +339,7 @@ func (s *Server) authorize(r *http.Request, need access) (store.User, error) {
 }
 
 func (s *Server) authenticate(r *http.Request) (store.User, error) {
-	cookie, err := r.Cookie(cookieName)
+	cookie, err := r.Cookie(s.sessionCookieName(r))
 	if err != nil {
 		return store.User{}, auth.ErrNoSession
 	}

@@ -58,7 +58,7 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 		Warning string `json:"warning,omitempty"`
 	}{userView: v}
 	if u.Role == store.RoleAdmin {
-		self.Warning = s.Warning
+		self.Warning = s.warnings()
 	}
 	s.writeJSON(w, status, self)
 	return nil
@@ -170,7 +170,7 @@ func loginDetail(e auth.Entry, err error) (detail string, worth bool) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
-	cookie, err := r.Cookie(cookieName)
+	cookie, err := r.Cookie(s.sessionCookieName(r))
 	if err != nil {
 		return auth.ErrNoSession
 	}

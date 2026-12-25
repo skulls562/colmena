@@ -5,8 +5,9 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 
 ## Reglas generales
 
-- **Sesión**: cookie `colmena_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` si se sirve por HTTPS). No hay
-  token que guardar en JavaScript: usa `fetch` normal (mismo origen).
+- **Sesión**: cookie `colmena_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` si `--public-url` es HTTPS). Entrando
+  por esa dirección HTTPS se llama `__Host-colmena_session`, y la otra no vale. No hay token que guardar en JavaScript: usa
+  `fetch` normal (mismo origen).
 - **Origen**: `POST`, `PUT`, `PATCH`, `DELETE` y la apertura del WebSocket exigen el encabezado `Origin` y que coincida con el
   servidor. El navegador lo envía solo. Con `curl` hay que añadir `-H "Origin: http://127.0.0.1:8420"`.
   Con el proxy de desarrollo de Vite basta `proxy: {'/api': {target: 'http://127.0.0.1:8420', ws: true}}` sin
@@ -149,7 +150,8 @@ Si `setup_required` es `true`, la interfaz debe mostrar la creación del primer 
 ```
 Usuario: 3–32 caracteres `a-z 0-9 . _ -` (se guarda en minúsculas). Contraseña: 10–128 caracteres.
 Límite: 5 fallos por usuario y dirección (20 por dirección) cada 15 minutos. Detrás de un proxy todos comparten la
-dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`.
+dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`. Si falta
+la opción, Colmena lo dice en el `warning` de los administradores.
 
 **Configuración inicial.** Mientras no hay usuarios, Colmena crea al arrancar un código de un solo uso y lo muestra donde se
 arrancó (la terminal o el registro del servicio), por ejemplo `K7QM-2XPD-RT5A`; también lo guarda en
@@ -199,7 +201,8 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
  "totp": {"enabled": true, "required": false, "recovery_codes_left": 10}}
 ```
 En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), un administrador recibe además `warning` si
-Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo: un texto listo para mostrar. Sin problemas, no está.
+Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
+texto listo para mostrar. Sin problemas, no está.
 
 `POST /api/users` recibe `{username, password, role, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
 `{role?, password?, admin_password?, admin_code?}` (cierra las sesiones de ese usuario). La contraseña propia se cambia en

@@ -9,6 +9,10 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+### Seguridad
+- **Aviso si falta `--trust-proxy`.** Detrás de un proxy (Caddy, nginx, `tailscale serve`, Cloudflare Tunnel) y sin esa opción, 20 contraseñas malas de cualquiera dejaban a todos sin poder iniciar sesión. Ahora se avisa en el registro y a los administradores, y la guía del iPhone la incluye.
+- **Cookie de sesión con el prefijo `__Host-` al entrar por HTTPS**, para que otro subdominio no pueda cambiarla por la suya. **Quien entre por HTTPS tendrá que iniciar sesión otra vez** al actualizar. Documentado que el navegador manda la cookie a todos los puertos de un mismo nombre.
+
 ## [0.1.0-beta.2] - 2026-12-25
 
 Probada en un Ubuntu de casa: instalación del `.deb`, servidor Paper, consola, copias con restauración, portería, asistente con Ollama local y un modpack Forge de CurseForge al que entró un jugador real desde la misma red. **Sigue sin probarse por internet, en un VPS ni en un iPhone.**
