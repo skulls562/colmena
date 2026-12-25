@@ -11,6 +11,7 @@ Al publicar una versión, la sección `## [Sin publicar]
 - **Crear con modpack:** el asistente solo buscaba en Modrinth; ahora se elige Modrinth o CurseForge (con aviso y enlace si falta tu clave) y se ven las descargas manuales del pack.
 - **Puerto al crear:** ya no se propone uno que esté usando otro programa del equipo (nueva ruta `GET /api/minecraft/ports/suggest`, solo administrador).
 - **Crear servidor:** «Con túnel» decía «próximamente»; ahora dice que se configura después en «Red y túnel».
+- **Servidor de prueba:** la plantilla de desarrollo ya no aparece en las versiones publicadas (quien tenga una instancia creada la conserva).
 - **Paquetes `.deb` y `.rpm`:** en una instalación nueva el servicio quedaba habilitado pero sin arrancar.
 
 ## [0.1.0-beta.1] - 2026-12-25

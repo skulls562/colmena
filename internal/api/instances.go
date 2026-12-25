@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -86,9 +87,21 @@ func viewTemplate(t *template.Template) templateView {
 	return v
 }
 
+// releaseVersion reconoce una versión publicada: X.Y.Z, con o sin «v» y etiqueta. Lo compilado sin versión es «-dev».
+var releaseVersion = regexp.MustCompile(`^v?\d+\.\d+\.\d+`)
+
+func isRelease(version string) bool {
+	return releaseVersion.MatchString(version) && !strings.HasSuffix(version, "-dev")
+}
+
 func (s *Server) templates(w http.ResponseWriter, _ *http.Request) error {
 	views := []templateView{}
+	released := isRelease(s.Version)
 	for _, t := range s.Catalog.All() {
+		// El servidor de prueba es para desarrollar Colmena. Sigue cargado: quien ya tenga uno no lo pierde.
+		if released && t.ID == "testgame" {
+			continue
+		}
 		views = append(views, viewTemplate(t))
 	}
 	s.writeJSON(w, http.StatusOK, views)

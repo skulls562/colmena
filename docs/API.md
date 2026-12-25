@@ -65,7 +65,7 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/me/totp/confirm` | sesión | `200` `{recovery_codes}` |
 | `POST /api/me/totp/disable` | sesión | `204` |
 | `POST /api/me/totp/recovery-codes` | sesión | `200` `{recovery_codes}` |
-| `GET /api/templates` | viewer | `200` Template[] |
+| `GET /api/templates` | viewer | `200` Template[]. En versiones publicadas no lista `testgame` |
 | `GET /api/instances` | viewer | `200` Instance[] |
 | `POST /api/instances` | admin | `201` Instance |
 | `GET /api/instances/{id}` | viewer | `200` Instance |
