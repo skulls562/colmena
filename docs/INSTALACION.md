@@ -351,7 +351,7 @@ En una terminal del equipo donde corre Colmena:
 ```
 
 ```sh
-sudo colmena update                                           # Linux
+sudo /usr/local/bin/colmena update                            # Linux
 ```
 
 Busca la última versión publicada, comprueba su **firma** y su huella, **prueba que arranca** y solo entonces cambia el programa. Si algo no

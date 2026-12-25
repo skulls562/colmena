@@ -243,6 +243,32 @@ func TestReplacesAProgramInUse(t *testing.T) {
 	}
 }
 
+// TestNeverWithoutAProgram: fuera de Windows, apartar el programa no lo quita de su sitio ni un instante.
+func TestNeverWithoutAProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows no deja reemplazar un programa abierto: hay que apartarlo antes")
+	}
+	dir := t.TempDir()
+	exe, previous, spare := filepath.Join(dir, "colmena"), filepath.Join(dir, "colmena-anterior"), filepath.Join(dir, "libre")
+	for path, text := range map[string]string{exe: "vieja", previous: "más vieja"} {
+		if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := keep(exe, previous, spare); err != nil {
+		t.Fatal(err)
+	}
+	if !isOld(t, exe) || !isOld(t, previous) {
+		t.Error("tras apartarlo tienen que estar los dos nombres")
+	}
+	// Sin nada nuevo que poner, swap falla y deja solo el de antes.
+	stage := t.TempDir()
+	if err := swap(t.Context(), exe, previous, filepath.Join(stage, "no-existe"), "0.2.0"); err == nil {
+		t.Error("cambió por un programa que no existe")
+	}
+	untouched(t, exe)
+}
+
 func TestAlreadyUpToDate(t *testing.T) {
 	u, out, exe := installed(t, github{}, "0.2.0", "0.2.0")
 	if err := u.Run(t.Context()); err != nil || !strings.Contains(out.String(), "última") {

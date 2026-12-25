@@ -97,7 +97,8 @@ jobs:
       - name: Verificar SHA256SUMS
         run: cd dist && sha256sum -c SHA256SUMS
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: {go-version-file: go.mod}
+        # Sin caché: la escriben otros flujos, y de este trabajo sale lo que se firma.
+        with: {go-version-file: go.mod, cache: false}
       - name: Preparar minisign
         # El de go.mod, con su huella en go.sum. El de Ubuntu es anterior a minisign 2 y no lee estas claves.
         run: go build -o "$RUNNER_TEMP/minisign" aead.dev/minisign/cmd/minisign

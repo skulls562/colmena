@@ -169,10 +169,9 @@ func settle(path string) error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
-// swap pone fresh en el sitio de exe y guarda el de antes en previous. Windows no deja escribir encima de un programa
-// abierto, pero sí cambiarle el nombre. Si algo falla, vuelve el de antes.
+// swap pone fresh en el sitio de exe y guarda el de antes en previous. Si algo falla, vuelve el de antes.
 func swap(ctx context.Context, exe, previous, fresh, version string) error {
-	if err := os.Rename(exe, previous); err != nil {
+	if err := keep(exe, previous, filepath.Join(filepath.Dir(fresh), "anterior")); err != nil {
 		return fmt.Errorf("no se pudo apartar el programa como %s; si es una Colmena que sigue abierta, ciérrala y repite: %w", previous, err)
 	}
 	err := os.Rename(fresh, exe)
@@ -182,10 +181,32 @@ func swap(ctx context.Context, exe, previous, fresh, version string) error {
 	if err == nil {
 		return nil
 	}
-	if back := os.Rename(previous, exe); back != nil {
+	if back := restore(exe, previous); back != nil {
 		return fmt.Errorf("falló la actualización y no se pudo volver atrás; renombra a mano %s como %s: %w", previous, exe, errors.Join(err, back))
 	}
 	return fmt.Errorf("falló la versión %s ya instalada y se dejó la anterior: %w", version, err)
+}
+
+// keep guarda exe como previous. Fuera de Windows le da un segundo nombre al mismo archivo, así que exe no falta en ningún
+// momento, ni con un apagón: el cambio de después lo reemplaza de una vez. spare es un nombre libre en el mismo disco.
+//
+// Windows no deja escribir encima de un programa abierto, pero sí cambiarle el nombre; lo mismo se hace en los discos
+// sin enlaces (exFAT). Ahí queda un instante sin exe.
+func keep(exe, previous, spare string) error {
+	if runtime.GOOS != "windows" && os.Link(exe, spare) == nil {
+		return os.Rename(spare, previous)
+	}
+	return os.Rename(exe, previous)
+}
+
+// restore devuelve previous a su sitio.
+func restore(exe, previous string) error {
+	a, errA := os.Stat(exe)
+	b, errB := os.Stat(previous)
+	if errA == nil && errB == nil && os.SameFile(a, b) {
+		return os.Remove(previous) // exe no llegó a cambiar, y renombrar dos nombres del mismo archivo no hace nada
+	}
+	return os.Rename(previous, exe)
 }
 
 func previousPath(exe string) string {
