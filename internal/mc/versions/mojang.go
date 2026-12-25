@@ -22,8 +22,15 @@ type manifestEntry struct {
 	ReleaseTime time.Time `json:"releaseTime"`
 }
 
+type download struct {
+	SHA1 string `json:"sha1"`
+	Size int64  `json:"size"`
+	URL  string `json:"url"`
+}
+
 type mojangVersion struct {
 	Downloads struct {
+		Client *download `json:"client"`
 		Server *struct {
 			SHA1 string `json:"sha1"`
 			Size int64  `json:"size"`
@@ -84,6 +91,31 @@ func (s *Service) version(ctx context.Context, mc string) (mojangVersion, error)
 	}
 	v, _, err := feed.JSON[mojangVersion](ctx, s.f, feed.Request{URL: m.Versions[i].URL, TTL: fixedTTL, SHA1: m.Versions[i].SHA1})
 	return v, err
+}
+
+// Client es el client.jar oficial de la última versión publicada, y cuál es.
+func (s *Service) Client(ctx context.Context) (File, string, error) {
+	m, _, err := s.manifest(ctx)
+	if err != nil {
+		return File{}, "", err
+	}
+	i := slices.IndexFunc(m.Versions, func(v manifestEntry) bool { return v.Type == "release" })
+	if i < 0 {
+		return File{}, "", feed.ErrMissing
+	}
+	v, err := s.version(ctx, m.Versions[i].ID)
+	if err != nil {
+		return File{}, "", err
+	}
+	c := v.Downloads.Client
+	if c == nil {
+		return File{}, "", feed.ErrMissing
+	}
+	f := File{URL: c.URL, Algorithm: SHA1, Sum: c.SHA1, Size: c.Size}
+	if !trusted(f) {
+		return File{}, "", feed.ErrMissing
+	}
+	return f, m.Versions[i].ID, nil
 }
 
 func (s *Service) resolveVanilla(ctx context.Context, mc string) (Release, error) {

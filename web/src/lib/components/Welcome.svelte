@@ -3,7 +3,7 @@
 	import { formatMb } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { templates } from '#lib/stores.svelte.ts';
-	import { bloqueSrc } from '#lib/bloques.ts';
+	import Block from './Block.svelte';
 
 	// Bienvenida del panel sin instancias. Composición de Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom, «Instrument-stage
 	// opening»): promesa a la izquierda, acciones compactas, escena de producto en marco doble debajo del texto y los
@@ -35,7 +35,7 @@
 	</div>
 
 	<div class="light" aria-hidden="true">
-		{#each ['cesped', 'diamante', 'tronco', 'lava', 'oro'] as const as b (b)}<img class={b} src={bloqueSrc(b)} alt="" width="111" height="128" />{/each}
+		{#each ['cesped', 'diamante', 'tronco', 'lava', 'oro'] as const as b (b)}<Block class={b} name={b} />{/each}
 	</div>
 </section>
 
@@ -113,7 +113,7 @@
 	.light {
 		display: none;
 	}
-	.light img {
+	.light :global(canvas) {
 		width: 111px;
 		height: auto;
 		filter: drop-shadow(0 8px 0 rgb(0 0 0 / 0.2));

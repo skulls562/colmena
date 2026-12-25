@@ -231,6 +231,8 @@ export function createHttpBackend(
 		deleteWebhook: (id) => request<void>('DELETE', `/api/webhooks/${enc(id)}`),
 		getSecurity: async () => fromApiSecurity(await request('GET', '/api/settings/security')),
 		putSecurity: async (b, proof) => fromApiSecurity(await request('PUT', '/api/settings/security', { ...b, ...proof })),
+		textures: async () => request('GET', '/api/textures'),
+		setTextures: async (enabled) => request('PUT', '/api/settings/textures', enabled ? { enabled, accept_eula: true } : { enabled }),
 		getUpdates: async () => fromApiUpdates(await request('GET', '/api/settings/updates')),
 		putUpdates: async (check) => fromApiUpdates(await request('PUT', '/api/settings/updates', { check })),
 

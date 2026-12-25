@@ -480,6 +480,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
 	}
+	if (path === '/api/textures' || path === '/api/settings/textures') return c.json(200, { state: 'off' });
 	if (path === '/api/settings/updates') {
 		const f = forbid('admin', 'ver las versiones nuevas');
 		if (f) return f;

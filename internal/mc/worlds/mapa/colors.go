@@ -51,25 +51,39 @@ var dyes = map[string]color.RGBA{
 var thin = []string{"air", "cave_air", "void_air", "barrier", "light", "structure_void", "short_grass", "tall_grass", "grass",
 	"fern", "large_fern", "dead_bush", "torch", "poppy", "dandelion", "allium", "azure_bluet", "oxeye_daisy", "cornflower"}
 
-// colorOf devuelve el color de un bloque; falso si es transparente para el mapa.
-func colorOf(name string) (color.RGBA, bool) {
+// colorOf devuelve el color de un bloque y si es agua; ok falso si es transparente para el mapa. palette
+// son los colores que mandan sobre los propios.
+func colorOf(name string, palette map[string]color.RGBA) (c color.RGBA, water, ok bool) {
 	name = strings.TrimPrefix(name, "minecraft:")
-	if slices.Contains(thin, name) || strings.HasSuffix(name, "_tulip") {
-		return color.RGBA{}, false
+	if name == "" || slices.Contains(thin, name) || strings.HasSuffix(name, "_tulip") {
+		return c, false, false
 	}
+	own := ownColor(name)
+	water = own == cWater
+	key := name
+	if water {
+		key = "water"
+	}
+	if other, found := palette[key]; found {
+		return other, water, true
+	}
+	return own, water, true
+}
+
+func ownColor(name string) color.RGBA {
 	for _, kind := range []string{"_wool", "_concrete", "_concrete_powder", "_carpet", "_stained_glass", "_terracotta"} {
 		if dye, ok := strings.CutSuffix(name, kind); ok {
 			if c, ok := dyes[dye]; ok {
-				return c, true
+				return c
 			}
 		}
 	}
 	for _, r := range rules {
 		if strings.Contains(name, r.part) {
-			return r.c, true
+			return r.c
 		}
 	}
-	return cOther, true
+	return cOther
 }
 
 // legacy traduce los números de bloque de antes de la 1.13; los que faltan salen grises.

@@ -562,12 +562,6 @@ a.card:hover,
 	overflow: hidden;
 	background: var(--side);
 }
-.banner > img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	object-position: 50% 62%;
-}
 .banner::after {
 	content: '';
 	position: absolute;

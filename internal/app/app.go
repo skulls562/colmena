@@ -28,10 +28,13 @@ import (
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/feed"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/textures"
+	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/netguard"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
@@ -237,7 +240,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
-		Updates: &update.Checker{Updater: update.New(cfg.Version)},
+		Updates:  &update.Checker{Updater: update.New(cfg.Version)},
+		Textures: games.textures,
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -374,6 +378,7 @@ type games struct {
 	isolator  isolate.Isolator
 	// requireConfined impide encender un juego que no quede confinado.
 	requireConfined *atomic.Bool
+	textures        *textures.Service
 }
 
 func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error) {
@@ -414,6 +419,10 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		log.Warn("tiendas de Minecraft", "error", err)
 	}
+	// Texturas originales de Minecraft: no se baja nada hasta que un administrador lo pide.
+	mojang := versions.New(feed.New(feed.Options{CacheDir: filepath.Join(c.dir, "cache", "mojang"), UserAgent: agent,
+		HTTP: netguard.Policy{HTTPSOnly: true}.Client(time.Minute), MaxFiles: 50}))
+	originals := textures.New(textures.Options{Dir: filepath.Join(c.dir, "textures"), Client: mojang.Client, Fetch: installer.Fetch, Log: log})
 	guard := gate.New(gate.Options{Store: c.store, Log: log})
 	m, err := instance.NewManager(ctx, instance.Options{
 		Doors: api.Doors(guard), Sleepers: api.Sleepers(guard),
@@ -423,7 +432,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		return nil, err
 	}
-	return &games{m, catalog, minecraft, shop, guard, iso, require}, nil
+	return &games{m, catalog, minecraft, shop, guard, iso, require, originals}, nil
 }
 
 // isolateOptions dice qué no puede ver ningún juego. La carpeta de datos ya queda fuera de lo permitido salvo que

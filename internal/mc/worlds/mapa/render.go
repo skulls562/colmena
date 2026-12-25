@@ -49,10 +49,11 @@ const (
 var ErrEmpty = errors.New("no hay terreno que dibujar")
 
 type canvas struct {
-	img    *image.RGBA
-	height []int16
-	depth  []uint8
-	done   int
+	img     *image.RGBA
+	height  []int16
+	depth   []uint8
+	done    int
+	palette map[string]color.RGBA
 	// x0 y z0 son el bloque de la esquina noroeste.
 	x0, z0 int
 	buf    bytes.Buffer
@@ -60,13 +61,14 @@ type canvas struct {
 }
 
 // Render dibuja en PNG el mundo normal de la carpeta world, centrado en el punto de aparición.
-func Render(ctx context.Context, root *os.Root, world string) (out []byte, err error) {
+// palette, si se da, cambia el color de los bloques que nombre.
+func Render(ctx context.Context, root *os.Root, world string, palette map[string]color.RGBA) (out []byte, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			out, err = nil, fmt.Errorf("mundo dañado: %v", p)
 		}
 	}()
-	c := &canvas{}
+	c := &canvas{palette: palette}
 	sx, sz := c.spawn(root, world)
 	dir, regions := regionDir(root, world)
 	if dir == "" {
@@ -78,7 +80,7 @@ func Render(ctx context.Context, root *os.Root, world string) (out []byte, err e
 	// El terreno puede estar lejos del punto de aparición (o este no haberse podido leer).
 	if c.done < lowCover {
 		if x, z, ok := middle(root, dir, regions, sx, sz); ok {
-			other := &canvas{total: c.total}
+			other := &canvas{total: c.total, palette: palette}
 			if err := other.draw(ctx, root, dir, x, z); err != nil {
 				return nil, err
 			}
@@ -405,13 +407,14 @@ func (c *canvas) columns(list []section, px, pz int) {
 	type info struct {
 		c     color.RGBA
 		solid bool
+		water bool
 	}
 	colors := make([][]info, len(list))
 	for i, s := range list {
 		colors[i] = make([]info, len(s.palette))
 		for j, n := range s.palette {
-			col, ok := colorOf(n)
-			colors[i][j] = info{col, ok && n != ""}
+			col, wet, ok := colorOf(n, c.palette)
+			colors[i][j] = info{col, ok, wet}
 		}
 	}
 	for z := range 16 {
@@ -421,7 +424,7 @@ func (c *canvas) columns(list []section, px, pz int) {
 				continue
 			}
 			var top color.RGBA
-			height, water, found := 0, 0, false
+			height, water, found, wetTop := 0, 0, false, false
 		column:
 			for i, s := range list {
 				for y := 15; y >= 0; y-- {
@@ -429,11 +432,11 @@ func (c *canvas) columns(list []section, px, pz int) {
 					if n >= len(colors[i]) || !colors[i][n].solid {
 						continue
 					}
-					col := colors[i][n].c
+					b := colors[i][n]
 					if !found {
-						top, height, found = col, s.y*16+y, true
+						top, height, found, wetTop = b.c, s.y*16+y, true, b.water
 					}
-					if top != cWater || col != cWater || water >= maxWater {
+					if !wetTop || !b.water || water >= maxWater {
 						break column
 					}
 					water++

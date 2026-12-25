@@ -45,10 +45,13 @@ Oscuro es el principal; el claro sigue al sistema y es sencillo (grises piedra, 
 Contraste 4,5:1 en texto y 3:1 en controles; foco visible de 2-3 px; objetivos de 44 px en táctil; arte decorativo sin
 texto alternativo; sobre el paisaje el texto va siempre encima de un velo oscuro.
 
-## Marca
-Bloque de césped (CC0) + «Colmena» en Jersey 15; el mismo bloque es el icono de la PWA y de los instaladores
+## Marca y arte
+Bloque de césped + «Colmena» en Jersey 15; el mismo bloque es el icono de la PWA y de los instaladores
 (`node web/scripts/make-icons.mjs`). El logotipo «Paja» de `assets/brand/` solo queda en la cabecera de los README.
 
+Los bloques y paisajes se dibujan en el navegador (`web/src/lib/art.svelte.ts`) a partir de las texturas de 16×16 de
+«Pixel-Perfection» (CC BY-SA 4.0). En el repositorio no entra nada de Mojang. Un administrador puede activar (apagado por
+defecto, aceptando el EULA) que su servidor baje las originales: entonces mandan en bloques, cabeceras y mapas.
+
 ## Portadas
-La de un servidor de Minecraft es el mapa cenital de su mundo, dibujado por Colmena con paleta propia (sin texturas de
-Mojang). Sin mundo, uno de los paisajes de bloques CC0, elegido por el id.
+La de un servidor de Minecraft es el mapa cenital de su mundo. Sin mundo, un paisaje de bloques dibujado a partir del id.

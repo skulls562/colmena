@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Scene from './Scene.svelte';
 	import type { Snippet } from 'svelte';
 	import LanguageSelect from './LanguageSelect.svelte';
 	import Logo from './Logo.svelte';
@@ -7,6 +8,7 @@
 </script>
 
 <div class="auth">
+	<div class="bg"><Scene seed="claro" header /></div>
 	<div class="panel">
 		<div class="logo"><Logo word size={44} /></div>
 		<h1>{title}</h1>
@@ -25,12 +27,19 @@
 		place-items: center;
 		align-content: center;
 		padding: 24px 16px;
-		background:
-			linear-gradient(rgb(8 10 9 / 0.35), rgb(8 10 9 / 0.65)),
-			url('/arte/paisaje.webp') center / cover,
-			var(--canvas);
+	}
+	.bg {
+		position: fixed;
+		inset: 0;
+	}
+	.bg::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(rgb(8 10 9 / 0.35), rgb(8 10 9 / 0.65));
 	}
 	.panel {
+		position: relative;
 		width: min(420px, 100%);
 		display: grid;
 		gap: 14px;

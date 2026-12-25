@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -49,6 +50,9 @@ type Request struct {
 	Online bool
 	// Backup es cuándo terminó la última copia; cero si no hay.
 	Backup time.Time
+	// Palette son los colores de las texturas originales, si se usan, y Look, de cuáles son.
+	Palette map[string]color.RGBA
+	Look    string
 }
 
 // Get devuelve el mapa guardado, o nil si aún no hay, y si hace falta lo manda rehacer. No espera.
@@ -69,8 +73,9 @@ func (s *Service) Get(q Request) ([]byte, time.Time, error) {
 	if !q.Backup.IsZero() {
 		backup = q.Backup.UnixMilli()
 	}
+	look := drawing + q.Look
 	// El sello son cuatro líneas: mundo, fecha de level.dat, fecha de la copia y versión del dibujo.
-	stamp := fmt.Sprintf("%s\n%d\n%d\n%s", q.World, level.ModTime().UnixMilli(), backup, drawing)
+	stamp := fmt.Sprintf("%s\n%d\n%d\n%s", q.World, level.ModTime().UnixMilli(), backup, look)
 	old, _, _ := read(root, stampFile, 4096)
 	parts := strings.Split(string(old), "\n")
 	same := len(parts) >= 3 && parts[0] == q.World
@@ -78,7 +83,7 @@ func (s *Service) Get(q Request) ([]byte, time.Time, error) {
 	stale := string(old) != stamp
 	if q.Online {
 		// Los sellos de un dibujo anterior se rehacen aunque el servidor esté en marcha.
-		outdated := same && (len(parts) != 4 || parts[3] != drawing)
+		outdated := same && (len(parts) != 4 || parts[3] != look)
 		stale = outdated || backup != 0 && (!same || parts[2] != fmt.Sprint(backup))
 	}
 	if stale {
@@ -132,7 +137,7 @@ func (s *Service) draw(q Request, stamp string) error {
 	defer root.Close()
 	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	defer cancel()
-	img, err := Render(ctx, root, q.World)
+	img, err := Render(ctx, root, q.World, q.Palette)
 	if s.ctx.Err() != nil {
 		return nil
 	}

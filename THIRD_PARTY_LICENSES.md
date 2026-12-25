@@ -61,15 +61,15 @@ GPL ni AGPL en ningún árbol de dependencias.
   del logotipo salen de esta fuente convertida a contornos y modificada; **no se distribuye ningún archivo de la fuente**. El texto
   de la licencia está en [assets/brand/OFL-YoungSerif.txt](assets/brand/OFL-YoungSerif.txt).
 - **Iconos de la interfaz:** Phosphor Icons, MIT, a través de `phosphor-svelte`.
-- **Gráficos de bloques y paisaje (`web/static/arte/`):** CC0 1.0 (dominio público), de **Kenney Vleugels** (Kenney, <https://kenney.nl>);
-  no se usa ninguna textura, logotipo ni arte de Mojang, Minecraft ni otras marcas. Detalle de archivos en
-  [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md):
-  - Bloques isométricos (`cesped`, `diamante`, `oro`, `lava`, `esmeralda`, `ladrillo`, `tronco`, `hielo`, `piedra`, `rubi`.png): paquete
-    «Isometric Blocks» (<https://opengameart.org/content/isometric-blocks>), licencia en
-    [web/static/arte/LICENSE-kenney.txt](web/static/arte/LICENSE-kenney.txt).
-  - Paisaje de cabecera (`paisaje.webp`, recorte de `Sample_3D.png` sin el logotipo de Kenney): paquete «Voxel Pack»
-    (<https://opengameart.org/content/voxel-pack>), licencia en
-    [web/static/arte/LICENSE-kenney-voxel.txt](web/static/arte/LICENSE-kenney-voxel.txt).
+- **Texturas de bloque (`web/static/arte/pp/`):** «Pixel-Perfection», de Hugh «XSSheep» Rutland y colaboradores (Toby109tt,
+  tacotexmex, devurandom), <https://github.com/minetest-texture-packs/Pixel-Perfection>, **CC BY-SA 4.0**
+  (<https://creativecommons.org/licenses/by-sa/4.0/>), texto y cambios en [web/static/arte/pp/LICENSE.txt](web/static/arte/pp/LICENSE.txt).
+  **No es la MIT del código:** pide atribución y compartir las obras derivadas con la misma licencia. Lo mismo vale para el
+  bloque `cesped.png` y los iconos de la app, compuestos a partir de ellas. Detalle en
+  [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md).
+- **Mojang:** el repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. Un
+  administrador puede pedir que su servidor descargue las originales para su propio uso, bajo el EULA de Mojang; no se
+  redistribuyen.
 - **Marca «Paja»** (logotipo y símbolo de Colmena, `assets/brand/`): original del proyecto, MIT.
 
 ## No se incluye ni se redistribuye

@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Block from './Block.svelte';
 	import type { Snippet } from 'svelte';
 
 	let { title, body, children, tone = 'neutral' }: { title: string; body?: string; children?: Snippet; tone?: 'neutral' | 'error' } = $props();
 </script>
 
 <div class="empty" data-tone={tone} role={tone === 'error' ? 'alert' : undefined}>
-	<img class="art" src="/arte/{tone === 'error' ? 'rubi' : 'piedra'}.png" alt="" width="66" height="76" />
+	<Block class="art" name={tone === 'error' ? 'rubi' : 'piedra'} width={72} />
 	<h2>{title}</h2>
 	{#if body}<p class="muted">{body}</p>{/if}
 	{#if children}<div class="actions">{@render children()}</div>{/if}
@@ -25,7 +26,7 @@
 	.empty p {
 		max-width: 46ch;
 	}
-	.art {
+	.empty :global(.art) {
 		height: auto;
 		margin-bottom: 4px;
 	}

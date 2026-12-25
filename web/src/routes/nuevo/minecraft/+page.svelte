@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Block from '#lib/components/Block.svelte';
+	import Scene from '#lib/components/Scene.svelte';
 	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import Check from 'phosphor-svelte/lib/Check';
@@ -14,7 +16,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RateLimitNote from '#lib/components/RateLimitNote.svelte';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
-	import { bloqueSrc, type Bloque } from '#lib/bloques.ts';
+	import { type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import {
@@ -489,7 +491,7 @@
 <div class="page">
 	<a class="btn sm ghost back" href="/nuevo"><ArrowLeft size={16} />{t('mc.cr.otherGames')}</a>
 	<div class="hero">
-		<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+		<Scene seed="claro" header />
 		<h1>{t('mc.cr.title')}</h1>
 	</div>
 
@@ -551,7 +553,7 @@
 						{#each KINDS as o (o.k)}
 							<label class="tile" class:on={d.kind === o.k}>
 								<input type="radio" class="sr-only" name="kind" checked={d.kind === o.k} onchange={() => pickKind(o.k)} />
-								<img class="bk" src={bloqueSrc(KIND_ART[o.k])} alt="" width="111" height="128" />
+								<Block class="bk" name={KIND_ART[o.k]} width={56} />
 									<span class="tn">{t(o.name)}</span>
 								<span class="tl">{t(o.line)}</span>
 							</label>
@@ -923,7 +925,7 @@
 		overflow: hidden;
 		background: #7fdff7;
 	}
-	.hero img {
+	.hero :global(canvas) {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -1024,7 +1026,7 @@
 		color: var(--on-accent);
 		font-weight: 800;
 	}
-	.bk {
+	:global(.bk) {
 		grid-row: span 2;
 		align-self: center;
 		width: 64px;

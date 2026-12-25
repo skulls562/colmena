@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { art, loadArt } from '#lib/art.svelte.ts';
 	import '@fontsource/jersey-15';
 	import '@fontsource-variable/figtree';
 	import '@fontsource-variable/geist-mono';
@@ -72,6 +73,11 @@
 
 	// Los avisos de este navegador son de quien los activó, no de quien entre después.
 	const userId = $derived(session.status === 'authed' ? session.user?.id : undefined);
+	// Si el administrador activó las texturas originales, la interfaz las usa.
+	$effect(() => {
+		if (userId) void loadArt();
+		else art.state = 'off';
+	});
 	$effect(() => {
 		if (userId) syncPush(userId);
 	});

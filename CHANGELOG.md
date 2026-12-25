@@ -10,8 +10,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Texturas originales de Minecraft, apagadas por defecto.** En *Administración → Contenido*, aceptando el EULA de Mojang, tu servidor baja el juego oficial y usa sus texturas en bloques, cabeceras y mapas. Solo para tu uso: no van en Colmena. **Sin probar aún con una descarga real de Mojang.**
 - **Mismo aspecto de lanzador en todo el panel.** El detalle de cada servidor tiene su mapa en la cabecera, el botón grande *Encender/Apagar* y la dirección con copiar; Administración, Cuenta, inicio de sesión y primera configuración usan el mismo paisaje, pestañas y paneles.
-- **El mapa del mundo como portada.** En la lista, la cabecera y la barra lateral, cada servidor de Minecraft enseña una vista desde arriba de su mundo alrededor del punto de aparición, dibujada por Colmena con sus propios colores. Se dibuja en segundo plano y se rehace con el servidor apagado o tras una copia. Sin mundo todavía, un paisaje de bloques. **Sin probar aún con un mundo generado por un Minecraft real.**
+- **El mapa del mundo como portada.** En la lista, la cabecera y la barra lateral, cada servidor de Minecraft enseña una vista desde arriba de su mundo alrededor del punto de aparición, dibujada por Colmena. Se dibuja en segundo plano y se rehace con el servidor apagado o tras una copia. Sin mundo todavía, un paisaje de bloques. **Sin probar aún con un mundo generado por un Minecraft real.**
 - **Icono nuevo.** La app instalada y los accesos directos usan el bloque de césped.
 - **Encender cuando alguien intenta entrar, apagado por defecto.** En «Red y túnel», con el servidor apagado Colmena atiende su puerto, se ve como «dormido» y lo enciende cuando intenta entrar alguien aprobado en la portería o, sin ella, de la lista blanca u operador (un desconocido o un ping no encienden nada; como mucho 3 encendidos seguidos y luego uno cada 2 minutos). No enciende durante una copia o una actualización. También lo apaga tras los minutos sin jugadores que elijas (15; 0, nunca). Vale además si lo apagaste a mano. **Sin probar aún con un Minecraft real.**
 - **Si se cae, se ve arriba.** La explicación en llano y el botón *Arreglar* salen en lo alto del *Resumen* cuando el servidor se ha caído.
@@ -19,6 +20,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **¿Correrá este modpack?** Antes de instalarlo, Colmena dice si correrá bien, justo o no en tu equipo y por qué, comparando la memoria que se le estima (según sus mods) y el disco que pide con lo que hay libre.
 - **Jugar fuera de casa.** La guía de «Red y túnel» explica cómo compartir el equipo por Tailscale (y detecta su dirección) y cómo usar Playit.gg (y guardar la dirección que dé). El *Resumen* enseña junto a la de casa las direcciones que sirven desde fuera, listas para copiar, y la ficha de *Invitar* usa la del túnel, la de Playit o la de Tailscale cuando las hay. Colmena no crea cuentas ni instala nada. **Sin probar aún con un Tailscale ni un Playit reales.**
 - **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
+
+### Cambiado
+- **Arte nuevo.** Los bloques, paisajes e iconos salen ahora de las texturas libres «Pixel-Perfection» de XSSheep (CC BY-SA 4.0) en lugar de los dibujos anteriores.
 
 ### Arreglado
 - En el móvil, las secciones de un servidor de Minecraft quedaban tapadas por la barra inferior.

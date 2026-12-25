@@ -1,7 +1,7 @@
 # Marca de Colmena
 
 > Los iconos de la PWA y de los instaladores (`colmena-icono.svg`, `colmena.ico`) ya no son «Paja»: son el bloque de césped
-> (CC0, ver `web/static/arte/CREDITOS.md`). Lo demás de esta carpeta es la marca anterior.
+> (CC BY-SA 4.0, ver `web/static/arte/CREDITOS.md`). Lo demás de esta carpeta es la marca anterior.
 
 Identidad «Paja»: una colmena de paja cosida, anterior al hexágono. Rollos que se montan uno sobre otro, piquera descentrada. En el logotipo, la «o» de «colmena» tiene por ojo la puerta de la colmena.
 

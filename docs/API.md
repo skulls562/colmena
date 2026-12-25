@@ -1391,3 +1391,14 @@ El sello no cuenta los riesgos (como quién esté jugando), solo lo que se cambi
 Errores específicos (`409`): `risks_not_accepted` (faltan IDs en `accept`; incluye `risks` en el objeto `error`), `plan_changed` (la receta cambió desde la vista previa, requiere volver a confirmar con `confirm`) y `upload_notice` (falta `accept_upload: true` para subir el perfil). Al arrancar, Colmena recupera operaciones de `staging` y `updates` que un corte dejó a medias.
 
 Auditoría: `minecraft.update.start`, `minecraft.update.revert_start`, `minecraft.staging.start` y `minecraft.staging.discard`.
+
+## Texturas originales de Minecraft
+
+Apagadas por defecto. Al activarlas, el servidor baja de Mojang el `client.jar` oficial, comprueba su SHA-1 y saca solo las
+texturas que usa a la carpeta de datos.
+
+| Ruta | Rol | Respuesta |
+|---|---|---|
+| `GET /api/textures` | viewer | → `{"state": "off"\|"downloading"\|"ready", "version"?, "error"?}` |
+| `GET /api/textures/{name}` | viewer | → PNG de una textura descargada. `404` si no está |
+| `PUT /api/settings/textures` | admin | `{"enabled": true, "accept_eula": true}` las descarga en segundo plano; `{"enabled": false}` las borra → el mismo estado |

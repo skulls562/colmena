@@ -119,6 +119,15 @@ const misc: Record<string, string> = {
 	'sched.everyDay': 'Every {n} days',
 	'sched.everyDayOne': 'Every 1 day',
 	'sched.whenEvent': 'When “{event}” happens',
-	'sched.defaultMsg': '{instance}: {schedule} finished'
+	'sched.defaultMsg': '{instance}: {schedule} finished',
+	'admin.tx.title': 'Original Minecraft textures',
+	'admin.tx.lead': 'The interface and maps use free textures. If you want, this server can use the original ones from the game.',
+	'admin.tx.warning': 'When you turn this on, your server downloads the official game from Mojang and takes the textures from it, only for your own use and under their EULA. They stay in the data folder; Colmena does not include or share them.',
+	'admin.tx.eula': 'Read the Minecraft EULA',
+	'admin.tx.accept': 'I accept the Minecraft EULA and will use them only for myself.',
+	'admin.tx.enable': 'Use original Minecraft textures',
+	'admin.tx.downloading': 'Downloading from Mojang…',
+	'admin.tx.ready': 'Using the original textures of Minecraft {version}.',
+	'admin.tx.disable': 'Go back to the free textures',
 };
 export default misc;

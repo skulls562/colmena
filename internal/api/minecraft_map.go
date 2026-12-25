@@ -28,6 +28,9 @@ func (s *Server) minecraftMap(w http.ResponseWriter, r *http.Request) error {
 		return missing
 	}
 	q := mapa.Request{Dir: inst.Dir(), World: name, Online: inst.Online()}
+	if s.Textures != nil {
+		q.Palette, q.Look = s.Textures.Palette()
+	}
 	if s.Backups != nil {
 		// Sin saber de las copias, el mapa se sigue rehaciendo al apagar.
 		if last, err := s.lastBackup(r.Context(), inst.ID()); err != nil {

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Block from '#lib/components/Block.svelte';
+	import Scene from '#lib/components/Scene.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { onMount } from 'svelte';
@@ -7,7 +9,7 @@
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
-	import { bloqueSrc, type Bloque } from '#lib/bloques.ts';
+	import { type Bloque } from '#lib/bloques.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import Playbar from '#lib/components/Playbar.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
@@ -84,10 +86,10 @@
 
 <svelte:head><title>{t('nav.library')} · Colmena</title></svelte:head>
 
-<!-- Composición de lanzador: paisaje de bloques (Kenney, CC0) a todo el ancho, franja con selector, botón grande y
+<!-- Composición de lanzador: paisaje de bloques a todo el ancho, franja con selector, botón grande y
      dirección, y debajo accesos en tarjetas. -->
 <div class="art">
-	<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+	<Scene seed="claro" header />
 	<h1>{t('nav.library')}</h1>
 </div>
 
@@ -106,7 +108,7 @@
 	<div class="shortcuts">
 		{#each shortcuts as c (c.tab)}
 			<a href="/i/{main.id}?tab={c.tab}">
-				<span class="pic"><img src={bloqueSrc(c.art)} alt="" width="111" height="128" /></span>
+				<span class="pic"><Block name={c.art} width={80} /></span>
 				<span class="cap">{c.label}</span>
 			</a>
 		{/each}
@@ -214,12 +216,6 @@
 		overflow: hidden;
 		background: #7fdff7;
 	}
-	.art img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		object-position: 50% 62%;
-	}
 	/* Velo superior: el título centrado se lee sobre cualquier parte del paisaje. */
 	.art::after {
 		content: '';
@@ -298,7 +294,7 @@
 		height: 110px;
 		background: var(--well);
 	}
-	.pic img {
+	.pic :global(canvas) {
 		width: 68px;
 		height: auto;
 	}
@@ -332,7 +328,7 @@
 		.pic {
 			height: 70px;
 		}
-		.pic img {
+		.pic :global(canvas) {
 			width: 44px;
 		}
 		.cap {

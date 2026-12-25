@@ -203,6 +203,13 @@ export interface Security {
 	confinement: { level: ConfinementLevel; detail: string };
 }
 /** Aviso de versión nueva de Colmena. `latest` vacía: no hay. */
+/** Texturas originales de Minecraft bajadas de Mojang por el propio servidor. */
+export interface TexturesStatus {
+	state: 'off' | 'downloading' | 'ready';
+	version?: string;
+	error?: string;
+}
+
 export interface Updates {
 	check: boolean;
 	current: string;
@@ -438,6 +445,8 @@ export interface Backend extends MinecraftBackend {
 	getSecurity(): Promise<Security>;
 	/** Quitar roles de la verificación obligatoria pide la prueba de identidad: va en el cuerpo, junto a la lista. */
 	putSecurity(b: SecurityInput, proof?: AdminProof): Promise<Security>;
+	textures(): Promise<TexturesStatus>;
+	setTextures(enabled: boolean): Promise<TexturesStatus>;
 	getUpdates(): Promise<Updates>;
 	putUpdates(check: boolean): Promise<Updates>;
 	/* archivos */

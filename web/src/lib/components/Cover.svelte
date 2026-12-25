@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { paisajeDe } from '#lib/bloques.ts';
+	import Scene from './Scene.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 
 	// Portada: el mapa del mundo real (lo dibuja Colmena) y, mientras no lo haya, un paisaje de bloques
-	// CC0 elegido por el id (static/arte/CREDITOS.md). Es decorativa: el nombre va siempre al lado.
+	// dibujado a partir del id (art.svelte.ts). Es decorativa: el nombre va siempre al lado.
 	let { instance }: { instance: { id: string; template?: string; art: string; state?: string } } = $props();
 
 	const isMc = $derived(instance.template === MC_TEMPLATE && instance.id !== 'preview');
@@ -22,7 +22,7 @@
 </script>
 
 <div class="cv" aria-hidden="true">
-	<img src={paisajeDe(instance.id || instance.art)} alt="" width="640" height="360" loading="lazy" />
+	<Scene seed={instance.id || instance.art} />
 	{#if src}
 		<img class="map" class:ok={shown === src} {src} alt="" width="512" height="288" onload={() => (shown = src)} />
 		<!-- El mapa anterior se queda puesto mientras llega el nuevo. -->

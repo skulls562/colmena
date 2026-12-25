@@ -121,6 +121,15 @@ const misc = {
 	'sched.everyDay': 'Cada {n} días',
 	'sched.everyDayOne': 'Cada 1 día',
 	'sched.whenEvent': 'Cuando ocurra «{event}»',
-	'sched.defaultMsg': '{instance}: {schedule} terminó'
+	'sched.defaultMsg': '{instance}: {schedule} terminó',
+	'admin.tx.title': 'Texturas originales de Minecraft',
+	'admin.tx.lead': 'La interfaz y los mapas usan texturas libres. Si quieres, este servidor puede usar las originales del juego.',
+	'admin.tx.warning': 'Al activarlo, tu servidor descarga el juego oficial de los servidores de Mojang y saca de él las texturas, solo para tu uso propio y bajo su EULA. Se guardan en la carpeta de datos; Colmena no las incluye ni las reparte.',
+	'admin.tx.eula': 'Leer el EULA de Minecraft',
+	'admin.tx.accept': 'Acepto el EULA de Minecraft y las usaré solo para mí.',
+	'admin.tx.enable': 'Usar texturas originales de Minecraft',
+	'admin.tx.downloading': 'Descargando de Mojang…',
+	'admin.tx.ready': 'En uso las texturas originales de Minecraft {version}.',
+	'admin.tx.disable': 'Volver a las texturas libres',
 };
 export default misc;

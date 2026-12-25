@@ -1,8 +1,10 @@
 <script lang="ts">
+	import Scene from '#lib/components/Scene.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AdminAssistant from '#lib/components/admin/AdminAssistant.svelte';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
+	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
 	import AdminSecurity from '#lib/components/admin/AdminSecurity.svelte';
 	import AdminUpdates from '#lib/components/admin/AdminUpdates.svelte';
@@ -46,7 +48,7 @@
 
 {#if can.admin}
 	<header class="banner">
-		<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+		<Scene seed="claro" header />
 		<h1>{t('admin.title')}</h1>
 	</header>
 {/if}
@@ -66,7 +68,7 @@
 			{:else if section === 'auditoria'}<AdminAudit />
 			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'asistente'}<AdminAssistant />
-			{:else if section === 'contenido'}<AdminContent />
+			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity />{/if}
 		</div>
 	{/if}

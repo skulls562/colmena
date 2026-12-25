@@ -22,6 +22,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/preflight"
 	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/textures"
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/worlds"
 	"github.com/skulls562/colmena/internal/mc/worlds/mapa"
@@ -75,6 +76,8 @@ type Options struct {
 	// Confinement dice hasta dónde se confina a los juegos, y RequireConfined, si se exige; nil empieza sin exigirlo.
 	Confinement     isolate.Confinement
 	RequireConfined *atomic.Bool
+	// Textures son las texturas originales de Minecraft. Puede ser nil.
+	Textures *textures.Service
 	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
 	Updates Updates
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
@@ -287,6 +290,9 @@ var routes = []route{
 	{"PUT", "/api/settings/security", admin, (*Server).putSecurity},
 	{"GET", "/api/settings/updates", admin, (*Server).getUpdates},
 	{"PUT", "/api/settings/updates", admin, (*Server).putUpdates},
+	{"GET", "/api/textures", viewer, (*Server).texturesStatus},
+	{"GET", "/api/textures/{name}", viewer, (*Server).textureFile},
+	{"PUT", "/api/settings/textures", admin, (*Server).putTextures},
 	{"GET", "/api/users", admin, (*Server).listUsers},
 	{"POST", "/api/users", admin, (*Server).createUser},
 	{"PATCH", "/api/users/{id}", admin, (*Server).updateUser},

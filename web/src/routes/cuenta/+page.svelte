@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Scene from '#lib/components/Scene.svelte';
 	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 	import { api, ApiError } from '#lib/api.ts';
 	import PushSettings from '#lib/components/PushSettings.svelte';
@@ -143,7 +144,7 @@
 <svelte:head><title>{t('acct.title')} · Colmena</title></svelte:head>
 
 <header class="banner">
-	<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+	<Scene seed="claro" header />
 	<h1>{t('acct.title')}</h1>
 </header>
 

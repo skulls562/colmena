@@ -1,5 +1,5 @@
 // Genera los iconos de Colmena (PWA, instaladores de Windows y Linux) a partir del bloque de césped de
-// Kenney (CC0, static/arte/cesped.png) con el Edge o Chrome local, sin servicios externos.
+// «Pixel-Perfection» (CC BY-SA 4.0, static/arte/cesped.png) con el Edge o Chrome local, sin servicios externos.
 // Uso: node scripts/make-icons.mjs   (desde web/; COLMENA_CHROME=ruta si el navegador no está en un sitio habitual)
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

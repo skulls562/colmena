@@ -94,7 +94,7 @@ func TestRenderHostile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Render(context.Background(), root, "world"); !errors.Is(err, ErrEmpty) {
+		if _, err := Render(context.Background(), root, "world", nil); !errors.Is(err, ErrEmpty) {
 			t.Errorf("%s: %v", name, err)
 		}
 		root.Close()
@@ -117,7 +117,7 @@ func TestRenderFarFromSpawn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	data, err := Render(context.Background(), root, "world")
+	data, err := Render(context.Background(), root, "world", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
