@@ -205,3 +205,7 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
 ## Qué verifica la maqueta
 `web/tests/minecraft-client.test.ts` comprueba que cada método del cliente pega en la ruta de esta tabla y que la maqueta responde con estas formas
 (incluido el `409 command_mismatch` y la aplicación de una propuesta).
+
+## Sello del plan y límite de las tiendas (interfaz)
+- **Sello (`confirm`)**: la vista previa de contenido (`…/content/update`, `update-all` con `dry_run`), de `POST …/minecraft/updates` (`content` y `modpack`) y de `modpacks/preview` trae `confirm`. La interfaz lo guarda y lo manda al aplicar. Contenido: diálogo «Actualizar plugins y mods» (`McContentUpdate`) que enseña subidas, dependencias nuevas y saltos antes de aplicar. Si responde `409 plan_changed` (`field: confirm`) no se aplica nada: se avisa («El plan cambió desde la vista previa: revísalo de nuevo»), se vuelve a pedir la vista previa y la persona decide otra vez. Sin sello en la respuesta, se aplica sin él (como antes).
+- **`429 too_many_requests`** (30 peticiones por minuto y persona a Modrinth, CurseForge y Hangar, y a las recetas): aviso «Demasiadas búsquedas seguidas: espera N segundos» con cuenta atrás (`Retry-After`); mientras dura no se busca y al acabar se busca sola con lo último escrito. El teclado espera 450 ms antes de buscar.
