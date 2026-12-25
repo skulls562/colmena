@@ -530,7 +530,7 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if t.Kind == "backup_restore" && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
+	if (t.Kind == "backup_restore" || t.Kind == taskMove) && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
 		return errForbidden
 	}
 	err = s.Tasks.Cancel(id, taskID)

@@ -83,6 +83,8 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/instances/{id}/restart` | operator | `202` Instance |
 | `POST /api/instances/{id}/kill` | operator | `202` Instance |
 | `POST /api/instances/{id}/install` | admin | `202` Instance (reintenta la instalación) |
+| `POST /api/instances/{id}/folder/move` | admin | `202` Task (ver *Carpetas de los servidores*) |
+| `POST /api/instances/{id}/folder/open` | admin | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
 | `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
 | `GET /api/instances/{id}/console` | viewer | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
@@ -102,7 +104,7 @@ aparece cuando el error es de un campo concreto.
 | `DELETE /api/instances/{id}/trash` | admin | `202` Task (borra la papelera para siempre) |
 | `GET /api/instances/{id}/tasks` | viewer | `200` Task[] |
 | `GET /api/instances/{id}/tasks/{task}` | viewer | `200` Task |
-| `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración) | `204` |
+| `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración o una mudanza) | `204` |
 | `GET /api/instances/{id}/backups` | viewer | `200` Backup[] |
 | `POST /api/instances/{id}/backups` | operator | `202` Task (`ref` = id de la copia) |
 | `GET /api/instances/{id}/backups/settings` | admin | `200` BackupSettings |
@@ -131,6 +133,9 @@ aparece cuando el error es de un campo concreto.
 | `DELETE /api/webhooks/{webhook}` | admin | `204` |
 | `GET /api/settings/security` | admin | `200` Security |
 | `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
+| `GET /api/settings/folders` | admin | `200` FolderSettings (ver *Carpetas de los servidores*) |
+| `PUT /api/settings/folders` | admin | `200` FolderSettings. Cuerpo `{"dir": "D:\\Servidores"}`; vacía vuelve a la de siempre |
+| `GET /api/folders?path=D:\` | admin | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
 | `GET /api/settings/updates` | admin | `200` Updates |
 | `PUT /api/settings/updates` | admin | `200` Updates. Cuerpo `{"check": false}` |
 | `GET /api/users` | admin | `200` User[] |
@@ -365,7 +370,23 @@ Editar (`PATCH`): mismos campos salvo `template`, todos opcionales. `variables` 
 `limits`, `restart` y `tags` se reemplazan enteros. Cambiar `variables`, `ports` o `limits` exige que esté apagada (`409`).
 
 Borrar (`DELETE`): exige que esté apagada y sin tareas en marcha (`409`). Los archivos **no** se destruyen: la carpeta pasa
-a `trash/` dentro de los datos de Colmena. Los archivos de sus copias se quedan en el disco, aunque dejan de aparecer.
+a `trash/` dentro de los datos de Colmena o, si está fuera, a `.colmena-papelera/` junto a ella. Los archivos de sus copias se quedan en el disco, aunque dejan de aparecer.
+
+### Carpetas de los servidores
+Solo en Windows; en otros sistemas `supported` es `false`, los servidores van en la carpeta de datos y estas rutas dan `409`.
+```json
+{"supported": true, "can_open": true, "dir": "D:\\Servidores", "custom": true}
+{"path": "D:\\", "parent": "", "folders": [{"name": "Servidores", "path": "D:\\Servidores"}]}
+```
+- `dir` en `PUT /api/settings/folders` es la carpeta donde nacen los servidores nuevos, cada uno en `<nombre>-<id>`. Los que ya
+  existen no se mueven.
+- `dir` al crear (`POST /api/instances` y `…/modpacks/install`) es la carpeta de ese servidor, que debe estar vacía o no existir.
+  No se cambia con `PATCH`: para eso está la mudanza.
+- `POST …/folder/move` con `{"dir": "E:\\Mundo"}`, o vacía para llevarlo a la de los servidores. Exige que esté apagada. Copia,
+  comprueba el contenido (SHA-256) y solo entonces borra la original; si falla o se cancela, el servidor sigue donde estaba.
+- Se rechazan (`400`, `field: "dir"`) raíces de disco, carpetas de Windows, de programas, de Colmena, de copias, de otros
+  servidores, personales enteras, sincronizadas con OneDrive, de red o de discos extraíbles, y las que no están vacías.
+- `can_open` indica que quien pregunta está en el mismo equipo y Colmena no corre como servicio.
 
 ### Minecraft
 Las instancias se crean con `POST /api/instances` y la plantilla `minecraft-java`. Las rutas `…/minecraft/…` dan `404` en las de
@@ -479,7 +500,7 @@ Trabajos largos. Cada instancia hace uno a la vez (`409` si hay otro). Su avance
 - `status`: `queued` | `running` | `done` | `failed` | `canceled`. `done`/`total` son bytes de la etapa `step`; `total` es `0`
   si no se conoce. `message` puede traer un aviso aunque termine bien.
 - `kind`: `file.copy`, `file.compress`, `file.extract`, `file.fetch`, `file.empty_trash`, `backup`, `backup_verify`,
-  `backup_restore`. `ref` es el id de la copia en las tres últimas.
+  `backup_restore`, `instance.move`. `ref` es el id de la copia en las tres de copias.
 - Se recuerdan las 20 últimas, en memoria.
 
 ### Backup
@@ -751,6 +772,7 @@ components:
         autostart: {type: boolean}
         tags: {type: array, items: {type: string}}
         timezone: {type: string}
+        dir: {type: string, description: Carpeta propia; solo al crear y solo en Windows}
 security: [{session: []}]
 paths:
   /api/health:
@@ -788,6 +810,22 @@ paths:
       - {$ref: '#/components/parameters/id'}
       - {name: action, in: path, required: true, schema: {enum: [start, stop, restart, kill, install]}}
     post: {responses: {'202': {$ref: '#/components/responses/Instance'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/folder/move:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      requestBody: {content: {application/json: {schema: {type: object, properties: {dir: {type: string}}}}}}
+      responses: {'202': {description: Tarea}, default: {$ref: '#/components/responses/Error'}}
+  /api/instances/{id}/folder/open:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post: {responses: {'204': {description: Abierta}, default: {$ref: '#/components/responses/Error'}}}
+  /api/settings/folders:
+    get: {responses: {'200': {description: Carpeta de los servidores}}}
+    put:
+      requestBody: {content: {application/json: {schema: {type: object, required: [dir], properties: {dir: {type: string}}}}}}
+      responses: {'200': {description: Carpeta de los servidores}, default: {$ref: '#/components/responses/Error'}}
+  /api/folders:
+    parameters: [{name: path, in: query, schema: {type: string}}]
+    get: {responses: {'200': {description: Carpetas}, default: {$ref: '#/components/responses/Error'}}}
   /api/instances/{id}/metrics:
     parameters:
       - {$ref: '#/components/parameters/id'}

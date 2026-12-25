@@ -34,6 +34,7 @@ Uso:
   colmena [serve] [opciones]   Abre Colmena en este equipo (por defecto)
   colmena init [opciones]      Crea el primer administrador desde la terminal
                              (--reset cambia la contraseña de un usuario existente)
+  colmena folder --set <ruta>  Elige la carpeta de los servidores nuevos (solo en Windows y con Colmena cerrada)
   colmena update               Pone la última versión publicada, si su firma es correcta
   colmena version              Muestra la versión
 
@@ -72,6 +73,8 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return serve(ctx, args, out, errOut)
 	case "init":
 		return initAdmin(ctx, args, in, out, errOut)
+	case "folder":
+		return setFolder(ctx, args, out, errOut)
 	case "update":
 		return updateSelf(ctx, args, out, errOut)
 	case "version":
@@ -215,6 +218,32 @@ func initAdmin(ctx context.Context, args []string, in io.Reader, out, errOut io.
 		return err
 	}
 	fmt.Fprintf(out, "Administrador «%s» creado. Ahora ejecuta: colmena serve\n", created)
+	return nil
+}
+
+func setFolder(ctx context.Context, args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("folder", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	data, defaultErr := dataFlag(fs)
+	folder := fs.String("set", "", "carpeta para los servidores nuevos; «default» vuelve a la de siempre")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *folder == "" {
+		fmt.Fprintln(errOut, "falta --set con la carpeta")
+		return errUsage
+	}
+	dir, err := dataDir(*data, defaultErr)
+	if err != nil {
+		return err
+	}
+	if *folder == "default" {
+		*folder = ""
+	}
+	if dir, err = app.SetServersDir(ctx, dir, *folder, version); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Los servidores nuevos se guardarán en %s\n", dir)
 	return nil
 }
 

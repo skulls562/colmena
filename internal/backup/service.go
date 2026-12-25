@@ -454,6 +454,11 @@ func (s *Service) Recover(ctx context.Context) {
 		if err != nil {
 			continue
 		}
+		if _, err := os.Stat(inst.Dir()); errors.Is(err, os.ErrNotExist) {
+			s.Log.Warn("falta la carpeta de una instancia", "instance", id, "folder", inst.Dir())
+			inst.Lost()
+			continue
+		}
 		if err := files.Recover(inst.Dir()); err != nil {
 			s.Log.Warn("borrar los archivos temporales de una instancia", "instance", id, "error", err)
 		}

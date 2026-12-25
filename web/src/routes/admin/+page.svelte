@@ -5,6 +5,7 @@
 	import AdminAssistant from '#lib/components/admin/AdminAssistant.svelte';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
+	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
 	import AdminSecurity from '#lib/components/admin/AdminSecurity.svelte';
 	import AdminUpdates from '#lib/components/admin/AdminUpdates.svelte';
@@ -21,7 +22,8 @@
 		{ key: 'avisos', label: 'admin.webhooks' },
 		{ key: 'seguridad', label: 'admin.security' },
 		{ key: 'asistente', label: 'admin.assistant' },
-		{ key: 'contenido', label: 'admin.content' }
+		{ key: 'contenido', label: 'admin.content' },
+		{ key: 'carpetas', label: 'admin.folders' }
 	] as const satisfies readonly { key: string; label: MessageKey }[];
 	type Key = (typeof SECTIONS)[number]['key'];
 	const section = $derived<Key>((SECTIONS.find((s) => s.key === page.url.searchParams.get('seccion'))?.key ?? 'usuarios') as Key);
@@ -69,6 +71,7 @@
 			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'asistente'}<AdminAssistant />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
+			{:else if section === 'carpetas'}<AdminFolders />
 			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity />{/if}
 		</div>
 	{/if}

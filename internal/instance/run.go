@@ -68,6 +68,9 @@ func (i *Instance) startLocked(manual bool) error {
 	case i.exclusive != "":
 		return conflict("%s", i.exclusive)
 	}
+	if err := i.reachable(); err != nil {
+		return err
+	}
 	i.cancelRetry()
 	if manual {
 		i.attempt = 0

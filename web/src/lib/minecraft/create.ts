@@ -27,6 +27,8 @@ export interface CreateDraft {
 	eula: boolean;
 	network: NetworkMode;
 	access: AccessMode;
+	/** Carpeta propia; vacía, la de los servidores. */
+	dir: string;
 }
 
 export const MIN_RAM_MB = 1024;
@@ -53,7 +55,8 @@ export function emptyDraft(): CreateDraft {
 		jvm_profile: 'recommended',
 		eula: false,
 		network: 'lan',
-		access: recommendedAccess('lan')
+		access: recommendedAccess('lan'),
+		dir: ''
 	};
 }
 
@@ -177,7 +180,8 @@ export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
 		ports: { game: d.port },
 		limits: { ram_mb: 0 },
 		restart: { enabled: true, max_attempts: 3, delay_s: 10 },
-		tags: d.kind ? [d.kind] : []
+		tags: d.kind ? [d.kind] : [],
+		...(d.dir.trim() ? { dir: d.dir.trim() } : {})
 	};
 }
 
@@ -188,7 +192,7 @@ export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
 export function buildModpackBody(d: CreateDraft, token: string, confirm?: string): ModpackInstallBody {
 	const b = buildCreateBody(d);
 	const { software: _software, mc_version: _version, modpack: _modpack, ...variables } = b.variables ?? {};
-	return { token, name: b.name, variables, ports: b.ports, limits: { ram_mb: 0 }, restart: b.restart, tags: ['modpack'], keep_scripts: [], ...(confirm ? { confirm } : {}) };
+	return { token, name: b.name, variables, ports: b.ports, limits: { ram_mb: 0 }, restart: b.restart, tags: ['modpack'], keep_scripts: [], ...(b.dir ? { dir: b.dir } : {}), ...(confirm ? { confirm } : {}) };
 }
 
 /**

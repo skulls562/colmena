@@ -47,7 +47,10 @@ type permissions struct {
 	acl  *windows.ACL
 }
 
-func secureDir(dir string) error {
+func secureDir(dir string) error { return closeDir(dir, onlyOurs) }
+
+// closeDir cierra una carpeta. fits dice si se puede: cerrar lo que se comparte dejaría a otros sin lo suyo.
+func closeDir(dir string, fits func(string) error) error {
 	path, me, err := permissionTarget(dir)
 	if err != nil {
 		return err
@@ -66,7 +69,7 @@ func secureDir(dir string) error {
 	if now.exactly(me, inheritable) {
 		return nil
 	}
-	if err := onlyOurs(path); err != nil {
+	if err := fits(path); err != nil {
 		if now.private(me) {
 			return nil // p. ej. dentro del perfil del usuario: ya no entra nadie más
 		}

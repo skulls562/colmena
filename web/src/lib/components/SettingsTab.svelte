@@ -6,6 +6,7 @@
 	import { can, errorMessage, instances, templates, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance, PatchInstanceBody } from '#lib/types.ts';
 	import { coerceVariables, validateVariable } from '#lib/variables.ts';
+	import FolderCard from './FolderCard.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import VariableField from './VariableField.svelte';
 
@@ -231,6 +232,7 @@
 </form>
 
 {#if can.admin}
+	<FolderCard {instance} />
 	<section class="card danger-zone" aria-labelledby="dz">
 		<div>
 			<h2 id="dz">{t('settings.dangerTitle')}</h2>

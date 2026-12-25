@@ -13,6 +13,7 @@
 	import ModReasons from '#lib/components/mc/ModReasons.svelte';
 	import PlanHelper from '#lib/components/mc/PlanHelper.svelte';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
+	import FolderField from '#lib/components/FolderField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RateLimitNote from '#lib/components/RateLimitNote.svelte';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
@@ -733,6 +734,7 @@
 								<div class="field"><label for="c-jvm">{t('mc.cr.jvm')}</label>
 									<select id="c-jvm" class="input" bind:value={d.jvm_profile}><option value="recommended">{t('mc.cr.jvmRec')}</option><option value="advanced">{t('mc.cr.jvmAdv')}</option></select>
 									<p class="hint">{t('mc.cr.jvmHelp')}</p></div>
+								{#if !plan}<FolderField id="c-dir" bind:value={d.dir} />{/if}
 							</div>
 						</details>
 						{/if}

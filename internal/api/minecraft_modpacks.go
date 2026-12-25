@@ -185,6 +185,7 @@ type modpackInput struct {
 	Autostart *bool             `json:"autostart"`
 	Tags      *[]string         `json:"tags"`
 	Timezone  *string           `json:"timezone"`
+	Dir       *string           `json:"dir"`
 }
 
 // installModpack crea una instancia con el servidor que pide un pack y, cuando está lista, pone el
@@ -272,7 +273,7 @@ func (s *Server) startModpack(r *http.Request, in modpackInput, plan *modpack.Pl
 	}
 	view, err := s.Manager.Create(r.Context(), instance.Input{
 		Name: cmp.Or(in.Name, &name), Template: &id, Variables: vars, Ports: in.Ports, Limits: in.Limits, Restart: in.Restart,
-		Autostart: in.Autostart, Tags: in.Tags, Timezone: in.Timezone,
+		Autostart: in.Autostart, Tags: in.Tags, Timezone: in.Timezone, Dir: in.Dir,
 	})
 	if err != nil {
 		return none(err)

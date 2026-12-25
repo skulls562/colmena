@@ -17,10 +17,10 @@ export function taskPercent(t: Pick<Task, 'done' | 'total'>): number | null {
 	return Math.max(0, Math.min(100, Math.round((t.done / t.total) * 100)));
 }
 
-/** Cancelar una restauración es cosa de administradores; el resto, de operadores. */
+/** Cancelar una restauración o una mudanza es cosa de administradores; el resto, de operadores. */
 export function canCancel(task: Pick<Task, 'kind' | 'status'>, role: Role | undefined): boolean {
 	if (!isActive(task)) return false;
-	return hasRole(role, task.kind === 'backup_restore' ? 'admin' : 'operator');
+	return hasRole(role, task.kind === 'backup_restore' || task.kind === 'instance.move' ? 'admin' : 'operator');
 }
 
 export const finishedStatus = (s: TaskStatus) => s === 'done' || s === 'failed' || s === 'canceled';

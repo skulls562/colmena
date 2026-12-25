@@ -3,13 +3,9 @@ package instance
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
-	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/template"
@@ -102,6 +98,7 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 	base.Variables, base.Tags = maps.Clone(base.Variables), slices.Clone(base.Tags)
 	base.Autostart, base.Gate, base.Wake, base.Restart.Enabled = false, Gate{}, Wake{}, false
 	base.Install = Install{Status: InstallFailed, Error: halfCopied}
+	base.Dir, base.Move = "", Move{}
 	ports, err := m.sparePorts(t, base.Ports, in.Ports)
 	if err != nil {
 		return nil, nil, err
@@ -111,13 +108,9 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 	if err != nil {
 		return nil, nil, err
 	}
-	now := time.Now().UTC().Truncate(time.Millisecond)
-	i := m.newInstance(newID(), cfg, now, now)
-	if err := os.Mkdir(i.dir, dirPerm); err != nil {
-		return nil, nil, fmt.Errorf("crear la carpeta de la instancia: %w", err)
-	}
-	if err := m.save(ctx, i.id, cfg, now, now); err != nil {
-		return nil, nil, errors.Join(err, os.Remove(i.dir))
+	i, err := m.settle(ctx, cfg, nil)
+	if err != nil {
+		return nil, nil, err
 	}
 	// Solo en memoria: si Colmena se cierra ahora, lo guardado dice que no terminó y no se instala encima.
 	i.cfg.Install = Install{Status: InstallInstalling, Step: "Copiando «" + base.Name + "»"}
@@ -158,21 +151,11 @@ func (m *Manager) sparePorts(t *template.Template, original, chosen map[string]i
 	return out, nil
 }
 
-var trashedName = regexp.MustCompile(`^([a-z0-9]+)-\d+$`)
-
 // Purge borra una instancia apagada con sus archivos, para siempre: no pasa por la papelera.
 func (m *Manager) Purge(ctx context.Context, id string) error {
-	if err := m.Delete(ctx, id); err != nil {
-		return err
-	}
-	items, err := os.ReadDir(m.trashDir())
+	trash, err := m.discard(ctx, id)
 	if err != nil {
 		return err
 	}
-	for _, item := range items {
-		if part := trashedName.FindStringSubmatch(item.Name()); part != nil && part[1] == id {
-			err = errors.Join(err, os.RemoveAll(filepath.Join(m.trashDir(), item.Name())))
-		}
-	}
-	return err
+	return os.RemoveAll(trash)
 }

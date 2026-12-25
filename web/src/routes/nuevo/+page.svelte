@@ -4,6 +4,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import FolderField from '#lib/components/FolderField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import VariableField from '#lib/components/VariableField.svelte';
@@ -25,6 +26,7 @@
 	let restart = $state({ enabled: false, max_attempts: 3, delay_s: 5 });
 	let vars = $state<Record<string, unknown>>({});
 	let tagsText = $state('');
+	let dir = $state('');
 	let showErrors = $state(false);
 	let creating = $state(false);
 	let error = $state<string | null>(null);
@@ -123,6 +125,7 @@
 		exit_code: null,
 		warnings: [],
 		player_names: [],
+		dir: '',
 		timezone: ''
 	});
 
@@ -139,7 +142,8 @@
 				limits: { ram_mb: ram, cpu_percent: cpu },
 				restart,
 				autostart,
-				tags
+				tags,
+				...(dir.trim() ? { dir: dir.trim() } : {})
 			});
 			upsertInstance(inst);
 			created = inst;
@@ -314,6 +318,7 @@
 								</div>
 								<label class="inline"><input type="checkbox" bind:checked={restart.enabled} /> {t('settings.restartOn')}</label>
 								<label class="inline"><input type="checkbox" bind:checked={autostart} /> {t('settings.autostart')}</label>
+								<FolderField id="w-dir" bind:value={dir} />
 							</div>
 						</details>
 					</form>
@@ -328,6 +333,7 @@
 							{#each tpl.variables.filter((v) => v.type !== 'secret') as v (v.key)}
 								<div><dt>{v.label}</dt><dd>{v.type === 'bool' ? (vars[v.key] ? t('wizard.yes') : t('wizard.no')) : String(vars[v.key] ?? '-')}</dd></div>
 							{/each}
+							{#if dir.trim()}<div><dt>{t('folder.label')}</dt><dd class="mono">{dir.trim()}</dd></div>{/if}
 							<div><dt>{t('settings.tags')}</dt><dd>{tags.length ? tags.join(', ') : t('wizard.noTags')}</dd></div>
 						</dl>
 						<p class="hint">{t('wizard.reviewHelp')}</p>

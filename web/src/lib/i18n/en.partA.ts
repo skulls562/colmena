@@ -312,6 +312,7 @@ const part: Record<string, string> = {
 	'task.file.fetch': 'Download from a URL',
 	'task.file.empty_trash': 'Empty the trash',
 	'task.backup': 'Create backup',
+	'task.instance.move': 'Move to another folder',
 	'task.backup_verify': 'Verify backup',
 	'task.backup_restore': 'Restore backup',
 	'task.status.queued': 'Queued',

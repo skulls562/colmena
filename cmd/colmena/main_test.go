@@ -51,7 +51,7 @@ func TestVersionHelpAndBadUsage(t *testing.T) {
 	if out, err := cli("", "help"); err != nil || !strings.Contains(out, "colmena init") {
 		t.Errorf("%s, %v", out, err)
 	}
-	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}, {"update", "ya"}, {"version", "--nada"}} {
+	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}, {"update", "ya"}, {"folder"}, {"version", "--nada"}} {
 		if _, err := cli("", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}

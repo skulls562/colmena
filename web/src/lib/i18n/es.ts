@@ -322,6 +322,7 @@ const es = {
 	'task.backup': 'Crear copia de seguridad',
 	'task.backup_verify': 'Verificar copia',
 	'task.backup_restore': 'Restaurar copia',
+	'task.instance.move': 'Mover de carpeta',
 	'task.status.queued': 'En cola',
 	'task.status.running': 'En marcha',
 	'task.status.done': 'Terminada',

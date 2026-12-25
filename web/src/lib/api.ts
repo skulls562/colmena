@@ -233,6 +233,11 @@ export function createHttpBackend(
 		putSecurity: async (b, proof) => fromApiSecurity(await request('PUT', '/api/settings/security', { ...b, ...proof })),
 		textures: async () => request('GET', '/api/textures'),
 		setTextures: async (enabled) => request('PUT', '/api/settings/textures', enabled ? { enabled, accept_eula: true } : { enabled }),
+		folderSettings: () => request('GET', '/api/settings/folders'),
+		setServersFolder: (dir) => request('PUT', '/api/settings/folders', { dir }),
+		browseFolders: (path) => request('GET', `/api/folders?path=${enc(path)}`),
+		moveInstance: async (id, dir) => fromApiTask(await request('POST', `${inst(id)}/folder/move`, { dir })),
+		openInstanceFolder: (id) => request<void>('POST', `${inst(id)}/folder/open`),
 		getUpdates: async () => fromApiUpdates(await request('GET', '/api/settings/updates')),
 		putUpdates: async (check) => fromApiUpdates(await request('PUT', '/api/settings/updates', { check })),
 

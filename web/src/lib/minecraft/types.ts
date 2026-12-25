@@ -997,6 +997,7 @@ export interface ModpackInstallBody {
 	tags?: string[];
 	/** Guiones del pack que se conservan; sin esto, ninguno. */
 	keep_scripts?: string[];
+	dir?: string;
 	/** Sello de la vista previa (`ModpackPreview.confirm`). */
 	confirm?: string;
 }

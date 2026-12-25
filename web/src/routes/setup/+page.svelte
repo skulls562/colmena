@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '#lib/api.ts';
 	import AuthCard from '#lib/components/AuthCard.svelte';
@@ -16,6 +17,14 @@
 	let busy = $state(false);
 	let touched = $state(false);
 	let error = $state<string | null>(null);
+
+	// La aplicación de Windows abre esta página con el código puesto. Va tras «#», que nunca sale del navegador.
+	onMount(() => {
+		const code = new URLSearchParams(location.hash.slice(1)).get('codigo');
+		if (!code) return;
+		setupCode = code;
+		history.replaceState(history.state, '', location.pathname);
+	});
 
 	const codeErr = $derived(looksLikeSetupCode(setupCode) ? null : t('auth.setupCodeShort'));
 	const userErr = $derived(/^[A-Za-z0-9._-]{3,32}$/.test(username.trim()) ? null : t('auth.userInvalid'));

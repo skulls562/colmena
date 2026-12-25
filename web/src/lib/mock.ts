@@ -129,7 +129,7 @@ function series(range: string) {
 const json = (status: number, body?: unknown) =>
 	new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status: number, code: string, message: string, field?: string) => json(status, { error: { code, message, ...(field ? { field } : {}) } });
-const visible = (i: any) => ({ ...i, dir: undefined });
+const visible = (i: any) => ({ ...i, dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
 
 function installFlow(id: string) {
 	const i = find(id);
@@ -256,9 +256,10 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		const ports = tpl.ports.map((p: any) => ({ key: p.key, label: p.label, protocol: p.protocol, port: b.ports?.[p.key] ?? p.default }));
 		const clash = STATE.instances.find((i) => i.ports.some((p: any) => ports.some((q: any) => q.port === p.port)));
 		if (clash) return { error: fail(409, 'conflict', `el puerto ya lo usa «${clash.name}»`, 'ports.game') };
+		if (b.dir && !/^[A-Za-z]:[\\/]+[^\\/]/.test(b.dir)) return { error: fail(400, 'invalid_request', 'escribe una ruta completa de este equipo, como D:\\Servidores', 'dir') };
 		const id = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 		const inst = {
-			id, name: b.name.trim(), template: { id: tpl.id, name: tpl.name, version: tpl.version }, cover: tpl.cover, category: tpl.category,
+			id, dir: b.dir || undefined, name: b.name.trim(), template: { id: tpl.id, name: tpl.name, version: tpl.version }, cover: tpl.cover, category: tpl.category,
 			state: 'stopped', install: { status: 'pending', step: 'En cola', error: '' }, ports,
 			limits: { ram_mb: b.limits?.ram_mb ?? tpl.limits.ram_mb, cpu_percent: b.limits?.cpu_percent ?? 0 },
 			restart: b.restart ?? tpl.restart, autostart: !!b.autostart, tags: b.tags ?? [],

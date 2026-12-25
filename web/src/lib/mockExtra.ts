@@ -55,6 +55,14 @@ export function findUser(name: string) {
 let securityRoles: string[] = [];
 let requireConfinement = false;
 let updateCheck = true;
+let serversDir = '';
+const FOLDERS: Record<string, string[]> = { '': ['C:\\', 'D:\\'], 'C:': ['Juegos', 'Users', 'Windows'], 'D:': ['Fotos', 'Servidores'], 'D:\\Servidores': ['creativo'] };
+function badFolder(dir: string): string {
+	if (!dir) return '';
+	if (/^(\\\\|\/\/)/.test(dir) || !/^[A-Za-z]:[\\/]/.test(dir)) return 'escribe una ruta completa de este equipo, como D:\\Servidores';
+	if (/^[A-Za-z]:[\\/]*$/.test(dir)) return 'es la raíz del disco; elige una carpeta dentro';
+	return /^[a-z]:[\\/]windows/i.test(dir) ? 'es una carpeta de Windows o de los programas; elige otra' : '';
+}
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
@@ -480,6 +488,28 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
 	}
+	if (path === '/api/settings/folders') {
+		const f = forbid('admin', 'elegir carpetas');
+		if (f) return f;
+		if (method === 'PUT') {
+			const dir = String(body.dir ?? '').trim();
+			const bad = badFolder(dir);
+			if (bad) return c.fail(400, 'invalid_request', bad, 'dir');
+			serversDir = dir;
+			audit(user.username, 'settings.folders', '', dir);
+		}
+		return c.json(200, { supported: true, can_open: true, dir: serversDir || 'C:\\Colmena\\instances', custom: !!serversDir });
+	}
+	if (path === '/api/folders') {
+		const f = forbid('admin', 'ver las carpetas');
+		if (f) return f;
+		const at = (url.searchParams.get('path') ?? '').replace(/\\+$/, '');
+		const names = FOLDERS[at];
+		if (!names) return c.json(200, { path: at, parent: at.includes('\\') ? at.slice(0, at.lastIndexOf('\\')) : '', folders: [] });
+		const join = (n: string) => (at ? `${at}\\${n}` : n);
+		const full = at && !at.includes('\\') ? `${at}\\` : at;
+		return c.json(200, { path: full, parent: at.includes('\\') ? `${at.slice(0, at.indexOf('\\'))}\\` : '', folders: names.map((name) => ({ name, path: join(name) })) });
+	}
 	if (path === '/api/textures' || path === '/api/settings/textures') return c.json(200, { state: 'off' });
 	if (path === '/api/settings/updates') {
 		const f = forbid('admin', 'ver las versiones nuevas');
@@ -654,6 +684,18 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		for (const [k, n] of [...tn]) if (k.startsWith(`${item.id}:`)) (t.set(k.slice(item.id.length + 1), n), tn.delete(k));
 		TRASH.set(id, (TRASH.get(id) ?? []).filter((x) => x !== item));
 		return c.json(200, entry(item.path, t.get(item.path)!));
+	}
+
+	/* carpeta */
+	if (rest === 'folder/open' && method === 'POST') return forbid('admin', 'abrir la carpeta') ?? c.json(204);
+	if (rest === 'folder/move' && method === 'POST') {
+		const f = forbid('admin', 'mover el servidor') ?? locked();
+		if (f) return f;
+		if (inst.state !== 'stopped') return c.fail(409, 'conflict', 'apaga el servidor antes de moverlo de carpeta');
+		const dir = String(body.dir ?? '').trim();
+		const bad = badFolder(dir);
+		if (bad) return c.fail(400, 'invalid_request', bad, 'dir');
+		return c.json(202, startTask(c, id, 'instance.move', { total: 734_003_200, steps: ['Copiando', 'Comprobando la copia'], onDone: () => (inst.dir = dir || `${serversDir || 'C:\\Colmena\\instances'}\\${id}`) }));
 	}
 
 	/* tareas */

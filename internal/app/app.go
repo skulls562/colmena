@@ -177,6 +177,32 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	return u.Username, nil
 }
 
+// SetServersDir elige la carpeta de los servidores nuevos con Colmena cerrada («colmena folder»), con las mismas
+// comprobaciones que el panel. Lo usan los instaladores. Devuelve la que queda.
+func SetServersDir(ctx context.Context, dataDir, folder, version string) (string, error) {
+	log := slog.New(slog.DiscardHandler)
+	c, err := open(dataDir, log)
+	if err != nil {
+		return "", err
+	}
+	defer c.store.Close()
+	unlock, err := lockDir(c.dir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	games, err := newGames(ctx, c, Config{Version: version, Log: log}, 0)
+	if err != nil {
+		return "", err
+	}
+	if err := games.manager.SetServersDir(ctx, folder); err != nil {
+		return "", err
+	}
+	api.Audit(c.store, log, "", "(terminal)", "settings.folders", "", folder, nil)
+	dir, _ := games.manager.ServersDir()
+	return dir, nil
+}
+
 // Run atiende hasta que ctx se cancele; entonces apaga los juegos de forma limpia.
 func Run(ctx context.Context, cfg Config) error {
 	public, err := parsePublicURL(cfg.PublicURL)
@@ -241,7 +267,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  &update.Checker{Updater: update.New(cfg.Version)},
-		Textures: games.textures,
+		Textures: games.textures, Folders: newFolders(),
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -427,7 +453,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	m, err := instance.NewManager(ctx, instance.Options{
 		Doors: api.Doors(guard), Sleepers: api.Sleepers(guard),
 		Store: c.store, Catalog: catalog, Isolator: iso, Installer: installer, Log: log,
-		DataDir: c.dir, Exe: exe, ReservedPorts: []int{port},
+		DataDir: c.dir, Exe: exe, ReservedPorts: []int{port}, Places: newPlaces(),
 	})
 	if err != nil {
 		return nil, err

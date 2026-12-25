@@ -770,7 +770,7 @@ func TestBodiesAreStrict(t *testing.T) {
 		{`[]`, "invalid_request", "", 400},
 		{`{"name":"a"} {}`, "invalid_request", "", 400},
 		{`{"name":5}`, "invalid_request", "name", 400},
-		{`{"dir":"C:/"}`, "invalid_request", "dir", 400},
+		{`{"exe":"C:/"}`, "invalid_request", "exe", 400},
 		{`{"command":"rm"}`, "invalid_request", "command", 400},
 		{`{"name":"a","template":"testgame","ports":{"game":1}}`, "invalid_request", "ports.game", 400},
 		{`{"name":"a","template":"testgame","variables":{"motd":{"a":1}}}`, "invalid_request", "variables.motd", 400},

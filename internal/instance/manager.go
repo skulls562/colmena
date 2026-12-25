@@ -60,6 +60,8 @@ type Options struct {
 	// AfterFunc programa los reintentos; nil usa time.AfterFunc. Se le llama con la instancia
 	// bloqueada: no puede ejecutar la función en ese momento.
 	AfterFunc func(time.Duration, func()) Timer
+	// Places son las reglas del sistema para las carpetas que elige un administrador; nil si no se puede elegir.
+	Places Places
 }
 
 // Timer es un temporizador que se puede cancelar.
@@ -79,6 +81,7 @@ type Manager struct {
 
 	mu        sync.RWMutex
 	instances map[string]*Instance
+	servers   string // carpeta elegida para los servidores nuevos; vacía, la de datos
 }
 
 // NewManager carga las instancias guardadas. Llama a Boot para ponerlas en marcha.
@@ -95,6 +98,9 @@ func NewManager(ctx context.Context, opts Options) (*Manager, error) {
 		if err := os.MkdirAll(dir, dirPerm); err != nil {
 			return nil, fmt.Errorf("crear la carpeta de datos: %w", err)
 		}
+	}
+	if err := m.loadServersDir(ctx); err != nil {
+		return nil, err
 	}
 	records, err := opts.Store.Instances(ctx)
 	if err != nil {
@@ -115,7 +121,7 @@ func (m *Manager) trashDir() string     { return filepath.Join(m.opts.DataDir, "
 
 func (m *Manager) newInstance(id string, cfg Config, created, updated time.Time) *Instance {
 	i := &Instance{
-		id: id, dir: filepath.Join(m.instancesDir(), id), createdAt: created, updatedAt: updated, m: m,
+		id: id, dir: cmp.Or(cfg.Dir, m.ownDir(id)), createdAt: created, updatedAt: updated, m: m,
 		hub: console.NewHub(consoleLines, string(StateStopped)), cfg: cfg, state: StateStopped,
 	}
 	if i.cfg.Tags == nil {
@@ -128,6 +134,7 @@ func (m *Manager) newInstance(id string, cfg Config, created, updated time.Time)
 
 // Boot reanuda instalaciones a medias y enciende las instancias con arranque automático.
 func (m *Manager) Boot() {
+	m.finishMoves()
 	for _, i := range m.all() {
 		v := i.View()
 		switch {
@@ -214,13 +221,9 @@ func (m *Manager) Create(ctx context.Context, in Input) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	now := time.Now().UTC().Truncate(time.Millisecond)
-	i := m.newInstance(newID(), cfg, now, now)
-	if err := os.Mkdir(i.dir, dirPerm); err != nil {
-		return View{}, fmt.Errorf("crear la carpeta de la instancia: %w", err)
-	}
-	if err := m.save(ctx, i.id, cfg, now, now); err != nil {
-		return View{}, errors.Join(err, os.Remove(i.dir))
+	i, err := m.settle(ctx, cfg, in.Dir)
+	if err != nil {
+		return View{}, err
 	}
 	m.instances[i.id] = i
 	m.beginInstall(i)
@@ -397,6 +400,9 @@ func (m *Manager) Update(ctx context.Context, id string, in Input) (View, error)
 	if in.Template != nil {
 		return View{}, invalid("template", "la plantilla no se puede cambiar")
 	}
+	if in.Dir != nil {
+		return View{}, invalid("dir", "para cambiar la carpeta hay que mover la instancia")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	i, ok := m.instances[id]
@@ -440,43 +446,58 @@ func (m *Manager) update(ctx context.Context, i *Instance, in Input) error {
 
 // Delete quita una instancia apagada y mueve su carpeta a la papelera.
 func (m *Manager) Delete(ctx context.Context, id string) error {
+	_, err := m.discard(ctx, id)
+	return err
+}
+
+// discard es Delete y además dice dónde quedó su carpeta.
+func (m *Manager) discard(ctx context.Context, id string) (trash string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	i, ok := m.instances[id]
 	if !ok {
-		return errNotFound
+		return "", errNotFound
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if !i.idle() {
-		return conflict("apaga la instancia antes de borrarla")
+		return "", conflict("apaga la instancia antes de borrarla")
 	}
 	if i.cfg.Install.Status == InstallInstalling {
-		return conflict("espera a que termine la instalación")
+		return "", conflict("espera a que termine la instalación")
 	}
 	if err := i.reservedLocked(); err != nil {
-		return err
+		return "", err
 	}
 	i.unsleep()
-	trash := filepath.Join(m.trashDir(), fmt.Sprintf("%s-%d", id, time.Now().UnixMilli()))
-	moved, err := moveDir(i.dir, trash)
+	moved := false
+	bin, err := m.trashFor(i)
+	if err == nil {
+		trash = filepath.Join(bin, fmt.Sprintf("%s-%d", id, time.Now().UnixMilli()))
+		moved, err = moveDir(i.dir, trash)
+	}
 	if err != nil {
 		i.resleep()
 		m.log.Error("mover a la papelera", "instance", id, "error", err)
-		return conflict("no se pudo mover la carpeta a la papelera; cierra los programas que la estén usando")
+		return "", conflict("no se pudo mover la carpeta a la papelera; cierra los programas que la estén usando")
 	}
 	if err := m.opts.Store.DeleteInstance(ctx, id); err != nil {
 		if moved {
 			err = errors.Join(err, os.Rename(trash, i.dir))
 		}
 		i.resleep()
-		return fmt.Errorf("borrar la instancia: %w", err)
+		return "", fmt.Errorf("borrar la instancia: %w", err)
+	}
+	if old := i.cfg.Move.Old; old != "" {
+		if err := m.sweep(old, id); err != nil {
+			m.log.Warn("borrar la carpeta de antes de una mudanza", "instance", id, "folder", old, "error", err)
+		}
 	}
 	i.deleted = true
 	delete(m.instances, id)
 	i.hub.Close()
 	m.notify(Event{Instance: id, Kind: EventDeleted})
-	return nil
+	return trash, nil
 }
 
 // moveDir renombra una carpeta. Insiste un poco: en Windows un antivirus puede tener
@@ -535,7 +556,7 @@ func (m *Manager) Reinstall(id string) (View, error) {
 		case i.broken != "":
 			return conflict("%s", i.broken)
 		}
-		if err := i.reservedLocked(); err != nil {
+		if err := cmp.Or(i.reservedLocked(), i.reachable()); err != nil {
 			return err
 		}
 		i.cfg.Install = Install{Status: InstallPending}
@@ -563,12 +584,12 @@ func (m *Manager) beginInstall(i *Instance) {
 			return
 		}
 		i.mu.Lock()
-		dir, tpl, ctx, broken := i.dir, i.tpl, i.context(), i.broken
+		dir, tpl, ctx, broken, err := i.dir, i.tpl, i.context(), i.broken, i.reachable()
 		i.mu.Unlock()
-		var err error
 		if broken != "" {
 			err = errors.New(broken)
-		} else {
+		}
+		if err == nil {
 			err = m.opts.Installer.Run(m.ctx, dir, tpl, ctx, func(step string) {
 				i.system(step)
 				i.setInstall(Install{Status: InstallInstalling, Step: step})

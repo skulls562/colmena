@@ -67,6 +67,7 @@ export function fromApiInstance(r: Raw): Instance {
 		install,
 		last_error: str(r.last_error),
 		exit_code: typeof r.exit_code === 'number' ? r.exit_code : null,
+		dir: str(r.dir),
 		warnings: arr<string>(r.warnings),
 		player_names: arr<string>(r.players)
 	};

@@ -70,6 +70,9 @@ type Config struct {
 	Wake Wake `json:"wake,omitzero"`
 	// Listen es la dirección para los jugadores del último encendido; vacía, todas.
 	Listen string `json:"listen,omitempty"`
+	// Dir es su carpeta si no está en la de datos de Colmena; Move, una mudanza sin terminar.
+	Dir  string `json:"dir,omitempty"`
+	Move Move   `json:"move,omitzero"`
 }
 
 // Gate es la portería de una instancia: con ella, el puerto de los jugadores lo abre Colmena y el
@@ -93,6 +96,8 @@ type Input struct {
 	Autostart *bool             `json:"autostart"`
 	Tags      *[]string         `json:"tags"`
 	Timezone  *string           `json:"timezone"`
+	// Dir es la carpeta elegida al crearla; vacía, una nueva en la de los servidores.
+	Dir *string `json:"dir"`
 }
 
 // needsStopped indica si el cambio solo puede aplicarse con la instancia apagada.

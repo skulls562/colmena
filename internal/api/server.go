@@ -78,6 +78,8 @@ type Options struct {
 	RequireConfined *atomic.Bool
 	// Textures son las texturas originales de Minecraft. Puede ser nil.
 	Textures *textures.Service
+	// Folders enseña y abre carpetas de este equipo; nil si no se pueden elegir.
+	Folders Folders
 	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
 	Updates Updates
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
@@ -156,6 +158,8 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/restart", operator, action("restart", (*instance.Manager).Restart)},
 	{"POST", "/api/instances/{id}/kill", operator, action("kill", (*instance.Manager).Kill)},
 	{"POST", "/api/instances/{id}/install", admin, action("install", (*instance.Manager).Reinstall)},
+	{"POST", "/api/instances/{id}/folder/move", admin, (*Server).moveInstance},
+	{"POST", "/api/instances/{id}/folder/open", admin, (*Server).openFolder},
 	{"GET", "/api/instances/{id}/metrics", viewer, (*Server).metrics},
 	{"GET", "/api/instances/{id}/console", viewer, (*Server).console},
 	{"GET", "/api/instances/{id}/files", viewer, (*Server).listFiles},
@@ -288,6 +292,9 @@ var routes = []route{
 	{"DELETE", "/api/webhooks/{webhook}", admin, (*Server).deleteWebhook},
 	{"GET", "/api/settings/security", admin, (*Server).getSecurity},
 	{"PUT", "/api/settings/security", admin, (*Server).putSecurity},
+	{"GET", "/api/settings/folders", admin, (*Server).getFolders},
+	{"PUT", "/api/settings/folders", admin, (*Server).putFolders},
+	{"GET", "/api/folders", admin, (*Server).browseFolders},
 	{"GET", "/api/settings/updates", admin, (*Server).getUpdates},
 	{"PUT", "/api/settings/updates", admin, (*Server).putUpdates},
 	{"GET", "/api/textures", viewer, (*Server).texturesStatus},

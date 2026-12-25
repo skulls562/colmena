@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -62,15 +63,28 @@ func (m *Manager) IDs() []string {
 }
 
 // Dir devuelve la carpeta de la instancia.
-func (i *Instance) Dir() string { return i.dir }
+func (i *Instance) Dir() string {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.dir
+}
 
-// Contains indica si una ruta absoluta está dentro de la carpeta de las instancias.
+// Contains indica si una ruta absoluta está dentro de la carpeta de las instancias o de la propia de alguna.
 //
 // Compara las dos rutas ya resueltas (enlaces, uniones y nombres cortos 8.3 de Windows como
 // «RUNNER~1»): si no, una ruta resuelta no coincide con la carpeta tal como se configuró y una
 // carpeta dentro de las instancias pasaría por fuera.
 func (m *Manager) Contains(path string) bool {
-	rel, err := filepath.Rel(resolved(m.instancesDir()), resolved(path))
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	path = resolved(path)
+	return within(resolved(m.instancesDir()), path) || (m.servers != "" && within(resolved(m.servers), path)) ||
+		slices.ContainsFunc(m.claimed(""), func(dir string) bool { return within(resolved(dir), path) })
+}
+
+// within indica si path es dir o está dentro. Las dos, ya resueltas.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
 	return err == nil && filepath.IsLocal(rel)
 }
 

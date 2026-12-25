@@ -260,6 +260,12 @@ func (s *Store) Compact(ctx context.Context) error {
 		return fmt.Errorf("reescribir la base de datos: %w", err)
 	}
 	// Lo nuevo está aún en el archivo -wal, junto a lo que se quería quitar.
+	return s.Sync(ctx)
+}
+
+// Sync asegura en el disco todo lo guardado hasta ahora. En lo normal un apagón puede deshacer lo de los últimos
+// segundos; hace falta antes de borrar algo que solo la base de datos sabe dónde está.
+func (s *Store) Sync(ctx context.Context) error {
 	var busy, pages, moved int
 	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &moved); err != nil {
 		return fmt.Errorf("vaciar el registro de la base de datos: %w", err)

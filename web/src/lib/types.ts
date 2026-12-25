@@ -59,6 +59,8 @@ export interface Instance {
 	install: InstallInfo;
 	last_error: string;
 	exit_code: number | null;
+	/** Carpeta de sus archivos; solo la ve un administrador. */
+	dir: string;
 	warnings: string[];
 	player_names: string[];
 }
@@ -116,8 +118,10 @@ export interface CreateInstanceBody {
 	restart?: RestartPolicy;
 	autostart?: boolean;
 	tags?: string[];
+	/** Carpeta propia (solo Windows); sin ella, una nueva en la de los servidores. */
+	dir?: string;
 }
-export type PatchInstanceBody = Partial<Omit<CreateInstanceBody, 'template'>>;
+export type PatchInstanceBody = Partial<Omit<CreateInstanceBody, 'template' | 'dir'>>;
 
 export interface MetricPoint {
 	ts: number;
@@ -204,6 +208,20 @@ export interface Security {
 }
 /** Aviso de versión nueva de Colmena. `latest` vacía: no hay. */
 /** Texturas originales de Minecraft bajadas de Mojang por el propio servidor. */
+export interface FolderSettings {
+	/** ¿Se pueden elegir carpetas en ese equipo? (Windows) */
+	supported: boolean;
+	/** ¿Abrir una carpeta se vería en esta pantalla? */
+	can_open: boolean;
+	dir: string;
+	custom: boolean;
+}
+export interface FolderList {
+	/** Vacía: los discos. */
+	path: string;
+	parent: string;
+	folders: { name: string; path: string }[];
+}
 export interface TexturesStatus {
 	state: 'off' | 'downloading' | 'ready';
 	version?: string;
@@ -287,7 +305,7 @@ export interface TrashEntry {
 	deleted_by: string;
 }
 export type TaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled';
-export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore';
+export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore' | 'instance.move';
 export interface Task {
 	id: string;
 	kind: TaskKind | string;
@@ -447,6 +465,12 @@ export interface Backend extends MinecraftBackend {
 	putSecurity(b: SecurityInput, proof?: AdminProof): Promise<Security>;
 	textures(): Promise<TexturesStatus>;
 	setTextures(enabled: boolean): Promise<TexturesStatus>;
+	/* carpetas de los servidores */
+	folderSettings(): Promise<FolderSettings>;
+	setServersFolder(dir: string): Promise<FolderSettings>;
+	browseFolders(path: string): Promise<FolderList>;
+	moveInstance(id: string, dir: string): Promise<Task>;
+	openInstanceFolder(id: string): Promise<void>;
 	getUpdates(): Promise<Updates>;
 	putUpdates(check: boolean): Promise<Updates>;
 	/* archivos */
