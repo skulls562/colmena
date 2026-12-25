@@ -315,6 +315,47 @@ func TestModrinthPack(t *testing.T) {
 	}
 }
 
+// TestPreviewSaysWhatNoStoreChecked: la huella de lo que viene de GitHub la pone el propio pack, y lo
+// que va dentro no lo publicó ninguna tienda. Se dice antes de instalar.
+func TestPreviewSaysWhatNoStoreChecked(t *testing.T) {
+	f := setup(t)
+	f.serve("fabric", "26.3")
+	from := func(path string, urls ...string) packFile {
+		m := f.mod(path, modJar(t, strings.TrimSuffix(strings.TrimPrefix(path, "mods/"), ".jar")))
+		m.Downloads = urls
+		return m
+	}
+	skipped := from("mods/cliente.jar", "https://github.com/otra/cosa/releases/download/1/cliente.jar")
+	skipped.Env = map[string]string{"server": "unsupported"}
+	p, err := f.receive(
+		e(modrinthIndex, index(
+			f.mod("mods/tienda.jar", modJar(t, "tienda")), skipped,
+			from("mods/a.jar", "https://github.com/autor/repo/releases/download/1/a.jar"),
+			from("mods/b.jar", "https://raw.githubusercontent.com/autor/repo/main/b.jar"),
+			from("mods/c.jar", "https://gitlab.com/famoso/../grupo/%2e%2e/grupo/c\u202e/-/raw/c.jar"),
+			from("mods/d.jar", cdn+"d.jar", "https://github.com/segunda/opcion/d.jar"),
+		)),
+		e("overrides/mods/dentro.jar", modJar(t, "dentro")), e("server-overrides/mods/dentro.jar", modJar(t, "dentro")), e("overrides/config/x.toml", "x"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(p.Warnings, "\n")
+	for _, want := range []string{"3 archivos se descargan de GitHub o GitLab", "github.com/autor/repo, gitlab.com/grupo/c", "1 mod viene dentro del modpack"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("falta %q en\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "otra/cosa") || strings.Contains(got, "segunda") || strings.Contains(got, "famoso") || strings.Contains(got, "\u202e") {
+		t.Errorf("sobra algo en\n%s", got)
+	}
+
+	p, err = f.receive(e(modrinthIndex, index(f.mod("mods/tienda.jar", modJar(t, "tienda")))))
+	if err != nil || len(p.Warnings) != 0 {
+		t.Errorf("todo de la tienda: %q %v", p.Warnings, err)
+	}
+}
+
 func TestPacksWithTraps(t *testing.T) {
 	f := setup(t)
 	good := f.mod("mods/a.jar", "a")

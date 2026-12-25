@@ -133,7 +133,7 @@ func TestCursePackLeavesClientModsOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		same(t, groups(p.Mods), map[string]string{"chipped.jar": "both", "athena.jar": c.preview, "freecam.jar": "client store", "mapa.jar": "client store", "motor.jar": "unknown", "dentro.jar": "unknown"})
-		if p.ClientOnly != 2 || p.Files != 2 || len(p.Manual) != 1 || p.Manual[0].File != "motor.jar" || len(p.Warnings) != 0 {
+		if p.ClientOnly != 2 || p.Files != 2 || len(p.Manual) != 1 || p.Manual[0].File != "motor.jar" || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "1 mod viene dentro") {
 			t.Errorf("%s: %+v", name, p)
 		}
 		out, err := f.install(p.Token, Choice{})
@@ -214,7 +214,7 @@ func TestSidesInsideZip(t *testing.T) {
 		t.Errorf("%q", f.tree())
 	}
 	p, err = f.receive(items...)
-	if err != nil || len(p.Warnings) != 1 || groups(p.Mods)["free.jar"] != "unknown" || groups(p.Mods)["cli.jar"] != "client file" {
+	if err != nil || len(p.Warnings) != 2 || groups(p.Mods)["free.jar"] != "unknown" || groups(p.Mods)["cli.jar"] != "client file" {
 		t.Errorf("sin red se avisa: %+v, %v", p, err)
 	}
 	if left, _ := os.ReadDir(f.Dir); len(left) != 1 {
@@ -249,7 +249,7 @@ func TestServerPackOfTheAuthor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.ServerPack || p.Software != "forge" || p.MCVersion != "1.20.1" || p.Loader != "47.4.32" || p.Name != "Mundo" || p.Version != "2" || p.Files != 0 || len(p.Manual) != 0 || len(p.Scripts) != 1 || len(p.Warnings) != 0 {
+	if !p.ServerPack || p.Software != "forge" || p.MCVersion != "1.20.1" || p.Loader != "47.4.32" || p.Name != "Mundo" || p.Version != "2" || p.Files != 0 || len(p.Manual) != 0 || len(p.Scripts) != 1 || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "2 mods vienen dentro") {
 		t.Errorf("%+v", p)
 	}
 	same(t, groups(p.Mods), map[string]string{"uno.jar": "both", "menu.jar": "client store", "motor.jar": "both"})
@@ -287,7 +287,7 @@ func TestServerPackOfTheAuthor(t *testing.T) {
 			t.Errorf("%s: debía seguir con el normal: %v", name, err)
 			continue
 		}
-		if p.ServerPack || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "paquete para servidores") || p.Loader != "47.4.32" || p.ClientOnly != 1 || len(p.Manual) != 1 {
+		if p.ServerPack || len(p.Warnings) != 2 || !strings.Contains(p.Warnings[0], "paquete para servidores") || p.Loader != "47.4.32" || p.ClientOnly != 1 || len(p.Manual) != 1 {
 			t.Errorf("%s: %+v", name, p)
 		}
 		if name != "no se descarga" && !strings.Contains(p.Warnings[0], c.want) {

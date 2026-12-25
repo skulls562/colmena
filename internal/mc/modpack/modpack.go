@@ -113,6 +113,7 @@ func (s *stored) preview(token string) Preview {
 			p.Size += f.size
 		}
 	}
+	p.Warnings = append(p.Warnings, s.unchecked()...)
 	for _, m := range s.mods {
 		if m.Group == content.ClientSide {
 			p.ClientOnly++

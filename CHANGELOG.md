@@ -12,6 +12,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ### Seguridad
 - **Aviso si falta `--trust-proxy`.** Detrás de un proxy (Caddy, nginx, `tailscale serve`, Cloudflare Tunnel) y sin esa opción, 20 contraseñas malas de cualquiera dejaban a todos sin poder iniciar sesión. Ahora se avisa en el registro y a los administradores, y la guía del iPhone la incluye.
 - **Cookie de sesión con el prefijo `__Host-` al entrar por HTTPS**, para que otro subdominio no pueda cambiarla por la suya. **Quien entre por HTTPS tendrá que iniciar sesión otra vez** al actualizar. Documentado que el navegador manda la cookie a todos los puertos de un mismo nombre.
+- **La vista previa de un modpack avisa de lo que no viene de una tienda:** cuántos archivos bajan de GitHub o GitLab, con sus repositorios, y cuántos mods van dentro del propio pack.
 
 ## [0.1.0-beta.2] - 2026-12-25
 

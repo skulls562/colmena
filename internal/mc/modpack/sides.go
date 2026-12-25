@@ -116,6 +116,7 @@ func (s *Service) sort(ctx context.Context, root *os.Root, name string, p *parse
 		if inside, err = p.unpackMods(ctx, root, name, tmp); err != nil {
 			return files.Explain(err)
 		}
+		p.bundled = slices.Sorted(maps.Keys(inside))
 	}
 	offline, _, err := p.separate(ctx, s.Content, root, t, inside)
 	if err != nil {

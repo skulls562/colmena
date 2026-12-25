@@ -69,7 +69,7 @@ Conviene tenerlo claro para no confiarse de más:
 - **Los modpacks son de desconocidos.** Antes de instalar uno se ve qué trae. Se rechaza entero si tiene rutas que salen de la carpeta, descargas de
   sitios no permitidos (solo `cdn.modrinth.com`, `github.com`, `raw.githubusercontent.com` y `gitlab.com`, y en los de CurseForge, sus servidores) o archivos sin huella. No puede
   poner operadores, lista blanca ni vetos, ni cambiar el servidor, su puerto, RCON o la comprobación de cuentas. **Sus guiones y programas no se instalan** salvo los
-  que confirmes tras leerlos, y Colmena no los ejecuta nunca. Los paquetes de servidor sueltos (`.zip`) y los jar que un pack trae dentro no tienen huella con la que compararlos.
+  que confirmes tras leerlos, y Colmena no los ejecuta nunca. Los paquetes de servidor sueltos (`.zip`) y los jar que un pack trae dentro no tienen huella con la que compararlos, y la de lo que baja de GitHub o GitLab la pone el propio pack: la vista previa dice cuántos hay y de qué repositorios.
 - **La clave de CurseForge** es tuya: se guarda cifrada con una clave derivada de `session.key`, solo viaja a `api.curseforge.com` y no se devuelve ni se anota.
 - **Deshacer un cambio** devuelve los jar, no lo que un plugin ya hiciera con su configuración o con el mundo.
 - **Los mundos subidos son de desconocidos.** Se extraen aparte, sin enlaces, con topes de tamaño y de número de archivos, y no se colocan si no traen un `level.dat` válido. Eso no los hace inofensivos: un mundo puede llevar **bloques de comandos y paquetes de

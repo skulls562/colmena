@@ -3,6 +3,7 @@ package modpack
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/url"
@@ -34,6 +35,7 @@ const (
 	maxScripts     = 50
 	maxScriptText  = 20 << 10
 	maxText        = 200
+	maxOrigins     = 6 // repositorios que se nombran en un aviso
 	formatModrinth = "modrinth"
 	formatCurse    = "curseforge"
 	formatFiles    = "files"
@@ -56,6 +58,7 @@ type parsed struct {
 	hints                      []content.PackMod // en un paquete para servidores, los del pack normal
 	fromServerPack             bool              // es el paquete para servidores que publica el autor del modpack
 	jars                       int64             // lo que ocupan los mods que van dentro del zip
+	bundled                    []string          // esos mismos mods, por dónde se instalan
 	folders                    []string          // carpetas del zip que se copian encima, en orden; "" es la raíz
 	scripts                    []Script
 	ignored                    []string
@@ -363,6 +366,64 @@ func pickURL(list []string) (string, error) {
 		return "", invalid("sin dirección")
 	}
 	return list[0], nil
+}
+
+// outside dice de qué repositorio sale una descarga que no es de la tienda, vacío si es de ella.
+func (d download) outside() string {
+	u, err := url.Parse(d.url)
+	if err != nil {
+		return ""
+	}
+	host := u.Host
+	switch host {
+	case "raw.githubusercontent.com":
+		host = "github.com"
+	case "github.com", "gitlab.com":
+	default:
+		return ""
+	}
+	// Se limpia para que «famoso/../otro» no se lea como del primero.
+	parts := strings.SplitN(strings.TrimPrefix(path.Clean("/"+u.Path), "/"), "/", 3)
+	return tidy(host + "/" + strings.Join(parts[:min(len(parts), 2)], "/"))
+}
+
+// unchecked avisa de lo que se va a instalar sin que ninguna tienda lo haya publicado.
+func (p *parsed) unchecked() []string {
+	var out, from []string
+	n := 0
+	for _, f := range p.files {
+		if origin := f.outside(); origin != "" && !p.leaves(f.path) {
+			n++
+			from = append(from, origin)
+		}
+	}
+	if n > 0 {
+		slices.Sort(from)
+		from = slices.Compact(from)
+		list := strings.Join(from[:min(len(from), maxOrigins)], ", ")
+		if more := len(from) - maxOrigins; more > 0 {
+			list += fmt.Sprintf(" y %d sitios más", more)
+		}
+		out = append(out, plural(n, "1 archivo se descarga", "%d archivos se descargan")+" de GitHub o GitLab, no de una tienda de mods: "+list+
+			". La huella la pone el propio modpack, así que no dice de quién son: instálalo solo si te fías de su autor.")
+	}
+	n = 0
+	for _, name := range p.bundled {
+		if !p.leaves(name) {
+			n++
+		}
+	}
+	if n > 0 {
+		out = append(out, plural(n, "1 mod viene", "%d mods vienen")+" dentro del modpack, sin descargarse de una tienda: Colmena no comprueba si son los originales.")
+	}
+	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
 }
 
 // checkFiles mira el conjunto de lo que se descarga.
