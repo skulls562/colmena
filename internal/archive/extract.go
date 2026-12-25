@@ -31,6 +31,8 @@ const (
 type Limits struct {
 	Entries int
 	Bytes   int64
+	// ZipIndex acota lo que se lee del índice central de un zip; cero usa maxZipIndex.
+	ZipIndex int64
 	// Trusted quita el tope por proporción y por número: el archivo lo hizo Colmena y Bytes ya
 	// dice cuánto ocupa.
 	Trusted bool
@@ -61,7 +63,11 @@ func Extract(ctx context.Context, root *os.Root, dir string, f Format, src io.Re
 	entries := 0
 	source := &countingReaderAt{ctx: ctx, r: src, progress: progress}
 	if !l.Trusted {
+		source.entries = l.Entries
 		source.index = maxZipIndex
+		if l.ZipIndex > 0 {
+			source.index = l.ZipIndex
+		}
 	}
 	err := read(ctx, f, source, size, func(e Entry, r io.Reader) error {
 		if entries++; entries > l.Entries && !l.Trusted {

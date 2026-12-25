@@ -21,6 +21,9 @@ const (
 	maxPlain  = 16 << 20
 	// MaxDepth es la misma profundidad que admite Minecraft.
 	MaxDepth = 512
+	// MaxTags acota el número total de etiquetas que se leen de un archivo para que un NBT
+	// pequeño y muy comprimido no consuma segundos de CPU.
+	MaxTags = 100_000
 	// maxText y maxItems acotan lo que se guarda de un texto y de una lista.
 	maxText  = 1 << 10
 	maxItems = 1000
@@ -79,6 +82,7 @@ func Decode(r io.Reader, want ...string) (Doc, error) {
 	if err != nil {
 		return nil, ErrInvalid
 	}
+	defer gz.Close()
 	d := &decoder{r: bufio.NewReader(io.LimitReader(gz, maxPlain)), want: want, doc: Doc{}}
 	kind, err := d.r.ReadByte()
 	if err != nil || kind != tagCompound {
@@ -97,6 +101,14 @@ type decoder struct {
 	r    *bufio.Reader
 	want []string
 	doc  Doc
+	tags int
+}
+
+func (d *decoder) step() error {
+	if d.tags++; d.tags > MaxTags {
+		return ErrInvalid
+	}
+	return nil
 }
 
 // wanted dice si una ruta se pidió y si puede llevar a otra pedida.
@@ -116,6 +128,9 @@ func (d *decoder) compound(path string, track bool, depth int) error {
 	for {
 		kind, err := d.r.ReadByte()
 		if err != nil || kind == tagEnd {
+			return err
+		}
+		if err := d.step(); err != nil {
 			return err
 		}
 		if !track {
@@ -170,6 +185,9 @@ func (d *decoder) value(kind byte, path string, depth int) error {
 
 // texts lee una lista y, si es de textos, la guarda.
 func (d *decoder) texts(path string, depth int) error {
+	if depth > MaxDepth {
+		return ErrInvalid
+	}
 	kind, n, err := d.listHead()
 	if err != nil {
 		return err
@@ -177,8 +195,14 @@ func (d *decoder) texts(path string, depth int) error {
 	if kind != tagString {
 		return d.items(kind, n, depth)
 	}
+	if n > int64(MaxTags-d.tags) {
+		return ErrInvalid
+	}
 	list := []string{}
 	for range n {
+		if err := d.step(); err != nil {
+			return err
+		}
 		s, err := d.text()
 		if err != nil {
 			return err
@@ -208,7 +232,13 @@ func (d *decoder) items(kind byte, n int64, depth int) error {
 	if size, ok := fixed[kind]; ok {
 		return d.discard(n * size)
 	}
-	for range n { // cada elemento ocupa al menos un byte: el tope de lectura acota el bucle
+	if n > int64(MaxTags-d.tags) {
+		return ErrInvalid
+	}
+	for range n { // cada elemento ocupa al menos un byte y también cuenta contra MaxTags
+		if err := d.step(); err != nil {
+			return err
+		}
 		if err := d.skip(kind, depth+1); err != nil {
 			return err
 		}
@@ -278,6 +308,13 @@ func (d *decoder) skipText() error {
 }
 
 func (d *decoder) discard(n int64) error {
-	_, err := io.CopyN(io.Discard, d.r, n)
-	return err
+	for n > 0 {
+		chunk := int(min(n, 1<<20))
+		k, err := d.r.Discard(chunk)
+		n -= int64(k)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

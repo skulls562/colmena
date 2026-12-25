@@ -31,11 +31,18 @@ const (
 	MaxPack       = 128 << 20
 	maxPackPlain  = 1 << 30
 	maxPackFiles  = 50_000
+	maxPackIndex  = 4 << 20
 	maxPacks      = 200
 	maxMeta       = 64 << 10
 	maxPackText   = 200
 	maxTextNested = 8
 )
+
+type cachedPack struct {
+	description string
+	format      int
+	problem     string
+}
 
 // Datapack es un paquete de datos de un mundo.
 type Datapack struct {
@@ -68,27 +75,22 @@ func datapacks(ctx context.Context, root *os.Root, world string, enabled, disabl
 		return nil, err
 	}
 	for _, item := range items {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		name := item.Name()
 		if len(out) >= maxPacks || name == serverPack || (!item.IsDir() && !(item.Mode().IsRegular() && strings.HasSuffix(strings.ToLower(name), packZip))) {
 			continue
 		}
 		p := Datapack{File: strings.ToValidUTF8(name, "?"), Folder: item.IsDir()}
-		var meta []byte
-		if p.Folder {
-			meta, err = readSmall(root, path.Join(dir, name, packMeta))
-		} else {
+		if !p.Folder {
 			p.Size = item.Size()
-			meta, err = packedMeta(ctx, root, path.Join(dir, name))
 		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if err == nil {
-			p.Description, p.Format, err = parseMeta(meta)
-		}
+		cp, err := loadPackMeta(ctx, root, dir, name, item)
 		if err != nil {
-			p.Problem = "no se reconoce como paquete de datos: falta " + packMeta + " o está dañado"
+			return nil, err
 		}
+		p.Description, p.Format, p.Problem = cp.description, cp.format, cp.problem
 		switch id := "file/" + name; {
 		case slices.Contains(enabled, id):
 			p.Enabled = new(true)
@@ -98,6 +100,49 @@ func datapacks(ctx context.Context, root *os.Root, world string, enabled, disabl
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+var readPackedMeta = packedMeta
+
+func loadPackMeta(ctx context.Context, root *os.Root, dir, name string, item fs.FileInfo) (cachedPack, error) {
+	rel := path.Join(dir, name)
+	var key string
+	var stamp fileStamp
+	cacheable := false
+	if item.IsDir() {
+		rel = path.Join(rel, packMeta)
+		if info, err := root.Lstat(rel); err == nil && info.Mode().IsRegular() {
+			key, stamp, cacheable = cacheKey(root, rel), fileStamp{size: info.Size(), modTime: info.ModTime().UnixNano()}, true
+		}
+	} else {
+		key, stamp, cacheable = cacheKey(root, rel), fileStamp{size: item.Size(), modTime: item.ModTime().UnixNano()}, true
+	}
+	if cacheable {
+		if hit, ok := packCache.get(key, stamp); ok {
+			return hit, nil
+		}
+	}
+	var meta []byte
+	var err error
+	if item.IsDir() {
+		meta, err = readSmall(root, rel)
+	} else {
+		meta, err = readPackedMeta(ctx, root, rel)
+	}
+	if ctx.Err() != nil {
+		return cachedPack{}, ctx.Err()
+	}
+	var cp cachedPack
+	if err == nil {
+		cp.description, cp.format, err = parseMeta(meta)
+	}
+	if err != nil {
+		cp.problem = "no se reconoce como paquete de datos: falta " + packMeta + " o está dañado"
+	}
+	if cacheable {
+		packCache.put(key, stamp, cp)
+	}
+	return cp, nil
 }
 
 func readSmall(root *os.Root, name string) ([]byte, error) {
@@ -129,7 +174,7 @@ func scan(ctx context.Context, root *os.Root, name string, clean func(string) (s
 	if info.Size() > MaxPack {
 		return errMeta
 	}
-	_, err = archive.Extract(ctx, root, ".", archive.Zip, f, info.Size(), archive.Limits{Entries: maxPackFiles, Bytes: maxPackPlain}, clean, nil,
+	_, err = archive.Extract(ctx, root, ".", archive.Zip, f, info.Size(), archive.Limits{Entries: maxPackFiles, Bytes: maxPackPlain, ZipIndex: maxPackIndex}, clean, nil,
 		func(e archive.Entry, name string, r io.Reader) (io.Reader, bool, error) {
 			return r, true, visit(e, name, r)
 		})
@@ -274,6 +319,7 @@ func (u *Upload) AddPack(ctx context.Context, w World, name string, replace bool
 	case !replace:
 		return Datapack{}, &fault.Error{Kind: fault.KindConflict, Field: "replace", Message: "ese mundo ya tiene «" + name + "»; confirma que quieres cambiarlo"}
 	}
+	packCache.delete(cacheKey(u.root, target))
 	return p, files.Explain(u.root.Rename(u.file(), target))
 }
 
@@ -331,5 +377,6 @@ func RemovePack(root *os.Root, w World, file, user string) error {
 	}
 	name := path.Join(w.Name, packsDir, file)
 	_, err := files.Discard(root, name, name, user)
+	packCache.delete(cacheKey(root, name))
 	return err
 }

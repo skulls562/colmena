@@ -135,6 +135,23 @@ func TestBombsAreCheap(t *testing.T) {
 	}
 }
 
+func TestHostileTagCountRejected(t *testing.T) {
+	// Millones o cientos de miles de etiquetas diminutas comprimidas a unos pocos KB.
+	small := bytes.Repeat([]byte{tagByte, 0, 0, 0}, MaxTags+50)
+	start := time.Now()
+	if _, err := decode(compound("", small, tag(tagString, "z", text("ok"))), "z"); err != ErrInvalid {
+		t.Errorf("compuesto con demasiadas etiquetas: %v", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Errorf("tardó demasiado: %s", time.Since(start))
+	}
+	// Lista de compuestos vacíos que supera MaxTags.
+	emptyCompounds := bytes.Repeat([]byte{tagEnd}, MaxTags+50)
+	if _, err := decode(compound("", tag(tagList, "l", uint8(tagCompound), int32(MaxTags+50), emptyCompounds)), "z"); err != ErrInvalid {
+		t.Errorf("lista con demasiados elementos: %v", err)
+	}
+}
+
 func TestOpen(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)

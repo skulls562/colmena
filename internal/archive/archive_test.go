@@ -225,3 +225,45 @@ func TestWalk(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+type spyReaderAt struct {
+	r     io.ReaderAt
+	bytes int64
+}
+
+func (s *spyReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	n, err := s.r.ReadAt(p, off)
+	s.bytes += int64(n)
+	return n, err
+}
+
+func TestZipEntriesPrecheckedBeforeDirectory(t *testing.T) {
+	prefix := strings.Repeat("d", 70)
+	names := make([]string, 120)
+	for i := range names {
+		names[i] = prefix + "/" + string(rune('a'+i%26)) + string(rune('a'+i/26)) + ".txt"
+	}
+	data := zipOf(t, nil, names...)
+	// El directorio central supera los 14 KB; rechazar desde el EOCD debe leer menos de 2 KB.
+	spy := &spyReaderAt{r: bytes.NewReader(data)}
+	_, err := Extract(ctx, openRoot(t), "out", Zip, spy, int64(len(data)), Limits{Entries: 5}, safepath.Clean, nil, nil)
+	if !fault.Is(err, fault.KindTooLarge) {
+		t.Fatalf("esperaba TooLarge por entradas, obtuve %v", err)
+	}
+	if spy.bytes >= 2048 {
+		t.Errorf("leyó %d bytes del zip en lugar de rechazar antes de cargar el índice", spy.bytes)
+	}
+
+	// Límite de índice por llamada (ZipIndex): rechaza cuando se indica menor, pero el por defecto (64 MB) sigue aceptando.
+	spyIdx := &spyReaderAt{r: bytes.NewReader(data)}
+	_, err = Extract(ctx, openRoot(t), "out", Zip, spyIdx, int64(len(data)), Limits{ZipIndex: 1024}, safepath.Clean, nil, nil)
+	if !fault.Is(err, fault.KindTooLarge) {
+		t.Fatalf("esperaba TooLarge por ZipIndex, obtuve %v", err)
+	}
+	if spyIdx.bytes >= 2048 {
+		t.Errorf("leyó %d bytes del zip con ZipIndex=1024", spyIdx.bytes)
+	}
+	if _, err := extract(openRoot(t), Zip, data, Limits{}); err != nil {
+		t.Errorf("el límite general no debía cambiar: %v", err)
+	}
+}

@@ -42,6 +42,8 @@ const (
 
 	maxWorlds     = 100
 	maxDimensions = 50
+	maxLevelCache = 512
+	maxPackCache  = 1024
 	dirPerm       = 0o750
 	filePerm      = 0o640
 	renameWait    = 3 * time.Second
@@ -125,6 +127,9 @@ func (s *Service) List(ctx context.Context, root *os.Root, wanted string) (Listi
 		names = append(names, active)
 	}
 	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return Listing{}, err
+		}
 		if base := baseOf(name); base != "" && hasFolder(names, base) {
 			continue // es el Nether o el End de otro
 		}
@@ -257,7 +262,13 @@ func (s *Service) describe(ctx context.Context, root *os.Root, name string) (Wor
 	}
 	var enabled, disabled []string
 	if w.Exists {
+		if err := ctx.Err(); err != nil {
+			return w, err
+		}
 		facts, _ := readLevel(root, level) // dañado: se enseña igual, sin esos datos
+		if err := ctx.Err(); err != nil {
+			return w, err
+		}
 		w.MCVersion, enabled, disabled = facts.version, facts.enabled, facts.disabled
 		if !facts.played.IsZero() {
 			w.ModifiedAt = facts.played
@@ -284,14 +295,118 @@ type level struct {
 	enabled, disabled []string
 }
 
-var levelPaths = []string{"Data", "Data/Version/Name", "Data/LastPlayed", "Data/DataPacks/Enabled", "Data/DataPacks/Disabled"}
+type cachedLevel struct {
+	val level
+	err error
+}
+
+type fileStamp struct {
+	size    int64
+	modTime int64
+}
+
+type cacheEntry[V any] struct {
+	stamp fileStamp
+	val   V
+	seq   uint64
+}
+
+// fileCache recuerda resultados decodificados por (ruta, tamaño, fecha) con un tope acotado (LRU).
+type fileCache[V any] struct {
+	mu    sync.Mutex
+	limit int
+	seq   uint64
+	items map[string]cacheEntry[V]
+}
+
+func (c *fileCache[V]) get(key string, stamp fileStamp) (V, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.items[key]
+	if !ok || e.stamp != stamp {
+		var zero V
+		return zero, false
+	}
+	c.seq++
+	e.seq = c.seq
+	c.items[key] = e
+	return e.val, true
+}
+
+func (c *fileCache[V]) put(key string, stamp fileStamp, val V) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.items == nil {
+		c.items = map[string]cacheEntry[V]{}
+	}
+	if _, exists := c.items[key]; !exists && len(c.items) >= c.limit {
+		var victim string
+		var oldest uint64
+		for k, e := range c.items {
+			if victim == "" || e.seq < oldest {
+				victim, oldest = k, e.seq
+			}
+		}
+		if victim != "" {
+			delete(c.items, victim)
+		}
+	}
+	c.seq++
+	c.items[key] = cacheEntry[V]{stamp: stamp, val: val, seq: c.seq}
+}
+
+func (c *fileCache[V]) delete(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.items, key)
+}
+
+func (c *fileCache[V]) forgetPrefix(prefix string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.items {
+		if strings.HasPrefix(k, prefix) {
+			delete(c.items, k)
+		}
+	}
+}
+
+var (
+	levelCache = fileCache[cachedLevel]{limit: maxLevelCache}
+	packCache  = fileCache[cachedPack]{limit: maxPackCache}
+	levelPaths = []string{"Data", "Data/Version/Name", "Data/LastPlayed", "Data/DataPacks/Enabled", "Data/DataPacks/Disabled"}
+	openLevel  = nbt.Open
+)
+
+func cloneLevel(l level) level {
+	l.enabled = slices.Clone(l.enabled)
+	l.disabled = slices.Clone(l.disabled)
+	return l
+}
 
 func readLevel(root *os.Root, name string) (level, error) {
-	doc, err := nbt.Open(root, name, levelPaths...)
+	info, err := root.Lstat(name)
 	if err != nil {
 		return level{}, err
 	}
+	if !info.Mode().IsRegular() {
+		return level{}, nbt.ErrInvalid
+	}
+	key := cacheKey(root, name)
+	stamp := fileStamp{size: info.Size(), modTime: info.ModTime().UnixNano()}
+	if hit, ok := levelCache.get(key, stamp); ok {
+		return cloneLevel(hit.val), hit.err
+	}
+	doc, err := openLevel(root, name, levelPaths...)
+	if err != nil {
+		var pe *fs.PathError
+		if !errors.As(err, &pe) {
+			levelCache.put(key, stamp, cachedLevel{err: err})
+		}
+		return level{}, err
+	}
 	if !doc.Has("Data") {
+		levelCache.put(key, stamp, cachedLevel{err: nbt.ErrInvalid})
 		return level{}, nbt.ErrInvalid
 	}
 	l := level{version: doc.Text("Data/Version/Name"), enabled: doc.List("Data/DataPacks/Enabled"), disabled: doc.List("Data/DataPacks/Disabled")}
@@ -301,6 +416,7 @@ func readLevel(root *os.Root, name string) (level, error) {
 	if ms, ok := doc.Int("Data/LastPlayed"); ok && ms > 0 && ms < time.Now().Add(24*time.Hour).UnixMilli() {
 		l.played = time.UnixMilli(ms).UTC().Truncate(time.Second)
 	}
+	levelCache.put(key, stamp, cachedLevel{val: cloneLevel(l)})
 	return l, nil
 }
 
@@ -372,15 +488,18 @@ func rank(id string) int {
 	return 3
 }
 
-// forget olvida los tamaños de una instancia, porque se acaba de cambiar algo.
+// forget olvida los tamaños y cachés de una instancia, porque se acaba de cambiar algo.
 func (s *Service) forget(root *os.Root) {
+	prefix := root.Name() + "\x00"
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for key := range s.sizes {
-		if strings.HasPrefix(key, root.Name()+"\x00") {
+		if strings.HasPrefix(key, prefix) {
 			delete(s.sizes, key)
 		}
 	}
+	s.mu.Unlock()
+	levelCache.forgetPrefix(prefix)
+	packCache.forgetPrefix(prefix)
 }
 
 const (

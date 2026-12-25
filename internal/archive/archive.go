@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -162,11 +163,19 @@ func read(ctx context.Context, f Format, counted *countingReaderAt, size int64, 
 }
 
 func readZip(ctx context.Context, src *countingReaderAt, size int64, fn func(Entry, io.Reader) error) error {
+	if src.entries > 0 || src.index > 0 {
+		if err := checkZipDirectory(ctx, src.r, size, src.entries, src.index); err != nil {
+			return err
+		}
+	}
 	zr, err := zip.NewReader(src, size)
 	if err != nil {
 		return broken(ctx, err)
 	}
 	src.index = 0
+	if src.entries > 0 && len(zr.File) > src.entries {
+		return fault.TooLarge("el archivo comprimido tiene más de %d elementos", src.entries)
+	}
 	for _, f := range zr.File {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -259,6 +268,71 @@ type countingReaderAt struct {
 	progress func(int64)
 	// index es lo que aún se puede leer del índice; 0 no lo limita.
 	index int64
+	// entries acota los elementos declarados por el zip antes de cargar el índice; 0 no lo limita.
+	entries int
+}
+
+// checkZipDirectory inspecciona el pie (EOCD y ZIP64) antes de cargar el directorio central en
+// memoria: así rechaza zips con demasiadas entradas o un índice enorme leyendo solo unos KB.
+func checkZipDirectory(ctx context.Context, r io.ReaderAt, size int64, maxEntries int, maxIndex int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	const eocdLen = 22
+	if size < eocdLen {
+		return nil
+	}
+	var tail []byte
+	var eocdPos int
+	found := false
+	for _, window := range []int64{1024, 65535 + eocdLen} {
+		n := min(size, window)
+		buf := make([]byte, n)
+		if _, err := r.ReadAt(buf, size-n); err != nil && !errors.Is(err, io.EOF) {
+			return nil
+		}
+		for i := len(buf) - eocdLen; i >= 0; i-- {
+			if buf[i] == 0x50 && buf[i+1] == 0x4b && buf[i+2] == 0x05 && buf[i+3] == 0x06 {
+				commentLen := int(binary.LittleEndian.Uint16(buf[i+20 : i+22]))
+				if i+eocdLen+commentLen == len(buf) {
+					tail, eocdPos, found = buf, i, true
+					break
+				}
+			}
+		}
+		if found || n == size {
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	records := uint64(binary.LittleEndian.Uint16(tail[eocdPos+10 : eocdPos+12]))
+	cdSize := uint64(binary.LittleEndian.Uint32(tail[eocdPos+12 : eocdPos+16]))
+	cdOff := uint64(binary.LittleEndian.Uint32(tail[eocdPos+16 : eocdPos+20]))
+	if records == 0xffff || cdSize == 0xffffffff || cdOff == 0xffffffff {
+		eocdOff := size - int64(len(tail)-eocdPos)
+		if eocdOff >= 20 {
+			var loc [20]byte
+			if _, err := r.ReadAt(loc[:], eocdOff-20); err == nil && loc[0] == 0x50 && loc[1] == 0x4b && loc[2] == 0x06 && loc[3] == 0x07 {
+				z64Off := binary.LittleEndian.Uint64(loc[8:16])
+				if z64Off <= uint64(size-56) {
+					var z64 [56]byte
+					if _, err := r.ReadAt(z64[:], int64(z64Off)); err == nil && z64[0] == 0x50 && z64[1] == 0x4b && z64[2] == 0x06 && z64[3] == 0x06 {
+						records = binary.LittleEndian.Uint64(z64[32:40])
+						cdSize = binary.LittleEndian.Uint64(z64[40:48])
+					}
+				}
+			}
+		}
+	}
+	if maxEntries > 0 && records > uint64(maxEntries) {
+		return fault.TooLarge("el archivo comprimido tiene más de %d elementos", maxEntries)
+	}
+	if maxIndex > 0 && cdSize > uint64(maxIndex) {
+		return fault.TooLarge("el zip tiene demasiados elementos")
+	}
+	return nil
 }
 
 func (c *countingReaderAt) ReadAt(p []byte, off int64) (int, error) {

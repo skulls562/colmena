@@ -24,6 +24,7 @@ import (
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/worlds/nbt"
 )
 
 var ctx = context.Background()
@@ -974,5 +975,136 @@ func TestUndoFailureReturnsFault(t *testing.T) {
 	matches, globErr := filepath.Glob(filepath.Join(f4.dir, files.Private, "tmp", "*", "viejo-0", "level.dat"))
 	if globErr != nil || len(matches) != 1 {
 		t.Fatalf("Reset borró el temporal con viejo-0 tras fallar undo: %v %v", matches, globErr)
+	}
+}
+
+func hostileTagBomb(n int) string {
+	var body bytes.Buffer
+	// Cada etiqueta byte sin nombre ocupa 4 bytes (\x01\x00\x00\x00) y comprime a casi nada.
+	entry := []byte{1, 0, 0, 0}
+	for range n {
+		body.Write(entry)
+	}
+	return packed(compound("", body.Bytes(), compound("Data", compound("Version", tag(tagString, "Name", text("1.21.11"))))))
+}
+
+func hostileIndexZip(t *testing.T, entries int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	e, err := w.CreateHeader(&zip.FileHeader{Name: packMeta, Method: zip.Deflate})
+	must(t, err)
+	_, err = io.WriteString(e, goodMeta)
+	must(t, err)
+	prefix := strings.Repeat("a", 980)
+	for i := range entries {
+		h := &zip.FileHeader{Name: prefix + "/" + string(rune('a'+i%26)) + "/" + string(rune('a'+(i/26)%26)) + "/" + string(rune('a'+(i/676)%26)) + ".json", Method: zip.Store}
+		_, err := w.CreateHeader(h)
+		must(t, err)
+	}
+	must(t, w.Close())
+	return buf.Bytes()
+}
+
+func TestHostileNBTAndListCancellation(t *testing.T) {
+	bomb := hostileTagBomb(150_000)
+	start := time.Now()
+	if _, err := nbt.Decode(strings.NewReader(bomb), "Data/Version/Name"); !errors.Is(err, nbt.ErrInvalid) {
+		t.Errorf("un NBT con 150.000 etiquetas debía rechazarse con ErrInvalid; obtuve %v", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Errorf("tardó demasiado en rechazar el NBT hostil: %s", time.Since(start))
+	}
+
+	f := setup(t, map[string]string{
+		"world/level.dat": bomb,
+		"otro/level.dat":  levelDat("1.21.11"),
+	})
+	l := f.list()
+	if len(l.Worlds) != 2 || l.Worlds[0].MCVersion != "" || l.Worlds[1].MCVersion != "1.21.11" {
+		t.Fatalf("resultado inesperado al listar con NBT hostil: %+v", l.Worlds)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := f.s.List(canceled, f.root, ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("List debía respetar la cancelación del contexto entre mundos; obtuve %v", err)
+	}
+
+	// La caché por (ruta, tamaño, fecha) se comparte entre List y VersionOf (usado por preflight).
+	origOpen := openLevel
+	t.Cleanup(func() { openLevel = origOpen })
+	decodes := 0
+	openLevel = func(root *os.Root, name string, want ...string) (nbt.Doc, error) {
+		decodes++
+		return origOpen(root, name, want...)
+	}
+	f2 := setup(t, map[string]string{"world/level.dat": levelDat("1.21.11")})
+	if v := f2.list().Worlds[0].MCVersion; v != "1.21.11" || decodes != 1 {
+		t.Fatalf("primera lectura: v=%q decodes=%d", v, decodes)
+	}
+	if v := VersionOf(f2.root, "world"); v != "1.21.11" || decodes != 1 {
+		t.Errorf("VersionOf debía reutilizar la caché: v=%q decodes=%d", v, decodes)
+	}
+	if v := f2.list().Worlds[0].MCVersion; v != "1.21.11" || decodes != 1 {
+		t.Errorf("segunda lista debía reutilizar la caché: v=%q decodes=%d", v, decodes)
+	}
+	f2.write(map[string]string{"world/level.dat": levelDat("26.3")})
+	if v := VersionOf(f2.root, "world"); v != "26.3" || decodes != 2 {
+		t.Errorf("al cambiar level.dat debía recargar: v=%q decodes=%d", v, decodes)
+	}
+
+	// La caché tiene tamaño máximo acotado.
+	c := fileCache[int]{limit: 2}
+	c.put("a", fileStamp{1, 1}, 1)
+	c.put("b", fileStamp{1, 1}, 2)
+	c.get("a", fileStamp{1, 1}) // "a" es el más reciente; "b" debe salir
+	c.put("c", fileStamp{1, 1}, 3)
+	if len(c.items) != 2 {
+		t.Errorf("tamaño de caché no acotado: %d", len(c.items))
+	}
+	if _, ok := c.get("b", fileStamp{1, 1}); ok {
+		t.Error("debía expulsar la entrada menos usada")
+	}
+	if _, ok := c.get("a", fileStamp{1, 1}); !ok {
+		t.Error("debía conservar la entrada más reciente")
+	}
+}
+
+func TestHostileDatapackZipIndexRejected(t *testing.T) {
+	// ~4.500 entradas de ~1 KB dan un índice central de ~4,6 MB (> 4 MB de tope para datapacks, < 64 MB general).
+	data := hostileIndexZip(t, 4500)
+	f := setup(t, map[string]string{
+		"world/level.dat":            levelDat("1.21.11"),
+		"world/datapacks/hostil.zip": string(data),
+	})
+	packs := f.list().Worlds[0].Datapacks
+	if len(packs) != 1 || packs[0].Problem == "" {
+		t.Fatalf("un datapack con índice enorme debía marcarse con problema; obtuve %+v", packs)
+	}
+
+	// La ficha del datapack se recuerda por (ruta, tamaño, fecha) y se recarga si cambia el archivo.
+	origMeta := readPackedMeta
+	t.Cleanup(func() { readPackedMeta = origMeta })
+	reads := 0
+	readPackedMeta = func(ctx context.Context, root *os.Root, name string) ([]byte, error) {
+		reads++
+		return origMeta(ctx, root, name)
+	}
+	goodZip := zipOf(t, map[string]string{"pack.mcmeta": goodMeta, "data/a/x.json": "{}"})
+	f2 := setup(t, map[string]string{
+		"world/level.dat":           levelDat("1.21.11"),
+		"world/datapacks/bueno.zip": string(goodZip),
+	})
+	if p := f2.list().Worlds[0].Datapacks; len(p) != 1 || p[0].Format != 94 || reads != 1 {
+		t.Fatalf("primera lectura de datapack: %+v reads=%d", p, reads)
+	}
+	if p := f2.list().Worlds[0].Datapacks; len(p) != 1 || p[0].Format != 94 || reads != 1 {
+		t.Errorf("segunda lista debía usar la caché de datapacks: %+v reads=%d", p, reads)
+	}
+	otherZip := zipOf(t, map[string]string{"pack.mcmeta": `{"pack":{"pack_format":48,"description":"Actualizado"}}`, "data/a/x.json": "{}"})
+	f2.write(map[string]string{"world/datapacks/bueno.zip": string(otherZip)})
+	if p := f2.list().Worlds[0].Datapacks; len(p) != 1 || p[0].Format != 48 || reads != 2 {
+		t.Errorf("al cambiar el zip debía recargar: %+v reads=%d", p, reads)
 	}
 }
