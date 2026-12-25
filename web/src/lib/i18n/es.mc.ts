@@ -756,7 +756,7 @@ const mc = {
 	'mc.need.item': 'objeto',
 	'mc.need.count': 'cantidad',
 	'mc.inc.needs': 'Faltan datos: {what}. Elígelos en el panel de acciones de la consola.',
-	'mc.inc.apply': 'Aplicar',
+	'mc.inc.apply': 'Arreglar',
 	'mc.inc.dismiss': 'Descartar',
 	'mc.inc.dismissed': 'Alerta descartada. Solo volverá a salir si pasa otra vez.',
 	'mc.inc.lines': 'Líneas del registro ({n})',

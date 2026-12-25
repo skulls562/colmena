@@ -166,6 +166,11 @@
 				</div>
 			</section>
 
+			<!-- Caído: la explicación y sus arreglos van aquí arriba, no escondidos en la columna de salud. -->
+			{#if inst.state === 'crashed'}
+				<section aria-label={t('mc.ov.alerts')}><IncidentsPanel {inst} variant="card" /></section>
+			{/if}
+
 			{#if op && opActive}
 				<section class="wait" role="status" aria-label={t('mc.rs.titleRestart')}>
 					<ArrowClockwise size={20} />
@@ -293,10 +298,12 @@
 				{/if}
 			</section>
 
-			<section class="cell" aria-labelledby="al-h">
-				<h3 id="al-h">{t('mc.ov.alerts')}</h3>
-				<IncidentsPanel {inst} variant="card" />
-			</section>
+			{#if inst.state !== 'crashed'}
+				<section class="cell" aria-labelledby="al-h">
+					<h3 id="al-h">{t('mc.ov.alerts')}</h3>
+					<IncidentsPanel {inst} variant="card" />
+				</section>
+			{/if}
 		</aside>
 	</div>
 	<McInviteCard bind:open={inviteOpen} {inst} />

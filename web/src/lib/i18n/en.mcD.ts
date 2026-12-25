@@ -363,7 +363,7 @@ const part: Record<string, string> = {
 	'mc.need.item': 'item',
 	'mc.need.count': 'amount',
 	'mc.inc.needs': 'Missing information: {what}. Choose it in the console\'s actions panel.',
-	'mc.inc.apply': 'Apply',
+	'mc.inc.apply': 'Fix it',
 	'mc.inc.dismiss': 'Dismiss',
 	'mc.inc.dismissed': 'Alert dismissed. It will only show up again if it happens again.',
 	'mc.inc.lines': 'Log lines ({n})',
