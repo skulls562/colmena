@@ -1259,3 +1259,28 @@ En las tareas programadas es el paso `{"action": "smart_restart", "restart": Res
 tienen que instalar los jugadores, si hace falta. `invite` solo viene en la respuesta del `POST`; el código no aprueba a nadie (ver «Acceso y túnel»).
 
 Auditoría: `world.reset`, `world.upload`, `world.download`, `world.seed`, `world.datapack_add`, `world.datapack_remove`, `minecraft.restart`, `minecraft.restart_cancel`, `minecraft.restart_end` y `access.invite`.
+
+## Actualizaciones seguras, instancias de prueba, recetas y rendimiento (M7b)
+
+Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las acciones que ejecutan cambios comparten `howInput` (`dry_run`, `auto_revert`, `accept` con IDs de riesgos confirmados, máx. 20); con `dry_run: true` devuelven `200` con la vista previa sin tocar el servidor.
+
+| Ruta | Rol | Cuerpo → respuesta |
+|---|---|---|
+| `GET /api/instances/{id}/minecraft/updates` | viewer | → `{"current", "updates"}` |
+| `POST /api/instances/{id}/minecraft/updates` | operator (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | → `200` detalle de la actualización |
+| `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | → `202` tarea para deshacer la actualización |
+| `GET /api/instances/{id}/minecraft/staging` | viewer | → `{"copies", "copy_of", "max"}` |
+| `POST /api/instances/{id}/minecraft/staging` | admin | `{"name", "port"?, "network"?}` → `202` `{"copy", "task"}` (cabecera `Location`) |
+| `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | admin | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `DELETE /api/instances/{id}/minecraft/staging/{copy}` | admin | → `204` descarta y borra la copia de prueba |
+| `GET /api/minecraft/recipes?software=` | viewer | → `200` recetas filtrables por `software` |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |
+| `GET /api/instances/{id}/minecraft/performance` | viewer | → `200` estado de rendimiento y spark |
+| `POST /api/instances/{id}/minecraft/performance/install` | operator | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/performance/profile` | operator | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
+
+Errores específicos (`409`): `risks_not_accepted` (faltan IDs en `accept`), `plan_changed` (la receta cambió desde la vista previa, requiere volver a confirmar con `confirm`) y `upload_notice` (falta `accept_upload: true` para subir el perfil). Al arrancar, Colmena recupera operaciones de `staging` y `updates` que un corte dejó a medias.
+
+Auditoría: `minecraft.update.start`, `minecraft.update.revert_start`, `minecraft.staging.start` y `minecraft.staging.discard`.

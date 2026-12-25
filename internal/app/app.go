@@ -233,11 +233,15 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	// Antes de aceptar peticiones y de encender nada: termina o deshace lo que un apagón dejó a medias.
 	jobs.backups.Recover(ctx)
+	resume := handler.Recover(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	go clean(live, c.store, cfg.Log)
 	watcher.Start(live)
 	manager.Boot()
+	if resume != nil {
+		resume()
+	}
 	access.Tunnel.Start()
 	jobs.schedules.Run()
 	if cfg.Ready != nil {

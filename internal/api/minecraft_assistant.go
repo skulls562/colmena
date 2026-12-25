@@ -348,7 +348,7 @@ func (s *Server) applyAction(r *http.Request, inst *instance.Instance, p assista
 	return err
 }
 
-// upgradeMinecraft sube la versión y reinstala. Si no se puede reinstalar, deja la que había.
+// upgradeMinecraft sube la versión, si la propuesta sigue valiendo para la que hay.
 func (s *Server) upgradeMinecraft(r *http.Request, inst *instance.Instance, now server.Situation, p assistant.Proposal) error {
 	current := now.Version
 	if err := s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
@@ -360,16 +360,7 @@ func (s *Server) upgradeMinecraft(r *http.Request, inst *instance.Instance, now 
 	if assistant.VersionCommand(current, p.Value) != p.Command {
 		return fault.Conflict("la versión del servidor cambió desde que se propuso esto; vuelve a preguntar")
 	}
-	before := inst.View().Variables
-	// El cargador de mods también cambia con la versión: vacío, Colmena elige el que toca.
-	if _, err := s.Manager.Update(r.Context(), inst.ID(), instance.Input{Variables: map[string]any{"mc_version": p.Value, "loader_version": nil}}); err != nil {
-		return err
-	}
-	if _, err := s.Manager.Reinstall(inst.ID()); err != nil {
-		_, undo := s.Manager.Update(context.WithoutCancel(r.Context()), inst.ID(), instance.Input{Variables: map[string]any{"mc_version": before["mc_version"], "loader_version": before["loader_version"]}})
-		return errors.Join(err, undo)
-	}
-	return nil
+	return s.upgradeSafely(r, inst, p.Value)
 }
 
 // ---- guía para armar un servidor ----

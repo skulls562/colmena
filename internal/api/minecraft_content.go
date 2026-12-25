@@ -259,7 +259,11 @@ func (s *Server) auditContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"findings": list})
+	list, offline, err := s.withOutdated(r, inst.Dir(), list)
+	if err != nil {
+		return contentError(err)
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"findings": list, "offline": offline})
 	return nil
 }
 

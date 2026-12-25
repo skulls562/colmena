@@ -78,6 +78,7 @@ type Server struct {
 	worlds    *worlds.Service
 	ticks     *tick.Sampler
 	preflight *preflight.Checker
+	upkeep    upkeep
 }
 
 // access es quién puede usar una ruta.
@@ -180,6 +181,20 @@ var routes = []route{
 	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, (*Server).cancelRestart},
 	{"GET", "/api/instances/{id}/minecraft/invite", viewer, (*Server).getInvite},
 	{"POST", "/api/instances/{id}/minecraft/invite", operator, (*Server).makeInvite},
+	{"GET", "/api/instances/{id}/minecraft/updates", viewer, (*Server).listUpdates},
+	{"POST", "/api/instances/{id}/minecraft/updates", operator, (*Server).startUpdate},
+	{"GET", "/api/instances/{id}/minecraft/updates/{update}", viewer, (*Server).getUpdate},
+	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", admin, (*Server).revertUpdate},
+	{"GET", "/api/instances/{id}/minecraft/staging", viewer, (*Server).listStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging", admin, (*Server).createStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", admin, (*Server).promoteStaging},
+	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", admin, (*Server).discardStaging},
+	{"GET", "/api/minecraft/recipes", viewer, (*Server).listRecipes},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", operator, (*Server).previewRecipe},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", operator, (*Server).applyRecipe},
+	{"GET", "/api/instances/{id}/minecraft/performance", viewer, (*Server).getPerformance},
+	{"POST", "/api/instances/{id}/minecraft/performance/install", operator, (*Server).installSpark},
+	{"POST", "/api/instances/{id}/minecraft/performance/profile", operator, (*Server).startProfile},
 	{"GET", "/api/instances/{id}/minecraft/players", viewer, (*Server).minecraftPlayers},
 	{"GET", "/api/instances/{id}/minecraft/actions", viewer, (*Server).minecraftActions},
 	{"POST", "/api/instances/{id}/minecraft/actions/preview", viewer, (*Server).minecraftPreview},
@@ -253,6 +268,7 @@ func New(o Options) (*Server, error) {
 	s := &Server{Options: o, sessionCheck: 30 * time.Second}
 	s.assistantDefaults()
 	s.worldDefaults()
+	s.upkeepDefaults()
 	if s.MaxUpload == 0 {
 		s.MaxUpload = defaultMaxUpload
 	}

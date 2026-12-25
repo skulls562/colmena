@@ -294,12 +294,7 @@ func TestAssistantUpgradesMinecraft(t *testing.T) {
 	}
 	oper.apply(403, base, m.Proposals[0], m.Proposals[0].Command)
 	adm.apply(200, base, m.Proposals[0], m.Proposals[0].Command)
-	var v instance.View
-	adm.want(200, "GET", base, "").into(t, &v)
-	if v.Variables["mc_version"] != next {
-		t.Errorf("%+v", v.Variables)
-	}
-	adm.until(id, ready)
+	adm.until(id, func(v instance.View) bool { return v.Variables["mc_version"] == next && ready(v) })
 	if data, err := os.ReadFile(h.instanceFile(id, "colmena.lock.json")); err != nil || !strings.Contains(string(data), `"26.3"`) {
 		t.Errorf("%s %v", data, err)
 	}
