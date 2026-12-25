@@ -975,6 +975,8 @@ export interface MinecraftBackend {
 	mcCurseforgeSave(key: string): Promise<CurseForgeKey>;
 	mcContentSearch(p: ContentSearchParams): Promise<ContentSearchResult>;
 	mcModpacks(q: string, source?: ModpackSource): Promise<ModpackHit[]>;
+	/** Un puerto libre para un servidor nuevo (solo administrador). */
+	mcSuggestPort(): Promise<number>;
 	mcContentList(id: string): Promise<ContentList>;
 	mcContentAudit(id: string): Promise<AuditFinding[]>;
 	mcContentRollback(id: string): Promise<ContentList>;

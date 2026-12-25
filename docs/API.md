@@ -935,6 +935,14 @@ auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja 
 - `ping_ms` por jugador no existe. `fwhitelist` (Floodgate) está pendiente. Crear instancias con la lista blanca apagada es una variable de la plantilla que aún falta.
 
 
+## Puerto sugerido
+
+| Ruta | Rol | Respuesta |
+|---|---|---|
+| `GET /api/minecraft/ports/suggest` | admin | `200` `{"port": 25565}`: el primer puerto desde 25565 que no usa otra instancia ni otro programa de este equipo. `409` si no hay ninguno en los 50 siguientes |
+
+No admite parámetros (se ignoran): la ruta no sirve para sondear qué puertos están abiertos.
+
 ## Contenido de Minecraft: plugins, mods y modpacks
 
 Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugins van a `plugins/` (Paper, Purpur, Folia) y los mods a

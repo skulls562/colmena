@@ -225,6 +225,7 @@ var routes = []route{
 	{"GET", "/api/minecraft/content/search", viewer, (*Server).searchContent},
 	{"GET", "/api/minecraft/content/{source}/{content}", viewer, (*Server).contentDetail},
 	{"GET", "/api/minecraft/modpacks/search", viewer, (*Server).searchModpacks},
+	{"GET", "/api/minecraft/ports/suggest", admin, (*Server).suggestPort},
 	{"POST", "/api/minecraft/modpacks/preview", admin, (*Server).previewModpack},
 	{"POST", "/api/minecraft/modpacks/upload", admin, (*Server).uploadModpack},
 	{"POST", "/api/minecraft/modpacks/install", admin, (*Server).installModpack},

@@ -22,6 +22,7 @@
 		emptyDraft,
 		EULA_URL,
 		filterVersions,
+		freePort,
 		firstInvalidStep,
 		hasErrors,
 		latestStable,
@@ -137,7 +138,7 @@
 		helperOpen = false;
 		step = 'resources';
 		portTouched = false;
-		d.port = suggestPort(usedPorts());
+		proposePort();
 	}
 	function dropPlan() {
 		plan = null;
@@ -248,7 +249,13 @@
 		showErrors = false;
 		step = CREATE_STEPS[Math.min(idx + 1, CREATE_STEPS.length - 1)];
 		// Al llegar a «Recursos» ya se conocen los puertos ocupados: se sugiere uno libre si no lo tocó.
-		if (step === 'resources' && !portTouched) d.port = suggestPort(usedPorts());
+		if (step === 'resources' && !portTouched) proposePort();
+	}
+	/** Primero el libre según Colmena, al momento; luego el que diga el servidor, si la persona no tocó el campo. */
+	async function proposePort() {
+		d.port = suggestPort(usedPorts());
+		const port = await freePort(() => api.mcSuggestPort(), usedPorts());
+		if (!portTouched) d.port = port;
 	}
 	function back() {
 		showErrors = false;

@@ -227,9 +227,13 @@ func (r *run) improve(b server.Check) Check {
 }
 
 // freePort busca un puerto que no use otro programa ni otra instancia; 0 si no hay cerca.
-func (r *run) freePort() int {
-	for port := r.in.Port + 1; port <= min(r.in.Port+portSearch, 65535); port++ {
-		if slices.Contains(r.in.Taken, port) {
+func (r *run) freePort() int { return FreePort(r.in.Port+1, r.in.Taken) }
+
+// FreePort es el primer puerto desde from que no está en taken ni lo usa otro programa de este equipo; 0 si no
+// hay entre los cercanos.
+func FreePort(from int, taken []int) int {
+	for port := from; port < min(from+portSearch, 65536); port++ {
+		if slices.Contains(taken, port) {
 			continue
 		}
 		if server.PortFree(port) {

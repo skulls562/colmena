@@ -183,6 +183,15 @@ export function buildModpackBody(d: CreateDraft, token: string, confirm?: string
 	return { token, name: b.name, variables, ports: b.ports, limits: { ram_mb: 0 }, restart: b.restart, tags: ['modpack'], keep_scripts: [], ...(confirm ? { confirm } : {}) };
 }
 
+/**
+ * El puerto que propone el servidor (que sí ve lo que usan otros programas). Si no contesta o lo que dice no
+ * sirve, el libre según las instancias de Colmena.
+ */
+export async function freePort(ask: () => Promise<number>, used: ReadonlySet<number>): Promise<number> {
+	const port = await ask().catch(() => 0);
+	return Number.isInteger(port) && port >= MIN_PORT && port <= MAX_PORT && !used.has(port) ? port : suggestPort(used);
+}
+
 /** Puerto libre más cercano a partir del habitual. */
 export function suggestPort(used: ReadonlySet<number>, from = DEFAULT_PORT): number {
 	let p = from;

@@ -115,6 +115,26 @@ func viewChecks(checks []preflight.Check) []checkView {
 	return views
 }
 
+// defaultMinecraftPort es el puerto habitual de Minecraft Java.
+const defaultMinecraftPort = 25565
+
+// suggestPort propone el puerto de un servidor nuevo. No admite parámetros a propósito: así no sirve para
+// averiguar qué puertos de este equipo están abiertos.
+func (s *Server) suggestPort(w http.ResponseWriter, _ *http.Request) error {
+	var taken []int
+	for _, inst := range s.Manager.List() {
+		for _, port := range inst.Ports {
+			taken = append(taken, port.Port)
+		}
+	}
+	port := preflight.FreePort(defaultMinecraftPort, taken)
+	if port == 0 {
+		return &apiError{http.StatusConflict, "conflict", "no hay ningún puerto libre cerca del habitual", ""}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]int{"port": port})
+	return nil
+}
+
 // checks hace la comprobación previa de una instancia.
 func (s *Server) checks(ctx context.Context, inst *instance.Instance, now server.Situation, full bool) ([]preflight.Check, error) {
 	in := preflight.Input{Situation: now, Phase: phase(inst)}

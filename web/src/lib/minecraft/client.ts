@@ -103,6 +103,7 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 			return { hits: r?.hits ?? [], total: r?.total ?? r?.hits?.length ?? 0, offline: r?.offline };
 		},
 		mcModpacks: async (q, source = 'modrinth') => arr(await request('GET', `/api/minecraft/modpacks/search?source=${enc(source)}&q=${enc(q)}`), 'hits'),
+		mcSuggestPort: async () => (await request<{ port?: number }>('GET', '/api/minecraft/ports/suggest'))?.port ?? 0,
 		mcModpackPreview: (b) => request('POST', '/api/minecraft/modpacks/preview', b),
 		mcModpackInstall: (b) => request('POST', '/api/minecraft/modpacks/install', b),
 		mcContentList: async (id) => asList(await request('GET', `/api/instances/${enc(id)}/content`)),

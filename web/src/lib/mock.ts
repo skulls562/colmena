@@ -4,6 +4,7 @@
  * Vive en memoria; solo guarda en localStorage si hay administrador creado y sesión iniciada.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { suggestPort } from './minecraft/create';
 import { audit, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView } from './mockExtra';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
@@ -271,6 +272,10 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		if (method === 'GET') return json(200, STATE.instances.map(visible));
 		const r = create(body);
 		return r.error ?? json(201, visible(r.inst));
+	}
+	if (path === '/api/minecraft/ports/suggest' && method === 'GET') {
+		if (user.role !== 'admin') return fail(403, 'forbidden', 'solo un administrador puede crear servidores');
+		return json(200, { port: suggestPort(new Set(STATE.instances.flatMap((i) => i.ports.map((p: any) => p.port)))) });
 	}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
 		return json(200, {
