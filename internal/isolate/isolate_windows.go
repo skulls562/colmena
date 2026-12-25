@@ -46,10 +46,13 @@ var (
 	procGlobalMemoryStatus   = kernel32.NewProc("GlobalMemoryStatusEx")
 )
 
-type jobIsolator struct{ exe string }
+type jobIsolator struct {
+	exe  string
+	opts Options
+}
 
 // New crea el aislador del sistema: Job Objects.
-func New() (Isolator, error) {
+func New(o Options) (Isolator, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("localizar el ejecutable: %w", err)
@@ -57,10 +60,13 @@ func New() (Isolator, error) {
 	// Los hijos heredan si Ctrl+C está desactivado; si Colmena se lanzó así, los juegos
 	// nunca recibirían el cierre limpio. Se reactiva y se ignora el fallo.
 	_, _, _ = procSetCtrlHandler.Call(0, 0)
-	return &jobIsolator{exe: exe}, nil
+	return &jobIsolator{exe: exe, opts: o}, nil
 }
 
 func (*jobIsolator) Name() string { return "windows-job" }
+
+// Confinement: un Job Object limita recursos, no archivos.
+func (*jobIsolator) Confinement() Confinement { return Confinement{Level: LevelUnsupported} }
 
 type jobProcess struct {
 	*base
@@ -75,6 +81,9 @@ type jobProcess struct {
 }
 
 func (i *jobIsolator) Start(spec Spec) (Process, error) {
+	if err := i.opts.admit(i.Confinement()); err != nil {
+		return nil, err
+	}
 	job, warnings, err := createJob(spec.Limits)
 	if err != nil {
 		return nil, err

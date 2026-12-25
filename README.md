@@ -105,8 +105,8 @@ otras aplicaciones descarguen sus archivos («descarga manual»); Colmena lo res
 - **Seguro por defecto:** escucha solo en `127.0.0.1`, roles (visor, operador, administrador), 2FA, auditoría, límites de
   intentos, descargas con huella obligatoria y sin shell. Lo que el aislamiento hace y **no** hace, en
   [docs/SEGURIDAD.md](docs/SEGURIDAD.md).
-- **Sin Docker obligatorio:** límites de RAM y CPU con Job Objects (Windows) y cgroups v2 (Linux). Todavía **no hay un usuario
-  por instancia** en Linux ([docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)).
+- **Sin Docker obligatorio:** límites de RAM y CPU con Job Objects (Windows) y cgroups v2 (Linux). En Linux, cada juego
+  corre confinado a su carpeta con Landlock; en Windows, no ([docs/SEGURIDAD.md](docs/SEGURIDAD.md#juegos-confinados-linux)).
 
 | Resumen de un servidor de Minecraft | Consola con panel de acciones |
 |---|---|

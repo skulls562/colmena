@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/skulls562/colmena/internal/api"
@@ -65,8 +66,10 @@ type Config struct {
 	// HTTPS cifra con un certificado propio; TLSCert y TLSKey usan el del dueño y ya lo activan.
 	HTTPS           bool
 	TLSCert, TLSKey string
-	Version         string
-	Log             *slog.Logger
+	// NoConfine deja a los juegos ver el resto del equipo, como antes de tener Landlock.
+	NoConfine bool
+	Version   string
+	Log       *slog.Logger
 	// Ready se llama con la dirección real cuando ya se aceptan conexiones. setupCode es el
 	// código para crear el primer administrador, o "" si ya hay usuarios; fingerprint, la huella del
 	// certificado, o "" si Colmena no cifra.
@@ -230,7 +233,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
-		Warning: c.warning,
+		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -360,6 +363,9 @@ type games struct {
 	minecraft *server.Module
 	library   *library.Library
 	gate      *gate.Service
+	isolator  isolate.Isolator
+	// requireConfined impide encender un juego que no quede confinado.
+	requireConfined *atomic.Bool
 }
 
 func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error) {
@@ -372,7 +378,11 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		log.Warn("hay plantillas que no se cargaron", "error", err)
 	}
-	iso, err := isolate.New()
+	require, err := api.LoadRequireConfined(ctx, c.store)
+	if err != nil {
+		return nil, err
+	}
+	iso, err := isolate.New(isolateOptions(c.dir, cfg, require))
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +390,11 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		return nil, fmt.Errorf("localizar el ejecutable: %w", err)
 	}
-	log.Info("aislamiento de procesos", "backend", iso.Name())
+	level := iso.Confinement()
+	log.Info("aislamiento de procesos", "backend", iso.Name(), "confinement", level.Level)
+	if level.Level == isolate.LevelMissing {
+		log.Warn("los juegos no corren confinados y pueden leer los datos de Colmena", "reason", level.Detail)
+	}
 	agent := "Colmena/" + cfg.Version + " (+https://github.com/skulls562/colmena)"
 	// Las descargas las piden plantillas, que pueden ser de terceros: no alcanzan la red local.
 	installer := install.New(netguard.Policy{HTTPSOnly: true}.Client(0), agent)
@@ -401,7 +415,21 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		return nil, err
 	}
-	return &games{m, catalog, minecraft, shop, guard}, nil
+	return &games{m, catalog, minecraft, shop, guard, iso, require}, nil
+}
+
+// isolateOptions dice qué no puede ver ningún juego. La carpeta de datos ya queda fuera de lo permitido salvo que
+// esté dentro de una del sistema; la clave del dueño suele estar en /etc, que los juegos sí leen.
+func isolateOptions(dir string, cfg Config, require *atomic.Bool) isolate.Options {
+	hidden := []string{dir}
+	secrets := []string{}
+	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", httpsKeyFile, SetupCodeFile} {
+		secrets = append(secrets, filepath.Join(dir, name))
+	}
+	if key, err := filepath.Abs(cfg.TLSKey); err == nil && cfg.TLSKey != "" {
+		hidden, secrets = append(hidden, key), append(secrets, key)
+	}
+	return isolate.Options{Confine: !cfg.NoConfine, Hidden: hidden, Secrets: secrets, Require: require}
 }
 
 func parsePublicURL(text string) (*url.URL, error) {

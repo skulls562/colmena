@@ -16,12 +16,15 @@ import (
 
 const noLimitsWarning = "este sistema no tiene aislamiento de recursos: los límites de RAM y CPU no se aplican"
 
-type unixIsolator struct{}
+type unixIsolator struct{ opts Options }
 
 // New crea el aislador de Unix genérico.
-func New() (Isolator, error) { return unixIsolator{}, nil }
+func New(o Options) (Isolator, error) { return unixIsolator{o}, nil }
 
 func (unixIsolator) Name() string { return "unix-pgroup" }
+
+// Confinement: aquí no hay con qué cerrar el resto del equipo a un juego.
+func (unixIsolator) Confinement() Confinement { return Confinement{Level: LevelUnsupported} }
 
 type unixProcess struct {
 	*base
@@ -29,7 +32,10 @@ type unixProcess struct {
 	closed bool // tras Close el número de grupo puede ser de otro programa
 }
 
-func (unixIsolator) Start(spec Spec) (Process, error) {
+func (i unixIsolator) Start(spec Spec) (Process, error) {
+	if err := i.opts.admit(i.Confinement()); err != nil {
+		return nil, err
+	}
 	b, err := launch(spec, &syscall.SysProcAttr{Setpgid: true})
 	if err != nil {
 		return nil, err

@@ -14,6 +14,7 @@ import (
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/mc/assistant"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/library"
@@ -67,6 +68,9 @@ type Options struct {
 	TLS bool
 	// Warning es un problema del equipo que solo ven los administradores; vacío si no hay ninguno.
 	Warning string
+	// Confinement dice hasta dónde se confina a los juegos, y RequireConfined, si se exige; nil empieza sin exigirlo.
+	Confinement     isolate.Confinement
+	RequireConfined *atomic.Bool
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
 	OnSetup func()
 	// Context se cancela al apagar Colmena y corta los WebSocket abiertos.
@@ -283,6 +287,9 @@ func New(o Options) (*Server, error) {
 	s.assistantDefaults()
 	s.worldDefaults()
 	s.upkeepDefaults()
+	if s.RequireConfined == nil {
+		s.RequireConfined = new(atomic.Bool)
+	}
 	if s.MaxUpload == 0 {
 		s.MaxUpload = defaultMaxUpload
 	}

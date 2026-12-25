@@ -28,9 +28,10 @@ type running struct {
 	lines chan string
 }
 
+// start lanza el juego falso como lo hace Colmena: confinado, donde se pueda.
 func start(t *testing.T, limits Limits, args ...string) *running {
 	t.Helper()
-	iso, err := New()
+	iso, err := New(Options{Confine: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +39,10 @@ func start(t *testing.T, limits Limits, args ...string) *running {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dir := t.TempDir()
 	p, err := iso.Start(Spec{
 		ID: "prueba0001", Command: exe, Args: append([]string{testgame.Subcommand, "--startup=1ms"}, args...),
-		Env: os.Environ(), Dir: t.TempDir(), Limits: limits,
+		Env: os.Environ(), Dir: dir, Root: dir, Limits: limits,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +265,7 @@ func TestServiceUnitKeepsTheLimits(t *testing.T) {
 }
 
 func TestStartErrors(t *testing.T) {
-	iso, err := New()
+	iso, err := New(Options{Confine: true})
 	if err != nil {
 		t.Fatal(err)
 	}

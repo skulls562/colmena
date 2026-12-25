@@ -53,6 +53,7 @@ export function findUser(name: string) {
 	return users.find((u) => u.username === name.toLowerCase());
 }
 let securityRoles: string[] = [];
+let requireConfinement = false;
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
@@ -464,14 +465,16 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			const me = findUser(user.username);
 			if (me && roles.includes(me.role) && !me.totp) return c.fail(409, 'conflict', 'activa primero tu verificación en dos pasos: el cambio también te afecta a ti');
 			// Quitar roles de la lista pide la prueba de quien actúa.
-			if (securityRoles.some((r) => !roles.includes(r))) {
+			const strict: boolean = body.require_confinement ?? requireConfinement;
+			if (securityRoles.some((r) => !roles.includes(r)) || (requireConfinement && !strict)) {
 				const denied = checkProof(c, me!, 'settings.security', 'settings.security');
 				if (denied) return denied;
 			}
 			securityRoles = roles;
+			requireConfinement = strict;
 			audit(user.username, 'settings.security', '', roles.join(','));
 		}
-		return c.json(200, { totp_required_roles: securityRoles });
+		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
 	}
 
 	/* instancias */

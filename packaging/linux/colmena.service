@@ -52,6 +52,7 @@ RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 SystemCallArchitectures=native
+# Cada juego, además, se confina a su carpeta con Landlock (docs/SEGURIDAD.md); no necesita nada de aquí.
 # A propósito NO están:
 #  - RestrictNamespaces: anula clone3(), que es como cada juego nace dentro de su cgroup. Los juegos
 #    arrancarían fuera de él, sin sus límites de RAM, CPU y procesos.

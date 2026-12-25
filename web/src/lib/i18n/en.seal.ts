@@ -21,8 +21,8 @@ const seal = {
 	'admin.roleOperatorLead': '{name} will become “{role}”, without permission to install or change files: you can give it later. Confirm with your password.',
 	'admin.deleteProofTitle': 'Confirm to delete {name}',
 	'admin.deleteProofLead': 'The account stops existing and its sessions are closed. This cannot be undone. Confirm with your password.',
-	'admin.secProofTitle': 'Confirm the change to required verification',
-	'admin.secProofLead': 'Removing required two-step verification lowers the protection of those accounts. Confirm with your password.',
+	'admin.secProofTitle': 'Confirm that you are removing a protection',
+	'admin.secProofLead': 'No longer requiring two-step verification or confined games lowers the protection of Colmena. Confirm with your password.',
 	'files.secretHint': 'May hold secrets: only an operator or administrator can open it.',
 	'files.secretTitle': 'This file may hold secrets',
 	'files.secretBody': 'With your viewer role the server does not show it. Ask an operator or administrator to open it for you.'

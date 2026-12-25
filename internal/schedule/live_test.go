@@ -116,7 +116,7 @@ func setupLive(t *testing.T, in instance.Input) *live {
 	t.Cleanup(func() { db.Close() })
 	catalog, err := template.LoadCatalog(templates.FS)
 	must(t, err)
-	iso, err := isolate.New()
+	iso, err := isolate.New(isolate.Options{Confine: true})
 	must(t, err)
 	exe, err := os.Executable()
 	must(t, err)

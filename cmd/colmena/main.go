@@ -119,6 +119,7 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 	https := fs.Bool("https", false, "cifra con un certificado propio, que se crea y se renueva solo en la carpeta de datos")
 	cert := fs.String("tls-cert", "", "certificado tuyo (PEM, con la cadena) para HTTPS; va con --tls-key")
 	key := fs.String("tls-key", "", "clave del certificado de --tls-cert (PEM)")
+	noConfine := fs.Bool("no-confine", false, "deja que los juegos vean el resto del equipo; solo si alguno no funciona confinado (Linux)")
 	debug := fs.Bool("debug", false, "registro detallado")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -133,7 +134,7 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	return app.Run(ctx, app.Config{
 		DataDir: dir, Listen: *listen, PublicURL: *public, TrustProxy: *trust, Version: version,
-		HTTPS: *https, TLSCert: *cert, TLSKey: *key,
+		HTTPS: *https, TLSCert: *cert, TLSKey: *key, NoConfine: *noConfine,
 		Log: slog.New(slog.NewTextHandler(errOut, &slog.HandlerOptions{Level: level})),
 		Ready: func(addr net.Addr, setupCode, fingerprint string) {
 			scheme := "http"

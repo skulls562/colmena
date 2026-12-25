@@ -19,7 +19,7 @@ const tailLines = 8
 // shell y con opciones fijas. Si se cancela o se agota el tiempo, cierra todo su árbol.
 func (p *Provider) runInstaller(ctx context.Context, job install.Job, name string, vm java.Runtime, args []string) error {
 	proc, err := p.Isolator.Start(isolate.Spec{
-		ID: job.Instance, Command: vm.Path, Dir: job.Dir, Env: isolate.BaseEnv(),
+		ID: job.Instance, Command: vm.Path, Dir: job.Dir, Root: job.Dir, Env: isolate.BaseEnv(),
 		Args: append([]string{"-Djava.awt.headless=true", "-Dfile.encoding=UTF-8", "-jar", installJar}, args...),
 	})
 	if err != nil {

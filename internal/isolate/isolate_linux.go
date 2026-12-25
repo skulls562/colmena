@@ -31,17 +31,25 @@ const (
 type linuxIsolator struct {
 	cgroup  string // carpeta delegada, vacía si no hay
 	warning string
+	opts    Options
+	level   Confinement
+	abi     int // versión de Landlock con la que se confina
 }
 
 // New crea el aislador del sistema: grupo de procesos y, si hay permisos, cgroups v2.
-// Sin permisos sigue funcionando, sin límites de recursos y con un aviso.
-func New() (Isolator, error) {
+// Sin permisos sigue funcionando, sin límites de recursos y con un aviso. Con Confine, además, Landlock.
+func New(o Options) (Isolator, error) {
+	i := &linuxIsolator{opts: o}
+	i.level, i.abi = confinement(o)
 	dir, err := prepareCgroup()
 	if err != nil {
-		return &linuxIsolator{warning: "sin cgroups v2, los límites de RAM y CPU no se aplican: " + err.Error()}, nil
+		i.warning = "sin cgroups v2, los límites de RAM y CPU no se aplican: " + err.Error()
 	}
-	return &linuxIsolator{cgroup: dir}, nil
+	i.cgroup = dir
+	return i, nil
 }
+
+func (i *linuxIsolator) Confinement() Confinement { return i.level }
 
 func (i *linuxIsolator) Name() string {
 	if i.cgroup != "" {
@@ -109,6 +117,9 @@ type linuxProcess struct {
 }
 
 func (i *linuxIsolator) Start(spec Spec) (Process, error) {
+	if err := i.opts.admit(i.level); err != nil {
+		return nil, err
+	}
 	prefix := fmt.Sprintf("%s=%s-", markerEnv, spec.ID)
 	if err := killStale(prefix); err != nil {
 		return nil, err
@@ -116,6 +127,16 @@ func (i *linuxIsolator) Start(spec Spec) (Process, error) {
 	marker := prefix + strconv.FormatInt(time.Now().UnixNano(), 10)
 	spec.Env = append(slices.Clone(spec.Env), marker)
 	var warnings []string
+	if text := confinementWarning(i.level); text != "" {
+		warnings = append(warnings, text)
+	}
+	if i.level.Active() {
+		confined, warns, err := i.confine(spec)
+		if err != nil {
+			return nil, fmt.Errorf("lanzar el proceso: %w", err)
+		}
+		spec, warnings = confined, append(warnings, warns...)
+	}
 	if i.warning != "" && spec.Limits != (Limits{}) {
 		warnings = append(warnings, i.warning)
 	}
@@ -127,11 +148,11 @@ func (i *linuxIsolator) Start(spec Spec) (Process, error) {
 		}
 		cgroup, warnings = dir, append(warnings, warns...)
 	}
-	b, err := startGroup(spec, cgroup)
+	b, err := startGroup(spec, cgroup, i.level.Active())
 	if err != nil && cgroup != "" {
 		// Núcleos anteriores a 5.7 no saben crear el proceso dentro del cgroup.
 		var retryErr error
-		if b, retryErr = startGroup(spec, ""); retryErr == nil {
+		if b, retryErr = startGroup(spec, "", i.level.Active()); retryErr == nil {
 			warnings = append(warnings, "la instancia corre fuera de su cgroup: "+err.Error())
 			_ = os.Remove(cgroup)
 			cgroup, err = "", nil
@@ -167,8 +188,9 @@ func killStale(prefix string) error {
 }
 
 // startGroup lanza el proceso en su propio grupo. Pdeathsig lo cierra si Colmena muere,
-// pero está atado al hilo que lo creó: por eso ese hilo queda fijo hasta que termine.
-func startGroup(spec Spec, cgroup string) (*base, error) {
+// pero está atado al hilo que lo creó: por eso ese hilo queda fijo hasta que termine. helper indica que spec
+// pasa por el ayudante que confina.
+func startGroup(spec Spec, cgroup string, helper bool) (*base, error) {
 	attr := &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	if cgroup != "" {
 		dir, err := os.Open(cgroup)
@@ -186,7 +208,7 @@ func startGroup(spec Spec, cgroup string) (*base, error) {
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		b, err := launch(spec, attr)
+		b, err := launchGame(spec, attr, helper)
 		started <- result{b, err}
 		if err == nil {
 			b.reap()
@@ -194,6 +216,31 @@ func startGroup(spec Spec, cgroup string) (*base, error) {
 	}()
 	r := <-started
 	return r.b, r.err
+}
+
+// launchGame arranca el proceso y, si pasa por el ayudante, espera a que ya sea el juego.
+func launchGame(spec Spec, attr *syscall.SysProcAttr, helper bool) (*base, error) {
+	if !helper {
+		return launch(spec, attr)
+	}
+	read, write, err := os.Pipe()
+	if err != nil {
+		return nil, fmt.Errorf("crear el informe del ayudante: %w", err)
+	}
+	b, err := launch(spec, attr, write)
+	write.Close()
+	if err != nil {
+		read.Close()
+		return nil, err
+	}
+	if err := helperFailure(read); err != nil {
+		_ = b.cmd.Process.Kill()
+		b.reap()
+		b.stdin.Close()
+		b.output.Close()
+		return nil, fmt.Errorf("lanzar el proceso: %w", err)
+	}
+	return b, nil
 }
 
 func createCgroup(dir string, limits Limits) (string, []string, error) {
@@ -416,9 +463,6 @@ func exitCode(state *os.ProcessState) int {
 	}
 	return state.ExitCode()
 }
-
-// MaybeRunHelper no hace nada en Linux: las señales se envían directamente.
-func MaybeRunHelper() {}
 
 // TotalRAMMB devuelve la memoria física del equipo.
 func TotalRAMMB() int { return meminfo("MemTotal:") }

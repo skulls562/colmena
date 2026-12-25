@@ -129,7 +129,7 @@ acciones que la API y registra cada ejecución, también las que se perdieron po
 | Sistema | Implementación | Qué da |
 |---|---|---|
 | Windows | **Job Object** por instancia | Límite de RAM y tope duro de CPU, cierre de todo el árbol (también si Colmena muere), parada con Ctrl+C a la consola del juego. |
-| Linux | **Grupo de procesos + cgroup v2** por instancia (si el sistema delega cgroups) | Límite de RAM (`memory.max`), CPU (`cpu.max`) y procesos (`pids.max`), detección de falta de memoria, cierre del árbol con `cgroup.kill`, `SIGKILL` al juego si Colmena muere. Sin cgroups sigue funcionando sin límites y lo avisa. |
+| Linux | **Grupo de procesos + cgroup v2** por instancia (si el sistema delega cgroups) | Límite de RAM (`memory.max`), CPU (`cpu.max`) y procesos (`pids.max`), detección de falta de memoria, cierre del árbol con `cgroup.kill`, `SIGKILL` al juego si Colmena muere. Sin cgroups sigue funcionando sin límites y lo avisa. Además, **Landlock** confina cada juego a su carpeta (abajo). |
 | macOS y otros Unix | **Grupo de procesos** | Cierra el grupo con señales (`SIGINT`/`SIGKILL`) y mide uso con `ps`. **No limita RAM ni CPU** y lo avisa en la instancia. Un subproceso que cree su propio grupo escaparía del cierre, y si Colmena muere de golpe el juego puede seguir vivo. Compila y pasa `go vet`, pero no se ha probado en un Mac real. |
 
 **El usuario del sistema con que corre el juego**, hoy:
@@ -139,11 +139,17 @@ acciones que la API y registra cada ejecución, también las que se perdieron po
   (`ProtectSystem=strict`, `ProtectHome`, `PrivateDevices`, `ProtectProc`, `NoNewPrivileges`, sin capacidades, escritura solo
   en `/var/lib/colmena`). No lleva `RestrictNamespaces`: systemd anula con ella `clone3()`, y cada juego nace dentro de su
   cgroup con esa llamada; sin ella perdería sus límites.
-  **Todas las instancias comparten ese usuario y esa carpeta**: un juego malicioso puede tocar a las otras instancias.
+  **Todas las instancias comparten ese usuario y esa carpeta**; las separa el confinamiento.
 - **Linux a mano:** el usuario que ejecutó Colmena.
 
-No hay contenedores, ni espacios de nombres, ni aislamiento de red. Colmena limita recursos y garantiza el cierre, pero no
-confina un juego hostil.
+**Confinamiento (Linux).** Landlock solo lo puede aplicar un proceso sobre sí mismo, y es de cada hilo. Colmena se ejecuta a sí misma
+como ayudante oculto (`__colmena-confine`), que en un único hilo se encierra, vuelve a pedir que lo maten si muere Colmena (esa petición
+también es del hilo) y hace `exec` del juego. PID, grupo, cgroup y tuberías son los de siempre, así que la parada, los límites y la
+medición no cambian. Por un descriptor aparte cuenta por qué falló, si falla: nunca lanza el juego sin confinar. Landlock solo sabe
+sumar permisos; para esconder un archivo dentro de una carpeta permitida se permite lo demás, entrada a entrada. Qué ve cada juego, qué
+núcleo hace falta y qué no cubre, en [SEGURIDAD.md](SEGURIDAD.md#juegos-confinados-linux). En Windows y macOS no hay equivalente.
+
+No hay contenedores, ni espacios de nombres, ni aislamiento de red.
 
 ## Seguridad en el código
 
@@ -198,7 +204,7 @@ instala tal cual, sin cambiarla por Quilted Fabric API.
 ## Pendiente explícito
 
 - **Usuario por instancia en Linux.** Hoy todas las instancias comparten el usuario `colmena` (ver arriba). La meta es
-  lanzar cada juego con su propio usuario sin privilegios para que una instancia no pueda tocar a otra; para eso hay que
+  lanzar cada juego con su propio usuario sin privilegios, para cubrir lo que Landlock no alcanza; para eso hay que
   crear usuarios dinámicos, repartir la propiedad de cada carpeta y decidir cómo se delegan los cgroups. Hasta entonces,
   quien necesite aislamiento fuerte entre juegos que no se fían entre sí debe usar una máquina virtual o un contenedor por
   grupo de confianza.

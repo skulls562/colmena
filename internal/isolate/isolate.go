@@ -25,7 +25,9 @@ type Spec struct {
 	Args    []string
 	Env     []string
 	Dir     string
-	Limits  Limits
+	// Root es la carpeta de la instancia: lo único que puede cambiar un juego confinado. Dir está dentro.
+	Root   string
+	Limits Limits
 }
 
 // Limits son los recursos máximos del árbol de procesos. Cero es sin límite.
@@ -44,6 +46,8 @@ type Usage struct {
 // Isolator lanza procesos aislados.
 type Isolator interface {
 	Name() string
+	// Confinement dice si este equipo cierra a cada juego lo que no es suyo.
+	Confinement() Confinement
 	Start(Spec) (Process, error)
 }
 
@@ -87,8 +91,9 @@ type base struct {
 }
 
 // launch arranca el proceso con la entrada y la salida conectadas a tuberías. Usa
-// os.Pipe (no StdoutPipe) para que Wait no dependa de que un subproceso cierre la salida.
-func launch(spec Spec, attr *syscall.SysProcAttr) (*base, error) {
+// os.Pipe (no StdoutPipe) para que Wait no dependa de que un subproceso cierre la salida. extra son
+// archivos que hereda además, desde el descriptor 3.
+func launch(spec Spec, attr *syscall.SysProcAttr, extra ...*os.File) (*base, error) {
 	inRead, inWrite, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("crear la entrada: %w", err)
@@ -100,7 +105,7 @@ func launch(spec Spec, attr *syscall.SysProcAttr) (*base, error) {
 		return nil, fmt.Errorf("crear la salida: %w", err)
 	}
 	cmd := exec.Command(spec.Command, spec.Args...)
-	cmd.Dir, cmd.Env, cmd.SysProcAttr = spec.Dir, spec.Env, attr
+	cmd.Dir, cmd.Env, cmd.SysProcAttr, cmd.ExtraFiles = spec.Dir, spec.Env, attr, extra
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = inRead, outWrite, outWrite
 	err = cmd.Start()
 	inRead.Close()

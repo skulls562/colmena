@@ -14,6 +14,14 @@ const guard = {
 	'admin.modifyInherited': 'Estos operadores vienen de una versión anterior y conservan el permiso de instalar y cambiar archivos: {names}. Decide si lo mantienen.',
 	'admin.modifyReview': 'Sin revisar',
 	'admin.modifyKeep': 'Mantener',
+	'admin.confTitle': 'Juegos confinados',
+	'admin.confLead': 'Un plugin o un mod es un programa. Confinado, un juego solo ve su carpeta y los programas del sistema: ni las claves de Colmena, ni sus datos, ni otras instancias.',
+	'admin.conf.full': 'Activo: cada juego corre confinado a su carpeta.',
+	'admin.conf.partial': 'Activo, pero este núcleo no impide que un plugin malicioso vacíe archivos de Colmena sin leerlos. Se arregla con Linux 6.2 o posterior.',
+	'admin.conf.missing': 'No disponible: los juegos pueden leer los datos de Colmena y los de otras instancias.',
+	'admin.conf.off': 'Apagado con --no-confine al arrancar Colmena: los juegos pueden leer sus datos y los de otras instancias.',
+	'admin.conf.unsupported': 'No disponible en este sistema operativo (solo en Linux): los juegos pueden leer los datos de Colmena y los de otras instancias.',
+	'admin.confRequire': 'No encender ningún juego que no quede confinado',
 	'lib.modifyInherited': 'Hay operadores que conservan de una versión anterior el permiso de instalar y cambiar archivos: {names}.',
 	'lib.modifyInheritedLink': 'Revisarlo en Usuarios'
 } as const;

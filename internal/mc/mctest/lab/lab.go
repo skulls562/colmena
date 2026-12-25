@@ -81,7 +81,7 @@ func New(t testing.TB) *Lab {
 	must(err)
 	catalog, err := template.LoadCatalog(templates.FS)
 	must(err)
-	iso, err := isolate.New()
+	iso, err := isolate.New(isolate.Options{Confine: true})
 	must(err)
 	exe, err := os.Executable()
 	must(err)

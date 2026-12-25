@@ -126,7 +126,7 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/webhooks` | admin | `201` Webhook |
 | `DELETE /api/webhooks/{webhook}` | admin | `204` |
 | `GET /api/settings/security` | admin | `200` Security |
-| `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista, pide la prueba de identidad, ver *User*) |
+| `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
 | `GET /api/users` | admin | `200` User[] |
 | `POST /api/users` | admin | `201` User |
 | `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
@@ -184,8 +184,13 @@ Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada l
 
 ### Security
 ```json
-{"totp_required_roles": ["admin"]}
+{"totp_required_roles": ["admin"], "require_confinement": false, "confinement": {"level": "full"}}
 ```
+`confinement` es de solo lectura: hasta dónde se [confina a los juegos](SEGURIDAD.md#juegos-confinados-linux) en este equipo. `level` es
+`full`, `partial` (el núcleo no impide vaciar archivos ajenos), `missing` (el núcleo no puede), `off` (`--no-confine`) o `unsupported`
+(Windows y macOS); `detail`, si está, el motivo. Con `require_confinement`, un juego que no quede confinado no enciende: activarlo donde
+no se puede da `409`. En el `PUT` es opcional; sin él, se queda como está.
+
 Para quitar roles de la lista: `{"totp_required_roles": [], "admin_password": "...", "admin_code": "123456"}`.
 Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
 (`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
@@ -227,7 +232,7 @@ recuperación):
 - `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar), `password` o `can_modify` (darlo o quitarlo).
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
 - `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
-- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`); los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir roles no la pide.
+- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`), o cuando apaga `require_confinement`; los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir exigencias no la pide.
 
 La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción (el `password` de `POST`/`PATCH` es el de la
 cuenta afectada, no el tuyo). `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con

@@ -60,7 +60,7 @@ func TestLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iso, err := isolate.New()
+	iso, err := isolate.New(isolate.Options{Confine: true})
 	if err != nil {
 		t.Fatal(err)
 	}

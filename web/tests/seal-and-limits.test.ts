@@ -263,10 +263,18 @@ describe('maqueta: sello, 429, roles y archivos', () => {
 	});
 	it('quitar roles de la verificación obligatoria pide la contraseña; añadirlos, no', async () => {
 		await api.patchUser((await api.listUsers()).find((u) => u.username === 'ana')!.id, { role: 'admin', admin_password: MOCK_PASSWORD });
-		await expect(api.putSecurity({ totp_required_roles: ['viewer'] })).resolves.toEqual({ totp_required_roles: ['viewer'] });
+		await expect(api.putSecurity({ totp_required_roles: ['viewer'] })).resolves.toMatchObject({ totp_required_roles: ['viewer'] });
 		await expect(api.putSecurity({ totp_required_roles: [] })).rejects.toMatchObject({ field: 'admin_password' });
 		resetProofLimiter();
-		await expect(api.putSecurity({ totp_required_roles: [] }, { admin_password: MOCK_PASSWORD })).resolves.toEqual({ totp_required_roles: [] });
+		await expect(api.putSecurity({ totp_required_roles: [] }, { admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ totp_required_roles: [] });
+	});
+	it('exigir juegos confinados no pide la contraseña; dejar de exigirlo, sí', async () => {
+		const roles = { totp_required_roles: [] };
+		await expect(api.putSecurity({ ...roles, require_confinement: true })).resolves.toMatchObject({ require_confinement: true });
+		await expect(api.putSecurity(roles)).resolves.toMatchObject({ require_confinement: true });
+		await expect(api.putSecurity({ ...roles, require_confinement: false })).rejects.toMatchObject({ field: 'admin_password' });
+		resetProofLimiter();
+		await expect(api.putSecurity({ ...roles, require_confinement: false }, { admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ require_confinement: false });
 	});
 	it('un lector no abre la configuración de plugins: 403 con el mensaje del servidor', async () => {
 		const id = (await api.listInstances())[0].id;

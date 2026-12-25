@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromApiInstance, fromApiMetrics, fromApiTemplate, fromApiUser, isInstalling } from '../src/lib/model';
+import { fromApiInstance, fromApiMetrics, fromApiSecurity, fromApiTemplate, fromApiUser, isInstalling } from '../src/lib/model';
 import { coerceVariables, defaultsFor, validateVariable } from '../src/lib/variables';
 import type { TemplateVariable } from '../src/lib/types';
 
@@ -94,5 +94,16 @@ describe('variables de plantilla', () => {
 		// el entero llega como texto del input; el secreto vacío no se envía; el booleano siempre
 		expect(coerceVariables(t, { n: '12', b: 1, s: '', e: 'a' })).toEqual({ n: 12, b: true, e: 'a' });
 		expect(coerceVariables(t, { n: 8, b: false, s: 'clave-nueva', e: 'a' }).s).toBe('clave-nueva');
+	});
+});
+
+describe('fromApiSecurity', () => {
+	it('lee hasta dónde se confina a los juegos y si se exige', () => {
+		const s = fromApiSecurity({ totp_required_roles: ['admin'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
+		expect(s).toEqual({ totp_required_roles: ['admin'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
+	});
+	it('ante un servidor anterior o un nivel desconocido no presume de protección', () => {
+		expect(fromApiSecurity({ totp_required_roles: [] })).toEqual({ totp_required_roles: [], require_confinement: false, confinement: { level: 'unsupported', detail: '' } });
+		expect(fromApiSecurity({ confinement: { level: 'otro' } }).confinement.level).toBe('unsupported');
 	});
 });

@@ -9,4 +9,6 @@ COLMENA_LISTEN=127.0.0.1:8420
 #   COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
 # o para cifrar con un certificado propio en tu red (docs/INSTALACION.md, «HTTPS propio»):
 #   COLMENA_ARGS=--https
+# o, si un juego no funciona confinado a su carpeta (docs/SEGURIDAD.md, «Juegos confinados»):
+#   COLMENA_ARGS=--no-confine
 COLMENA_ARGS=

@@ -113,7 +113,12 @@ export function fromApiUser(r: Raw): User {
 }
 
 export function fromApiSecurity(r: Raw): Security {
-	return { totp_required_roles: arr<unknown>(r.totp_required_roles).map(toRole) };
+	const level = r.confinement?.level;
+	return {
+		totp_required_roles: arr<unknown>(r.totp_required_roles).map(toRole),
+		require_confinement: !!r.require_confinement,
+		confinement: { level: ['full', 'partial', 'missing', 'off'].includes(level) ? level : 'unsupported', detail: str(r.confinement?.detail) }
+	};
 }
 
 export function fromApiFileEntry(r: Raw): FileEntry {

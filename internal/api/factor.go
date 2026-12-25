@@ -8,6 +8,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -166,18 +167,21 @@ func (s *Server) resetTOTP(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-type securitySettings struct {
-	TOTPRequiredRoles []store.Role `json:"totp_required_roles"`
+type securityView struct {
+	TOTPRequiredRoles  []store.Role        `json:"totp_required_roles"`
+	RequireConfinement bool                `json:"require_confinement"`
+	Confinement        isolate.Confinement `json:"confinement"`
 }
 
 func (s *Server) getSecurity(w http.ResponseWriter, _ *http.Request) error {
-	s.writeJSON(w, http.StatusOK, securitySettings{append([]store.Role{}, s.Auth.RequiredRoles()...)})
+	s.writeJSON(w, http.StatusOK, securityView{append([]store.Role{}, s.Auth.RequiredRoles()...), s.RequireConfined.Load(), s.Confinement})
 	return nil
 }
 
 func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		securitySettings
+		TOTPRequiredRoles  []store.Role `json:"totp_required_roles"`
+		RequireConfinement *bool        `json:"require_confinement"` // sin él, se queda como está
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -186,8 +190,16 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	if in.TOTPRequiredRoles == nil {
 		return badRequest("totp_required_roles", "es obligatorio (usa [] para no exigirla)")
 	}
-	// Exigirla a más roles solo suma protección; dejar de exigirla a alguno es lo que abre la puerta.
-	if slices.ContainsFunc(s.Auth.RequiredRoles(), func(role store.Role) bool { return !slices.Contains(in.TOTPRequiredRoles, role) }) {
+	before := s.RequireConfined.Load()
+	confined := before
+	if in.RequireConfinement != nil {
+		confined = *in.RequireConfinement
+	}
+	if err := s.checkRequireConfined(confined); err != nil {
+		return err
+	}
+	// Exigir más solo suma protección; dejar de exigir algo es lo que abre la puerta.
+	if (before && !confined) || slices.ContainsFunc(s.Auth.RequiredRoles(), func(role store.Role) bool { return !slices.Contains(in.TOTPRequiredRoles, role) }) {
 		if err := s.confirmActor(r, in.adminProof, "settings.security", ""); err != nil {
 			return err
 		}
@@ -195,10 +207,21 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Auth.SetRequiredRoles(r.Context(), currentUser(r), in.TOTPRequiredRoles); err != nil {
 		return err
 	}
+	if confined != before {
+		if err := s.setRequireConfined(r.Context(), confined); err != nil {
+			return err
+		}
+	}
 	names := []string{}
 	for _, role := range s.Auth.RequiredRoles() {
 		names = append(names, string(role))
 	}
-	s.audited(r, "settings.security", "", "verificación en dos pasos obligatoria: "+strings.Join(names, ", "), nil)
+	detail := "verificación en dos pasos obligatoria: " + strings.Join(names, ", ") + "; exigir juegos confinados: "
+	if confined {
+		detail += "sí"
+	} else {
+		detail += "no"
+	}
+	s.audited(r, "settings.security", "", detail, nil)
 	return s.getSecurity(w, r)
 }

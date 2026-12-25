@@ -22,8 +22,8 @@ const seal = {
 	'admin.roleOperatorLead': '{name} pasará a ser «{role}», sin permiso para instalar ni cambiar archivos: se lo puedes dar después. Confirma con tu contraseña.',
 	'admin.deleteProofTitle': 'Confirma para eliminar a {name}',
 	'admin.deleteProofLead': 'La cuenta deja de existir y se cierran sus sesiones. No se puede deshacer. Confirma con tu contraseña.',
-	'admin.secProofTitle': 'Confirma el cambio de verificación obligatoria',
-	'admin.secProofLead': 'Quitar la verificación en dos pasos obligatoria baja la protección de esas cuentas. Confirma con tu contraseña.',
+	'admin.secProofTitle': 'Confirma que quitas una protección',
+	'admin.secProofLead': 'Dejar de exigir la verificación en dos pasos o los juegos confinados baja la protección de Colmena. Confirma con tu contraseña.',
 	'files.secretHint': 'Puede tener claves: solo un operador o administrador puede abrirlo.',
 	'files.secretTitle': 'Este archivo puede tener claves',
 	'files.secretBody': 'Con tu rol de lectura el servidor no te lo enseña. Pídele a un operador o administrador que lo abra por ti.'

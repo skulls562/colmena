@@ -14,6 +14,14 @@ const guard = {
 	'admin.modifyInherited': 'These operators come from an earlier version and keep the permission to install and change files: {names}. Decide whether they keep it.',
 	'admin.modifyReview': 'Not reviewed',
 	'admin.modifyKeep': 'Keep',
+	'admin.confTitle': 'Confined games',
+	'admin.confLead': 'A plugin or a mod is a program. When confined, a game only sees its own folder and the system programs: not Colmena’s keys, its data or other instances.',
+	'admin.conf.full': 'On: every game runs confined to its folder.',
+	'admin.conf.partial': 'On, but this kernel cannot stop a malicious plugin from emptying Colmena files without reading them. Linux 6.2 or later fixes it.',
+	'admin.conf.missing': 'Not available: games can read Colmena’s data and other instances.',
+	'admin.conf.off': 'Turned off with --no-confine when Colmena started: games can read its data and other instances.',
+	'admin.conf.unsupported': 'Not available on this operating system (Linux only): games can read Colmena’s data and other instances.',
+	'admin.confRequire': 'Do not start any game that is not confined',
 	'lib.modifyInherited': 'Some operators keep the permission to install and change files from an earlier version: {names}.',
 	'lib.modifyInheritedLink': 'Review it in Users'
 } as const;

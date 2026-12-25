@@ -234,6 +234,9 @@
 />
 
 <style>
+	[data-inherited-note] {
+		margin-bottom: 14px;
+	}
 	.head {
 		display: flex;
 		justify-content: space-between;

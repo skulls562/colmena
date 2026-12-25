@@ -101,6 +101,8 @@ type machine struct {
 
 func (m *machine) Name() string { return "prueba" }
 
+func (m *machine) Confinement() isolate.Confinement { return isolate.Confinement{} }
+
 func (m *machine) Start(s isolate.Spec) (isolate.Process, error) {
 	if m.err != nil {
 		return nil, m.err

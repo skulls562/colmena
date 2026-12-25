@@ -86,7 +86,7 @@ func setup(t *testing.T, templateID string) *fixture {
 	must(t, err)
 	catalog, err := template.LoadCatalog(templates.FS, fstest.MapFS{"zip.yaml": {Data: []byte(zipTemplate)}, "lento.yaml": {Data: []byte(slowTemplate)}, "no-sabe.yaml": {Data: []byte(refusedTemplate)}})
 	must(t, err)
-	iso, err := isolate.New()
+	iso, err := isolate.New(isolate.Options{Confine: true})
 	must(t, err)
 	exe, err := os.Executable()
 	must(t, err)

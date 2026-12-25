@@ -95,7 +95,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	iso, err := isolate.New()
+	iso, err := isolate.New(isolate.Options{Confine: true})
 	if err != nil {
 		t.Fatal(err)
 	}

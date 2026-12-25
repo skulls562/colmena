@@ -25,7 +25,7 @@ func (i *Instance) launchSpec(c template.Context, start template.Start) (spec is
 	if err != nil {
 		return isolate.Spec{}, install.Command{}, err
 	}
-	spec = isolate.Spec{ID: i.id, Command: command.Path, Args: command.Args, Dir: i.workdir(start.Workdir), Limits: isolateLimits(c.Limits)}
+	spec = isolate.Spec{ID: i.id, Command: command.Path, Args: command.Args, Dir: i.workdir(start.Workdir), Root: i.dir, Limits: isolateLimits(c.Limits)}
 	for _, arg := range start.Args {
 		value, err := t.ExpandArg(arg, c)
 		if err != nil {

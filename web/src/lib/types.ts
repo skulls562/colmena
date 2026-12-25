@@ -184,8 +184,17 @@ export interface TotpSetup {
 	secret: string;
 	otpauth_url: string;
 }
+/** Hasta dónde cierra el sistema a cada juego lo que no es suyo (Landlock, en Linux). */
+export type ConfinementLevel = 'full' | 'partial' | 'missing' | 'off' | 'unsupported';
+export interface SecurityInput {
+	totp_required_roles: Role[];
+	/** Sin él, el servidor lo deja como está. */
+	require_confinement?: boolean;
+}
 export interface Security {
 	totp_required_roles: Role[];
+	require_confinement: boolean;
+	confinement: { level: ConfinementLevel; detail: string };
 }
 export interface AuditEntry {
 	id: number;
@@ -407,7 +416,7 @@ export interface Backend extends MinecraftBackend {
 	deleteWebhook(id: string): Promise<void>;
 	getSecurity(): Promise<Security>;
 	/** Quitar roles de la verificación obligatoria pide la prueba de identidad: va en el cuerpo, junto a la lista. */
-	putSecurity(b: Security, proof?: AdminProof): Promise<Security>;
+	putSecurity(b: SecurityInput, proof?: AdminProof): Promise<Security>;
 	/* archivos */
 	listFiles(id: string, path: string): Promise<Listing>;
 	readFile(id: string, path: string): Promise<TextFile>;
