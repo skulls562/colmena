@@ -18,6 +18,7 @@ import (
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/tunnel"
 )
@@ -49,11 +50,12 @@ func Doors(g *gate.Service) func(instance.Door) (func(), error) {
 	return func(d instance.Door) (func(), error) { return g.Open(gate.Door(d)) }
 }
 
-// NewAccess une la portería con las instancias y prepara el túnel. El Manager tiene que haberse
-// creado con Doors(g).
-func NewAccess(ctx context.Context, g *gate.Service, m *instance.Manager, o tunnel.Options) (*AccessPieces, error) {
+// NewAccess une la portería con las instancias y los avisos, y prepara el túnel. El Manager tiene que
+// haberse creado con Doors(g).
+func NewAccess(ctx context.Context, g *gate.Service, m *instance.Manager, notices *push.Service, o tunnel.Options) (*AccessPieces, error) {
 	g.Notify(func(e gate.Event) {
 		m.PublishAccess(e.Instance, console.Access{Request: e.Request, Name: e.Name, Invited: e.Invited, Pending: e.Pending})
+		notices.Notify(push.Notice{Kind: push.Access, Instance: e.Instance, Player: e.Name, Pending: e.Pending})
 	})
 	o.Serve = g.Serve
 	t, err := tunnel.New(ctx, o)

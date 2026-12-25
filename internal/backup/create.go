@@ -66,7 +66,14 @@ type Request struct {
 }
 
 // Create empieza una copia en segundo plano. El Ref de la tarea es el id de la copia.
-func (s *Service) Create(ctx context.Context, instanceID string, req Request) (task.Task, error) {
+func (s *Service) Create(ctx context.Context, instanceID string, req Request) (_ task.Task, err error) {
+	if req.Reason == ReasonScheduled { // nadie mira: si ni siquiera empieza, también hay que avisar
+		defer func() {
+			if err != nil {
+				s.failed(instanceID)
+			}
+		}()
+	}
 	inst, err := s.Manager.Get(instanceID)
 	if err != nil {
 		return task.Task{}, err
@@ -121,11 +128,19 @@ func (s *Service) finish(r *record, err error) {
 	r.Status, r.Error, r.FinishedAt = StatusFailed, fault.Text(err), &at
 	if errors.Is(err, context.Canceled) {
 		r.Error = "cancelada"
+	} else {
+		s.failed(r.instance)
 	}
 	if err := s.save(context.Background(), *r, false); err != nil {
 		s.Log.Error("guardar la ficha de una copia", "backup", r.ID, "error", err)
 	}
 	s.prune(context.Background(), r.instance, 0)
+}
+
+func (s *Service) failed(instanceID string) {
+	if s.Failed != nil {
+		s.Failed(instanceID)
+	}
 }
 
 // exclusions suma los patrones de la plantilla y los de la instancia.

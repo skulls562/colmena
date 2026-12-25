@@ -71,12 +71,13 @@ backup: {before: [{command: guardar, wait: 'nunca aparece', fail: 'Orden descono
 
 type fixture struct {
 	*Service
-	t      *testing.T
-	data   string
-	id     string
-	inst   *instance.Instance
-	mu     sync.Mutex
-	audits []string
+	t        *testing.T
+	data     string
+	id       string
+	inst     *instance.Instance
+	mu       sync.Mutex
+	audits   []string
+	failures []string
 }
 
 func setup(t *testing.T, templateID string) *fixture {
@@ -100,6 +101,11 @@ func setup(t *testing.T, templateID string) *fixture {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.audits = append(f.audits, fmt.Sprintf("%s %s %v", user, action, err == nil))
+		},
+		Failed: func(id string) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.failures = append(f.failures, id)
 		}})
 	must(t, err)
 	t.Cleanup(func() {
@@ -521,6 +527,53 @@ func TestNoSpaceAndCanceledLeaveNoFiles(t *testing.T) {
 		t.Errorf("la copia rechazada dejó ficha: %+v", list)
 	}
 	f.Options.Tasks.Forget(f.id)
+}
+
+// Se avisa de las que fallan solas, no de las canceladas ni de las que alguien pidió y vio rechazar.
+func TestFailuresAreReported(t *testing.T) {
+	f := setup(t, "testgame")
+	reported := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		n := len(f.failures)
+		f.failures = nil
+		return n
+	}
+	f.backup(Request{})
+	if n := reported(); n != 0 {
+		t.Errorf("avisó %d veces de una copia buena", n)
+	}
+	f.write("grande.bin", strings.Repeat("no se comprime del todo ", 1<<20))
+	tk, err := f.Create(ctx, f.id, Request{})
+	must(t, err)
+	_, err = f.Create(ctx, f.id, Request{})
+	wantKind(t, "ocupada", err, fault.KindConflict)
+	if n := reported(); n != 0 {
+		t.Errorf("avisó %d veces a quien ya vio el error", n)
+	}
+	_, err = f.Create(ctx, f.id, Request{Reason: ReasonScheduled})
+	wantKind(t, "ocupada", err, fault.KindConflict)
+	if n := reported(); n != 1 {
+		t.Errorf("la programada que no empezó: %d", n)
+	}
+	must(t, f.Tasks.Cancel(f.id, tk.ID))
+	_ = f.Tasks.Wait(ctx, f.id, tk.ID)
+	if n := reported(); n != 0 {
+		t.Errorf("la cancelada: %d", n)
+	}
+	set := defaults()
+	set.MinFreeMB = maxMinFreeMB
+	_, err = f.SetSettings(ctx, f.id, set)
+	must(t, err)
+	wantKind(t, "espacio", f.wait(f.Create(ctx, f.id, Request{Reason: ReasonScheduled})), fault.KindNoSpace)
+	if n := reported(); n != 1 {
+		t.Errorf("la que falló: %d", n)
+	}
+	must(t, f.save(ctx, f.newRecord(f.inst, defaults(), "", false, ReasonManual, ""), true))
+	f.Recover(ctx)
+	if n := reported(); n != 1 {
+		t.Errorf("la que cortó un apagón: %d", n)
+	}
 }
 
 func TestFailedBackupsAreForgottenEventually(t *testing.T) {

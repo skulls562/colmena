@@ -201,6 +201,14 @@ CREATE TABLE minecraft_staging (
 ALTER TABLE users ADD COLUMN can_modify INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN modify_inherited INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET can_modify = 1, modify_inherited = 1 WHERE role = 'operator';
+`, `
+CREATE TABLE push_subscriptions (
+	id TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	sealed TEXT NOT NULL,
+	seen_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

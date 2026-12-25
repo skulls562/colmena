@@ -129,6 +129,8 @@ type Options struct {
 	Dir string
 	// Audit anota lo que pasa sin una petición delante.
 	Audit func(user, action, target, detail string, err error)
+	// Failed avisa de que una copia de esa instancia no se hizo; no cuenta las canceladas. Puede ser nil.
+	Failed func(instanceID string)
 	// HookSecond es la unidad de los tiempos de los hooks; solo se cambia en pruebas.
 	HookSecond time.Duration
 }
@@ -483,5 +485,6 @@ func (s *Service) Recover(ctx context.Context) {
 		if err := s.save(ctx, r, false); err != nil {
 			s.Log.Error("guardar la ficha de una copia", "backup", r.ID, "error", err)
 		}
+		s.failed(r.instance)
 	}
 }

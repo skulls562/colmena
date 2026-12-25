@@ -168,6 +168,15 @@ func (m *Manager) Get(id string) (*Instance, error) {
 	return i, nil
 }
 
+// Name es el nombre que le puso el usuario a una instancia.
+func (m *Manager) Name(id string) (string, error) {
+	i, err := m.Get(id)
+	if err != nil {
+		return "", err
+	}
+	return i.View().Name, nil
+}
+
 func newID() string { return strings.ToLower(rand.Text()[:idLength]) }
 
 // Create valida, guarda e instala (en segundo plano) una instancia nueva.

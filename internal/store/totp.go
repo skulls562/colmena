@@ -44,8 +44,7 @@ func (s *Store) ConfirmTOTP(ctx context.Context, userID string, step int64, code
 		if err := replaceCodes(ctx, tx, userID, codes); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", userID, keepToken)
-		return err
+		return closeSessions(ctx, tx, userID, keepToken)
 	})
 }
 
@@ -86,8 +85,7 @@ func (s *Store) DeleteTOTP(ctx context.Context, userID, keepToken string) error 
 		if _, err := tx.ExecContext(ctx, "DELETE FROM recovery_codes WHERE user_id = ?", userID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", userID, keepToken)
-		return err
+		return closeSessions(ctx, tx, userID, keepToken)
 	})
 }
 

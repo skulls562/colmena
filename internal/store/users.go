@@ -141,8 +141,7 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 		if c.Role == nil && c.PasswordHash == nil {
 			return nil // el permiso se mira en cada petición
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id)
-		return err
+		return closeSessions(ctx, tx, id, "")
 	})
 }
 

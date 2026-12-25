@@ -27,6 +27,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/mctest"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -62,6 +63,8 @@ type harness struct {
 	javas []string
 	// dir es la carpeta de datos del servidor de prueba.
 	dir string
+	// pushed son los avisos que se mandaron, a qué dirección.
+	pushed *pushService
 	// port es el del último servidor de Minecraft creado con paper.
 	port int
 }
@@ -102,7 +105,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	exe, _ := os.Executable()
 	var logs safeBuffer
 	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	h := &harness{t: t, log: &logs, mc: mctest.New(t), dir: dir}
+	h := &harness{t: t, log: &logs, mc: mctest.New(t), dir: dir, pushed: &pushService{}}
 	installer := install.New(h.mc.Client(), "Colmena/prueba")
 	minecraft := server.New(server.Options{
 		DataDir: dir, UserAgent: "Colmena/prueba", Installer: installer, Isolator: iso, HTTP: h.mc.Client(),
@@ -133,20 +136,21 @@ func setup(t *testing.T, publicURL string) *harness {
 		Audit(db, log, "", user, action, target, detail, err)
 	}
 	tasks := task.NewRunner(log, m.PublishTask)
-	backups, err := backup.New(backup.Options{Store: db, Manager: m, Tasks: tasks, Log: log, Dir: filepath.Join(dir, "copias"), Audit: audit})
+	notices := push.New(push.Options{Store: db, Sealer: accounts, Log: log, Name: m.Name, Allowed: NoticeAllowed(accounts), Client: &http.Client{Transport: h.pushed}})
+	backups, err := backup.New(backup.Options{Store: db, Manager: m, Tasks: tasks, Log: log, Dir: filepath.Join(dir, "copias"), Audit: audit, Failed: notices.BackupFailed})
 	if err != nil {
 		t.Fatal(err)
 	}
 	engine := schedule.New(schedule.Options{Store: db, Sealer: accounts, Log: log, Audit: audit,
 		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db, Sealer: accounts}}})
-	m.Observe(engine.Handle)
-	access, err := NewAccess(ctx, guard, m, tunnel.Options{Store: db, Sealer: accounts, Log: log})
+	m.Observe(func(e instance.Event) { engine.Handle(e); notices.Observe(e) })
+	access, err := NewAccess(ctx, guard, m, notices, tunnel.Options{Store: db, Sealer: accounts, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, cancel := context.WithCancel(ctx)
 	s, err := New(Options{
-		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Schedules: engine, MaxUpload: 4 << 20, Access: access,
+		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
 		Store: db, Catalog: catalog, Log: log, Version: "prueba", PublicURL: public, Context: c,
 		UI: fstest.MapFS{
 			"index.html":        {Data: []byte("<html><script>\r\nlet a=1\r\n</script><script src=x.js></script></html>")},
@@ -169,6 +173,7 @@ func setup(t *testing.T, publicURL string) *harness {
 		access.Tunnel.Stop()
 		m.Shutdown(down)
 		guard.Shutdown(down)
+		notices.Shutdown()
 		h.server.Close()
 		db.Close()
 	})

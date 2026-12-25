@@ -24,6 +24,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/worlds"
+	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -52,6 +53,8 @@ type Options struct {
 	Assistant *assistant.Service
 	// Access son la portería y el túnel.
 	Access *AccessPieces
+	// Push manda avisos a los navegadores de quien los active.
+	Push *push.Service
 	// Restarts apaga y reinicia avisando a quien juega; si falta, se crea aquí.
 	Restarts *restart.Service
 	// MaxUpload es el tamaño máximo de una subida o de una descarga desde Internet; 0 usa el
@@ -92,6 +95,8 @@ type Server struct {
 	upkeep    upkeep
 	// sources limita lo que cada usuario puede pedir a las tiendas de Internet.
 	sources perUserLimit
+	// pushTests limita los avisos de prueba.
+	pushTests perUserLimit
 	// untrustedProxy indica que hay un proxy delante y falta --trust-proxy.
 	untrustedProxy atomic.Bool
 }
@@ -131,6 +136,10 @@ var routes = []route{
 	{"POST", "/api/me/totp/confirm", anySession, (*Server).confirmTOTP},
 	{"POST", "/api/me/totp/disable", anySession, (*Server).disableTOTP},
 	{"POST", "/api/me/totp/recovery-codes", anySession, (*Server).renewCodes},
+	{"GET", "/api/me/push", anySession, (*Server).getPush},
+	{"PUT", "/api/me/push", anySession, (*Server).putPush},
+	{"DELETE", "/api/me/push", anySession, (*Server).deletePush},
+	{"POST", "/api/me/push/test", anySession, (*Server).testPush},
 	{"GET", "/api/templates", viewer, (*Server).templates},
 	{"GET", "/api/instances", viewer, (*Server).listInstances},
 	{"POST", "/api/instances", admin, (*Server).createInstance},
@@ -284,7 +293,8 @@ var routes = []route{
 // New prepara el servidor.
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
-	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow}}
+	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
+		pushTests: perUserLimit{max: pushTestsPerMinute, window: time.Minute}}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}
@@ -343,16 +353,20 @@ func (s *Server) authorize(r *http.Request, need access) (store.User, error) {
 	if err != nil {
 		return store.User{}, err
 	}
+	return user, permit(r.Context(), s.Auth, user, need)
+}
+
+func permit(ctx context.Context, accounts *auth.Service, user store.User, need access) error {
 	if !user.Role.AtLeast(requiredRole[need]) {
-		return store.User{}, errForbidden
+		return errForbidden
 	}
 	if need == editor && !user.CanModify() {
-		return store.User{}, errNoModify
+		return errNoModify
 	}
 	if need == anySession {
-		return user, nil
+		return nil
 	}
-	return user, s.Auth.Enforce(r.Context(), user)
+	return accounts.Enforce(ctx, user)
 }
 
 func (s *Server) authenticate(r *http.Request) (store.User, error) {

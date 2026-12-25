@@ -68,6 +68,10 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/me/totp/confirm` | sesión | `200` `{recovery_codes}` |
 | `POST /api/me/totp/disable` | sesión | `204` |
 | `POST /api/me/totp/recovery-codes` | sesión | `200` `{recovery_codes}` |
+| `GET /api/me/push` | sesión | `200` `{public_key}` (ver *Avisos push*) |
+| `PUT /api/me/push` | sesión | `204` (activa este navegador) |
+| `DELETE /api/me/push` | sesión | `204`, también si no estaba. Cuerpo `{endpoint}` |
+| `POST /api/me/push/test` | sesión | `204` cuando el servicio de avisos lo acepta. Cuerpo `{endpoint}`; 5 por minuto |
 | `GET /api/templates` | viewer | `200` Template[]. En versiones publicadas no lista `testgame` |
 | `GET /api/instances` | viewer | `200` Instance[] |
 | `POST /api/instances` | admin | `201` Instance |
@@ -205,6 +209,23 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
 van con ella; sin `command`, este programa no puede actualizarse solo y hay que descargarla. `failed`: no se pudo preguntar. Con
 `check` en `false` no se pregunta. Si está encendido, la consulta a `api.github.com` sale al hacer este `GET`, como mucho una vez cada
 6 horas (15 minutos tras un fallo). **La API no instala nada**: eso lo hace `colmena update` en el equipo.
+
+### Avisos push
+Web Push: cada usuario decide en cada navegador. Hasta la primera petición no hay ni clave. `public_key` es la clave VAPID de esta
+instalación (P-256 sin comprimir, base64url), la que pide `pushManager.subscribe`. Lo que este devuelve se manda con `PUT`:
+```json
+{"endpoint": "https://web.push.apple.com/...", "keys": {"p256dh": "BCVx...", "auth": "BTBZ..."}, "lang": "es"}
+```
+- `endpoint` tiene que ser de un servicio conocido (Google, Mozilla, Apple o Microsoft), por HTTPS y en su puerto; si no, `400`.
+- Repetir el `PUT` es la forma de mantenerlo al día. El mismo navegador con otra cuenta deja de ser de la anterior. Hasta 10 por cuenta.
+- Se borran todos los de la cuenta cuando se cierran sus sesiones (cambio de contraseña, de rol o de verificación en dos pasos), y
+  el de un navegador, cuando su servicio responde `404` o `410`. `logout` no lo hace: la interfaz manda antes el `DELETE`.
+- Se avisa de una caída (`crash`), una petición de entrada en la portería (`access`) y una copia que falla (`backup`), a quien en ese
+  momento puede hacer `GET` de la instancia, de sus solicitudes o de sus copias. Lo repetido se espacia: de uno por minuto a uno por
+  hora, sin perder el último.
+- Prueba: `404` si ese navegador no está activado en tu cuenta, `409` si su servicio lo rechaza y `503` si no se pudo llegar a él.
+
+El service worker recibe, cifrado, `{kind, lang, instance, name, player, pending}`; los cuatro últimos solo si hacen falta.
 
 ### User
 > **Cambio de contrato: cambiar la contraseña de otra cuenta pide la prueba de identidad.** `PATCH /api/users/{id}` con
@@ -791,6 +812,14 @@ paths:
   /api/me/totp/{action}:
     parameters: [{name: action, in: path, required: true, schema: {enum: [confirm, disable, recovery-codes]}}]
     post: {responses: {'200': {description: Códigos de recuperación}, '204': {description: Desactivada}}}
+  /api/me/push:
+    get: {responses: {'200': {description: Clave pública}}}
+    put:
+      requestBody: {content: {application/json: {schema: {type: object, required: [endpoint, keys, lang]}}}}
+      responses: {'204': {description: Activado}, default: {$ref: '#/components/responses/Error'}}
+    delete: {responses: {'204': {description: Quitado}, default: {$ref: '#/components/responses/Error'}}}
+  /api/me/push/test:
+    post: {responses: {'204': {description: Enviado}, default: {$ref: '#/components/responses/Error'}}}
   /api/users/{id}/totp:
     parameters: [{$ref: '#/components/parameters/id'}]
     delete: {responses: {'204': {description: Quitada}, default: {$ref: '#/components/responses/Error'}}}

@@ -33,6 +33,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/netguard"
+	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -207,11 +208,12 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	manager := games.manager
-	jobs, err := newJobs(ctx, c, cfg.Log, manager)
+	notices := push.New(push.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log, Name: manager.Name, Allowed: api.NoticeAllowed(c.auth)})
+	jobs, err := newJobs(ctx, c, cfg.Log, manager, notices)
 	if err != nil {
 		return err
 	}
-	access, err := api.NewAccess(ctx, games.gate, manager, tunnel.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log})
+	access, err := api.NewAccess(ctx, games.gate, manager, notices, tunnel.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log})
 	if err != nil {
 		return err
 	}
@@ -233,7 +235,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
-		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
+		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates: &update.Checker{Updater: update.New(cfg.Version)},
 		OnSetup: func() {
@@ -292,6 +294,7 @@ func Run(ctx context.Context, cfg Config) error {
 	access.Tunnel.Stop()
 	manager.Shutdown(down)
 	games.gate.Shutdown(down)
+	notices.Shutdown()
 	stopLive()
 	drain, cancelDrain := context.WithTimeout(context.Background(), httpDrain)
 	defer cancelDrain()
@@ -339,12 +342,12 @@ type jobs struct {
 	restarts  *restart.Service
 }
 
-func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager) (*jobs, error) {
+func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager, notices *push.Service) (*jobs, error) {
 	audit := func(user, action, target, detail string, err error) {
 		api.Audit(c.store, log, "", user, action, target, detail, err)
 	}
 	tasks := task.NewRunner(log, manager.PublishTask)
-	backups, err := backup.New(backup.Options{Store: c.store, Manager: manager, Tasks: tasks, Log: log, Dir: filepath.Join(c.dir, "backups"), Audit: audit})
+	backups, err := backup.New(backup.Options{Store: c.store, Manager: manager, Tasks: tasks, Log: log, Dir: filepath.Join(c.dir, "backups"), Audit: audit, Failed: notices.BackupFailed})
 	if err != nil {
 		return nil, err
 	}
@@ -354,7 +357,10 @@ func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.M
 	if err := engine.Load(ctx); err != nil {
 		return nil, err
 	}
-	manager.Observe(engine.Handle)
+	manager.Observe(func(e instance.Event) {
+		engine.Handle(e)
+		notices.Observe(e)
+	})
 	return &jobs{tasks, backups, engine, live.Restarts}, nil
 }
 
