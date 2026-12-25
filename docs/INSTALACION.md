@@ -76,6 +76,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Inicio    # además, ini
 Otras opciones: `-Version 0.1.0`, `-Destino C:\ruta`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
 administrador). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
 (añade `-BorrarDatos` si también quieres borrar tus datos; pregunta antes).
+También descarga y comprueba los scripts de apoyo; solo usa los que están junto a `install.ps1` si ejecutas una copia del repositorio con `-Local` (o con `-Binario`).
 
 ### Versión portable (Windows)
 
