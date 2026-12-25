@@ -13,12 +13,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 )
@@ -243,13 +245,19 @@ func TestModpackCreatesInstance(t *testing.T) {
 		t.Errorf("crear instancias es de administradores: %d", r.status)
 	}
 	var pack packView
-	r := adm.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil))
+	r := adm.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(map[string]string{
+		"overrides/mods/freecam.jar": string(zipped(t, map[string]string{"fabric.mod.json": `{"id":"freecam","name":"Freecam","version":"1","environment":"client"}`})),
+	}))
 	if r.status != 201 {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	r.into(t, &pack)
 	if pack.Software != "fabric" || pack.Loader != "0.20.1" || len(pack.Scripts) != 1 || pack.Scripts[0].Path != "start.sh" || pack.RecommendedRAM == 0 {
 		t.Errorf("%+v", pack)
+	}
+	if pack.ServerPack || pack.ClientOnly != 1 || len(pack.Mods) != 2 || pack.Mods[1].Group != content.UnknownSide ||
+		!reflect.DeepEqual(pack.Mods[0], packModView{Name: "Freecam", File: "freecam.jar", Group: content.ClientSide, Why: content.WhyFile}) {
+		t.Errorf("%+v", pack.Mods)
 	}
 	for body, field := range map[string]string{
 		`{"token":"` + pack.Token + `"}`:                                                         "variables.eula_accepted",
@@ -289,6 +297,16 @@ func TestModpackCreatesInstance(t *testing.T) {
 	}
 	if !strings.Contains(adm.want(200, "GET", "/api/audit?limit=100", "").body, "modpack.install") {
 		t.Error("falta en la auditoría")
+	}
+	var list struct {
+		LeftOut []content.LeftOut `json:"left_out"`
+	}
+	adm.want(200, "GET", "/api/instances/"+out.Instance.ID+"/content?updates=false", "").into(t, &list)
+	if len(list.LeftOut) != 1 || list.LeftOut[0].File != "freecam.jar" || list.LeftOut[0].Why != content.WhyFile {
+		t.Errorf("%+v", list)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mods/freecam.jar")); err == nil {
+		t.Error("un mod de cliente no se instala")
 	}
 }
 

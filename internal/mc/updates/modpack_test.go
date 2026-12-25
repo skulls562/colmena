@@ -37,10 +37,11 @@ func TestModpackOnTop(t *testing.T) {
 		return p.Token
 	}
 	uno := string(lab.Jar(t, "fabric", "uno", "1", ""))
-	token := receive(pack(t, "2.0", "fabric-loader", map[string]string{"overrides/mods/uno.jar": uno, "overrides/config/uno.txt": "del pack", "overrides/start.sh": "#!/bin/sh\n"}))
+	token := receive(pack(t, "2.0", "fabric-loader", map[string]string{"overrides/mods/uno.jar": uno, "overrides/config/uno.txt": "del pack", "overrides/start.sh": "#!/bin/sh\n",
+		"overrides/mods/cliente.jar": string(lab.Zip(t, map[string]string{"fabric.mod.json": `{"id":"cliente","version":"1","environment":"client"}`}))}))
 	r := Request{Kind: Modpack, Token: token}
 	p := b.preview(r)
-	if p.Token != token || !strings.Contains(risks(p), "mods_replaced:confirm") || p.Title != "Instalar Mi pack 2.0" || len(p.Notes) == 0 {
+	if p.Token != token || !strings.Contains(risks(p), "mods_replaced:confirm") || !strings.Contains(risks(p), "client_left_out:info") || p.Title != "Instalar Mi pack 2.0" || len(p.Notes) == 0 {
 		t.Fatalf("%+v", p)
 	}
 	accept := RunOptions{}

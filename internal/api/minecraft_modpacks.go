@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -75,6 +76,16 @@ func (s *Server) searchModpacks(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// packModView es un mod de un pack y de qué lado es; los del grupo client no se instalan.
+type packModView struct {
+	Name  string        `json:"name"`
+	File  string        `json:"file"`
+	Group content.Group `json:"group"`
+	// Why es por qué se toma por solo de cliente o por qué se queda aunque lo parezca, y By, quién lo necesita.
+	Why string   `json:"why,omitempty"`
+	By  []string `json:"by,omitempty"`
+}
+
 type packView struct {
 	Token      string               `json:"token"`
 	Format     string               `json:"format"`
@@ -90,6 +101,9 @@ type packView struct {
 	Ignored    []string             `json:"ignored"`
 	Manual     []content.ManualFile `json:"manual"`
 	Warnings   []string             `json:"warnings"`
+	Mods       []packModView        `json:"mods"`
+	// ServerPack indica que se instala el paquete para servidores que publica su autor.
+	ServerPack bool `json:"server_pack"`
 	// RecommendedRAM es la memoria sugerida en este equipo.
 	RecommendedRAM int `json:"recommended_ram_mb"`
 	// Confirm es el sello del pack: devolverlo al instalar comprueba que es el mismo que se vio.
@@ -97,8 +111,12 @@ type packView struct {
 }
 
 func viewPack(p modpack.Preview) packView {
+	mods := make([]packModView, len(p.Mods))
+	for i, m := range p.Mods {
+		mods[i] = packModView{m.Name, path.Base(m.File), m.Group, m.Why, m.By}
+	}
 	return packView{
-		p.Token, p.Format, p.Name, p.Version, p.Software, p.MCVersion, p.Loader, p.Files, p.Size, p.ClientOnly, p.Scripts, p.Ignored, p.Manual, p.Warnings,
+		p.Token, p.Format, p.Name, p.Version, p.Software, p.MCVersion, p.Loader, p.Files, p.Size, p.ClientOnly, p.Scripts, p.Ignored, p.Manual, p.Warnings, mods, p.ServerPack,
 		java.Suggest(true, isolate.TotalRAMMB()), p.Seal,
 	}
 }

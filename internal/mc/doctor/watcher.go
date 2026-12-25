@@ -33,6 +33,8 @@ type watcher struct {
 	// Solo los toca la goroutine de run.
 	lastTS      int64
 	seenReports map[string]bool
+	// loading es el mod que se estaba cargando, si lo último fue un error suyo.
+	loading string
 	// quietUntil es hasta cuándo no se apuntan errores sin regla: justo después de uno que sí se conoce
 	// vienen sus volcados y trazas, que son lo mismo y no deben llenar la lista.
 	quietUntil time.Time
@@ -156,11 +158,15 @@ func (w *watcher) onLine(l console.Line) {
 
 // feed aplica las reglas a una línea y anota el incidente que corresponda.
 func (w *watcher) feed(l Line, at time.Time, source string) {
+	w.loading = loadingMod(l, w.loading)
 	for i := range rules {
 		r := &rules[i]
 		vars, ok := r.match(l)
 		if !ok {
 			continue
+		}
+		if r.id == "client_mod" && w.loading != "" {
+			vars["who"] = ": " + w.loading
 		}
 		key := r.id
 		if r.keyVar != "" {

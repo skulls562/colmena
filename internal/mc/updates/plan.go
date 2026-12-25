@@ -362,6 +362,16 @@ func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have ser
 			Detail: "Se quitan todos los que hay, también los que añadiste tú; el modpack pone los suyos. Si alguno te hace falta, vuelve a instalarlo después. Lo que hubieran puesto en el mundo puede desaparecer."})
 	}
 	p.Risks = append(p.Risks, Risk{ID: "config_replaced", Level: Info, Title: "La configuración del modpack manda", Detail: "Los archivos de configuración que traiga reemplazan a los tuyos del mismo nombre."})
+	if look.ClientOnly > 0 {
+		names := []string{}
+		for _, m := range look.Mods {
+			if m.Group == content.ClientSide {
+				names = append(names, m.Name)
+			}
+		}
+		p.Risks = append(p.Risks, Risk{ID: "client_left_out", Level: Info, Title: "Los mods que son solo de cliente no se instalan", Items: names,
+			Detail: "En un servidor no hacen nada o lo hacen caer. Al descargar los demás puede aparecer alguno más; la lista final queda en Contenido → Revisión."})
+	}
 	p.Notes = append(p.Notes, look.Warnings...)
 	if len(look.Scripts) > 0 {
 		p.Notes = append(p.Notes, "Trae programas o guiones: no se instalan.")

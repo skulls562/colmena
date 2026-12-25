@@ -435,6 +435,32 @@ func TestRulesRecognizeKnownLines(t *testing.T) {
 	}
 }
 
+// El mod que se estaba cargando sale justo antes de la traza; si no sale, no se inventa.
+func TestClientModIsNamed(t *testing.T) {
+	const cause = "Caused by: java.lang.RuntimeException: Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER"
+	const plain = "Hay un mod que solo sirve para el cliente"
+	forge := "[25dic.2026 10:00:00.123] [modloading-worker-0/ERROR] [net.minecraftforge.fml.javafmlmod.FMLModContainer/LOADING]: Failed to create mod instance. ModID: freecam, class net.xolt.freecam.forge.FreecamForge"
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"Forge":     {[]string{forge, "java.lang.ExceptionInInitializerError: null", "\tat java.lang.Class.forName0(Native Method) ~[?:?] {}", cause}, plain + ": freecam"},
+		"Fabric":    {[]string{"java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'zoomify' at 'dev.isxander.zoomify.Zoomify'!", "Caused by: java.lang.NoClassDefFoundError: net/minecraft/client/Minecraft"}, plain + ": zoomify"},
+		"sin decir": {[]string{cause}, plain},
+		"otra cosa": {[]string{forge, "[10:00:01] [main/INFO]: Loading 3 mods", cause}, plain},
+		"inventado": {[]string{"[10:00:00 INFO]: Failed to create mod instance. ModID: bueno, class x", cause}, plain},
+	} {
+		w, inst := direct(t)
+		for _, l := range c.lines {
+			w.ingest(inst, l)
+		}
+		i := slices.IndexFunc(w.snapshot(), func(i Incident) bool { return i.Rule == "client_mod" })
+		if i < 0 || w.snapshot()[i].Title != c.want {
+			t.Errorf("%s: %+v; quería %q", name, w.snapshot(), c.want)
+		}
+	}
+}
+
 // Lo que un jugador puede hacer aparecer en la consola nunca debe crear un incidente.
 func TestPlayerTextNeverRaisesIncidents(t *testing.T) {
 	forged := []string{

@@ -252,7 +252,11 @@ func (s *Server) listContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"items": viewItems(items), "undo": undo, "offline": offline})
+	left := []content.LeftOut{}
+	if pack := content.PackOf(inst.Dir()); pack != nil {
+		left = append(left, pack.LeftOut...)
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"items": viewItems(items), "undo": undo, "offline": offline, "left_out": left})
 	return nil
 }
 

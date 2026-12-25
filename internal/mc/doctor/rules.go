@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/skulls562/colmena/internal/console"
 )
 
 // Severity es la gravedad de un incidente.
@@ -49,6 +51,25 @@ const trace = `(?:Caused by: )?(?:Exception in thread "[^"]{1,80}" )?(?:` + clas
 
 // className es un nombre de clase de Java con su paquete, como java.io.IOException.
 const className = `(?:[A-Za-z_$][\w$]*\.){1,8}[A-Za-z_$][\w$]*`
+
+// loading son las líneas que dicen qué mod se estaba cargando al fallar, justo antes de la traza.
+var loading = rx(`^Failed to (?:create mod instance|register automatic subscribers)\. ModID: (?P<mod>[a-z][\w-]{1,63}),` +
+	`|^` + trace + `Could not execute entrypoint stage '[\w:-]{1,40}' due to errors, provided by '(?P<mod2>[a-z][\w-]{1,63})'`)
+
+// loadingMod es el mod que se estaba cargando después de esta línea; last, el de antes. Una línea con
+// cabecera empieza otra cosa.
+func loadingMod(l Line, last string) string {
+	if l.Framed && l.Level != console.LevelError {
+		return ""
+	}
+	if m := loading.FindStringSubmatch(l.Body); m != nil {
+		return m[1] + m[2]
+	}
+	if l.Framed {
+		return ""
+	}
+	return last
+}
 
 func rx(pattern string) *regexp.Regexp { return regexp.MustCompile(pattern) }
 
@@ -114,9 +135,9 @@ var rules = []rule{
 		re: rx(`^` + trace + `(?:java\.lang\.)?(?:NoClassDefFoundError|ClassNotFoundException): net[/.]minecraft[/.]client[/.](?P<class>[\w/.$]{1,120})` +
 			`|^` + trace + `Attempted to load class net/minecraft/client/[\w/$]{1,120} for invalid dist DEDICATED_SERVER` +
 			`|^` + trace + `Cannot load class net\.minecraft\.client\.[\w.$]{1,120} in environment type SERVER`),
-		title:  "Hay un mod que solo sirve para el cliente",
+		title:  "Hay un mod que solo sirve para el cliente{who}",
 		detail: "Un mod intenta usar partes del juego que solo existen en el ordenador de quien juega (net/minecraft/client). En un servidor no se puede cargar.",
-		hint:   "Quita de la carpeta de mods el que sea solo para clientes (mapas, minimapas, gráficos, interfaz). La auditoría de mods señala los que lo son."},
+		hint:   "Quítalo: suele ser de mapas, gráficos o interfaz. En Contenido → Revisión salen los que son solo para clientes, y ahí mismo se quitan."},
 	{id: "plugin_api", sev: Bad, where: either, levels: errorOnly,
 		re:     rx(`^(?:` + className + `: )?Unsupported API version (?P<api>\d+(?:\.\d+){1,2})`),
 		title:  "Un plugin es de otra versión de Minecraft",
