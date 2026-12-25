@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -380,5 +382,36 @@ func TestWorldRoutesAreOnlyForMinecraft(t *testing.T) {
 		if got := c.do(r[0], base+r[1], r[2]); got.status != http.StatusNotFound {
 			t.Errorf("%s %s: %d %s", r[0], r[1], got.status, got.body)
 		}
+	}
+}
+
+func TestWorldBadJunctionDoesNotBreakAPI(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.minecraft()
+	base := "/api/instances/" + id + "/minecraft/worlds"
+	dir := h.plant(id, map[string]string{
+		"world/level.dat": levelDat("26.3"),
+		"otro/level.dat":  levelDat("26.3"),
+		"otro/region/a":   "hola",
+	})
+	outside := t.TempDir()
+	target := filepath.Join(dir, "world", "datapacks")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", target, outside).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	} else if err := os.Symlink(outside, target); err != nil {
+		t.Fatal(err)
+	}
+
+	var list worldsView
+	adm.want(200, "GET", base, "").into(t, &list)
+	if len(list.Worlds) != 2 || list.Worlds[0].Problem == "" || list.Worlds[1].Problem != "" {
+		t.Fatalf("esperaba 2 mundos (world dañado y otro sano), obtuve %+v", list.Worlds)
+	}
+	adm.want(200, "POST", base+"/reset", `{"name":"otro"}`)
+	if exists(dir, "otro/region/a") {
+		t.Error("no se reinició el otro mundo sano")
 	}
 }

@@ -77,6 +77,8 @@ type World struct {
 	Folders    []string
 	Dimensions []Dimension
 	Datapacks  []Datapack
+	// Problem explica por qué este mundo no se pudo leer del todo; vacío si está bien.
+	Problem string
 }
 
 // Listing es lo que hay en una instancia.
@@ -131,7 +133,10 @@ func (s *Service) List(ctx context.Context, root *os.Root, wanted string) (Listi
 		}
 		w, err := s.describe(ctx, root, name)
 		if err != nil {
-			return Listing{}, files.Explain(err)
+			if ctx.Err() != nil {
+				return Listing{}, ctx.Err()
+			}
+			w.Problem = fault.Text(files.Explain(err))
 		}
 		w.Active = valid && name == active
 		out.Worlds = append(out.Worlds, w)
@@ -240,7 +245,10 @@ func parts(root *os.Root, name string) []string {
 }
 
 func (s *Service) describe(ctx context.Context, root *os.Root, name string) (World, error) {
-	w := World{Name: name, Folders: parts(root, name)}
+	w := World{Name: name, Folders: parts(root, name), Dimensions: []Dimension{}, Datapacks: []Datapack{}}
+	if info, err := root.Lstat(name); err == nil && !info.IsDir() {
+		return w, fault.Invalid("path", "la carpeta del mundo es un enlace o un archivo, no una carpeta")
+	}
 	level := path.Join(name, levelFile)
 	if w.Exists = begun(root, name); w.Exists {
 		if info, err := root.Lstat(level); err == nil {
@@ -258,11 +266,15 @@ func (s *Service) describe(ctx context.Context, root *os.Root, name string) (Wor
 	}
 	u, err := s.measure(ctx, root, name, w.Folders, fmt.Sprint(w.ModifiedAt.UnixMilli(), w.Folders))
 	if err != nil {
-		return World{}, err
+		return w, err
 	}
 	w.Size, w.Dimensions = u.total, u.dimensions
-	w.Datapacks, err = datapacks(ctx, root, name, enabled, disabled)
-	return w, err
+	packs, err := datapacks(ctx, root, name, enabled, disabled)
+	if err != nil {
+		return w, err
+	}
+	w.Datapacks = packs
+	return w, nil
 }
 
 // level es lo que interesa de un level.dat.

@@ -83,13 +83,15 @@ type savedWorldView struct {
 	// Datapacks son los nombres y Packs, sus detalles.
 	Datapacks []string       `json:"datapacks"`
 	Packs     []datapackView `json:"packs"`
+	// Problem explica por qué no se pudo leer el mundo del todo; falta si está bien.
+	Problem string `json:"problem,omitempty"`
 }
 
 func viewDatapack(p worlds.Datapack) datapackView { return datapackView(p) }
 
 func viewWorld(w worlds.World) savedWorldView {
 	v := savedWorldView{Name: w.Name, Active: w.Active, Exists: w.Exists, Size: w.Size, Seed: w.Seed, MCVersion: w.MCVersion,
-		Folders: append([]string{}, w.Folders...), Dimensions: []dimensionView{}, Datapacks: []string{}, Packs: []datapackView{}}
+		Folders: append([]string{}, w.Folders...), Dimensions: []dimensionView{}, Datapacks: []string{}, Packs: []datapackView{}, Problem: w.Problem}
 	if !w.ModifiedAt.IsZero() {
 		v.ModifiedAt = &w.ModifiedAt
 	}

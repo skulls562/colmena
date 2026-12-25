@@ -3,7 +3,6 @@ package worlds
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -44,6 +43,9 @@ func (s *Service) Check(ctx context.Context, root *os.Root, wanted string, r Res
 		if err := s.checkSeed(root, wanted, *r.Seed); err != nil {
 			return err
 		}
+	}
+	if w.Problem != "" {
+		return fault.Conflict("ese mundo está dañado y no se puede reiniciar automáticamente: %s", w.Problem)
 	}
 	if !w.Exists {
 		return fault.Conflict("ese mundo todavía no se ha creado: se generará al encender el servidor")
@@ -109,50 +111,69 @@ func (s *Service) Reset(ctx context.Context, root *os.Root, wanted string, r Res
 	if err != nil {
 		return err
 	}
-	defer remove() // aquí se borra de verdad; lo que quede si falla se borra al abrir Colmena
-	defer s.forget(root)
 	m := &mover{root: root}
+	defer func() {
+		if !m.stuck {
+			remove() // solo se borra si el cambio terminó o se pudo deshacer
+		}
+	}()
+	defer s.forget(root)
 	for i, name := range gone {
-		if err := m.move(name, path.Join(tmp, strconv.Itoa(i))); err != nil {
+		if err := m.move(name, path.Join(tmp, "viejo-"+strconv.Itoa(i))); err != nil {
 			return m.undo(err)
 		}
 	}
-	if r.Dimension == "" && !r.DropDatapacks && isDir(root, path.Join(tmp, "0", packsDir)) {
+	if r.Dimension == "" && !r.DropDatapacks && isDir(root, path.Join(tmp, "viejo-0", packsDir)) {
 		if err := root.Mkdir(r.World, dirPerm); err != nil {
 			return m.undo(err)
 		}
-		if err := m.move(path.Join(tmp, "0", packsDir), path.Join(r.World, packsDir)); err != nil {
+		if err := m.move(path.Join(tmp, "viejo-0", packsDir), path.Join(r.World, packsDir)); err != nil {
 			return m.undo(errors.Join(err, root.Remove(r.World)))
 		}
 	}
 	return nil
 }
 
+// renameFn se cambia solo en pruebas para simular bloqueos y fallos al deshacer.
+var renameFn = func(root *os.Root, from, to string) error { return root.Rename(from, to) }
+
 // mover cambia carpetas de sitio y sabe volver atrás: o se mueven todas o ninguna.
 type mover struct {
-	root *os.Root
-	done [][2]string
+	root  *os.Root
+	done  [][2]string
+	stuck bool
+	wait  time.Duration
 }
 
-// move insiste un poco: en Windows un antivirus puede tener un archivo abierto un instante.
-func (m *mover) move(from, to string) error {
-	for deadline := time.Now().Add(renameWait); ; time.Sleep(100 * time.Millisecond) {
-		err := m.root.Rename(from, to)
-		if err == nil {
-			m.done = append(m.done, [2]string{from, to})
-			return nil
-		}
-		if errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
+// rename insiste un poco: en Windows un antivirus puede tener un archivo abierto un instante.
+func (m *mover) rename(from, to string) error {
+	wait := m.wait
+	if wait == 0 {
+		wait = renameWait
+	}
+	for deadline := time.Now().Add(wait); ; time.Sleep(100 * time.Millisecond) {
+		err := renameFn(m.root, from, to)
+		if err == nil || errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
 			return err
 		}
 	}
 }
 
-// undo deshace lo movido y devuelve la causa, que se puede enseñar.
+func (m *mover) move(from, to string) error {
+	if err := m.rename(from, to); err != nil {
+		return err
+	}
+	m.done = append(m.done, [2]string{from, to})
+	return nil
+}
+
+// undo deshace lo movido y devuelve la causa, que se puede enseñar. Si falla al deshacer,
+// marca stuck para no borrar el temporal con el mundo apartado y avisa de restaurar la copia.
 func (m *mover) undo(cause error) error {
 	for i := len(m.done) - 1; i >= 0; i-- {
-		if err := m.root.Rename(m.done[i][1], m.done[i][0]); err != nil {
-			return fmt.Errorf("el cambio falló (%w) y no se pudo deshacer: restaura la copia de seguridad que se acaba de hacer: %w", cause, err)
+		if err := m.rename(m.done[i][1], m.done[i][0]); err != nil {
+			m.stuck = true
+			return fault.Conflict("el cambio falló (%s) y no se pudo deshacer: restaura la copia de seguridad que se acaba de hacer", fault.Text(files.Explain(cause)))
 		}
 	}
 	return files.Explain(cause)

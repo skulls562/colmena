@@ -57,6 +57,9 @@ var packName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}\.zip$`)
 func datapacks(ctx context.Context, root *os.Root, world string, enabled, disabled []string) ([]Datapack, error) {
 	out := []Datapack{}
 	dir := path.Join(world, packsDir)
+	if info, err := root.Lstat(dir); err == nil && !info.IsDir() {
+		return nil, fault.Invalid("path", "la carpeta de paquetes de datos no es una carpeta válida")
+	}
 	items, err := archive.ReadDir(root, dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return out, nil

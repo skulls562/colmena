@@ -415,3 +415,29 @@ func TestExactlyPadsShortFiles(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+func TestRecoverPreservesViejoDirs(t *testing.T) {
+	_, dir := folder(t)
+	write := func(rel, body string) {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		must(t, os.MkdirAll(filepath.Dir(full), 0o750))
+		must(t, os.WriteFile(full, []byte(body), 0o640))
+	}
+	write(".colmena/tmp/trabajo1/viejo-world/level.dat", "importante")
+	write(".colmena/tmp/viejo-suelto/level.dat", "suelto")
+	write(".colmena/tmp/trabajo2/basura.tmp", "x")
+	write(".colmena/tmp/archivo-suelto", "x")
+
+	must(t, Recover(dir))
+
+	for _, kept := range []string{".colmena/tmp/trabajo1/viejo-world/level.dat", ".colmena/tmp/viejo-suelto/level.dat"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(kept))); err != nil {
+			t.Errorf("Recover borró %s: %v", kept, err)
+		}
+	}
+	for _, gone := range []string{".colmena/tmp/trabajo2", ".colmena/tmp/archivo-suelto"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(gone))); err == nil {
+			t.Errorf("Recover no limpió %s", gone)
+		}
+	}
+}

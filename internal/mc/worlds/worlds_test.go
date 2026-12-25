@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
@@ -821,5 +822,157 @@ func TestUpperCaseDimensionSuffixes(t *testing.T) {
 	})
 	if name, _, err := other.upload(data, Target{Name: "nuevo"}); err != nil || name != "nuevo" {
 		t.Errorf("upload con sufijos en mayúsculas: %q %v", name, err)
+	}
+}
+
+// ---- seguridad y casos límite (4-6) ----
+
+func TestBadJunctionDoesNotBreakListOrOtherResets(t *testing.T) {
+	lvl := levelDat("1.21.11")
+	outside := t.TempDir()
+
+	// Caso 1: una unión mala dentro de un mundo (datapacks apuntando fuera).
+	f := setup(t, map[string]string{
+		"world/level.dat": lvl,
+		"otro/level.dat":  lvl,
+	})
+	makeLink(t, outside, filepath.Join(f.dir, "world", "datapacks"))
+
+	l, err := f.s.List(ctx, f.root, "")
+	if err != nil {
+		t.Fatalf("una unión mala rompió List: %v", err)
+	}
+	if names(l) != "world otro" {
+		t.Fatalf("esperaba ambos mundos, obtuve %q", names(l))
+	}
+	if l.Worlds[0].Problem == "" || l.Worlds[1].Problem != "" {
+		t.Fatalf("esperaba world dañado y otro sano: %+v", l.Worlds)
+	}
+	wantKind(t, f.s.Reset(ctx, f.root, "", Reset{World: "world"}), fault.KindConflict, "dañado")
+	if err := f.s.Reset(ctx, f.root, "", Reset{World: "otro"}); err != nil {
+		t.Fatalf("una unión mala en otro mundo rompió Reset: %v", err)
+	}
+
+	// Caso 2: la propia carpeta del mundo activo es una unión hacia fuera.
+	f2 := setup(t, map[string]string{
+		"server.properties": "level-name=roto\n",
+		"otro/level.dat":    lvl,
+	})
+	makeLink(t, outside, filepath.Join(f2.dir, "roto"))
+	l2, err := f2.s.List(ctx, f2.root, "")
+	if err != nil {
+		t.Fatalf("un mundo activo con unión mala rompió List: %v", err)
+	}
+	if names(l2) != "roto otro" {
+		t.Fatalf("esperaba roto y otro, obtuve %q", names(l2))
+	}
+	if l2.Worlds[0].Problem == "" || l2.Worlds[1].Problem != "" {
+		t.Fatalf("esperaba roto dañado y otro sano: %+v", l2.Worlds)
+	}
+	if err := f2.s.Reset(ctx, f2.root, "", Reset{World: "otro"}); err != nil {
+		t.Fatalf("Reset de otro mundo falló: %v", err)
+	}
+}
+
+func TestUploadDoesNotSilentlyDeleteDatapacksOfUncreatedWorld(t *testing.T) {
+	f := setup(t, map[string]string{"world/datapacks/p.zip": "paquete"})
+	data := zipOf(t, map[string]string{"level.dat": levelDat("1.21.11"), "region/a": "1"})
+
+	_, _, err := f.upload(data, Target{})
+	var e *fault.Error
+	if !errors.As(err, &e) || e.Kind != fault.KindConflict || e.Field != "replace" {
+		t.Fatalf("esperaba conflicto con field=replace para no perder datapacks; obtuve %v", err)
+	}
+	if got, rerr := os.ReadFile(filepath.Join(f.dir, "world", "datapacks", "p.zip")); rerr != nil || string(got) != "paquete" {
+		t.Fatalf("se perdieron los datapacks sin replace: %q %v", got, rerr)
+	}
+	if _, _, err := f.upload(data, Target{Replace: true}); err != nil {
+		t.Fatalf("con replace=true debía sustituir: %v", err)
+	}
+	f.clean()
+
+	// Con datapacks vacío no hay nada que perder: sube sin replace.
+	f2 := setup(t, nil)
+	must(t, os.MkdirAll(filepath.Join(f2.dir, "world", "datapacks"), 0o750))
+	if _, _, err := f2.upload(data, Target{}); err != nil {
+		t.Fatalf("carpeta datapacks vacía no debería bloquear la subida: %v", err)
+	}
+	f2.clean()
+}
+
+func TestUndoFailureReturnsFault(t *testing.T) {
+	f := setup(t, oldPaper())
+	m := &mover{root: f.root, wait: 250 * time.Millisecond}
+	must(t, m.move("world", "aparte"))
+	must(t, m.root.Rename("aparte", "perdido"))
+	err := m.undo(errors.New("fallo"))
+	wantKind(t, err, fault.KindConflict, "restaura la copia")
+	if !m.stuck {
+		t.Error("m.stuck debía ser true al fallar undo")
+	}
+
+	// undo reintenta si el primer Rename falla temporalmente (p. ej. antivirus en Windows).
+	f2 := setup(t, oldPaper())
+	before := f2.tree()
+	orig := renameFn
+	t.Cleanup(func() { renameFn = orig })
+	attempts := 0
+	renameFn = func(root *os.Root, from, to string) error {
+		if from == "aparte" && to == "world" {
+			attempts++
+			if attempts == 1 {
+				return errors.New("ocupado un instante")
+			}
+		}
+		return orig(root, from, to)
+	}
+	m2 := &mover{root: f2.root, wait: 500 * time.Millisecond}
+	must(t, m2.move("world", "aparte"))
+	err = m2.undo(fault.Conflict("causa"))
+	if !fault.Is(err, fault.KindConflict) || m2.stuck || attempts < 2 || f2.tree() != before {
+		t.Fatalf("undo debía reintentar y deshacer: err=%v stuck=%v attempts=%d", err, m2.stuck, attempts)
+	}
+	renameFn = orig
+
+	// Si undo falla en Place, Close no borra el temporal con viejo-world y devuelve fault.
+	f3 := setup(t, oldPaper())
+	data := zipOf(t, map[string]string{"level.dat": levelDat("1.21.11"), "region/nuevo": "2"})
+	u := f3.send(data)
+	st, err := u.Open(ctx, "", nil)
+	must(t, err)
+	renameFn = func(root *os.Root, from, to string) error {
+		if strings.HasSuffix(from, "/x") && to == "world" {
+			return fs.ErrNotExist // falla colocar el nuevo mundo
+		}
+		if strings.Contains(from, "viejo-world") && to == "world" {
+			return fs.ErrNotExist // falla la marcha atrás
+		}
+		return orig(root, from, to)
+	}
+	_, err = f3.s.Place(st, Target{Replace: true})
+	renameFn = orig
+	wantKind(t, err, fault.KindConflict, "restaura la copia")
+	u.Close()
+	if _, statErr := os.Stat(filepath.Join(f3.dir, filepath.FromSlash(u.tmp), "viejo-world", "level.dat")); statErr != nil {
+		t.Fatalf("Close borró el temporal con viejo-world tras fallar undo: %v", statErr)
+	}
+
+	// Si undo falla en Reset, no borra el temporal con viejo-0 y devuelve fault.
+	f4 := setup(t, oldPaper())
+	renameFn = func(root *os.Root, from, to string) error {
+		if from == "world_nether" {
+			return fs.ErrNotExist // falla el segundo movimiento
+		}
+		if strings.Contains(from, "viejo-0") && to == "world" {
+			return fs.ErrNotExist // falla la marcha atrás
+		}
+		return orig(root, from, to)
+	}
+	err = f4.s.Reset(ctx, f4.root, "", Reset{World: "world"})
+	renameFn = orig
+	wantKind(t, err, fault.KindConflict, "restaura la copia")
+	matches, globErr := filepath.Glob(filepath.Join(f4.dir, files.Private, "tmp", "*", "viejo-0", "level.dat"))
+	if globErr != nil || len(matches) != 1 {
+		t.Fatalf("Reset borró el temporal con viejo-0 tras fallar undo: %v %v", matches, globErr)
 	}
 }

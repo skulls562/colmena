@@ -39,6 +39,7 @@ type Upload struct {
 	tmp    string
 	remove func()
 	size   int64
+	keep   bool
 }
 
 // Receive empieza un envío. Recibir no toca nada de la instancia, así que no hace falta reservarla.
@@ -55,9 +56,11 @@ func Receive(dir string) (*Upload, error) {
 	return &Upload{root: root, dir: dir, tmp: tmp, remove: remove}, nil
 }
 
-// Close borra lo que no se colocó.
+// Close borra lo que no se colocó, salvo que un fallo al deshacer haya dejado un mundo apartado.
 func (u *Upload) Close() {
-	u.remove()
+	if !u.keep {
+		u.remove()
+	}
 	u.root.Close()
 }
 
@@ -136,6 +139,9 @@ func (s *Service) Resolve(root *os.Root, t Target) (string, error) {
 		if dir != name || !onlyPacks(root, name) {
 			return "", &fault.Error{Kind: fault.KindConflict, Field: "replace", Message: "ya hay un mundo «" + name + "»; confirma que quieres sustituirlo (antes se hace una copia)"}
 		}
+		if hasPacks(root, name) {
+			return "", &fault.Error{Kind: fault.KindConflict, Field: "replace", Message: "el mundo «" + name + "» ya tiene paquetes de datos; confirma que quieres sustituirlo (antes se hace una copia)"}
+		}
 	}
 	if err := checkDeletable(context.Background(), root, existing); err != nil {
 		return "", err
@@ -157,7 +163,13 @@ func foreign(root *os.Root, name string) string {
 // servidor lo cree.
 func onlyPacks(root *os.Root, name string) bool {
 	items, err := archive.ReadDir(root, name)
-	return err == nil && !slices.ContainsFunc(items, func(i fs.FileInfo) bool { return i.Name() != packsDir })
+	return err == nil && !slices.ContainsFunc(items, func(i fs.FileInfo) bool { return i.Name() != packsDir || !i.IsDir() })
+}
+
+// hasPacks indica si la carpeta de paquetes de datos del mundo tiene algo que se perdería al sustituirlo.
+func hasPacks(root *os.Root, name string) bool {
+	items, err := archive.ReadDir(root, path.Join(name, packsDir))
+	return (err == nil && len(items) > 0) || (err != nil && !errors.Is(err, fs.ErrNotExist))
 }
 
 // Staged es un mundo subido, ya extraído y comprobado, a falta de ponerlo en su sitio.
@@ -328,9 +340,16 @@ func (s *Service) Place(st *Staged, t Target) (string, error) {
 		return "", files.Explain(err)
 	}
 	m := &mover{root: root}
+	undo := func(err error) (string, error) {
+		err = m.undo(err)
+		if m.stuck {
+			st.u.keep = true
+		}
+		return "", err
+	}
 	for _, dir := range parts(root, name) {
 		if err := m.move(dir, path.Join(st.u.tmp, "viejo-"+dir)); err != nil {
-			return "", m.undo(err)
+			return undo(err)
 		}
 	}
 	for _, step := range [][2]string{{st.found.main, name}, {st.found.nether, name + netherSuffix}, {st.found.end, name + endSuffix}} {
@@ -338,12 +357,12 @@ func (s *Service) Place(st *Staged, t Target) (string, error) {
 			continue
 		}
 		if err := m.move(path.Join(out, step[0]), step[1]); err != nil {
-			return "", m.undo(err)
+			return undo(err)
 		}
 	}
 	if !t.Keep {
 		if err := activate(root, t.Wanted, name); err != nil {
-			return "", m.undo(err)
+			return undo(err)
 		}
 	}
 	return name, nil

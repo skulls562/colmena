@@ -58,14 +58,61 @@ func (f *Folder) Close() { f.root.Close() }
 // Root da acceso a quien necesita recorrer la carpeta entera, como las copias.
 func (f *Folder) Root() *os.Root { return f.root }
 
-// Recover borra lo que quedó a medias si Colmena se cerró de golpe.
+// Recover borra lo que quedó a medias si Colmena se cerró de golpe, pero respeta los
+// mundos apartados («viejo-*») por si falló una marcha atrás.
 func Recover(dir string) error {
 	f, err := Open(dir)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	return f.root.RemoveAll(tmpDir)
+	items, err := archive.ReadDir(f.root, tmpDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	kept := false
+	var errs []error
+	for _, item := range items {
+		name := item.Name()
+		full := path.Join(tmpDir, name)
+		if strings.HasPrefix(name, "viejo-") {
+			kept = true
+			continue
+		}
+		if item.IsDir() {
+			preserve, err := hasPreserved(f.root, full)
+			if err != nil {
+				kept = true
+				errs = append(errs, err)
+				continue
+			}
+			if preserve {
+				kept = true
+				continue
+			}
+		}
+		if err := f.root.RemoveAll(full); err != nil {
+			kept = true
+			errs = append(errs, err)
+		}
+	}
+	if !kept {
+		if err := f.root.Remove(tmpDir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func hasPreserved(root *os.Root, dir string) (bool, error) {
+	items, err := archive.ReadDir(root, dir)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(items, func(i fs.FileInfo) bool { return strings.HasPrefix(i.Name(), "viejo-") }), nil
 }
 
 // clean valida una ruta que viene de un cliente. "" es la propia carpeta.

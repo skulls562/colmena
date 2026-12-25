@@ -1201,7 +1201,7 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 ```
 - El primero es el que abre el servidor (`active`). `exists: false` es que aún no se ha creado: lo hará al encenderse. `seed` y `mc_version` faltan si no se pueden leer; `modified_at` puede ser `null`.
 - `dimensions[].id`: `overworld`, `nether`, `end` o, las de los mods, `espacio:nombre`. Los tamaños se recuerdan hasta un minuto.
-- `packs[].enabled` falta si el servidor todavía no conoce el paquete, y `problem` explica por qué no lo cargará. `datapacks` son solo los nombres.
+- `packs[].enabled` falta si el servidor todavía no conoce el paquete, y `problem` explica por qué no lo cargará. `datapacks` son solo los nombres. Un mundo con una carpeta o enlace dañado trae también su propio `problem` sin impedir listar ni gestionar los demás.
 
 **Reiniciar y subir** necesitan el servidor **apagado** (`409`), lo reservan mientras dura y hacen antes **una copia de la instancia entera** (`reason: "pre_world"`, sin las exclusiones del usuario); si la
 copia falla no se toca nada. Responden al terminar, que puede tardar minutos: enseña el avance con la tarea (`world.reset` o `world.upload`) y no pongas un plazo corto.

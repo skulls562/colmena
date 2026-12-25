@@ -792,3 +792,16 @@ func TestRetentionCountsEachReasonApart(t *testing.T) {
 		t.Errorf("%d copias", len(list))
 	}
 }
+
+func TestRecoverPreservesViejoWorld(t *testing.T) {
+	f := setup(t, "testgame")
+	f.write(".colmena/tmp/fallido/viejo-world/level.dat", "salvado")
+	f.write(".colmena/tmp/sobra/x", "1")
+	f.Recover(ctx)
+	if got := f.read(".colmena/tmp/fallido/viejo-world/level.dat"); got != "salvado" {
+		t.Errorf("Recover borró el mundo apartado viejo-*: %q", got)
+	}
+	if got := f.read(".colmena/tmp/sobra/x"); got != "(no está)" {
+		t.Errorf("Recover no limpió temporales normales: %q", got)
+	}
+}
