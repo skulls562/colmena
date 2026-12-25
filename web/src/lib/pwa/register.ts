@@ -43,18 +43,23 @@ export function currentEnv(): RegisterEnv {
 	};
 }
 
+/** Registra el worker (o devuelve el que ya está). `null` si no se puede o no se quiere. */
+export async function openWorker(): Promise<ServiceWorkerRegistration | null> {
+	if (!shouldRegister(currentEnv())) return null;
+	try {
+		return await navigator.serviceWorker.register(SW_URL, { scope: '/', updateViaCache: 'none' });
+	} catch {
+		return null; // sin worker la interfaz funciona igual
+	}
+}
+
 /**
  * Registra el worker y llama a `onUpdate` cuando hay una versión nueva esperando (y ya hay otra en uso).
  * Devuelve `null` si no se registró.
  */
 export async function registerWorker(onUpdate: (h: UpdateHandle) => void): Promise<ServiceWorkerRegistration | null> {
-	if (!shouldRegister(currentEnv())) return null;
-	let reg: ServiceWorkerRegistration;
-	try {
-		reg = await navigator.serviceWorker.register(SW_URL, { scope: '/', updateViaCache: 'none' });
-	} catch {
-		return null; // sin worker la interfaz funciona igual
-	}
+	const reg = await openWorker();
+	if (!reg) return null;
 	const announce = (w: ServiceWorker) =>
 		onUpdate({
 			apply() {

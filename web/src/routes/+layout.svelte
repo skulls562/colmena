@@ -18,6 +18,7 @@
 	import Toasts from '#lib/components/Toasts.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
 	import { initLocale, t } from '#lib/i18n/index.ts';
+	import { disablePush, syncPush } from '#lib/pwa/push.ts';
 	import { registerWorker } from '#lib/pwa/register.ts';
 	import { pwaState } from '#lib/pwa/state.svelte.ts';
 	import { can, loadSession, loadTemplates, refreshInstances, session, startPolling, stopPolling } from '#lib/stores.svelte.ts';
@@ -67,7 +68,15 @@
 		} else stopPolling();
 	});
 
+	// Los avisos de este navegador son de quien los activó, no de quien entre después.
+	const userId = $derived(session.status === 'authed' ? session.user?.id : undefined);
+	$effect(() => {
+		if (userId) syncPush(userId);
+	});
+
 	async function logout() {
+		// Sin red no se espera más: el resto lo hace syncPush cuando alguien vuelva a entrar.
+		await Promise.race([disablePush(), new Promise((r) => setTimeout(r, 3000))]);
 		await api.logout().catch(() => {});
 		session.user = null;
 		session.status = 'anon';

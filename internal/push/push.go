@@ -11,6 +11,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -417,8 +418,9 @@ func request(ctx context.Context, t target, key *ecdsa.PrivateKey, m message) (*
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("TTL", strconv.Itoa(int(keepFor.Seconds())))
 	req.Header.Set("Urgency", "high")
-	// Con el teléfono apagado, uno nuevo de lo mismo reemplaza al que esperaba.
-	req.Header.Set("Topic", string(m.Kind)+"-"+m.Instance)
+	// Con el teléfono apagado, uno nuevo de lo mismo reemplaza al que esperaba. Va sin cifrar: que no diga de qué es.
+	topic := sha256.Sum256([]byte(string(m.Kind) + "-" + m.Instance))
+	req.Header.Set("Topic", b64.EncodeToString(topic[:16]))
 	req.Header.Set("User-Agent", "colmena")
 	return req, nil
 }

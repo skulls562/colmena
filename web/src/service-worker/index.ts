@@ -1,10 +1,11 @@
 // Service worker de Colmena (hecho a mano, sin librerías). La lógica de decisión vive en
 // src/lib/pwa/cachePolicy.ts, que se prueba aparte. Nunca guarda /api, WebSocket ni nada con datos del usuario.
-// Notificaciones push: pendiente. Este worker no las necesita ni las pide.
+// También enseña los avisos push; pedir el permiso y activarlos es cosa de src/lib/pwa/push.ts.
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self } from '$app/service-worker';
 import { cacheName, canStoreResponse, decideCache, OFFLINE_PATH, precacheList, staleCaches } from '../lib/pwa/cachePolicy';
+import { readNotice } from '../lib/pwa/notices';
 
 const CACHE = cacheName(version);
 const PRECACHE = precacheList(
@@ -29,6 +30,19 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
 	if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('push', (event) => {
+	const n = readNotice(event.data?.text());
+	// renotify: uno nuevo sobre lo mismo reemplaza al anterior, pero también suena. TypeScript aún no lo conoce.
+	const options = { body: n.body, tag: n.tag, renotify: true, icon: '/icon-192.png', data: n.path };
+	event.waitUntil(self.registration.showNotification(n.title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	// Una ventana nueva y no la que esté abierta: podría tener un archivo a medio editar.
+	event.waitUntil(self.clients.openWindow(event.notification.data));
 });
 
 self.addEventListener('fetch', (event) => {

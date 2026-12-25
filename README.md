@@ -32,7 +32,7 @@ desde una interfaz web. Su primer juego es **Minecraft Java**.
 | **Minecraft Java**: Vanilla, Paper y similares, Fabric, Forge, NeoForge; plugins, mods y modpacks (Modrinth, Hangar, CurseForge con tu clave) | Funciona; Paper y un modpack Forge de CurseForge probados en Ubuntu, con un jugador real en la red de casa |
 | Doctor de errores, jugadores y acciones del servidor, portería (aprobar quién entra) | Funciona; portería probada en Ubuntu desde otro equipo |
 | Mundos (subir, bajar, reiniciar por dimensión), reinicio con aviso, actualizaciones seguras con vuelta atrás, copia de pruebas, recetas, TPS y rendimiento (spark) | Funciona en pruebas locales y a mano |
-| Interfaz en **español e inglés**; app instalable en el móvil (PWA, vista «Hoy»; en iPhone requiere HTTPS) | Funciona; **sin probar en un iPhone real** |
+| Interfaz en **español e inglés**; app instalable en el móvil (PWA, vista «Hoy») con avisos; los dos piden HTTPS de confianza | Funciona; avisos probados en Edge de escritorio; **sin probar en un iPhone ni un Android reales** |
 | Asistente de IA (opcional, apagado de fábrica) | Funciona; probado con un Ollama local, sin uso real prolongado |
 | Abrir el servidor a amigos por internet (IP pública + portería, Playit.gg, Tailscale/ZeroTier) | **Sin probar por internet** |
 | Relay propio (`colmena-relay`, avanzado y opcional) | Escrito y probado con pruebas; **sin probar en un VPS** |

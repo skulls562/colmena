@@ -116,6 +116,9 @@ describe('rutas nuevas del cliente', () => {
 		expect(await h.api.totpRecovery({ password: 'p', code: 'c' })).toEqual(['a-b']);
 		await h.api.totpDisable({ password: 'p', code: 'c' });
 		await h.api.changePassword({ password: 'a', new_password: 'b' });
+		await h.api.putPush({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'p', auth: 'a' }, lang: 'es' });
+		await h.api.testPush('https://fcm.googleapis.com/x');
+		await h.api.deletePush('https://fcm.googleapis.com/x');
 		await h.api.resetUserTotp('u1', { admin_password: 'p' });
 		await h.api.audit(250);
 		await h.api.getSecurity();
@@ -131,6 +134,9 @@ describe('rutas nuevas del cliente', () => {
 			'POST /api/me/totp/recovery-codes',
 			'POST /api/me/totp/disable',
 			'POST /api/me/password',
+			'PUT /api/me/push',
+			'POST /api/me/push/test',
+			'DELETE /api/me/push',
 			'DELETE /api/users/u1/totp',
 			'GET /api/audit?limit=250',
 			'GET /api/settings/security',

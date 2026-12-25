@@ -259,8 +259,8 @@ En Linux con el servicio, `COLMENA_ARGS=--https` en `/etc/default/colmena` y `su
   un nombre. Para que no pase lo segundo, fija la IP del equipo en tu router. Los archivos son `colmena-https.crt` y
   `colmena-https.key`; bórralos con Colmena cerrada para empezar de nuevo.
 - **Para entrar por un nombre** y no por la IP, añade `--public-url https://mi-equipo.local:8420`. Sin él responde `bad_host`.
-- **No basta para el iPhone.** Safari deja usar el panel tras aceptar el aviso, pero la app instalable y los avisos push (cuando los
-  haya) piden un certificado de confianza. Usa `tailscale serve`: [Instalar en el iPhone](INSTALAR-IPHONE.md). En Chrome tampoco se
+- **No basta para el iPhone.** Safari deja usar el panel tras aceptar el aviso, pero la app instalable y los avisos en el
+  teléfono piden un certificado de confianza. Usa `tailscale serve`: [Instalar en el iPhone](INSTALAR-IPHONE.md). En Chrome tampoco se
   instala como app con un certificado autofirmado.
 - **No la expongas a Internet** por tener `--https`: para eso sigue haciendo falta un proxy, una VPN o un túnel.
 
@@ -280,7 +280,7 @@ Colmena.
 ## Usarlo desde el móvil como una app
 
 Con HTTPS (por ejemplo `tailscale serve`) puedes añadir Colmena a la pantalla de inicio del iPhone o de Android y usar la vista
-**Hoy**: [Instalar en el iPhone](INSTALAR-IPHONE.md).
+**Hoy**, y recibir avisos si un servidor se cae, alguien pide entrar o falla una copia: [Instalar en el iPhone](INSTALAR-IPHONE.md).
 
 ## Detrás de un proxy con HTTPS
 

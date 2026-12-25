@@ -63,6 +63,10 @@ Conviene tenerlo claro para no confiarse de más:
   pero el valor vive en la base de datos de Colmena y, si la plantilla lo escribe en un archivo de configuración, también
   en ese archivo. Protege la carpeta de datos como protegerías una contraseña.
 - **Las direcciones de los avisos (webhooks) sí van cifradas**, con una clave derivada de `session.key`: quien se lleve solo `colmena.db` no puede escribir en tu canal de Discord. Las que guardó una versión anterior se cifran al arrancar y sus restos se quitan del archivo; no alcanza a las copias de `colmena.db` que hicieras antes. Si alguna salió de tu equipo, crea otro webhook en Discord y borra el viejo.
+- **Los avisos en el teléfono salen de tu equipo**, solo si alguien los activa. Van cifrados para ese navegador, y firmados con una clave
+  propia de tu Colmena. El servicio que los lleva (Apple, Google, Mozilla o Microsoft) ve la dirección de tu casa, cuándo se mandan y a qué
+  dispositivo, pero no de qué son. Cada uno solo le llega a quien puede ver aquello de lo que avisa en ese momento. Colmena únicamente escribe a esos servicios, nunca a tu red, diga lo que diga el navegador. La clave y las
+  direcciones se guardan cifradas con `session.key`. Un teléfono perdido los sigue recibiendo hasta que cambies tu contraseña.
 - **No se actualiza sola.** El panel solo avisa; instalar es cosa de quien tiene acceso al equipo, con `colmena update`. Falla cerrado: sin clave
   pública dentro del programa, sin firma, con la firma de otra versión, con otra huella o si la nueva no arranca, no cambia nada. Quien
   controle la página de versiones puede esconderte que hay una nueva, pero no colarte otra.
@@ -152,7 +156,7 @@ Lo que esto **no** cubre:
 - Las **copias de seguridad** que mandes a una carpeta elegida por ti: usan los permisos de esa carpeta.
 - Lo que alguien hubiera leído o cambiado **antes** de que se cerrara. Si tuviste los datos a la vista en un PC compartido,
   cambia las contraseñas y, con Colmena parada, borra `session.key`: crea otra y se cierran todas las sesiones. Con ella se
-  cifran la verificación en dos pasos, las claves de CurseForge o del asistente y las direcciones de los avisos (webhooks), así que tendrás que volver a escribirlas,
+  cifran la verificación en dos pasos, las claves de CurseForge o del asistente y las direcciones de los avisos (webhooks), así que tendrás que volver a escribirlas y activar otra vez los avisos en cada teléfono,
   y a quien tuviera la verificación en dos pasos hay que quitársela antes con `colmena init --reset --disable-2fa`.
 
 ## Qué hace y qué no el aislamiento

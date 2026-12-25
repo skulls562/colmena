@@ -101,6 +101,12 @@ export interface TemplateCommand {
 	params: TemplateVariable[];
 }
 
+export interface PushBody {
+	endpoint: string;
+	keys: { p256dh: string; auth: string };
+	lang: 'es' | 'en';
+}
+
 export interface CreateInstanceBody {
 	name: string;
 	template: string;
@@ -408,6 +414,11 @@ export interface Backend extends MinecraftBackend {
 	openConsole(id: string, handlers: ConsoleHandlers): ConsoleConnection;
 
 	/* cuenta */
+	/** Clave con la que este navegador reconoce los avisos de esta Colmena. */
+	pushKey(): Promise<string>;
+	putPush(b: PushBody): Promise<void>;
+	deletePush(endpoint: string): Promise<void>;
+	testPush(endpoint: string): Promise<void>;
 	changePassword(b: { password: string; new_password: string; code?: string }): Promise<void>;
 	totpStart(password: string): Promise<TotpSetup>;
 	totpConfirm(code: string): Promise<string[]>;

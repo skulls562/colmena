@@ -197,7 +197,7 @@ func TestNoticeReachesTheBrowserEncrypted(t *testing.T) {
 		t.Fatalf("%d avisos; %s", len(got), f.logs)
 	}
 	r := got[0].request
-	if r.Method != "POST" || r.URL.String() != phone || r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("Ttl") != "43200" || r.Header.Get("Topic") != "access-abc" {
+	if r.Method != "POST" || r.URL.String() != phone || r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("Ttl") != "43200" || len(r.Header.Get("Topic")) != 22 {
 		t.Errorf("%s %s %v", r.Method, r.URL, r.Header)
 	}
 	key, err := f.vapid(ctx)

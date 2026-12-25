@@ -63,6 +63,7 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 | `schedule` | Tareas programadas por intervalo, reloj (cron) o sucesos del juego, con pasos (encender, parar, copia, comando de lista cerrada, esperar, avisar) y webhooks de aviso. |
 | `task` | Trabajos largos por instancia (copias, descargas, compresiones): uno a la vez por instancia, con avance y cancelación. |
 | `archive`, `safepath`, `glob` | Zip y tar sin confiar en el archivo (rutas, enlaces y tamaños), validación de rutas relativas y exclusiones de copias. |
+| `push` | Avisos a los navegadores (Web Push, sin bibliotecas): cifrado RFC 8291, firma VAPID, a quién le toca cada uno y su ritmo. |
 | `netguard` | Descargas a direcciones que elige un usuario sin poder alcanzar este equipo ni la red local (SSRF). |
 | `update` | Busca versiones nuevas en las releases de GitHub, comprueba la firma minisign de `SHA256SUMS` (con la versión dentro de lo firmado) y la huella, prueba que la nueva arranca y cambia el programa con vuelta atrás. La clave pública es `colmena.pub`. Ver [FIRMA.md](FIRMA.md). |
 | `disk`, `fault`, `testgame` | Espacio libre, errores que se pueden mostrar al usuario y el servidor de juego falso para pruebas. |

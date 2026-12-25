@@ -206,6 +206,10 @@ export function createHttpBackend(
 		metrics: async (id, range: MetricsRange) => fromApiMetrics(await request('GET', `/api/instances/${enc(id)}/metrics?range=${range}`), range),
 		openConsole: (id, handlers) => openSocket(`/api/instances/${enc(id)}/console`, handlers, WS ?? WebSocket),
 
+		pushKey: async () => (await request<{ public_key: string }>('GET', '/api/me/push')).public_key,
+		putPush: (b) => request<void>('PUT', '/api/me/push', b),
+		deletePush: (endpoint) => request<void>('DELETE', '/api/me/push', { endpoint }),
+		testPush: (endpoint) => request<void>('POST', '/api/me/push/test', { endpoint }),
 		changePassword: (b) => request<void>('POST', '/api/me/password', b),
 		totpStart: async (password) => {
 			const r = await request<{ secret?: string; otpauth_url?: string }>('POST', '/api/me/totp', { password });

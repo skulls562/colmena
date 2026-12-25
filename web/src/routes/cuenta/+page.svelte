@@ -1,8 +1,10 @@
 <script lang="ts">
 	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 	import { api, ApiError } from '#lib/api.ts';
+	import PushSettings from '#lib/components/PushSettings.svelte';
 	import QrCode from '#lib/components/QrCode.svelte';
 	import { t } from '#lib/i18n/index.ts';
+	import { syncPush } from '#lib/pwa/push.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { ROLE_KEY } from '#lib/perms.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
@@ -15,6 +17,8 @@
 	async function refresh() {
 		session.user = await api.me();
 	}
+	// Colmena olvida los avisos de la cuenta al cerrar sus demás sesiones; este navegador sigue dentro.
+	const keepNotices = () => user && syncPush(user.id);
 
 	/* ---------- Contraseña ---------- */
 	let pw = $state({ current: '', next: '', again: '', code: '' });
@@ -37,6 +41,7 @@
 			await api.changePassword({ password: pw.current, new_password: pw.next, ...(totp?.enabled ? { code: cleanCode(pw.code) } : {}) });
 			pw = { current: '', next: '', again: '', code: '' };
 			toast(t('acct.pwChanged'));
+			keepNotices();
 		} catch (er) {
 			if (er instanceof ApiError && er.field) pwErr = { [er.field]: er.message };
 			else pwTop = errorMessage(er);
@@ -90,6 +95,7 @@
 	const confirm = (e: Event) => (e.preventDefault(), run(async () => {
 		if (!needCode()) return;
 		codes = await api.totpConfirm(cleanCode(f.code));
+		keepNotices();
 		saved = false;
 		await refresh();
 		phase = 'codes';
@@ -98,6 +104,7 @@
 	const disable = (e: Event) => (e.preventDefault(), run(async () => {
 		if (!needPassword() || !needCode(true)) return;
 		await api.totpDisable({ password: f.password, code: cleanCode(f.code) });
+		keepNotices();
 		await refresh();
 		toast(t('acct.totpOff'));
 		reset('idle');
@@ -146,6 +153,11 @@
 
 		<section aria-label={t('lang.label')} class="blk">
 			<div class="form"><LanguageSelect id="lang-acct" /></div>
+		</section>
+
+		<section aria-labelledby="h-push" class="blk">
+			<h2 id="h-push">{t('push.title')}</h2>
+			<PushSettings userId={user.id} />
 		</section>
 
 		<section aria-labelledby="h-2fa" class="blk">

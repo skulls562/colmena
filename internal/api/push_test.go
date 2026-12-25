@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/ecdh"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -13,10 +14,11 @@ import (
 	"testing"
 
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/store"
 )
 
-// pushService hace de servicio de avisos de Google: apunta «dirección tema» de cada uno.
+// pushService hace de servicio de avisos de Google: apunta la dirección y el tema de cada uno.
 type pushService struct {
 	mu  sync.Mutex
 	got []string
@@ -25,17 +27,18 @@ type pushService struct {
 func (p *pushService) RoundTrip(r *http.Request) (*http.Response, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	topic, _, _ := strings.Cut(r.Header.Get("Topic"), "-")
-	p.got = append(p.got, strings.TrimPrefix(r.URL.Path, "/fcm/send/")+" "+topic)
+	// El aviso va cifrado y la cabecera no dice de qué es: se reconoce por el tema.
+	p.got = append(p.got, strings.TrimPrefix(r.URL.Path, "/fcm/send/")+" "+r.Header.Get("Topic"))
 	w := httptest.NewRecorder()
 	w.WriteHeader(http.StatusCreated)
 	return w.Result(), nil
 }
 
-func (p *pushService) has(want string) bool {
+func (p *pushService) has(device string, k push.Kind, id string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Contains(p.got, want)
+	topic := sha256.Sum256([]byte(string(k) + "-" + id))
+	return slices.Contains(p.got, device+" "+base64.RawURLEncoding.EncodeToString(topic[:16]))
 }
 
 func (p *pushService) all() string {
@@ -89,8 +92,8 @@ func TestPushSubscription(t *testing.T) {
 	mira.want(204, "PUT", "/api/me/push", subscription(t, "movil"))
 	mira.want(204, "PUT", "/api/me/push", subscription(t, "movil"))
 	mira.want(204, "POST", "/api/me/push/test", "{"+endpoint("movil")+"}")
-	if got := h.pushed.all(); got != "movil test" {
-		t.Error(got)
+	if !h.pushed.has("movil", "test", "") {
+		t.Error(h.pushed.all())
 	}
 	// Ni se prueba ni se quita el de otra cuenta.
 	adm.want(404, "POST", "/api/me/push/test", "{"+endpoint("movil")+"}")
@@ -134,15 +137,15 @@ func TestPushNotices(t *testing.T) {
 	if _, err := player.Join("Ana"); err != nil {
 		t.Fatal(err)
 	}
-	soon(t, "la petición de entrada", func() bool { return h.pushed.has("op access") && h.pushed.has("mira access") })
+	soon(t, "la petición de entrada", func() bool { return h.pushed.has("op", push.Access, id) && h.pushed.has("mira", push.Access, id) })
 
 	// Con la verificación en dos pasos obligatoria para su rol y sin tenerla, no ve nada: tampoco avisos.
 	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["viewer"]}`)
 	mira.want(403, "GET", "/api/instances/"+id, "")
 	h.api.Push.Observe(instance.Event{Instance: id, Kind: instance.EventCrashed})
 	h.api.Push.BackupFailed(id)
-	soon(t, "la caída y la copia", func() bool { return h.pushed.has("op crash") && h.pushed.has("op backup") })
-	if h.pushed.has("mira crash") || h.pushed.has("mira backup") {
+	soon(t, "la caída y la copia", func() bool { return h.pushed.has("op", push.Crash, id) && h.pushed.has("op", push.Backup, id) })
+	if h.pushed.has("mira", push.Crash, id) || h.pushed.has("mira", push.Backup, id) {
 		t.Error(h.pushed.all())
 	}
 	u, err := h.api.Store.UserByName(ctx, "mira")

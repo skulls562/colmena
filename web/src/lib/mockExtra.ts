@@ -317,6 +317,9 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	if (path.startsWith('/api/me/')) {
 		const me = findUser(user.username);
 		if (!me) return c.fail(404, 'not_found', 'no existe');
+		// Clave pública de ejemplo de la RFC 8291: el navegador se suscribe con ella, pero nadie le manda nada.
+		if (path === '/api/me/push' && method === 'GET') return c.json(200, { public_key: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' });
+		if (path.startsWith('/api/me/push')) return c.json(204);
 		const badPw = () => (!body.password || body.password === 'mal' ? c.fail(400, 'invalid_request', 'la contraseña no es correcta', 'password') : null);
 		if (path === '/api/me/password') {
 			if (body.password === 'mal') return c.fail(409, 'conflict', 'la contraseña actual no es correcta', 'password');
