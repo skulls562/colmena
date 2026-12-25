@@ -188,6 +188,8 @@ export interface ContentSearchParams {
 	loader?: string;
 	page?: number;
 }
+/** Las tiendas donde se buscan modpacks. */
+export type ModpackSource = 'modrinth' | 'curseforge';
 export interface ModpackHit {
 	id: string;
 	source?: string;
@@ -223,6 +225,11 @@ export interface ModpackScript {
 	text: string;
 	truncated: boolean;
 }
+export interface ModpackManual {
+	name: string;
+	file: string;
+	url: string;
+}
 export interface ModpackPreview {
 	token: string;
 	format: 'modrinth' | 'curseforge' | 'files';
@@ -237,7 +244,8 @@ export interface ModpackPreview {
 	recommended_ram_mb: number;
 	ignored: string[];
 	warnings: string[];
-	manual: unknown[];
+	/** Archivos que su autor no deja descargar a un programa. */
+	manual: ModpackManual[];
 	scripts: ModpackScript[];
 	/** Sello del pack: se devuelve al instalar para comprobar que es el mismo que se vio. */
 	confirm?: string;
@@ -966,7 +974,7 @@ export interface MinecraftBackend {
 	/** Con una cadena vacía borra la clave. */
 	mcCurseforgeSave(key: string): Promise<CurseForgeKey>;
 	mcContentSearch(p: ContentSearchParams): Promise<ContentSearchResult>;
-	mcModpacks(q: string): Promise<ModpackHit[]>;
+	mcModpacks(q: string, source?: ModpackSource): Promise<ModpackHit[]>;
 	mcContentList(id: string): Promise<ContentList>;
 	mcContentAudit(id: string): Promise<AuditFinding[]>;
 	mcContentRollback(id: string): Promise<ContentList>;

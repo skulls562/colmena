@@ -78,8 +78,12 @@ export const HITS: ContentHit[] = [
 ];
 
 export const MODPACKS: ModpackHit[] = [
-	{ id: 'aventura-de-cuevas', name: 'Aventura de cuevas', summary: 'Exploración con cuevas enormes, jefes nuevos y herramientas ligeras.', author: 'equipo-ejemplo', downloads: 2_400_000, loader: 'Fabric', mc_version: '1.21.1', mods: 94 },
-	{ id: 'tecno-isla', name: 'Tecno Isla', summary: 'Empiezas en una isla y construyes fábricas automáticas.', author: 'equipo-ejemplo', downloads: 980_000, loader: 'NeoForge', mc_version: '1.21.1', mods: 142 },
-	{ id: 'vanilla-plus-suave', name: 'Vanilla+ suave', summary: 'Mejoras pequeñas y rendimiento; casi igual al juego base.', author: 'equipo-ejemplo', downloads: 5_100_000, loader: 'Fabric', mc_version: '1.21.4', mods: 38 },
-	{ id: 'magia-antigua', name: 'Magia antigua', summary: 'Hechizos, rituales y una dimensión nueva con ruinas.', author: 'equipo-ejemplo', downloads: 640_000, loader: 'Forge', mc_version: '1.20.6', mods: 117 }
+	{ id: 'aventura-de-cuevas', source: 'modrinth', name: 'Aventura de cuevas', summary: 'Exploración con cuevas enormes, jefes nuevos y herramientas ligeras.', author: 'equipo-ejemplo', downloads: 2_400_000, loader: 'Fabric', mc_version: '1.21.1', mods: 94 },
+	{ id: 'tecno-isla', source: 'modrinth', name: 'Tecno Isla', summary: 'Empiezas en una isla y construyes fábricas automáticas.', author: 'equipo-ejemplo', downloads: 980_000, loader: 'NeoForge', mc_version: '1.21.1', mods: 142 },
+	{ id: 'vanilla-plus-suave', source: 'modrinth', name: 'Vanilla+ suave', summary: 'Mejoras pequeñas y rendimiento; casi igual al juego base.', author: 'equipo-ejemplo', downloads: 5_100_000, loader: 'Fabric', mc_version: '1.21.4', mods: 38 },
+	{ id: 'magia-antigua', source: 'modrinth', name: 'Magia antigua', summary: 'Hechizos, rituales y una dimensión nueva con ruinas.', author: 'equipo-ejemplo', downloads: 640_000, loader: 'Forge', mc_version: '1.20.6', mods: 117 }
+];
+
+export const CURSEFORGE_MODPACKS: ModpackHit[] = [
+	{ id: '900001', source: 'curseforge', name: 'Granja voladora', summary: 'Islas en el cielo y granjas automáticas.', author: 'equipo-ejemplo', downloads: 1_300_000, loader: 'NeoForge', mc_version: '1.21.1', mods: 120 }
 ];

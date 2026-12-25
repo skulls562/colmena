@@ -11,7 +11,7 @@ import { handleUpdates } from './mockUpdates';
 import { checkMockSeal, mockSearchLimit, mockSeal } from './mockSeal';
 import { layoutDefaults } from './mockPrefs';
 import { CATALOG, restartKeys } from './properties';
-import { HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
+import { CURSEFORGE_MODPACKS, HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
 import { explainIncident, handleGlobalAssistant, handleInstanceAssistant } from './mockAssistant';
 import type { AssistantMessage, ContentItem, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
 /** La clave de CurseForge de la maqueta: solo si hay o no; nunca el texto. */
@@ -219,8 +219,10 @@ export function handleMinecraft(c: Ctx): Response | null {
 	if (path === '/api/minecraft/modpacks/search') {
 		const limited = mockSearchLimit(url.searchParams.get('q') ?? '');
 		if (limited) return limited;
+		const source = url.searchParams.get('source') ?? 'modrinth';
+		if (source === 'curseforge' && !curseKey) return c.fail(409, 'key_missing', 'CurseForge necesita tu propia clave de API; añádela en Administración');
 		const q = (url.searchParams.get('q') ?? '').toLowerCase();
-		return c.json(200, { hits: MODPACKS.filter((p) => !q || `${p.name} ${p.summary}`.toLowerCase().includes(q)) });
+		return c.json(200, { hits: (source === 'curseforge' ? CURSEFORGE_MODPACKS : MODPACKS).filter((p) => !q || `${p.name} ${p.summary}`.toLowerCase().includes(q)) });
 	}
 
 	m = /^\/api\/instances\/([a-z0-9]+)\/(minecraft|content)(?:\/(.+))?$/.exec(path);

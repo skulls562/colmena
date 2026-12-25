@@ -275,8 +275,9 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
 		return json(200, {
 			confirm: mockSeal(`modpack:${body.id}`, [String(body.id), '1.0.0']),
-			token: `mock-${body.id}`, format: 'modrinth', name: String(body.id), version: '1.0.0', software: 'fabric', mc_version: '1.21.1', loader_version: '0.16.9', files: 42, size: 61_000_000, client_only: 6,
-			recommended_ram_mb: 6144, ignored: ['ops.json'], warnings: [], manual: [],
+			token: `mock-${body.id}`, format: body.source === 'curseforge' ? 'curseforge' : 'modrinth', name: String(body.id), version: '1.0.0', software: 'fabric', mc_version: '1.21.1', loader_version: '0.16.9', files: 42, size: 61_000_000, client_only: 6,
+			recommended_ram_mb: 6144, ignored: ['ops.json'], warnings: [],
+			manual: body.source === 'curseforge' ? [{ name: 'Mod de ejemplo', file: 'ejemplo-1.0.jar', url: 'https://www.curseforge.com/minecraft/mc-mods/ejemplo' }] : [],
 			scripts: [{ path: 'start.sh', size: 64, text: '#!/bin/sh\njava -Xmx4G -jar server.jar nogui\n', truncated: false }]
 		});
 	}

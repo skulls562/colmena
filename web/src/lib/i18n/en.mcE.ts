@@ -299,6 +299,8 @@ const part: Record<string, string> = {
 	'mc.cr.packSoonTitle': 'Modpacks are coming soon',
 	'mc.cr.packSoonBody': 'This version of Colmena does not yet install modpacks. In the meantime you can create a server with mods and add them one by one.',
 	'mc.cr.packUseMods': 'Create with mods',
+	'mc.cr.packManual': 'Manual downloads: {n}. Their authors do not let Colmena fetch them; download them yourself and upload them to the server afterwards.',
+	'mc.cr.packManualOpen': 'Open page',
 	'mc.cr.modsN': '{n} mods',
 	'mc.cr.modsNOne': '1 mod',
 	'mc.cr.swTitle': 'Choose the software',

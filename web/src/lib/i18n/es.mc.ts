@@ -1079,6 +1079,8 @@ const mc = {
 	'mc.cr.packSoonTitle': 'Los modpacks llegan pronto',
 	'mc.cr.packSoonBody': 'Esta versión de Colmena todavía no instala modpacks. Mientras tanto puedes crear un servidor con mods y añadirlos uno a uno.',
 	'mc.cr.packUseMods': 'Crear con mods',
+	'mc.cr.packManual': 'Descargas manuales: {n}. Sus autores no dejan que Colmena las baje; descárgalas tú y súbelas después al servidor.',
+	'mc.cr.packManualOpen': 'Abrir página',
 	'mc.cr.modsN': '{n} mods',
 	'mc.cr.modsNOne': '1 mod',
 	'mc.cr.swTitle': 'Elige el software',

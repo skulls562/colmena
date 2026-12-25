@@ -8,6 +8,7 @@ versiones.
 Al publicar una versión, la sección `## [Sin publicar]
 
 ### Corregido
+- **Crear con modpack:** el asistente solo buscaba en Modrinth; ahora se elige Modrinth o CurseForge (con aviso y enlace si falta tu clave) y se ven las descargas manuales del pack.
 - **Paquetes `.deb` y `.rpm`:** en una instalación nueva el servicio quedaba habilitado pero sin arrancar.
 
 ## [0.1.0-beta.1] - 2026-12-25

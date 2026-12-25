@@ -36,8 +36,9 @@
 		type CreateDraft,
 		type CreateStep
 	} from '#lib/minecraft/create.ts';
-	import { planCreateBody, wizardFromPlan } from '#lib/minecraft/assistant.ts';
-	import type { McCreateKind, McSoftware, McVersion, ModpackHit, ModpackPreview, PlanDraft } from '#lib/minecraft/types.ts';
+	import { planCreateBody, safeHref, wizardFromPlan } from '#lib/minecraft/assistant.ts';
+	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
+	import type { McCreateKind, McSoftware, McVersion, ModpackHit, ModpackPreview, ModpackSource, PlanDraft } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, instances, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance, Task } from '#lib/types.ts';
 
@@ -51,6 +52,14 @@
 	let versionQuery = $state('');
 	let modpacks = $state<ModpackHit[]>([]);
 	let modpackQuery = $state('');
+	let packSource = $state<ModpackSource>('modrinth');
+	/** CurseForge sin clave: se dice dónde ponerla. */
+	let packKeyMissing = $state(false);
+	let packSeq = 0;
+	const SOURCES: { id: ModpackSource; name: string }[] = [
+		{ id: 'modrinth', name: 'Modrinth' },
+		{ id: 'curseforge', name: 'CurseForge' }
+	];
 	let modpacksSoon = $state(false);
 	/** Pausa tras un `429` de la tienda de modpacks: mientras dura no se busca y al acabar se busca sola. */
 	const packWait = new Cooldown(() => {});
@@ -156,22 +165,43 @@
 		}
 	}
 	async function loadModpacks() {
+		const mine = ++packSeq;
 		try {
-			modpacks = await api.mcModpacks(modpackQuery);
+			const hits = await api.mcModpacks(modpackQuery, packSource);
+			// Una respuesta vieja (de la otra tienda o de lo escrito antes) no pisa a la nueva.
+			if (mine !== packSeq) return;
+			modpacks = hits;
 			modpacksSoon = false;
 			packLimited = false;
+			packKeyMissing = false;
 		} catch (err) {
-			const status = (err as { status?: number }).status;
-			if (isRateLimited(err)) {
+			if (mine !== packSeq) return;
+			const { status, code } = err as { status?: number; code?: string };
+			if (code === 'key_missing') {
+				modpacks = [];
+				packKeyMissing = true;
+			} else if (isRateLimited(err)) {
 				packLimited = true;
 				packWait.start(rateWait(err));
 			} else if (status === 404 || status === 501) modpacksSoon = true;
 			else softwareError = errorMessage(err);
 		}
 	}
+	function pickSource(s: ModpackSource) {
+		if (packSource === s) return;
+		packSource = s;
+		packSeq++;
+		modpacks = [];
+		packKeyMissing = false;
+		d.modpack = '';
+		preview = null;
+		previewError = null;
+		showErrors = false;
+	}
 	$effect(() => {
 		if (step !== 'software' || d.kind !== 'modpack') return;
 		modpackQuery;
+		packSource;
 		packRetry;
 		if (packWait.left > 0) return;
 		const timeoutId = setTimeout(loadModpacks, modpackQuery ? TYPING_PAUSE_MS : 0);
@@ -426,8 +456,15 @@
 					{#if modpacksSoon}
 						<ComingSoon title={t('mc.cr.packSoonTitle')} body={t('mc.cr.packSoonBody')}><button class="btn" onclick={() => { pickKind('mods'); }}>{t('mc.cr.packUseMods')}</button></ComingSoon>
 					{:else}
-						<div class="field"><label for="mp-q">{t('mc.ct.search')}</label><input id="mp-q" class="input" type="search" bind:value={modpackQuery} autocomplete="off" /></div>
-						{#if packLimited}
+						<div class="seg" role="group" aria-label={t('mc.ct.source')}>
+					{#each SOURCES as s (s.id)}
+						<button type="button" class="btn" class:on={packSource === s.id} aria-pressed={packSource === s.id} disabled={previewing} onclick={() => pickSource(s.id)}>{s.name}</button>
+					{/each}
+				</div>
+				<div class="field"><label for="mp-q">{t('mc.ct.search')}</label><input id="mp-q" class="input" type="search" bind:value={modpackQuery} autocomplete="off" /></div>
+						{#if packKeyMissing}
+					<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} <a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a></div>
+				{:else if packLimited}
 							<RateLimitNote left={packWait.left} total={packWait.total} onretry={() => ((packLimited = false), packRetry++)} />
 						{:else if modpacks.length === 0}
 							<EmptyState title={t('mc.ct.noResults')} body={t('mc.ct.noResultsBody')} />
@@ -579,7 +616,18 @@
 						<div class="packinfo">
 							<p>{t('mc.cr.packInfo', { files: preview.files, client: preview.client_only })}</p>
 							{#each preview.warnings as w (w)}<p class="note warn" role="status">{w}</p>{/each}
-							{#if preview.scripts.length}
+							{#if preview.manual?.length}
+							<div class="note warn" role="status">
+								<p>{t('mc.cr.packManual', { n: preview.manual.length })}</p>
+								<ul>
+									{#each preview.manual as m (m.url + m.file)}
+										{@const href = safeHref(m.url)}
+										<li>{m.name} · <span class="mono">{m.file}</span>{#if href} · <a {href} target="_blank" rel="noopener noreferrer">{t('mc.cr.packManualOpen')}</a>{/if}</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+						{#if preview.scripts.length}
 								<details class="more">
 									<summary>{t('mc.cr.packScripts', { n: preview.scripts.length })}</summary>
 									<p class="hint">{t('mc.cr.packScriptsHelp')}</p>
