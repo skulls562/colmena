@@ -1,4 +1,4 @@
-import type { AccessEvent, AccessRequest, McAccess, McAccessMode, McPublished, McTunnel, McTunnelPhase } from './types';
+import type { AccessEvent, AccessRequest, McAccess, McAccessMode, McOverview, McPublished, McTunnel, McTunnelPhase } from './types';
 
 /* Lógica de «Red y túnel» sin pantalla: normaliza lo que manda el servidor, limpia lo que puede escribir un desconocido y decide los avisos. */
 
@@ -7,6 +7,12 @@ export const ACCESS_MODES: readonly McAccessMode[] = ['open', 'whitelist', 'gate
 const PHASES: readonly McTunnelPhase[] = ['off', 'paused', 'connecting', 'connected'];
 const asNum = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const asStr = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+
+/** Direcciones para compartir, la mejor primero: túnel propio > Playit > Tailscale > la de casa. */
+export function shareAddresses(a: McOverview['address']): { k: 'tunnel' | 'playit' | 'tailscale' | 'local'; v: string }[] {
+	const outside = (['tunnel', 'playit', 'tailscale'] as const).flatMap((k) => (a[k] ? [{ k, v: a[k] }] : []));
+	return [...outside, { k: 'local', v: a.java }];
+}
 
 export function normalizePublished(v: unknown): McPublished {
 	const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;

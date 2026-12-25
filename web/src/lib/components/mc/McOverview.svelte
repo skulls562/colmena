@@ -11,6 +11,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
+	import { shareAddresses } from '#lib/minecraft/access.ts';
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { dismissRestartOp, isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
@@ -117,9 +118,8 @@
 		}
 	}
 
-	const outside = $derived(
-		(['tunnel', 'tailscale', 'playit'] as const).flatMap((k) => (ov?.address[k] ? [{ k, v: ov.address[k]! }] : []))
-	);
+	const shared = $derived(ov ? shareAddresses(ov.address) : []);
+	const main = $derived(shared[0]);
 
 	const waiting = $derived(accessAlerts.pending[inst.id] ?? 0);
 	const running = $derived(inst.state === 'running');
@@ -202,27 +202,29 @@
 			<section class="addr" aria-labelledby="addr-h">
 				<div class="addrtxt">
 					<h3 id="addr-h">{t('mc.ov.address')}</h3>
-					{#if ov}
-						<p class="mono code">{ov.address.java}</p>
-						<p class="hint">{t('mc.ov.addressHelp')}</p>
-				<div class="addrbtns">
-					<button class="btn sm" onclick={() => copy(ov!.address.java)}><Copy size={16} />{t('mc.ov.copy')}</button>
-					<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
-				</div>
-						{#each outside as o (o.k)}
+					{#if main}
+						<strong class="label">{t(`mc.ov.addr.${main.k}` as MessageKey)}</strong>
+						<p class="mono code">{main.v}</p>
+						<p class="hint">{main.k === 'local' ? t('mc.ov.addressHelp') : `${t('mc.ov.addr.paste')} ${t(`mc.ov.addr.${main.k}Help` as MessageKey)}`}</p>
+						{#if inst.state === 'stopped' || inst.state === 'crashed'}<p class="hint">{t('mc.ov.addr.off')}</p>{/if}
+						<div class="addrbtns">
+							<button class="btn sm" onclick={() => copy(main.v)}><Copy size={16} />{t('mc.ov.copy')}</button>
+							<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
+						</div>
+						{#each shared.slice(1) as o (o.k)}
 							<div class="outside">
 								<strong>{t(`mc.ov.addr.${o.k}` as MessageKey)}</strong>
 								<span class="mono">{o.v}</span>
 								<button class="btn sm ghost" onclick={() => copy(o.v)}><Copy size={16} />{t('mc.ov.copy')}</button>
-								<p class="hint">{t(`mc.ov.addr.${o.k}Help` as MessageKey)}</p>
+								{#if o.k !== 'local'}<p class="hint">{t(`mc.ov.addr.${o.k}Help` as MessageKey)}</p>{/if}
 							</div>
 						{/each}
-						{#if !outside.length}<p class="hint"><a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.addr.none')}</a></p>{/if}
+						{#if main.k === 'local'}<p class="hint"><a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.addr.none')}</a></p>{/if}
 					{:else}
 						<div class="skeleton" style="height:28px;width:220px"></div>
 					{/if}
 				</div>
-				{#if ov}<div class="qr"><QrCode value={ov.address.java} label={t('mc.ov.qr')} /><span class="hint">{t('mc.ov.qrHelp')}</span></div>{/if}
+				{#if main}<div class="qr"><QrCode value={main.v} label={t('mc.ov.qr')} /><span class="hint">{t('mc.ov.qrHelp')}</span></div>{/if}
 			</section>
 
 			<section class="more" aria-label={t('mc.ov.shortcuts')}>
@@ -388,6 +390,10 @@
 		gap: 24px;
 		flex-wrap: wrap;
 		align-items: flex-start;
+	}
+	.label {
+		font-size: 14px;
+		font-weight: 500;
 	}
 	.code {
 		font-size: 22px;

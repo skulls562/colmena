@@ -5,7 +5,8 @@
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import { api } from '#lib/api.ts';
 	import StateLabel from '#lib/components/StateLabel.svelte';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { shareAddresses } from '#lib/minecraft/access.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -21,15 +22,23 @@
 	const id = $derived(instance.id);
 	const isMc = $derived(instance.template === MC_TEMPLATE);
 	const port = $derived(instance.port);
-	// Dirección para copiar: en Minecraft la dice el servidor; en otros juegos, el equipo y el puerto.
+	// Dirección para copiar: en Minecraft la dice el servidor (la pública si la hay); en otros juegos, el equipo y el puerto.
+	let shared = $state<ReturnType<typeof shareAddresses>>([]);
 	let address = $state('');
+	const main = $derived(shared[0]);
+	const local = $derived(shared.length > 1 ? shared[shared.length - 1] : undefined);
 	$effect(() => {
 		const current = id;
+		shared = [];
 		address = !isMc && port ? `${location.hostname}:${port}` : '';
 		if (!isMc) return;
 		api
 			.mcOverview(current)
-			.then((o) => current === id && (address = o.address.java))
+			.then((o) => {
+				if (current !== id) return;
+				shared = shareAddresses(o.address);
+				address = shared[0].v;
+			})
 			.catch(() => {});
 	});
 	async function copy() {
@@ -50,7 +59,10 @@
 	<div class="now">
 		<StateLabel state={instance.state} install={instance.install.status} />
 		{#if address}
+			{#if main}<span class="note">{t(`mc.ov.addr.${main.k}` as MessageKey)}</span>{/if}
 			<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
+			{#if local}<span class="note">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}
+			{#if main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="note">{t('mc.ov.addr.off')}</span>{/if}
 		{/if}
 	</div>
 </div>
@@ -96,7 +108,16 @@
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
+	.note {
+		font-size: 12px;
+		color: var(--muted);
+		text-align: right;
+		overflow-wrap: anywhere;
+	}
 	@media (max-width: 760px) {
+		.note {
+			flex-basis: 100%;
+		}
 		.playbar {
 			grid-template-columns: minmax(0, 1fr);
 			justify-items: stretch;
