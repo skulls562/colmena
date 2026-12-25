@@ -393,11 +393,15 @@ func (s *Service) find(ctx context.Context, source, id string) (*instance.Instan
 
 // Discard apaga una copia y la borra para siempre, con sus propias copias de seguridad.
 func (s *Service) Discard(ctx context.Context, source, id string) (string, error) {
-	inst, _, err := s.find(ctx, source, id)
+	inst, n, err := s.find(ctx, source, id)
 	if err != nil {
 		return "", err
 	}
-	name := inst.View().Name
+	c := view(inst, n)
+	name := c.Name
+	if c.State != Ready && c.State != Failed {
+		return name, fault.Conflict("la instancia de pruebas todavía se está creando; espera a que termine")
+	}
 	stopping, cancel := context.WithTimeout(ctx, stopTimeout)
 	defer cancel()
 	if err := inst.Drain(stopping); err != nil {

@@ -44,6 +44,19 @@ func (s *Server) upkeepDefaults() {
 	}
 }
 
+var errUpkeepUnavailable = &apiError{
+	Status:  http.StatusNotImplemented,
+	Code:    "not_implemented",
+	Message: "las herramientas de mantenimiento de Minecraft no están disponibles en esta configuración",
+}
+
+func (s *Server) needUpkeep() error {
+	if s.upkeep.updates == nil {
+		return errUpkeepUnavailable
+	}
+	return nil
+}
+
 // Recover ordena lo que un corte dejó a medias en los servidores de Minecraft. Se llama antes de encender nada
 // y resume, que puede ser nil, después.
 func (s *Server) Recover(ctx context.Context) (resume func()) {
@@ -132,6 +145,9 @@ func needAdmin(r *http.Request) error {
 // ---- actualizaciones ----
 
 func (s *Server) listUpdates(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -149,6 +165,9 @@ func (s *Server) listUpdates(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -162,6 +181,9 @@ func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		howInput
 		Kind updates.Kind `json:"kind"`
@@ -201,6 +223,9 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) revertUpdate(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -213,6 +238,9 @@ func (s *Server) revertUpdate(w http.ResponseWriter, r *http.Request) error {
 // ---- instancias de prueba ----
 
 func (s *Server) listStaging(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -234,6 +262,9 @@ func (s *Server) listStaging(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		Name    string `json:"name"`
 		Port    int    `json:"port"`
@@ -257,6 +288,9 @@ func (s *Server) createStaging(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) promoteStaging(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		howInput
 		World bool `json:"world"`
@@ -277,6 +311,9 @@ func (s *Server) promoteStaging(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) discardStaging(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -298,6 +335,9 @@ func (s *Server) discardStaging(w http.ResponseWriter, r *http.Request) error {
 // ---- recetas ----
 
 func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	software := r.URL.Query().Get("software")
 	if software != "" {
 		if _, ok := versions.Find(software); !ok {
@@ -313,6 +353,9 @@ func (s *Server) listRecipes(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) previewRecipe(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		Items []string `json:"items"`
 	}
@@ -334,6 +377,9 @@ func (s *Server) previewRecipe(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) applyRecipe(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		Items      []string `json:"items"`
 		Confirm    string   `json:"confirm"`
@@ -358,6 +404,9 @@ func (s *Server) applyRecipe(w http.ResponseWriter, r *http.Request) error {
 // ---- rendimiento ----
 
 func (s *Server) getPerformance(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
@@ -371,6 +420,9 @@ func (s *Server) getPerformance(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) installSpark(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in howInput
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -388,6 +440,9 @@ func (s *Server) installSpark(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) startProfile(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needUpkeep(); err != nil {
+		return err
+	}
 	var in struct {
 		Seconds      int  `json:"seconds"`
 		Share        bool `json:"share"`
@@ -413,6 +468,9 @@ func (s *Server) startProfile(w http.ResponseWriter, r *http.Request) error {
 // upgradeSafely sube la versión de Minecraft como cualquier otra actualización, con copia y marcha atrás sola.
 // Solo acepta los riesgos que ya se enseñaron en la propuesta; si faltan otros de confirmación, devuelve 409 con ellos.
 func (s *Server) upgradeSafely(r *http.Request, inst *instance.Instance, mc string, accept []string) (task.Task, error) {
+	if err := s.needUpkeep(); err != nil {
+		return task.Task{}, err
+	}
 	if inst.Online() {
 		return task.Task{}, fault.Conflict("apaga el servidor antes de cambiar su versión")
 	}
@@ -430,7 +488,7 @@ func (s *Server) upgradeSafely(r *http.Request, inst *instance.Instance, mc stri
 
 // withOutdated añade a una revisión lo que tiene versión nueva, si se pide.
 func (s *Server) withOutdated(r *http.Request, dir string, list []content.Finding) (_ []content.Finding, offline bool, err error) {
-	if r.URL.Query().Get("updates") != "true" {
+	if r.URL.Query().Get("updates") != "true" || s.Library == nil {
 		return list, false, nil
 	}
 	old, offline, err := s.Library.Content.Outdated(r.Context(), dir)

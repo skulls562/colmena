@@ -2,6 +2,7 @@ package staging
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -335,5 +336,36 @@ func TestFailedOrCutCopiesLeaveNothing(t *testing.T) {
 	b.inst.SetInstalled("rota")
 	if _, _, err := b.s.Create(b.Ctx, b.inst, Input{}); !fault.Is(err, fault.KindConflict) {
 		t.Error(err)
+	}
+}
+
+func TestDiscardRejectsCreatingCopy(t *testing.T) {
+	b := setup(t)
+	name := "En creacion"
+	inst, done, err := b.Manager.Duplicate(b.Ctx, b.inst.ID(), instance.Input{Name: &name, Tags: &[]string{tag}})
+	b.must(err)
+	n := note{id: inst.ID(), Source: b.inst.ID(), Warnings: []string{}, User: "ana", CreatedAt: time.Now().UTC().Truncate(time.Millisecond)}
+	b.must(b.s.save(b.Ctx, n))
+
+	if got := view(inst, n); got.State != Creating {
+		t.Fatalf("esperaba estado creating, vino %+v", got)
+	}
+	if _, err := b.s.Discard(b.Ctx, b.inst.ID(), inst.ID()); !fault.Is(err, fault.KindConflict) || !strings.Contains(err.Error(), "todavía se está creando") {
+		t.Fatalf("descartar una copia en creación debía fallar con 409 claro: %v", err)
+	}
+	if _, err := b.Manager.Get(inst.ID()); err != nil {
+		t.Fatalf("la copia en creación no debía borrarse: %v", err)
+	}
+
+	// Si la creación falló, sí se puede descartar para limpiar.
+	done(errors.New("fallo de prueba"))
+	if got := view(inst, n); got.State != Failed {
+		t.Fatalf("esperaba estado failed, vino %+v", got)
+	}
+	if gotName, err := b.s.Discard(b.Ctx, b.inst.ID(), inst.ID()); err != nil || gotName != name {
+		t.Fatalf("descartar una copia fallida debía funcionar: %q %v", gotName, err)
+	}
+	if _, err := b.Manager.Get(inst.ID()); err == nil {
+		t.Fatal("la copia fallida debía quedar borrada")
 	}
 }

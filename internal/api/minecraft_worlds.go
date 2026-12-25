@@ -33,7 +33,9 @@ const (
 // worldDefaults prepara lo que miran las rutas de Minecraft y completa lo que falte.
 func (s *Server) worldDefaults() {
 	s.worlds, s.ticks = worlds.New(), tick.New(s.Log)
-	s.preflight = &preflight.Checker{Inspector: s.Minecraft.Inspector}
+	if s.Minecraft != nil {
+		s.preflight = &preflight.Checker{Inspector: s.Minecraft.Inspector}
+	}
 	if s.Restarts == nil {
 		s.Restarts = NewRestarts(s.Manager, schedule.Live{Manager: s.Manager, Backups: s.Backups}, restart.Config{Log: s.Log,
 			Audit: func(user, action, target, detail string, err error) {
