@@ -372,30 +372,38 @@ func TestRepeatedNoticesAreSpacedOut(t *testing.T) {
 		start := time.Now()
 		var at []time.Duration
 		f.answer = func(int) (int, error) { at = append(at, time.Since(start).Round(time.Second)); return 201, nil }
+		// answer corre con f.mu tomado, en la goroutine del envío: at se lee y se vacía con él.
+		seen := func() []time.Duration {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			return slices.Clone(at)
+		}
 		for i := range 300 { // una caída cada 2 s durante 10 minutos
 			f.Notify(Notice{Kind: Access, Instance: "i", Pending: i + 1})
 			time.Sleep(2 * time.Second)
 		}
 		time.Sleep(time.Hour)
-		if want := []time.Duration{0, time.Minute, 3 * time.Minute, 7 * time.Minute, 15 * time.Minute}; !slices.Equal(at, want) {
-			t.Errorf("%v", at)
+		if want := []time.Duration{0, time.Minute, 3 * time.Minute, 7 * time.Minute, 15 * time.Minute}; !slices.Equal(seen(), want) {
+			t.Errorf("%v", seen())
 		}
 		got := f.take()
 		if last := b.open(got[len(got)-1].body); !strings.Contains(last, `"pending":300`) {
 			t.Errorf("perdió el último: %s", last)
 		}
 		// Otra instancia u otro tipo no esperan, y tras un rato en calma tampoco este.
+		f.mu.Lock()
 		at = nil
+		f.mu.Unlock()
 		f.Notify(Notice{Kind: Access, Instance: "otra"})
 		f.BackupFailed("i")
 		time.Sleep(time.Second)
-		if len(at) != 2 {
-			t.Errorf("%v", at)
+		if got := seen(); len(got) != 2 {
+			t.Errorf("%v", got)
 		}
 		f.Notify(Notice{Kind: Access, Instance: "i"})
 		time.Sleep(time.Second)
-		if len(at) != 3 {
-			t.Errorf("%v", at)
+		if got := seen(); len(got) != 3 {
+			t.Errorf("%v", got)
 		}
 	})
 }
