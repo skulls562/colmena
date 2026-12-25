@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/skulls562/colmena/internal/store"
 )
 
 // appCode hace lo que la aplicación del teléfono, sin usar el código que se prueba. ahead
@@ -76,7 +74,10 @@ func TestTwoFactorFlow(t *testing.T) {
 	in.want(200, "POST", "/api/login", `{"username":"admin",`+pass+`,"code":"`+codes.List[0]+`"}`)
 
 	// Exigirlo a los operadores los deja solo con las rutas para activarlo.
-	op := h.member(adm, "opera", store.RoleOperator)
+	// Un operador nuevo también pide la contraseña y el código de quien actúa (vale uno de recuperación).
+	adm.want(201, "POST", "/api/users", `{"username":"opera","password":"`+password+`","role":"operator","admin_`+pass[1:]+`,"admin_code":"`+adminCodes[4]+`"}`)
+	op := &client{h: h}
+	op.want(200, "POST", "/api/login", creds("opera", password))
 	id := adm.instance()
 	op.want(200, "GET", "/api/instances", "")
 	adm.want(400, "PUT", "/api/settings/security", `{}`)

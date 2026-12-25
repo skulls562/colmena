@@ -214,7 +214,9 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Role == store.RoleAdmin { // un administrador nuevo da el mismo poder que quien lo crea
+	// Un administrador nuevo da el mismo poder que quien lo crea; un operador también: puede
+	// ejecutar programas en el equipo con el usuario de Colmena (ver docs/SEGURIDAD.md).
+	if in.Role.AtLeast(store.RoleOperator) {
 		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
 			return err
 		}

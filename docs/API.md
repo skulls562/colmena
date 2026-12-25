@@ -17,7 +17,8 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 - **Fechas**: RFC 3339 en UTC en los recursos; `ts` en milisegundos Unix (entero) en consola y métricas.
 - **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, archivos, copias) < `admin` (crear, editar, borrar,
   usuarios, tareas programadas, restaurar). Quien puede cambiar los archivos de una instancia puede cambiar los programas
-  que ejecuta: da el rol `operator` solo a gente de confianza.
+  que ejecuta, y con eso puede ejecutar cualquier programa en el equipo con el usuario de Colmena y hacerse administrador:
+  da el rol `operator` solo a gente de plena confianza. Los roles son **globales**: un `operator` lo es de todas las instancias.
 - **`sesión`**: basta con haber entrado, aunque falte activar la verificación en dos pasos que exige el rol.
 
 ### Errores
@@ -208,7 +209,7 @@ Para que una sesión robada no baste para dejarse una puerta abierta, estas acci
 administrador que las hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de la aplicación o de
 recuperación):
 
-- `POST /api/users`: solo si `role` es `admin` (crear `operator` o `viewer` no la pide).
+- `POST /api/users`: si `role` es `admin` u `operator` (crear un `viewer` no la pide).
 - `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar) o `password`.
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
 

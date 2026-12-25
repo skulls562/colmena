@@ -265,7 +265,11 @@ func (h *harness) admin() *client {
 // member crea una cuenta con un rol y entra con ella.
 func (h *harness) member(admin *client, name string, role store.Role) *client {
 	h.t.Helper()
-	admin.want(201, "POST", "/api/users", `{"username":"`+name+`","password":"`+password+`","role":"`+string(role)+`"}`)
+	proof := ""
+	if role.AtLeast(store.RoleOperator) { // un operador o un administrador nuevo piden la contraseña de quien actúa
+		proof = `,"admin_password":"` + password + `"`
+	}
+	admin.want(201, "POST", "/api/users", `{"username":"`+name+`","password":"`+password+`","role":"`+string(role)+`"`+proof+`}`)
 	c := &client{h: h}
 	c.want(200, "POST", "/api/login", creds(name, password))
 	return c
@@ -412,7 +416,7 @@ func TestWarningIsForAdmins(t *testing.T) {
 			t.Error(r.body)
 		}
 	}
-	admin.want(201, "POST", "/api/users", `{"username":"operador","password":"`+password+`","role":"operator"}`)
+	admin.want(201, "POST", "/api/users", `{"username":"operador","password":"`+password+`","role":"operator","admin_password":"`+password+`"}`)
 	other := &client{h: h}
 	other.want(200, "POST", "/api/login", creds("operador", password))
 	if r := other.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "warning") {
@@ -703,6 +707,7 @@ func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
 	ana.want(200, "GET", "/api/me", "") // y no cerró su sesión
 
 	c.want(201, "POST", "/api/users", newAdmin+","+proof+"}")
+	c.want(201, "POST", "/api/users", `{"username":"mira","password":"`+password+`","role":"viewer"}`) // un viewer no suma poder: sin prueba
 	c.want(200, "PATCH", other, `{"role":"operator",`+proof+`}`)
 	c.want(400, "PATCH", other, `{"password":"otra clave larga"}`) // con otra contraseña se entra en esa cuenta
 	c.want(400, "DELETE", other+"/totp", "{}")
@@ -716,6 +721,28 @@ func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
 	if strings.Contains(audit, "mala mala") || strings.Contains(audit, password) {
 		t.Error("la contraseña quedó en la auditoría")
 	}
+}
+
+// Un operador puede ejecutar programas en el equipo con el usuario de Colmena: crearlo o
+// ascender a alguien pide la contraseña de quien actúa, igual que un administrador.
+func TestOperatorsNeedTheActorsPassword(t *testing.T) {
+	h := setup(t, "")
+	c := h.admin()
+	ana := h.member(c, "ana", store.RoleViewer)
+	var users []userView
+	c.want(200, "GET", "/api/users", "").into(t, &users)
+	newOperator := `{"username":"opera","password":"` + password + `","role":"operator"`
+	for _, extra := range []string{"", `,"admin_password":""`} {
+		if r := c.want(400, "POST", "/api/users", newOperator+extra+"}"); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
+			t.Errorf("%q: %s", extra, r.body)
+		}
+	}
+	if r := c.want(200, "GET", "/api/users", ""); strings.Contains(r.body, `"opera"`) {
+		t.Errorf("una petición sin prueba creó la cuenta: %s", r.body)
+	}
+	c.want(201, "POST", "/api/users", newOperator+`,"admin_password":"`+password+`"}`)
+	c.want(201, "POST", "/api/users", `{"username":"mira","password":"`+password+`","role":"viewer"}`) // un viewer no suma poder: sin prueba
+	ana.want(200, "GET", "/api/me", "")
 }
 
 // Poner otra contraseña a una cuenta es quedarse con ella: también pide la de quien actúa.
