@@ -73,10 +73,10 @@ export function recommendedRam(kind: McCreateKind | null, maxPlayers: number): n
 	return Math.min(MAX_RAM_MB, base + extra);
 }
 
-/** La recomendada, bajada a lo que el servidor dice que cabe en este equipo cuando el equipo es pequeño (`fits` menor que lo habitual). */
+/** La recomendada, sin superar lo que el servidor dice que cabe en este equipo (`fits`). */
 export function fitRam(kind: McCreateKind | null, maxPlayers: number, fits?: number): number {
 	const want = recommendedRam(kind, maxPlayers);
-	return fits && fits < (kind === 'mods' ? 6144 : 3072) ? Math.min(want, fits) : want;
+	return fits && fits > 0 ? Math.min(want, fits) : want;
 }
 
 export const softwareForKind = (list: readonly McSoftware[], kind: McCreateKind | null): McSoftware[] => (kind === 'vanilla' || kind === 'plugins' || kind === 'mods' ? list.filter((s) => s.kind === kind) : []);

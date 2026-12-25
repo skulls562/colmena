@@ -176,7 +176,9 @@
 		advanced = false;
 		step = 'kind';
 	}
+	let versionsSeq = 0;
 	async function pickSoftware(id: string) {
+		const mine = ++versionsSeq;
 		d = { ...d, software: id, version: '' };
 		versions = [];
 		versionsError = null;
@@ -184,16 +186,17 @@
 		try {
 			const r = await api.mcVersions(id);
 			// Si mientras tanto se eligió otro, esta respuesta ya no vale.
-			if (d.software !== id) return;
+			if (mine !== versionsSeq || d.software !== id) return;
 			versions = r.versions;
 			offline = r.offline;
 			const first = latestStable(r.versions);
 			if (first) d.version = first.id;
 			if (!ramTouched) d.ram_mb = autoRam();
 		} catch (err) {
+			if (mine !== versionsSeq || d.software !== id) return;
 			versionsError = errorMessage(err);
 		} finally {
-			loadingVersions = false;
+			if (mine === versionsSeq) loadingVersions = false;
 		}
 	}
 	async function loadModpacks() {

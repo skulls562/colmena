@@ -52,9 +52,8 @@ func packRAM(p modpack.Preview) int {
 	return 8192
 }
 
-func judgeFit(f packFit) packFit {
+func judgeFit(f packFit, diskKnown bool) packFit {
 	need := java.Footprint(f.NeedRAM)
-	diskKnown := f.FreeDiskMB > 0
 	switch {
 	case f.TotalRAM > 0 && need > f.TotalRAM:
 		f.Verdict, f.Why = fitNo, "ram"
@@ -76,12 +75,13 @@ func judgeFit(f packFit) packFit {
 func (s *Server) packView(p modpack.Preview) packView {
 	v := viewPack(p)
 	free, err := disk.Free(s.Library.Modpacks.Dir)
-	if err != nil {
-		free = 0
+	freeDisk := 0
+	if err == nil {
+		freeDisk = int(free >> 20)
 	}
 	total := isolate.TotalRAMMB()
 	v.Fit = judgeFit(packFit{NeedRAM: packRAM(p), TotalRAM: total, FreeRAM: isolate.FreeRAMMB(),
-		NeedDiskMB: int(p.Size>>20) + worldDiskMB, FreeDiskMB: int(free >> 20)})
+		NeedDiskMB: int(p.Size>>20) + worldDiskMB, FreeDiskMB: freeDisk}, err == nil)
 	if total > 0 {
 		v.RecommendedRAM = max(1024, min(v.Fit.NeedRAM, java.HeapFor(total*3/5)/512*512))
 	}
