@@ -21,6 +21,9 @@ param(
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
     # Usar un colmena.exe que ya tienes en lugar de descargarlo (no se comprueba la huella).
     [string]$Binario = '',
+    # Usar los scripts de apoyo (integracion.ps1, abrir-colmena.ps1, uninstall.ps1) y el icono que están junto a este
+    # script, en una copia del repositorio. Sin esto, o -Binario, se descargan y se comprueban con SHA256SUMS.
+    [switch]$Local,
     # Para pruebas: otra carpeta o dirección con los archivos de la versión.
     [string]$BaseUrl = ''
 )
@@ -74,9 +77,13 @@ try {
         $ruta
     }
 
-    # Los scripts de apoyo vienen de la misma versión; si ejecutas esto desde una copia del repositorio se usan los de al lado.
+    # Los scripts de apoyo vienen de la misma versión y se comprueban como el binario. Solo se usan los de al
+    # lado si lo pides (-Local o -Binario): un archivo suelto en la carpeta (por ejemplo, Descargas) no es de fiar.
     function Get-Apoyo([string]$nombre) {
-        if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot $nombre))) { return (Join-Path $PSScriptRoot $nombre) }
+        if (($Local -or $Binario) -and $PSScriptRoot) {
+            $ruta = Join-Path $PSScriptRoot $nombre
+            if (Test-Path -LiteralPath $ruta) { return $ruta }
+        }
         Get-Verificado $nombre
     }
 
