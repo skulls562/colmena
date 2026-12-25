@@ -92,7 +92,7 @@ Type: files; Name: "{app}\colmena-anterior.exe"
 
 [UninstallRun]
 ; Cierra la ventana y apaga Colmena guardando los mundos; si no, colmena.exe no se podría borrar.
-Filename: "{app}\colmena-app.exe"; Parameters: "--quit --stop --port {#PuertoPanel}"; RunOnceId: "CerrarColmena"; Flags: waituntilterminated skipifdoesntexist runasoriginaluser
+Filename: "{app}\colmena-app.exe"; Parameters: "--quit --stop --port {#PuertoPanel}"; RunOnceId: "CerrarColmena"; Flags: waituntilterminated skipifdoesntexist
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarTarea"; RunOnceId: "QuitarTareaColmena"; Flags: runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarRegla"; RunOnceId: "QuitarReglaColmena"; Flags: runhidden waituntilterminated
 
