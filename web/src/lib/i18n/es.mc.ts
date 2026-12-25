@@ -348,6 +348,8 @@ const mc = {
 	'mc.ic.open': 'Ver ficha',
 	'mc.ic.scope.internet': 'Desde internet (túnel)',
 	'mc.ic.scope.local': 'Solo en tu red local',
+	'mc.ic.scope.playit': 'Desde internet (Playit)',
+	'mc.ic.scope.tailscale': 'Desde fuera, con Tailscale',
 	'mc.ic.copyText': 'Copiar mensaje listo',
 	'mc.ic.copyAddr': 'Copiar dirección',
 	'mc.ic.textCopied': 'Mensaje para invitar copiado.',

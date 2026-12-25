@@ -347,6 +347,8 @@ const part: Record<string, string> = {
 	'mc.ic.open': 'View card',
 	'mc.ic.scope.internet': 'From the internet (tunnel)',
 	'mc.ic.scope.local': 'Local network only',
+	'mc.ic.scope.playit': 'From the internet (Playit)',
+	'mc.ic.scope.tailscale': 'From outside, with Tailscale',
 	'mc.ic.copyText': 'Copy ready-made message',
 	'mc.ic.copyAddr': 'Copy address',
 	'mc.ic.textCopied': 'Invite message copied.',

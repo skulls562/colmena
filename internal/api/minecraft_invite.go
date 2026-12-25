@@ -15,8 +15,10 @@ const defaultPort = ":25565"
 
 // Desde dónde sirve la dirección de una ficha.
 const (
-	scopeInternet = "internet"
-	scopeLocal    = "local"
+	scopeInternet  = "internet"
+	scopeLocal     = "local"
+	scopePlayit    = "playit"
+	scopeTailscale = "tailscale"
 )
 
 type codeView struct {
@@ -119,7 +121,21 @@ func (s *Server) inviteCard(r *http.Request) (inviteCard, error) {
 			c.Warnings = append(c.Warnings, "El túnel no está abierto ahora mismo: la dirección funcionará cuando el servidor esté encendido y el túnel, conectado.")
 		}
 	} else {
-		c.Warnings = append(c.Warnings, localWarning(sum.Address))
+		// Sin túnel propio, la que sirve desde fuera: primero la de Playit (no pide instalar nada) y luego la de Tailscale.
+		tailscale, playit, err := s.outsideAddresses(r.Context(), inst.ID(), now.Port)
+		if err != nil {
+			return inviteCard{}, err
+		}
+		switch {
+		case playit != "":
+			c.Address, c.Scope = playit, scopePlayit
+			c.Warnings = append(c.Warnings, "La dirección de Playit solo funciona con el programa de Playit abierto en este equipo.")
+		case tailscale != "":
+			c.Address, c.Scope = tailscale, scopeTailscale
+			c.Warnings = append(c.Warnings, "La dirección de Tailscale solo les sirve a quienes compartas este equipo desde Tailscale.")
+		default:
+			c.Warnings = append(c.Warnings, localWarning(sum.Address))
+		}
 	}
 	if access.RestartRequired {
 		c.Warnings = append(c.Warnings, "Cambiaste quién puede entrar: vale desde el próximo reinicio.")
@@ -144,6 +160,9 @@ func (c inviteCard) written() inviteCard {
 	c.Steps = []string{}
 	if c.Mods != "" {
 		c.Steps = append(c.Steps, "Instala "+c.Mods+" y los mismos mods que el servidor: pídemelos.")
+	}
+	if c.Scope == scopeTailscale {
+		c.Steps = append(c.Steps, "Instala Tailscale, entra con tu cuenta y acepta la invitación que te mande.")
 	}
 	c.Steps = append(c.Steps, game+" y entra en Multijugador.", "Pulsa «Añadir servidor» y pon esta dirección: "+c.Address)
 	switch c.Mode {

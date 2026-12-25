@@ -64,7 +64,7 @@
 	}
 
 	const canCode = $derived(card?.mode === 'gate' && card?.scope === 'internet' && can.operate);
-	const scopeLabel = $derived(card ? (card.scope === 'internet' ? t('mc.ic.scope.internet') : t('mc.ic.scope.local')) : '');
+	const scopeLabel = $derived(card ? t(`mc.ic.scope.${['internet', 'playit', 'tailscale'].includes(card.scope) ? card.scope : 'local'}` as MessageKey) : '');
 </script>
 
 <Dialog bind:open label={t('mc.ic.title')}>
