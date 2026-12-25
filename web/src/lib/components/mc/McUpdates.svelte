@@ -1,0 +1,313 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { api } from '#lib/api.ts';
+	import { relativeTime } from '#lib/format.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { isSoon } from '#lib/minecraft/soon.ts';
+	import type { McUpdateEntry, McUpdatePreview, McUpdateRequest, McUpdatesView, McVersion } from '#lib/minecraft/types.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
+	import type { Instance } from '#lib/types.ts';
+	import ComingSoon from '../ComingSoon.svelte';
+	import ConfirmDialog from '../ConfirmDialog.svelte';
+	import EmptyState from '../EmptyState.svelte';
+
+	let { inst }: { inst: Instance } = $props();
+
+	let view = $state<McUpdatesView | null>(null);
+	let versions = $state<McVersion[]>([]);
+	let soon = $state(false);
+	let error = $state<string | null>(null);
+
+	let targetVersion = $state('');
+	let removeStuck = $state(false);
+	let previewing = $state(false);
+	let preview = $state<McUpdatePreview | null>(null);
+	let previewReq = $state<McUpdateRequest | null>(null);
+	let accepted = $state<Record<string, boolean>>({});
+	let autoRevert = $state(true);
+	let applying = $state(false);
+	let reverting = $state<{ open: boolean; entry: McUpdateEntry | null }>({ open: false, entry: null });
+
+	const software = $derived(view?.current?.software || String(inst.variables.software ?? 'paper'));
+	const stableVersions = $derived(versions.filter((v) => v.stable));
+	const blocked = $derived(!!preview?.risks.some((r) => r.level === 'blocked'));
+	const confirmRisks = $derived((preview?.risks ?? []).filter((r) => r.level === 'confirm'));
+	const allAccepted = $derived(confirmRisks.every((r) => accepted[r.id]));
+
+	async function load() {
+		try {
+			const r = await api.mcUpdates(inst.id);
+			view = r;
+			soon = false;
+			error = null;
+			const sw = r.current?.software || String(inst.variables.software ?? 'paper');
+			api
+				.mcVersions(sw)
+				.then((vs) => {
+					versions = vs.versions;
+					if (!targetVersion) targetVersion = r.current?.mc_version || vs.versions.find((x) => x.stable)?.id || '';
+				})
+				.catch(() => {});
+		} catch (e) {
+			if (isSoon(e)) soon = true;
+			else error = errorMessage(e);
+		}
+	}
+	onMount(load);
+
+	async function askPreview(req: McUpdateRequest) {
+		previewing = true;
+		accepted = {};
+		try {
+			preview = await api.mcUpdatePreview(inst.id, req);
+			previewReq = req;
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			previewing = false;
+		}
+	}
+
+	async function start() {
+		if (!previewReq || !preview || applying || blocked || !allAccepted) return;
+		applying = true;
+		try {
+			await api.mcUpdateStart(inst.id, {
+				...previewReq,
+				auto_revert: autoRevert,
+				accept: confirmRisks.map((r) => r.id)
+			});
+			toast(t('mc.up.started'));
+			preview = null;
+			previewReq = null;
+			await load();
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			applying = false;
+		}
+	}
+
+	async function doRevert() {
+		const entry = reverting.entry;
+		if (!entry) return;
+		try {
+			await api.mcUpdateRevert(inst.id, entry.id);
+			toast(t('mc.up.reverted'));
+			await load();
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
+</script>
+
+{#if soon}
+	<ComingSoon title={t('mc.up.soonTitle')} body={t('mc.up.soonBody')} />
+{:else if error}
+	<EmptyState tone="error" title={t('mc.up.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
+{:else if !view}
+	<div class="skeleton" style="height:200px"></div>
+{:else}
+	<div class="up">
+		<p class="hint">{t('mc.up.lead')}</p>
+		{#if !can.admin}<p class="note">{t('mc.up.adminOnly')}</p>{/if}
+
+		{#if view.current}
+			<div class="card cur">
+				<span class="dim small">{t('mc.up.current')}</span>
+				<strong class="mono">{view.current.software} {view.current.mc_version} <span class="dim">{view.current.build}</span></strong>
+			</div>
+		{/if}
+
+		<div class="grid2">
+			<section class="card box">
+				<h3>{t('mc.up.contentTitle')}</h3>
+				<p class="hint">{t('mc.up.contentHelp')}</p>
+				<button class="btn sm" disabled={!can.operate || previewing} onclick={() => askPreview({ kind: 'content' })}>
+					{t('mc.up.previewBtn')}
+				</button>
+			</section>
+
+			<section class="card box">
+				<h3>{t('mc.up.serverTitle')}</h3>
+				<div class="field">
+					<label for="up-ver">{t('mc.up.targetVersion')}</label>
+					<select id="up-ver" class="input mono" bind:value={targetVersion} disabled={!can.admin}>
+						{#each stableVersions as v (v.id)}
+							<option value={v.id}>{v.id} (Java {v.java_major})</option>
+						{/each}
+					</select>
+				</div>
+				<label class="check"><input type="checkbox" bind:checked={removeStuck} disabled={!can.admin} /><span>{t('mc.up.removeStuck')}</span></label>
+				<button
+					class="btn sm"
+					disabled={!can.admin || !targetVersion || previewing}
+					onclick={() => askPreview({ kind: 'server', mc_version: targetVersion, remove_incompatible: removeStuck })}
+				>
+					{t('mc.up.previewBtn')}
+				</button>
+			</section>
+		</div>
+
+		{#if preview}
+			<section class="card pv" aria-label={preview.title}>
+				<div class="pvhead">
+					<h3>{preview.title}</h3>
+					<button class="btn sm ghost" onclick={() => (preview = null)}>{t('mc.rec.closePreview')}</button>
+				</div>
+				{#if preview.changes.length}
+					<div>
+						<h4 class="sub">{t('mc.up.changes')}</h4>
+						<ul class="chg">
+							{#each preview.changes as c, i (i)}
+								<li>
+									<strong>{c.name}</strong>
+									<span class="mono dim small">{c.from ? `${c.from} → ` : ''}{c.to ?? c.action}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+				{#each preview.notes as n, i (i)}<p class="hint">{n}</p>{/each}
+				{#each preview.risks as risk (risk.id)}
+					<div class="note {risk.level === 'blocked' ? 'bad' : risk.level === 'confirm' ? 'warn' : ''}">
+						<strong>{risk.title}</strong>
+						<p>{risk.detail}</p>
+						{#if risk.items.length}<p class="mono small">{risk.items.join(', ')}</p>{/if}
+						{#if risk.level === 'confirm'}
+							<label class="check rchk"><input type="checkbox" bind:checked={accepted[risk.id]} /><span>{t('mc.rec.riskAccept')}</span></label>
+						{/if}
+					</div>
+				{/each}
+				<label class="check"><input type="checkbox" bind:checked={autoRevert} /><span>{t('mc.up.autoRevert')}</span></label>
+				{#if blocked}<p class="err">{t('mc.rec.blocked')}</p>{/if}
+				<div class="pvacts">
+					<button class="btn primary" disabled={applying || blocked || !allAccepted} onclick={start}>{t('mc.up.applyBtn')}</button>
+				</div>
+			</section>
+		{/if}
+
+		<section class="hist">
+			<h3 class="hh">{t('mc.up.history')}</h3>
+			{#if !view.updates.length}
+				<p class="dim small">{t('mc.up.noHistory')}</p>
+			{:else}
+				<ul class="rows">
+					{#each view.updates as u (u.id)}
+						<li>
+							<div class="uinfo">
+								<strong>{u.title}</strong>
+								<span class="dim small">
+									{t(`mc.up.st.${u.status}` as MessageKey)} · {relativeTime(u.created_at)} · {u.user}
+									{#if u.check}
+										· {u.check.ok ? t('mc.up.checkOk', { s: u.check.seconds }) : t('mc.up.checkFail', { s: u.check.seconds })}
+									{/if}
+								</span>
+								{#if u.error}<span class="err small">{u.error}</span>{/if}
+								{#if u.revert_note}<span class="hint">{u.revert_note}</span>{/if}
+							</div>
+							{#if u.revertible && can.admin}
+								<button class="btn sm danger" onclick={() => (reverting = { open: true, entry: u })}>{t('mc.up.revert')}</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	</div>
+
+	<ConfirmDialog
+		bind:open={reverting.open}
+		title={t('mc.up.revertTitle', { title: reverting.entry?.title ?? '' })}
+		body={t('mc.up.revertBody')}
+		confirmLabel={t('mc.up.revert')}
+		onconfirm={doRevert}
+	/>
+{/if}
+
+<style>
+	.up {
+		display: grid;
+		gap: 16px;
+		max-width: 820px;
+	}
+	.cur {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 16px;
+		flex-wrap: wrap;
+	}
+	.grid2 {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+		gap: 12px;
+	}
+	.box,
+	.pv {
+		display: grid;
+		gap: 10px;
+		padding: 16px;
+		align-content: start;
+	}
+	h3 {
+		font-size: 15px;
+		margin: 0;
+	}
+	.hh {
+		margin-bottom: 8px;
+		color: var(--muted);
+	}
+	.sub {
+		font-size: 13px;
+		color: var(--muted);
+		margin: 0 0 6px;
+	}
+	.small {
+		font-size: 13px;
+	}
+	.pvhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+	}
+	.chg,
+	.rows {
+		display: grid;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--well);
+		overflow: hidden;
+	}
+	.chg li,
+	.rows li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 14px;
+		border-bottom: 1px solid var(--rule);
+		font-size: 13px;
+		flex-wrap: wrap;
+	}
+	.chg li:last-child,
+	.rows li:last-child {
+		border-bottom: 0;
+	}
+	.uinfo {
+		display: grid;
+		gap: 2px;
+	}
+	.uinfo strong {
+		font-weight: 500;
+	}
+	.rchk {
+		margin-top: 8px;
+	}
+	.pvacts {
+		display: flex;
+		justify-content: flex-end;
+	}
+</style>

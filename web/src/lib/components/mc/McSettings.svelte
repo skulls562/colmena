@@ -11,6 +11,8 @@
 	import type { Instance } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
 	import SettingsTab from '../SettingsTab.svelte';
+	import McStaging from './McStaging.svelte';
+	import McUpdates from './McUpdates.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 
@@ -18,7 +20,7 @@
 	let settings = $state<McSettingDef[] | undefined>(undefined);
 	let draft = $state<McProperties>({});
 	/** «instance» es lo genérico de toda instancia (nombre, puerto, memoria, reinicio y eliminar), que de otro modo no se alcanza desde la vista de Minecraft. */
-	let mode = $state<'simple' | 'advanced' | 'instance'>('simple');
+	let mode = $state<'simple' | 'advanced' | 'updates' | 'staging' | 'instance'>('simple');
 	let query = $state('');
 	let error = $state<string | null>(null);
 	let saving = $state(false);
@@ -89,6 +91,16 @@
 		<p class="hint">{t('mc.set.instanceHelp')}</p>
 		{#key inst.id}<SettingsTab instance={inst} />{/key}
 	</div>
+{:else if mode === 'updates'}
+	<div class="set">
+		<div class="top">{@render modes()}</div>
+		<McUpdates {inst} />
+	</div>
+{:else if mode === 'staging'}
+	<div class="set">
+		<div class="top">{@render modes()}</div>
+		<McStaging {inst} />
+	</div>
 {:else if error && !saved}
 	<EmptyState tone="error" title={t('mc.set.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if !saved}
@@ -141,6 +153,8 @@
 	<div class="seg" role="group" aria-label={t('mc.set.mode')}>
 		<button class="btn" class:on={mode === 'simple'} aria-pressed={mode === 'simple'} onclick={() => (mode = 'simple')}>{t('mc.set.simple')}</button>
 		<button class="btn" class:on={mode === 'advanced'} aria-pressed={mode === 'advanced'} onclick={() => (mode = 'advanced')}>{t('mc.set.advanced')}</button>
+		<button class="btn" class:on={mode === 'updates'} aria-pressed={mode === 'updates'} onclick={() => (mode = 'updates')}>{t('mc.set.updates')}</button>
+		<button class="btn" class:on={mode === 'staging'} aria-pressed={mode === 'staging'} onclick={() => (mode = 'staging')}>{t('mc.set.staging')}</button>
 		<button class="btn" class:on={mode === 'instance'} aria-pressed={mode === 'instance'} onclick={() => (mode = 'instance')}>{t('mc.set.instance')}</button>
 	</div>
 {/snippet}

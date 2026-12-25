@@ -18,9 +18,10 @@
 	import ComingSoon from '../ComingSoon.svelte';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import EmptyState from '../EmptyState.svelte';
+	import McRecipes from './McRecipes.svelte';
 
 	let { inst }: { inst: Instance } = $props();
-	type View = 'store' | 'installed' | 'audit';
+	type View = 'store' | 'recipes' | 'installed' | 'audit';
 
 	const software = $derived(String(inst.variables.software ?? 'paper'));
 	const version = $derived(String(inst.variables.mc_version ?? ''));
@@ -196,6 +197,7 @@
 	<div class="ct">
 		<div class="seg" role="tablist" aria-label={t('mc.nav.contenido')}>
 			<button class="btn" class:on={view === 'store'} role="tab" aria-selected={view === 'store'} onclick={() => (view = 'store')}>{t('mc.ct.store')}</button>
+			<button class="btn" class:on={view === 'recipes'} role="tab" aria-selected={view === 'recipes'} onclick={() => (view = 'recipes')}>{t('mc.ct.recipes')}</button>
 			<button class="btn" class:on={view === 'installed'} role="tab" aria-selected={view === 'installed'} onclick={() => (view = 'installed')}>{t('mc.ct.installed')}<span class="mono n">{installed.length}</span>{#if updatable.length}<span class="upd" title={t('mc.ct.updatesN', { n: updatable.length })}>↑{updatable.length}</span>{/if}</button>
 			<button class="btn" class:on={view === 'audit'} role="tab" aria-selected={view === 'audit'} onclick={() => (view = 'audit')}>{t('mc.ct.audit')}{#if findings.length}<span class="mono n warn">{findings.length}</span>{/if}</button>
 		</div>
@@ -265,6 +267,8 @@
 					{/if}
 				</div>
 			</div>
+		{:else if view === 'recipes'}
+			<McRecipes {inst} {software} />
 		{:else if view === 'installed'}
 			{#if loadError}
 				<EmptyState tone="error" title={t('mc.ct.listError')} body={loadError}><button class="btn" onclick={loadInstalled}>{t('common.retry')}</button></EmptyState>

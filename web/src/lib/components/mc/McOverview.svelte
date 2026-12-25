@@ -22,6 +22,7 @@
 	import QrCode from '../QrCode.svelte';
 	import IncidentsPanel from './IncidentsPanel.svelte';
 	import McInviteCard from './McInviteCard.svelte';
+	import McPerformance from './McPerformance.svelte';
 
 	let {
 		inst,
@@ -45,6 +46,7 @@
 	let rechecking = $state(false);
 	let backingUp = $state(false);
 	let inviteOpen = $state(false);
+	let perfOpen = $state(false);
 	let cancelingRestart = $state(false);
 
 	const op = $derived(restartState.byId[inst.id] ?? null);
@@ -229,7 +231,10 @@
 
 		<aside class="side matrix" aria-label={t('mc.ov.health')}>
 			<section class="cell">
-				<h3>{t('mc.ov.health')}</h3>
+				<div class="chead">
+					<h3>{t('mc.ov.health')}</h3>
+					<button class="btn sm ghost" onclick={() => (perfOpen = true)}>{t('mc.pf.open')}</button>
+				</div>
 				<div class="meter" role="meter" aria-label={t('field.ram')} aria-valuemin="0" aria-valuemax={ramMax} aria-valuenow={ramUsed}>
 					<div class="mhead"><span>{t('field.ram')}</span><span class="mono">{running ? formatMb(ramUsed) : '-'} / {formatMb(ramMax)}</span></div>
 					<div class="progress"><i style="width:{ramPct}%"></i></div>
@@ -281,6 +286,7 @@
 		</aside>
 	</div>
 	<McInviteCard bind:open={inviteOpen} {inst} />
+	<McPerformance bind:open={perfOpen} {inst} />
 {/if}
 
 <style>
