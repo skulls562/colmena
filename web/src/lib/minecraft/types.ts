@@ -1009,6 +1009,7 @@ export interface MinecraftBackend {
 	mcContentAudit(id: string): Promise<AuditFinding[]>;
 	mcContentRollback(id: string): Promise<ContentList>;
 	mcModpackPreview(b: { source?: string; id: string; version_id?: string }): Promise<ModpackPreview>;
+	mcModpackUpload(file: File, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<ModpackPreview>;
 	mcModpackInstall(b: ModpackInstallBody): Promise<{ instance: Instance }>;
 	mcContentInstall(id: string, b: { source: ContentSourceId; content_id: string; version_id?: string; force?: boolean }): Promise<ContentInstallResult>;
 	mcContentRemove(id: string, contentId: string, source: string, force?: boolean): Promise<void>;

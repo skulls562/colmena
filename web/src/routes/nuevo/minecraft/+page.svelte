@@ -99,6 +99,7 @@
 	});
 	onDestroy(() => {
 		clearInterval(timer);
+		upload?.abort();
 		packWait.stop();
 	});
 
@@ -227,9 +228,9 @@
 
 	/** Lee el paquete elegido (sin instalar nada): trae su software, su versión, la memoria que pide y los guiones que lleva. */
 	async function loadPreview(): Promise<boolean> {
+		if (preview && preview.token && previewFor === d.modpack) return true;
 		const hit = modpacks.find((m) => m.id === d.modpack);
 		if (!hit) return false;
-		if (preview && preview.token && previewFor === d.modpack) return true;
 		previewing = true;
 		previewError = null;
 		try {
@@ -245,6 +246,33 @@
 		}
 	}
 	let previewFor = '';
+
+	let upload: { abort(): void } | null = null;
+	let uploadPct = $state<number | null>(null);
+	/** Un pack propio: el servidor lo lee al recibirlo y devuelve la misma vista previa que uno de tienda. */
+	async function uploadPack(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		previewing = true;
+		previewError = null;
+		preview = null;
+		d.modpack = '';
+		uploadPct = 0;
+		try {
+			const h = api.mcModpackUpload(file, (p) => (uploadPct = p.total ? Math.round((p.loaded / p.total) * 100) : 0));
+			upload = h;
+			preview = await h.promise;
+			d.modpack = previewFor = `file:${preview.token}`;
+			if (!ramTouched && preview.recommended_ram_mb) d.ram_mb = preview.recommended_ram_mb;
+		} catch (err) {
+			previewError = errorMessage(err);
+		} finally {
+			previewing = false;
+			uploadPct = null;
+			upload = null;
+		}
+	}
 
 	async function next() {
 		showErrors = true;
@@ -296,7 +324,8 @@
 				// El pack ya no es el que se vio (salió otra versión): no se creó nada. Se vuelve a leer y la persona decide otra vez.
 				preview = null;
 				previewFor = '';
-				await loadPreview();
+				// Un archivo subido no se puede volver a leer: hay que elegirlo otra vez.
+				if (!(await loadPreview())) d.modpack = '';
 				error = t('seal.changed');
 			} else error = isRateLimited(err) ? t('rate.action', { n: rateWait(err) }) : errorMessage(err);
 		} finally {
@@ -464,6 +493,16 @@
 				{:else if step === 'software' && d.kind === 'modpack'}
 					<h2>{t('mc.cr.packTitle')}</h2>
 					<p class="muted lead">{t('mc.cr.packLead')}</p>
+					<div class="field">
+						<label for="mp-file">{t('mc.cr.packFile')}</label>
+						<input id="mp-file" class="input" type="file" accept=".zip,.mrpack" disabled={previewing} onchange={(ev) => uploadPack(ev.currentTarget)} />
+						<p class="hint">{t('mc.cr.packFileHelp')}</p>
+					</div>
+					{#if uploadPct !== null}
+						<div class="progress" role="progressbar" aria-label={t('mc.cr.packFile')} aria-valuemin="0" aria-valuemax="100" aria-valuenow={uploadPct}><i style="width:{uploadPct}%"></i></div>
+					{:else if preview && d.modpack.startsWith('file:')}
+						<p class="note" role="status">{t('mc.cr.packFileReady', { name: preview.name })}</p>
+					{/if}
 					{#if modpacksSoon}
 						<ComingSoon title={t('mc.cr.packSoonTitle')} body={t('mc.cr.packSoonBody')}><button class="btn" onclick={() => { pickKind('mods'); }}>{t('mc.cr.packUseMods')}</button></ComingSoon>
 					{:else}
@@ -490,9 +529,9 @@
 							</div>
 						{/if}
 						{#if e('modpack')}<p class="err" role="alert">{e('modpack')}</p>{/if}
-						{#if previewing}<p class="note" role="status">{t('mc.cr.packReading')}</p>{/if}
-						{#if previewError}<p class="err" role="alert">{previewError}</p>{/if}
 					{/if}
+					{#if previewing}<p class="note" role="status">{t('mc.cr.packReading')}</p>{/if}
+					{#if previewError}<p class="err" role="alert">{previewError}</p>{/if}
 				{:else if step === 'software'}
 					<h2>{t('mc.cr.swTitle')}</h2>
 					<div class="list" role="radiogroup" aria-label={t('mc.cr.swTitle')}>

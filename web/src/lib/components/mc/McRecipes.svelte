@@ -1,16 +1,18 @@
 <!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
+	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McRecipe, McRecipePreview } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
-	import type { Instance } from '#lib/types.ts';
+	import type { Instance, Task } from '#lib/types.ts';
 	import ComingSoon from '../ComingSoon.svelte';
 	import EmptyState from '../EmptyState.svelte';
+	import McTaskLive from './McTaskLive.svelte';
 
 	let { inst, software }: { inst: Instance; software: string } = $props();
 
@@ -23,6 +25,31 @@
 	let accepted = $state<Record<string, boolean>>({});
 	let autoRevert = $state(true);
 	let applying = $state(false);
+	let active = $state<Task[]>([]);
+	let applied = '';
+
+	// Aplicar es una tarea del servidor: se sigue aquí con su avance y, al acabar, se dice cómo terminó.
+	const follower = createFollower({
+		list: () => api.listTasks(inst.id),
+		kinds: ['minecraft.update', 'minecraft.update.revert'],
+		onActive: (a) => (active = a),
+		onFinished: (task) => finished(task)
+	});
+	onDestroy(follower.stop);
+
+	async function finished(task: Task) {
+		const id = applied;
+		applied = '';
+		if (id) {
+			try {
+				const o = finalOutcome(await api.mcUpdateGet(inst.id, id));
+				if (o) return toast(t(`mc.up.out.${o}` as MessageKey), o === 'failed' || o === 'auto_reverted' ? 'error' : 'info');
+			} catch {
+				// Sin la ficha, vale el resultado de la tarea.
+			}
+		}
+		if (task.status === 'failed') toast(task.error || t('mc.up.out.failed'), 'error');
+	}
 
 	async function load() {
 		try {
@@ -40,7 +67,10 @@
 			else error = errorMessage(e);
 		}
 	}
-	onMount(load);
+	onMount(() => {
+		load();
+		follower.poke();
+	});
 
 	const selectedFor = (r: McRecipe) => r.items.filter((i) => chosen[r.id]?.[i.id] ?? !i.optional).map((i) => i.id);
 	const blocked = $derived(!!preview?.risks.some((x) => x.level === 'blocked'));
@@ -66,12 +96,14 @@
 		applying = true;
 		const r = preview.recipe;
 		try {
-			await api.mcRecipeApply(inst.id, r.id, {
+			const started = await api.mcRecipeApply(inst.id, r.id, {
 				items: selectedFor(r),
 				confirm: preview.confirm,
 				auto_revert: autoRevert,
 				accept: confirmRisks.map((x) => x.id)
 			});
+			applied = started.update?.id ?? '';
+			follower.poke();
 			toast(t('mc.rec.applied'));
 			preview = null;
 		} catch (e) {
@@ -98,6 +130,7 @@
 {:else}
 	<div class="rec">
 		<p class="hint">{t('mc.rec.lead')}</p>
+		<McTaskLive tasks={active} />
 
 		{#if preview}
 			<section class="card pv" aria-label={preview.recipe.name}>
@@ -143,7 +176,7 @@
 				{#if blocked}<p class="err">{t('mc.rec.blocked')}</p>{/if}
 
 				<div class="pvacts">
-					<button class="btn primary" disabled={!can.modify || applying || blocked || !allAccepted} onclick={apply}>
+					<button class="btn primary" disabled={!can.modify || applying || active.length > 0 || blocked || !allAccepted} onclick={apply}>
 						{applying ? t('mc.rec.applying') : t('mc.rec.apply')}
 					</button>
 				</div>

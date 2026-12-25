@@ -28,6 +28,7 @@ import type {
 	McWorld,
 	McWorldUploadHandle,
 	McWorldsView,
+	ModpackPreview,
 	MinecraftBackend,
 	PlanGuide
 } from './types';
@@ -105,6 +106,10 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcModpacks: async (q, source = 'modrinth') => arr(await request('GET', `/api/minecraft/modpacks/search?source=${enc(source)}&q=${enc(q)}`), 'hits'),
 		mcSuggestPort: async () => (await request<{ port?: number }>('GET', '/api/minecraft/ports/suggest'))?.port ?? 0,
 		mcModpackPreview: (b) => request('POST', '/api/minecraft/modpacks/preview', b),
+		mcModpackUpload: (file, onProgress) => {
+			if (!uploadRaw) return { promise: Promise.reject(noUpload()), abort: () => {} };
+			return uploadRaw<ModpackPreview>('/api/minecraft/modpacks/upload', file, onProgress);
+		},
 		mcModpackInstall: (b) => request('POST', '/api/minecraft/modpacks/install', b),
 		mcContentList: async (id) => asList(await request('GET', `/api/instances/${enc(id)}/content`)),
 		mcContentAudit: async (id) => arr(await request('GET', `/api/instances/${enc(id)}/content/audit`), 'findings'),
