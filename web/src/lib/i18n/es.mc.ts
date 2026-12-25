@@ -1136,7 +1136,7 @@ const mc = {
 	'mc.cr.sum.access': 'Quién entra',
 	'mc.cr.netTitle': '¿Cómo entrarán tus amigos?',
 	'mc.cr.netLead': 'Esta elección te guía; podrás ajustarla después en «Red y túnel».',
-	'mc.cr.soon': 'próximamente',
+	'mc.cr.tunnelLater': 'se configura después en «Red y túnel»',
 	'mc.cr.reviewTitle': 'Revisa y crea',
 	'mc.cr.reviewHelp': 'Colmena descargará Java y el servidor en este equipo. Tarda unos minutos.',
 	'mc.cr.create': 'Crear servidor',

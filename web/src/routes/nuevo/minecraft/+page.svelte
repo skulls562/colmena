@@ -594,17 +594,16 @@
 							{@const off = m === 'tunnel'}
 							<label class="opt" class:on={d.network === m} class:off>
 								<input type="radio" class="sr-only" name="net" checked={d.network === m} disabled={off} onchange={() => pickNetwork(m as CreateDraft['network'])} />
-								<span class="otxt"><strong>{t(`mc.net.mode.${m}` as MessageKey)}{#if off} <span class="exp">{t('mc.cr.soon')}</span>{/if}</strong><span class="muted small">{t(`mc.net.mode.${m}.help` as MessageKey)}</span></span>
+								<span class="otxt"><strong>{t(`mc.net.mode.${m}` as MessageKey)}{#if off} <span class="exp">{t('mc.cr.tunnelLater')}</span>{/if}</strong><span class="muted small">{t(`mc.net.mode.${m}.help` as MessageKey)}</span></span>
 							</label>
 						{/each}
 					</div>
 					<h3 class="sub" id="acc-h">{t('mc.cr.accessWho')}</h3>
 					<div class="list" role="radiogroup" aria-labelledby="acc-h">
 						{#each ['open', 'whitelist', 'gate'] as a (a)}
-							{@const off = false}
-							<label class="opt" class:on={d.access === a} class:off>
-								<input type="radio" class="sr-only" name="access" checked={d.access === a} disabled={off} onchange={() => pickAccess(a as AccessMode)} />
-								<span class="otxt"><strong>{t(`mc.cr.access.${a}` as MessageKey)}{#if off} <span class="exp">{t('mc.cr.soon')}</span>{/if}{#if !off && recommendedAccess(d.network) === a} <span class="rec">{t('mc.cr.recommended')}</span>{/if}</strong><span class="muted small">{t(`mc.cr.access.${a}.help` as MessageKey)}</span></span>
+							<label class="opt" class:on={d.access === a}>
+								<input type="radio" class="sr-only" name="access" checked={d.access === a} onchange={() => pickAccess(a as AccessMode)} />
+								<span class="otxt"><strong>{t(`mc.cr.access.${a}` as MessageKey)}{#if recommendedAccess(d.network) === a} <span class="rec">{t('mc.cr.recommended')}</span>{/if}</strong><span class="muted small">{t(`mc.cr.access.${a}.help` as MessageKey)}</span></span>
 							</label>
 						{/each}
 					</div>

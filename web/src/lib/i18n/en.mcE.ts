@@ -356,7 +356,7 @@ const part: Record<string, string> = {
 	'mc.cr.sum.access': 'Who can join',
 	'mc.cr.netTitle': 'How will your friends join?',
 	'mc.cr.netLead': 'This choice is a guide; you can adjust it later under “Network and tunnel”.',
-	'mc.cr.soon': 'coming soon',
+	'mc.cr.tunnelLater': 'set up later in “Network and tunnel”',
 	'mc.cr.reviewTitle': 'Review and create',
 	'mc.cr.reviewHelp': 'Colmena will download Java and the server onto this computer. It takes a few minutes.',
 	'mc.cr.create': 'Create server',
