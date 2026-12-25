@@ -154,6 +154,8 @@ export interface User {
 	role: Role;
 	created_at: string;
 	totp: TotpInfo;
+	/** Problema de este equipo que debe ver un administrador; solo en la cuenta propia. */
+	warning?: string;
 }
 
 export interface Credentials {

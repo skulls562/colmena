@@ -48,6 +48,10 @@ describe('otros mapeos', () => {
 		expect(fromApiUser({ id: '1', username: 'a', role: 'dios' }).role).toBe('viewer');
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).role).toBe('admin');
 	});
+	it('usuario: conserva el aviso del equipo', () => {
+		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', warning: 'carpeta abierta' }).warning).toBe('carpeta abierta');
+		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).warning).toBe('');
+	});
 	it('plantilla: supported ausente cuenta como verdadero, false se respeta', () => {
 		expect(fromApiTemplate({ id: 't' }).supported).toBe(true);
 		expect(fromApiTemplate({ id: 't', supported: false }).supported).toBe(false);

@@ -392,6 +392,36 @@ func TestSetupLoginLogout(t *testing.T) {
 	other.want(200, "GET", "/api/me", "")
 }
 
+// TestWarningIsForAdmins: el aviso del equipo no se enseña sin sesión ni a otros roles.
+func TestWarningIsForAdmins(t *testing.T) {
+	h := setup(t, "")
+	h.api.Warning = "carpeta abierta"
+	admin := &client{h: h}
+	if strings.Contains(admin.want(200, "GET", "/api/health", "").body, h.api.Warning) {
+		t.Error("el aviso se enseña sin sesión")
+	}
+	const field = `"warning":"carpeta abierta"`
+	for _, r := range []reply{
+		admin.want(201, "POST", "/api/setup", h.setupBody("admin", password)),
+		admin.want(200, "POST", "/api/login", creds("admin", password)),
+		admin.want(200, "GET", "/api/me", ""),
+	} {
+		if !strings.Contains(r.body, field) {
+			t.Error(r.body)
+		}
+	}
+	admin.want(201, "POST", "/api/users", `{"username":"operador","password":"`+password+`","role":"operator"}`)
+	other := &client{h: h}
+	other.want(200, "POST", "/api/login", creds("operador", password))
+	if r := other.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "warning") {
+		t.Error(r.body)
+	}
+	h.api.Warning = ""
+	if r := admin.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "warning") {
+		t.Error(r.body)
+	}
+}
+
 func TestLoginLimit(t *testing.T) {
 	h := setup(t, "")
 	h.admin()

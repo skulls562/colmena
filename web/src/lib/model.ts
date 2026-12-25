@@ -104,7 +104,8 @@ export function fromApiUser(r: Raw): User {
 		username: str(r.username),
 		role: toRole(r.role),
 		created_at: str(r.created_at),
-		totp: { enabled: !!r.totp?.enabled, required: !!r.totp?.required, recovery_codes_left: num(r.totp?.recovery_codes_left) }
+		totp: { enabled: !!r.totp?.enabled, required: !!r.totp?.required, recovery_codes_left: num(r.totp?.recovery_codes_left) },
+		warning: str(r.warning)
 	};
 }
 

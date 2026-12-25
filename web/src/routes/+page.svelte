@@ -9,7 +9,7 @@
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { can, instances, refreshInstances } from '#lib/stores.svelte.ts';
+	import { can, instances, refreshInstances, session } from '#lib/stores.svelte.ts';
 	import type { InstanceState } from '#lib/types.ts';
 
 	type View = 'tiles' | 'list' | 'map';
@@ -69,6 +69,8 @@
 			{/each}
 		</div>
 	</div>
+
+	{#if session.user?.warning}<p class="warn-line" role="status">{session.user.warning}</p>{/if}
 
 	{#if instances.loaded && instances.list.length}
 		<div class="status" role="group" aria-label={t('lib.statusLine')}>
@@ -142,6 +144,16 @@
 </div>
 
 <style>
+	/* El mismo aviso que InstanceNotices. */
+	.warn-line {
+		margin: 0 0 14px;
+		padding: 8px 12px;
+		font-size: 13px;
+		color: var(--warn-text);
+		border: 1px solid rgba(232, 153, 111, 0.3);
+		border-radius: var(--r-ctl);
+		background: rgba(232, 153, 111, 0.05);
+	}
 	.head {
 		display: flex;
 		align-items: center;
