@@ -5,10 +5,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/mc/feed"
 )
 
 const manifestURL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+
+var mojangMetaHosts = []string{"piston-meta.mojang.com", "launchermeta.mojang.com"}
 
 type manifest struct {
 	Versions []manifestEntry `json:"versions"`
@@ -65,7 +68,7 @@ func logConfig(mc string) *File {
 }
 
 func (s *Service) manifest(ctx context.Context) (manifest, feed.Origin, error) {
-	return feed.JSON[manifest](ctx, s.f, feed.Request{URL: manifestURL, TTL: listTTL})
+	return feed.JSON[manifest](ctx, s.f, feed.Request{URL: manifestURL, TTL: listTTL, AllowedHosts: mojangMetaHosts})
 }
 
 func (s *Service) listVanilla(ctx context.Context) ([]candidate, feed.Origin, error) {
@@ -89,7 +92,11 @@ func (s *Service) version(ctx context.Context, mc string) (mojangVersion, error)
 	if i < 0 {
 		return mojangVersion{}, feed.ErrMissing
 	}
-	v, _, err := feed.JSON[mojangVersion](ctx, s.f, feed.Request{URL: m.Versions[i].URL, TTL: fixedTTL, SHA1: m.Versions[i].SHA1})
+	entry := m.Versions[i]
+	if !isHex(entry.SHA1, sumLength[SHA1]) {
+		return mojangVersion{}, fault.Unavailable("la respuesta de Mojang no trae la huella de la versión %s", mc)
+	}
+	v, _, err := feed.JSON[mojangVersion](ctx, s.f, feed.Request{URL: entry.URL, TTL: fixedTTL, SHA1: entry.SHA1, AllowedHosts: mojangMetaHosts})
 	return v, err
 }
 

@@ -22,6 +22,7 @@
 		busy = true;
 		try {
 			Object.assign(art, { version: undefined, error: undefined }, await api.setTextures(enabled));
+			if (!enabled) accepted = false;
 		} catch (e) {
 			toast(errorMessage(e), 'error');
 		} finally {

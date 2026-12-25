@@ -36,12 +36,13 @@ const (
 )
 
 const (
-	doneFile = "listo" // su contenido es la versión de la que salieron
-	jarFile  = "client.jar"
-	maxJar   = 100 << 20
-	maxEntry = 8 << 20
-	maxSide  = 4096
-	timeout  = 10 * time.Minute
+	doneFile   = "listo" // su contenido es la versión de la que salieron
+	jarFile    = "client.jar"
+	maxJar     = 100 << 20
+	maxEntry   = 8 << 20
+	maxEntries = 50000
+	maxSide    = 1024
+	timeout    = 10 * time.Minute
 
 	blockDir    = "assets/minecraft/textures/block/"
 	panoramaDir = "assets/minecraft/textures/gui/title/background/"
@@ -102,6 +103,10 @@ type Status struct {
 func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.statusLocked()
+}
+
+func (s *Service) statusLocked() Status {
 	if s.busy {
 		return Status{State: Downloading}
 	}
@@ -192,6 +197,9 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 	if err != nil {
 		return err
 	}
+	if len(z.File) > maxEntries {
+		return errors.New("el client.jar tiene demasiados archivos")
+	}
 	wanted := map[string]string{}
 	for _, n := range blocks {
 		wanted[blockDir+n+".png"] = n
@@ -213,6 +221,9 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 			return err
 		}
 		found[name] = true
+		if len(found) == len(wanted) {
+			break
+		}
 	}
 	if i := slices.IndexFunc(required, func(n string) bool { return !found[n] }); i >= 0 {
 		return fmt.Errorf("el client.jar no trae la textura %s", required[i])
@@ -220,8 +231,8 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 	return nil
 }
 
-// convert comprueba que sea un PNG de tamaño razonable; a los bloques les deja el primer fotograma y
-// les pone el color del bioma.
+// convert comprueba que sea un PNG de tamaño razonable y lo vuelve a codificar; a los bloques les
+// deja el primer fotograma y les pone el color del bioma.
 func convert(entry *zip.File, name string) ([]byte, error) {
 	in, err := entry.Open()
 	if err != nil {
@@ -240,53 +251,98 @@ func convert(entry *zip.File, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(name, "panorama_") {
-		return data, nil
-	}
-	side := min(cfg.Width, cfg.Height)
-	out := image.NewNRGBA(image.Rect(0, 0, side, side))
-	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-	if tint, ok := tints[name]; ok {
-		for i := 0; i+3 < len(out.Pix); i += 4 {
-			for j, c := range []uint8{tint.R, tint.G, tint.B} {
-				out.Pix[i+j] = uint8(int(out.Pix[i+j]) * int(c) / 255) //nolint:gosec // no pasa de 255
+	var out image.Image = img
+	if !strings.HasPrefix(name, "panorama_") {
+		side := min(cfg.Width, cfg.Height)
+		dst := image.NewNRGBA(image.Rect(0, 0, side, side))
+		draw.Draw(dst, dst.Bounds(), img, img.Bounds().Min, draw.Src)
+		if tint, ok := tints[name]; ok {
+			for i := 0; i+3 < len(dst.Pix); i += 4 {
+				for j, c := range []uint8{tint.R, tint.G, tint.B} {
+					dst.Pix[i+j] = uint8(int(dst.Pix[i+j]) * int(c) / 255) //nolint:gosec // no pasa de 255
+				}
 			}
 		}
+		out = dst
 	}
 	var b bytes.Buffer
-	err = png.Encode(&b, out)
-	return b.Bytes(), err
+	if err := png.Encode(&b, out); err != nil {
+		return nil, err
+	}
+	if b.Len() > maxEntry {
+		return nil, errors.New("archivo dañado o demasiado grande")
+	}
+	return b.Bytes(), nil
 }
 
 // Open lee una textura ya descargada.
 func (s *Service) Open(name string) ([]byte, time.Time, error) {
 	missing := fault.NotFound("esa textura no está disponible")
-	if !slices.Contains(blocks, name) && !slices.Contains(panoramas, name) || s.Status().State != Ready {
+	if !slices.Contains(blocks, name) && !slices.Contains(panoramas, name) {
 		return nil, time.Time{}, missing
 	}
-	path := filepath.Join(s.o.Dir, name+".png")
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.statusLocked().State != Ready {
+		return nil, time.Time{}, missing
+	}
+	root, err := os.OpenRoot(s.o.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, time.Time{}, missing
 	}
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	data, err := os.ReadFile(path)
-	return data, info.ModTime(), err
+	defer root.Close()
+	file := name + ".png"
+	info, err := root.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && (!info.Mode().IsRegular() || info.Size() > maxEntry) {
+		return nil, time.Time{}, missing
+	}
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	f, err := root.Open(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, time.Time{}, missing
+	}
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > maxEntry {
+		return nil, time.Time{}, missing
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxEntry+1))
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if len(data) > maxEntry {
+		return nil, time.Time{}, missing
+	}
+	return data, fi.ModTime(), nil
 }
 
 // Palette es el color medio de cada bloque visto desde arriba, para el mapa, y una marca que cambia
 // cuando cambian las texturas. Sin texturas originales, nada.
 func (s *Service) Palette() (map[string]color.RGBA, string) {
-	st := s.Status()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.statusLocked()
 	if st.State != Ready {
 		return nil, ""
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.colors == nil {
-		s.colors = map[string]color.RGBA{}
+		root, err := os.OpenRoot(s.o.Dir)
+		if err != nil {
+			return nil, ""
+		}
+		defer root.Close()
+		colors := map[string]color.RGBA{}
 		// En este orden, la cara de arriba gana a la de lado.
 		for _, top := range []bool{false, true} {
 			for _, name := range blocks {
@@ -294,20 +350,24 @@ func (s *Service) Palette() (map[string]color.RGBA, string) {
 				if (block != name) != top || name == "grass_block_side" {
 					continue
 				}
-				if c, ok := average(filepath.Join(s.o.Dir, name+".png")); ok {
-					s.colors[block] = c
+				if c, ok := average(root, name+".png"); ok {
+					colors[block] = c
 				}
 			}
 		}
-		if c, ok := s.colors["snow"]; ok {
-			s.colors["snow_block"] = c
+		if len(colors) == 0 {
+			return nil, ""
 		}
+		if c, ok := colors["snow"]; ok {
+			colors["snow_block"] = c
+		}
+		s.colors = colors
 	}
 	return s.colors, st.Version
 }
 
-func average(path string) (color.RGBA, bool) {
-	f, err := os.Open(path)
+func average(root *os.Root, name string) (color.RGBA, bool) {
+	f, err := root.Open(name)
 	if err != nil {
 		return color.RGBA{}, false
 	}
