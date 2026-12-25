@@ -1,5 +1,8 @@
 # Marca de Colmena
 
+> Los iconos de la PWA y de los instaladores (`colmena-icono.svg`, `colmena.ico`) ya no son «Paja»: son el bloque de césped
+> (CC0, ver `web/static/arte/CREDITOS.md`). Lo demás de esta carpeta es la marca anterior.
+
 Identidad «Paja»: una colmena de paja cosida, anterior al hexágono. Rollos que se montan uno sobre otro, piquera descentrada. En el logotipo, la «o» de «colmena» tiene por ojo la puerta de la colmena.
 
 ## Colores
@@ -16,7 +19,7 @@ Identidad «Paja»: una colmena de paja cosida, anterior al hexágono. Rollos qu
 | `colmena-icono.svg` / `-claro` | Icono de aplicación (baldosa de esquinas redondeadas). |
 | `colmena.ico` | Icono de Windows (16 a 256 px). Lo usan el acceso directo y el instalador. |
 
-Los PNG de la PWA, `apple-touch-icon.png` y `favicon.ico` de la interfaz y el `colmena.ico` se regeneran desde estos SVG con `node web/scripts/make-icons.mjs` (usa el Edge o Chrome local; no necesita servicios externos).
+Los PNG de la PWA, `apple-touch-icon.png` y `favicon.ico` de la interfaz y el `colmena.ico` se regeneran desde `web/static/arte/cesped.png` con `node web/scripts/make-icons.mjs` (usa el Edge o Chrome local; no necesita servicios externos).
 
 ## Reglas de uso
 - Deja alrededor del símbolo un margen igual a la altura de un rollo de paja (aprox. 1/6 del alto).

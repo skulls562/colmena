@@ -1,15 +1,14 @@
-// Genera los iconos de Colmena a partir del símbolo «Paja» de assets/brand/ con el Edge o Chrome local
-// (sin servicios externos): PNG de la PWA, copias de las variantes claras en static/marca/, apple-touch-icon, favicon.ico y assets/brand/colmena.ico.
+// Genera los iconos de Colmena (PWA, instaladores de Windows y Linux) a partir del bloque de césped de
+// Kenney (CC0, static/arte/cesped.png) con el Edge o Chrome local, sin servicios externos.
 // Uso: node scripts/make-icons.mjs   (desde web/; COLMENA_CHROME=ruta si el navegador no está en un sitio habitual)
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const MARCA = resolve(import.meta.dirname, '../../assets/brand');
 const STATIC = resolve(import.meta.dirname, '../static');
 const GRAFITO = '#1F1E1B';
-const HUESO = '#EDE8DF';
 
 const candidatos = [
 	process.env.COLMENA_CHROME,
@@ -22,20 +21,19 @@ const candidatos = [
 const navegador = candidatos.find((c) => existsSync(c));
 if (!navegador) throw new Error('No encuentro Edge ni Chrome; indica la ruta en COLMENA_CHROME.');
 
-const simbolo = readFileSync(join(MARCA, 'colmena-simbolo.svg'), 'utf8').match(/ d="([^"]+)"/)[1];
+const bloque = `data:image/png;base64,${readFileSync(join(STATIC, 'arte/cesped.png')).toString('base64')}`;
 const trabajo = mkdtempSync(join(tmpdir(), 'colmena-iconos-'));
 
-/** Símbolo (viewBox 96) centrado en un cuadrado de 128 con la proporción dada. */
-function sello(escala, relleno) {
-	const t = 64 - 48 * escala;
-	return `<path fill="${relleno}" transform="translate(${t} ${t}) scale(${escala})" d="${simbolo}"/>`;
-}
+/** El bloque (111×128) centrado en un cuadrado de 128 a la escala dada. */
+const sello = (escala) => `<image href="${bloque}" x="${64 - 55.5 * escala}" y="${64 - 64 * escala}" width="${111 * escala}" height="${128 * escala}"/>`;
 const svg = (cuerpo) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">${cuerpo}</svg>`;
 
-// Icono de aplicación: baldosa grafito de esquinas redondeadas con el símbolo en hueso.
-const baldosa = svg(`<rect width="128" height="128" rx="29" fill="${GRAFITO}"/>${sello(0.9167, HUESO)}`);
-// Maskable y apple-touch-icon: fondo a sangre (el sistema recorta) y símbolo dentro de la zona segura.
-const sangre = svg(`<rect width="128" height="128" fill="${GRAFITO}"/>${sello(0.7, HUESO)}`);
+// Icono de aplicación: baldosa grafito de esquinas redondeadas con el bloque.
+const baldosa = svg(`<rect width="128" height="128" rx="24" fill="${GRAFITO}"/>${sello(0.82)}`);
+// Maskable y apple-touch-icon: fondo a sangre (el sistema recorta) y bloque dentro de la zona segura.
+const sangre = svg(`<rect width="128" height="128" fill="${GRAFITO}"/>${sello(0.62)}`);
+// Pestañas: el bloque solo.
+const suelto = svg(sello(1));
 
 function png(contenido, tam) {
 	const html = join(trabajo, `i${tam}.html`);
@@ -66,10 +64,8 @@ function ico(tamanos) {
 }
 
 try {
-	writeFileSync(join(STATIC, 'icon.svg'), svgFavicon());
-	// Variantes para fondo oscuro que usa la cabecera (Logo.svelte).
-	mkdirSync(join(STATIC, 'marca'), { recursive: true });
-	for (const n of ['horizontal-claro', 'favicon-claro', 'simbolo-claro']) copyFileSync(join(MARCA, `colmena-${n}.svg`), join(STATIC, 'marca', `colmena-${n}.svg`));
+	writeFileSync(join(STATIC, 'icon.svg'), `${suelto}\n`);
+	writeFileSync(join(MARCA, 'colmena-icono.svg'), `${baldosa}\n`); // paquetes .deb y .rpm
 	writeFileSync(join(STATIC, 'icon-192.png'), png(baldosa, 192));
 	writeFileSync(join(STATIC, 'icon-512.png'), png(baldosa, 512));
 	writeFileSync(join(STATIC, 'icon-maskable-512.png'), png(sangre, 512));
@@ -81,10 +77,4 @@ try {
 	console.log('iconos listos');
 } finally {
 	rmSync(trabajo, { recursive: true, force: true });
-}
-
-/** Favicon SVG con el corte pequeño: grafito en pestañas claras, hueso en las oscuras. */
-function svgFavicon() {
-	const corte = readFileSync(join(MARCA, 'colmena-favicon.svg'), 'utf8').match(/ d="([^"]+)"/)[1];
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><style>path{fill:${GRAFITO}}@media (prefers-color-scheme:dark){path{fill:${HUESO}}}</style><path d="${corte}"/></svg>\n`;
 }
