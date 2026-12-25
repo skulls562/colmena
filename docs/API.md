@@ -127,6 +127,8 @@ aparece cuando el error es de un campo concreto.
 | `DELETE /api/webhooks/{webhook}` | admin | `204` |
 | `GET /api/settings/security` | admin | `200` Security |
 | `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
+| `GET /api/settings/updates` | admin | `200` Updates |
+| `PUT /api/settings/updates` | admin | `200` Updates. Cuerpo `{"check": false}` |
 | `GET /api/users` | admin | `200` User[] |
 | `POST /api/users` | admin | `201` User |
 | `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
@@ -194,6 +196,15 @@ no se puede da `409`. En el `PUT` es opcional; sin él, se queda como está.
 Para quitar roles de la lista: `{"totp_required_roles": [], "admin_password": "...", "admin_code": "123456"}`.
 Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
 (`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
+
+### Updates
+```json
+{"check": true, "current": "0.1.0", "latest": "0.2.0", "url": "https://github.com/skulls562/colmena/releases/tag/v0.2.0", "command": "sudo /usr/local/bin/colmena update", "failed": false}
+```
+`latest` es la versión publicada más nueva que la que corre, o `""` si no hay (siempre en una compilada a mano). `url` y `command` solo
+van con ella; sin `command`, este programa no puede actualizarse solo y hay que descargarla. `failed`: no se pudo preguntar. Con
+`check` en `false` no se pregunta. Si está encendido, la consulta a `api.github.com` sale al hacer este `GET`, como mucho una vez cada
+6 horas (15 minutos tras un fallo). **La API no instala nada**: eso lo hace `colmena update` en el equipo.
 
 ### User
 > **Cambio de contrato: cambiar la contraseña de otra cuenta pide la prueba de identidad.** `PATCH /api/users/{id}` con

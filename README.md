@@ -120,7 +120,8 @@ otras aplicaciones descarguen sus archivos («descarga manual»); Colmena lo res
 
 ## Documentos
 
-- [docs/INSTALACION.md](docs/INSTALACION.md): instalar, primer arranque, red local, proxy.
+- [docs/INSTALACION.md](docs/INSTALACION.md): instalar, primer arranque, red local, proxy, [actualizar](docs/INSTALACION.md#actualizar).
+- [docs/FIRMA.md](docs/FIRMA.md): firmar las versiones (para quien mantiene el proyecto).
 - [docs/SEGURIDAD.md](docs/SEGURIDAD.md): modelo de amenazas y aislamiento.
 - [docs/RELAY.md](docs/RELAY.md): red gratuita sin relay y, para quien ya tiene su servidor, el relay propio.
 - [docs/PLANTILLAS.md](docs/PLANTILLAS.md): cómo escribir una plantilla de juego.

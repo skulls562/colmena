@@ -20,6 +20,7 @@ import type {
 	Template,
 	TextFile,
 	TrashEntry,
+	Updates,
 	User,
 	Webhook
 } from './types';
@@ -119,6 +120,12 @@ export function fromApiSecurity(r: Raw): Security {
 		require_confinement: !!r.require_confinement,
 		confinement: { level: ['full', 'partial', 'missing', 'off'].includes(level) ? level : 'unsupported', detail: str(r.confinement?.detail) }
 	};
+}
+
+export function fromApiUpdates(r: Raw): Updates {
+	const url = str(r.url);
+	// Va a un enlace: solo la página de versiones, nunca otro esquema.
+	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed };
 }
 
 export function fromApiFileEntry(r: Raw): FileEntry {

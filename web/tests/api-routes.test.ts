@@ -120,6 +120,8 @@ describe('rutas nuevas del cliente', () => {
 		await h.api.audit(250);
 		await h.api.getSecurity();
 		await h.api.putSecurity({ totp_required_roles: ['admin'] });
+		await h.api.getUpdates();
+		await h.api.putUpdates(false);
 		await h.api.createWebhook({ name: 'D', url: 'https://discord.com/x' });
 		await h.api.deleteWebhook('w1');
 		await h.api.patchUser('u1', { role: 'viewer' });
@@ -133,6 +135,8 @@ describe('rutas nuevas del cliente', () => {
 			'GET /api/audit?limit=250',
 			'GET /api/settings/security',
 			'PUT /api/settings/security',
+			'GET /api/settings/updates',
+			'PUT /api/settings/updates',
 			'POST /api/webhooks',
 			'DELETE /api/webhooks/w1',
 			'PATCH /api/users/u1'

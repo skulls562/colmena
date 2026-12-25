@@ -20,6 +20,7 @@ import (
 	"github.com/skulls562/colmena/internal/app"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/testgame"
+	"github.com/skulls562/colmena/internal/update"
 )
 
 func TestMain(m *testing.M) {
@@ -40,10 +41,17 @@ func TestVersionHelpAndBadUsage(t *testing.T) {
 	if out, err := cli("", "version"); err != nil || !strings.Contains(out, version) {
 		t.Errorf("%s, %v", out, err)
 	}
+	// Lo que «colmena update» le pide a la versión nueva antes de ponerla: que encienda de verdad.
+	if out, err := cli("", "version", "--check"); err != nil || strings.TrimSpace(out) != update.VersionLine(version) {
+		t.Errorf("%s, %v", out, err)
+	}
+	if out, err := cli("", "update"); !errors.Is(err, update.ErrNoKey) && !errors.Is(err, update.ErrNotReleased) {
+		t.Errorf("una compilación de prueba no se actualiza: %s, %v", out, err)
+	}
 	if out, err := cli("", "help"); err != nil || !strings.Contains(out, "colmena init") {
 		t.Errorf("%s, %v", out, err)
 	}
-	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}} {
+	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}, {"update", "ya"}, {"version", "--nada"}} {
 		if _, err := cli("", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}

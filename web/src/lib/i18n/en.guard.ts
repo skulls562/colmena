@@ -22,6 +22,15 @@ const guard = {
 	'admin.conf.off': 'Turned off with --no-confine when Colmena started: games can read its data and other instances.',
 	'admin.conf.unsupported': 'Not available on this operating system (Linux only): games can read Colmena’s data and other instances.',
 	'admin.confRequire': 'Do not start any game that is not confined',
+	'admin.upTitle': 'New versions',
+	'admin.upLead': 'When you open Administration, Colmena asks GitHub whether there is a newer version. It is a plain request: it sends none of your data and installs nothing.',
+	'admin.upCheck': 'Tell me when there is a new version of Colmena',
+	'admin.upNone': 'You have {current}. There is nothing newer.',
+	'admin.upFailed': 'You have {current}. GitHub could not be reached; Colmena will try again later.',
+	'admin.upNew': 'There is a new version of Colmena: {latest} (you have {current}).',
+	'admin.upNotes': 'See what changes',
+	'admin.upCommand': 'To install it, type this in a terminal on the machine that runs Colmena (PowerShell on Windows):',
+	'admin.upManual': 'Download it from that page: this Colmena cannot update itself.',
 	'lib.modifyInherited': 'Some operators keep the permission to install and change files from an earlier version: {names}.',
 	'lib.modifyInheritedLink': 'Review it in Users'
 } as const;

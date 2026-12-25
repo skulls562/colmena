@@ -22,7 +22,8 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 ## Comandos
 
 `colmena serve` (por defecto) abre Colmena; `colmena init` crea el primer administrador desde la terminal (`--reset` cambia la
-contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena version`. Opciones de `serve`: `--data`,
+contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena update` pone la última versión publicada; `colmena version`
+(con `--check` prueba antes que arranca: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,
 `--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy`, `--https`, `--tls-cert`,
 `--tls-key` y `--debug`.
 
@@ -63,6 +64,7 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 | `task` | Trabajos largos por instancia (copias, descargas, compresiones): uno a la vez por instancia, con avance y cancelación. |
 | `archive`, `safepath`, `glob` | Zip y tar sin confiar en el archivo (rutas, enlaces y tamaños), validación de rutas relativas y exclusiones de copias. |
 | `netguard` | Descargas a direcciones que elige un usuario sin poder alcanzar este equipo ni la red local (SSRF). |
+| `update` | Busca versiones nuevas en las releases de GitHub, comprueba la firma minisign de `SHA256SUMS` (con la versión dentro de lo firmado) y la huella, prueba que la nueva arranca y cambia el programa con vuelta atrás. La clave pública es `colmena.pub`. Ver [FIRMA.md](FIRMA.md). |
 | `disk`, `fault`, `testgame` | Espacio libre, errores que se pueden mostrar al usuario y el servidor de juego falso para pruebas. |
 
 ## Flujos principales

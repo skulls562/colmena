@@ -38,6 +38,7 @@ import (
 	"github.com/skulls562/colmena/internal/task"
 	"github.com/skulls562/colmena/internal/template"
 	"github.com/skulls562/colmena/internal/tunnel"
+	"github.com/skulls562/colmena/internal/update"
 	"github.com/skulls562/colmena/templates"
 	"github.com/skulls562/colmena/web"
 )
@@ -234,6 +235,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
+		Updates: &update.Checker{Updater: update.New(cfg.Version)},
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)

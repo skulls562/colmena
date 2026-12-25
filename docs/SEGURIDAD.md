@@ -57,11 +57,15 @@ Conviene tenerlo claro para no confiarse de más:
   `SHA256SUMS`, lo que detecta descargas dañadas o alteradas en el camino, pero ese archivo viene del mismo sitio que
   el binario. Desde la próxima versión cada archivo lleva además una procedencia firmada por GitHub
   ([cómo comprobarla](INSTALACION.md#comprobar-que-la-descarga-es-auténtica)): demuestra que salió de este repositorio, no que el código sea bueno, y no
-  sirve si alguien se hace con la cuenta que publica. Los ejecutables y el instalador todavía **no van firmados** para Windows (por eso SmartScreen avisa).
+  sirve si alguien se hace con la cuenta que publica. `colmena update` sí exige la **firma** de quien mantiene el proyecto
+  ([qué cubre y qué no](FIRMA.md#de-qué-protege-y-de-qué-no)). La primera instalación sigue dependiendo de lo anterior. Los ejecutables y el instalador todavía **no van firmados** para Windows (por eso SmartScreen avisa).
 - **Los secretos de plantilla no están cifrados en disco.** Se ocultan en la interfaz, en la consola y en el registro,
   pero el valor vive en la base de datos de Colmena y, si la plantilla lo escribe en un archivo de configuración, también
   en ese archivo. Protege la carpeta de datos como protegerías una contraseña.
 - **Las direcciones de los avisos (webhooks) sí van cifradas**, con una clave derivada de `session.key`: quien se lleve solo `colmena.db` no puede escribir en tu canal de Discord. Las que guardó una versión anterior se cifran al arrancar y sus restos se quitan del archivo; no alcanza a las copias de `colmena.db` que hicieras antes. Si alguna salió de tu equipo, crea otro webhook en Discord y borra el viejo.
+- **No se actualiza sola.** El panel solo avisa; instalar es cosa de quien tiene acceso al equipo, con `colmena update`. Falla cerrado: sin clave
+  pública dentro del programa, sin firma, con la firma de otra versión, con otra huella o si la nueva no arranca, no cambia nada. Quien
+  controle la página de versiones puede esconderte que hay una nueva, pero no colarte otra.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
   interfaz). Guarda también `colmena.db`.
 

@@ -54,6 +54,7 @@ export function findUser(name: string) {
 }
 let securityRoles: string[] = [];
 let requireConfinement = false;
+let updateCheck = true;
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
@@ -475,6 +476,16 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			audit(user.username, 'settings.security', '', roles.join(','));
 		}
 		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
+	}
+	if (path === '/api/settings/updates') {
+		const f = forbid('admin', 'ver las versiones nuevas');
+		if (f) return f;
+		if (method === 'PUT') {
+			updateCheck = !!body.check;
+			audit(user.username, 'settings.updates', '', `avisar de versiones nuevas: ${updateCheck ? 'sí' : 'no'}`);
+		}
+		const news = { latest: '0.2.0', url: 'https://github.com/skulls562/colmena/releases/tag/v0.2.0', command: 'sudo /usr/local/bin/colmena update' };
+		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(updateCheck ? news : {}) });
 	}
 
 	/* instancias */

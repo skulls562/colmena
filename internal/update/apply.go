@@ -1,0 +1,215 @@
+package update
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/skulls562/colmena/internal/install"
+)
+
+const (
+	stagePrefix  = ".colmena-nueva-"
+	maxProgram   = 512 << 20
+	checkTimeout = 2 * time.Minute
+)
+
+// VersionLine es lo que escribe «colmena version». La versión nueva se reconoce por esta línea exacta.
+func VersionLine(version string) string {
+	return fmt.Sprintf("colmena %s %s/%s", version, runtime.GOOS, runtime.GOARCH)
+}
+
+func (u *Updater) say(format string, args ...any) { fmt.Fprintf(u.Out, format+"\n", args...) }
+
+// Run instala la versión más nueva, si la hay.
+func (u *Updater) Run(ctx context.Context) error {
+	key, err := parseKey(u.key)
+	if err != nil {
+		return err
+	}
+	if u.exe == "" {
+		return errors.New("no se sabe dónde está el programa")
+	}
+	version, err := u.Latest(ctx)
+	if err != nil {
+		return err
+	}
+	if version == "" {
+		u.say("Ya tienes la última versión (%s).", u.Version)
+		return nil
+	}
+	pack, order, err := u.pack(version)
+	if err != nil {
+		return err
+	}
+	u.say("Hay una versión nueva: %s (tienes la %s). Notas: %s", version, u.Version, PageURL(version))
+	sums, err := u.get(ctx, download(version, sumsFile), maxSums)
+	if err != nil {
+		return fmt.Errorf("descargar %s: %w", sumsFile, err)
+	}
+	signature, err := u.get(ctx, download(version, signatureFile), maxSignature)
+	if errors.Is(err, errMissing) {
+		return fmt.Errorf("la versión %s no está firmada; no se instala nada", version)
+	}
+	if err != nil {
+		return fmt.Errorf("descargar la firma: %w", err)
+	}
+	if err := verifySums(key, version, sums, signature); err != nil {
+		return err
+	}
+	if pack != "" {
+		return u.fetchPackage(ctx, version, pack, order, sums)
+	}
+	return u.replace(ctx, version, sums)
+}
+
+// asset es el programa suelto para este equipo.
+func (u *Updater) asset() string {
+	name := "colmena-" + u.goos + "-" + u.goarch
+	if u.goos == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+// pack dice qué paquete y qué orden actualizan una Colmena puesta por el gestor de paquetes, o "" si no lo es. En
+// /usr, menos /usr/local, mandan ellos: cambiar ahí un archivo por debajo rompería sus comprobaciones y se perdería.
+func (u *Updater) pack(version string) (name, order string, err error) {
+	if u.goos != "linux" || !strings.HasPrefix(u.exe, "/usr/") || strings.HasPrefix(u.exe, "/usr/local/") {
+		return "", "", nil
+	}
+	if u.exists("/var/lib/dpkg/info/colmena.list") {
+		return "colmena_" + version + "_" + u.goarch + ".deb", "sudo apt install", nil
+	}
+	if u.exists("/usr/lib/sysimage/rpm") || u.exists("/var/lib/rpm") {
+		arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[u.goarch]
+		return "colmena-" + version + "." + arch + ".rpm", "sudo dnf install", nil
+	}
+	return "", "", fmt.Errorf("a Colmena la instaló el gestor de paquetes de tu sistema (%s); actualízala con él", u.exe)
+}
+
+// fetchPackage deja el paquete comprobado en una carpeta que solo abre quien ejecuta esto y dice cómo instalarlo.
+func (u *Updater) fetchPackage(ctx context.Context, version, name, order string, sums []byte) error {
+	dir, err := os.MkdirTemp("", "colmena-")
+	if err != nil {
+		return err
+	}
+	if err := u.fetch(ctx, version, name, dir, sums); err != nil {
+		return errors.Join(err, os.RemoveAll(dir))
+	}
+	u.say("Colmena se instaló con un paquete, así que lo cambia tu sistema. El nuevo ya está descargado, con la firma y la huella comprobadas.\n"+
+		"Instálalo con esta orden; el servicio se reinicia y antes cierra bien los servidores de juego:\n\n  %s %s\n", order, filepath.Join(dir, name))
+	return nil
+}
+
+// fetch descarga un archivo de la versión en dir y comprueba su huella.
+func (u *Updater) fetch(ctx context.Context, version, name, dir string, sums []byte) error {
+	sum, err := sumOf(sums, name)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	u.say("Descargando %s...", name)
+	return install.New(u.http, u.agent()).Fetch(ctx, root, install.File{
+		URL: download(version, name), Algorithm: "sha256", Sum: sum, Dest: name, Max: maxProgram,
+	})
+}
+
+// replace cambia el programa. La versión nueva se prepara al lado, en el mismo disco, y tiene que arrancar dos veces:
+// antes de ponerla y ya en su sitio.
+func (u *Updater) replace(ctx context.Context, version string, sums []byte) error {
+	stage, err := os.MkdirTemp(filepath.Dir(u.exe), stagePrefix)
+	if err != nil {
+		return fmt.Errorf("no se puede escribir en la carpeta del programa; repite la orden como administrador: %w", err)
+	}
+	defer os.RemoveAll(stage)
+	if err := u.fetch(ctx, version, u.asset(), stage, sums); err != nil {
+		return err
+	}
+	fresh := filepath.Join(stage, u.asset())
+	if err := settle(fresh); err != nil {
+		return err
+	}
+	u.say("Firma y huella correctas. Probando que arranca...")
+	if err := starts(ctx, fresh, version); err != nil {
+		return fmt.Errorf("la versión %s no arranca en este equipo; no se cambió nada: %w", version, err)
+	}
+	previous := previousPath(u.exe)
+	if err := swap(ctx, u.exe, previous, fresh, version); err != nil {
+		return err
+	}
+	u.say("Colmena %s instalada. La anterior queda en %s por si quieres volver.\n"+
+		"La que esté abierta sigue siendo la vieja hasta que la reinicies, y al cerrarse apaga los servidores de juego.", version, previous)
+	if u.goos == "linux" {
+		u.say("Con el servicio: sudo systemctl restart colmena")
+	}
+	return nil
+}
+
+// settle da permiso de ejecución y espera a que el archivo esté de verdad en el disco: un apagón justo después no
+// puede dejar un programa vacío.
+func settle(path string) error {
+	if err := os.Chmod(path, 0o755); err != nil { //nolint:gosec // es un programa
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
+}
+
+// swap pone fresh en el sitio de exe y guarda el de antes en previous. Windows no deja escribir encima de un programa
+// abierto, pero sí cambiarle el nombre. Si algo falla, vuelve el de antes.
+func swap(ctx context.Context, exe, previous, fresh, version string) error {
+	if err := os.Rename(exe, previous); err != nil {
+		return fmt.Errorf("no se pudo apartar el programa como %s; si es una Colmena que sigue abierta, ciérrala y repite: %w", previous, err)
+	}
+	err := os.Rename(fresh, exe)
+	if err == nil {
+		err = starts(ctx, exe, version)
+	}
+	if err == nil {
+		return nil
+	}
+	if back := os.Rename(previous, exe); back != nil {
+		return fmt.Errorf("falló la actualización y no se pudo volver atrás; renombra a mano %s como %s: %w", previous, exe, errors.Join(err, back))
+	}
+	return fmt.Errorf("falló la versión %s ya instalada y se dejó la anterior: %w", version, err)
+}
+
+func previousPath(exe string) string {
+	ext := ""
+	if strings.EqualFold(filepath.Ext(exe), ".exe") {
+		ext = filepath.Ext(exe)
+	}
+	return strings.TrimSuffix(exe, ext) + "-anterior" + ext
+}
+
+// starts ejecuta «version --check», que enciende una Colmena vacía y la apaga, y comprueba que es la que se esperaba.
+func starts(ctx context.Context, exe, version string) error {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "version", "--check")
+	cmd.WaitDelay = 5 * time.Second
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("%w %s", err, strings.TrimSpace(stderr.String()))
+	}
+	if got := strings.TrimSpace(string(out)); got != VersionLine(version) {
+		return fmt.Errorf("dice ser %q y se esperaba %q", got, VersionLine(version))
+	}
+	return nil
+}

@@ -46,7 +46,11 @@ repositorio y commit salió. Se comprueba con el [programa de GitHub](https://cl
 gh attestation verify colmena-linux-amd64 --repo skulls562/colmena
 ```
 
-Los scripts de instalación no la comprueban. Lo que sigue sin cubrir está en [SEGURIDAD.md](SEGURIDAD.md).
+Si la release trae `SHA256SUMS.minisig2`, además está firmada por quien mantiene el proyecto. Con
+[minisign](https://jedisct1.github.io/minisign/) 2 o posterior y la clave de
+[`internal/update/colmena.pub`](../internal/update/colmena.pub): `minisign -V -p colmena.pub -m SHA256SUMS`. `colmena update` lo hace solo.
+
+Los scripts de instalación no comprueban ninguna de las dos. Lo que sigue sin cubrir está en [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Windows
 
@@ -340,6 +344,38 @@ server {
 
 ## Actualizar
 
+En una terminal del equipo donde corre Colmena:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Colmena\colmena.exe" update     # Windows, instalada «solo para mí»
+```
+
+```sh
+sudo colmena update                                           # Linux
+```
+
+Busca la última versión publicada, comprueba su **firma** y su huella, **prueba que arranca** y solo entonces cambia el programa. Si algo no
+cuadra, no toca nada. No instala nunca una versión anterior y, desde una estable, no pasa a una de prueba.
+
+- **Después, reinicia Colmena**: la que está abierta sigue siendo la vieja. Al cerrarse apaga los servidores de juego. Con el servicio de Linux:
+  `sudo systemctl restart colmena`.
+- **Con el `.deb` o el `.rpm`** no cambia el programa, que es del sistema: deja descargado el paquete nuevo, ya comprobado, y te dice la orden
+  de `apt` o `dnf` para instalarlo.
+- **En Windows «para todos los usuarios»** abre PowerShell como administrador; la ruta es `C:\Program Files\Colmena\colmena.exe`. En la
+  portable, la de su carpeta.
+- **Volver atrás:** la versión anterior queda al lado, como `colmena-anterior.exe` (`colmena-anterior` en Linux), hasta la siguiente
+  actualización. Con Colmena cerrada, borra `colmena.exe` y quítale el `-anterior`. Si la nueva ya había cambiado la base de datos, puede que la
+  vieja no la entienda: para eso es la copia de la carpeta de datos.
+- **Solo cambia el programa.** Si una versión cambia también el servicio de Linux, los accesos directos o el instalador, sus notas dirán
+  que uses una de las formas de abajo. Windows seguirá enseñando el número viejo en *Aplicaciones*.
+- **«Esta Colmena no lleva la clave pública»** o **«no está firmada»**: esa versión se publicó sin firma. Usa una de las formas de abajo.
+
+**El aviso.** Al abrir *Administración*, Colmena pregunta a GitHub si hay una versión más nueva y lo dice ahí, con la orden para tu equipo. Es una
+consulta normal, que como cualquier otra enseña tu dirección IP; no manda datos tuyos ni instala nada. Se apaga en
+*Administración → Seguridad*.
+
+También puedes hacerlo a mano:
+
 - **Instalador de Windows:** ejecuta el instalador de la versión nueva encima. Si Colmena está abierta, te pedirá cerrarla.
   Para tus servidores desde el panel antes.
 - **`install.ps1` / `install.sh`:** vuelve a ejecutarlos (`-Version`/`COLMENA_VERSION` para elegir versión).
@@ -347,6 +383,7 @@ server {
 - **Portable:** cierra Colmena, reemplaza `colmena.exe` por el nuevo y conserva la carpeta `datos\`.
 
 Tus datos y cuentas se conservan en todos los casos. Haz una copia de la carpeta de datos antes de cambiar de versión.
+Estas formas comprueban la huella, pero no la firma.
 
 ## Compilar desde el código
 
@@ -379,4 +416,5 @@ ese sistema. Se comprueba que compilan y pasan `go vet`, pero aún no se han pro
 | «sin cgroups v2, los límites de RAM y CPU no se aplican» | Tu sistema no delega cgroups a Colmena. El servicio systemd incluido sí los delega (`Delegate=yes`); si lo lanzas a mano, Colmena funciona sin esos límites. |
 | «La carpeta de datos no se pudo proteger» | Otras cuentas del PC pueden entrar en ella. El registro dice el motivo: mueve la carpeta a un disco NTFS dentro de tu usuario, o usa una solo para Colmena. Si nadie más usa el PC, puedes seguir igual. |
 | `Access is denied` o «Acceso denegado» en Windows con una carpeta que antes funcionaba | La carpeta es de otra cuenta: reinstalaste Windows, conectaste el disco a otro PC o abriste Colmena una vez con otro usuario. Tus datos siguen ahí. Con Colmena cerrada, en una consola de administrador: `icacls "C:\ruta\datos" /setowner TU_USUARIO /T /C` y luego `icacls "C:\ruta\datos" /reset /T /C`. Al abrir Colmena, la vuelve a cerrar para ti. |
+| Falta `colmena.exe` y hay un `colmena-anterior.exe` | Se fue la luz justo al actualizar. Quítale el `-anterior` al nombre y repite `colmena update`. |
 | SmartScreen avisa en Windows | El instalador/ejecutable aún no está firmado. Comprueba su huella en `SHA256SUMS`. |

@@ -22,6 +22,15 @@ const guard = {
 	'admin.conf.off': 'Apagado con --no-confine al arrancar Colmena: los juegos pueden leer sus datos y los de otras instancias.',
 	'admin.conf.unsupported': 'No disponible en este sistema operativo (solo en Linux): los juegos pueden leer los datos de Colmena y los de otras instancias.',
 	'admin.confRequire': 'No encender ningún juego que no quede confinado',
+	'admin.upTitle': 'Versiones nuevas',
+	'admin.upLead': 'Al abrir Administración, Colmena pregunta a GitHub si hay una versión más nueva. Es una consulta normal: no manda datos tuyos ni instala nada.',
+	'admin.upCheck': 'Avisar cuando haya una versión nueva de Colmena',
+	'admin.upNone': 'Tienes la {current}. No hay ninguna más nueva.',
+	'admin.upFailed': 'Tienes la {current}. No se pudo preguntar a GitHub; se volverá a intentar más tarde.',
+	'admin.upNew': 'Hay una versión nueva de Colmena: {latest} (tienes la {current}).',
+	'admin.upNotes': 'Ver qué cambia',
+	'admin.upCommand': 'Para ponerla, escribe esto en una terminal del equipo donde corre Colmena (en Windows, PowerShell):',
+	'admin.upManual': 'Descárgala de esa página: esta Colmena no puede actualizarse sola.',
 	'lib.modifyInherited': 'Hay operadores que conservan de una versión anterior el permiso de instalar y cambiar archivos: {names}.',
 	'lib.modifyInheritedLink': 'Revisarlo en Usuarios'
 } as const;

@@ -34,7 +34,7 @@ main() {
 		# Si el paquete .deb/.rpm sigue instalado, quítalo con apt/dnf en vez de esto.
 		systemctl disable --now colmena 2>/dev/null || true
 	fi
-	rm -f "$DESTDIR$UNIT" "$DESTDIR$BIN"
+	rm -f "$DESTDIR$UNIT" "$DESTDIR$BIN" "$DESTDIR$BIN-anterior"
 	if [ -z "$DESTDIR" ] && [ -d /run/systemd/system ]; then
 		systemctl daemon-reload
 	fi

@@ -76,6 +76,10 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion CrearRegla -Exe ""{app}\colmena.exe"" -Puerto {#PuertoPanel}"; StatusMsg: "Creando la regla del Firewall..."; Flags: runhidden waituntilterminated; Tasks: redlocal
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\abrir-colmena.ps1""{code:EscuchaParam}"; Description: "Abrir Colmena ahora"; Flags: postinstall nowait skipifsilent runasoriginaluser runhidden
 
+[UninstallDelete]
+; La versión anterior que guarda «colmena update».
+Type: files; Name: "{app}\colmena-anterior.exe"
+
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarTarea"; RunOnceId: "QuitarTareaColmena"; Flags: runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarRegla"; RunOnceId: "QuitarReglaColmena"; Flags: runhidden waituntilterminated

@@ -196,6 +196,16 @@ export interface Security {
 	require_confinement: boolean;
 	confinement: { level: ConfinementLevel; detail: string };
 }
+/** Aviso de versión nueva de Colmena. `latest` vacía: no hay. */
+export interface Updates {
+	check: boolean;
+	current: string;
+	latest: string;
+	url: string;
+	/** Orden que la instala; vacía si hay que descargarla a mano. */
+	command: string;
+	failed: boolean;
+}
 export interface AuditEntry {
 	id: number;
 	ts: number;
@@ -417,6 +427,8 @@ export interface Backend extends MinecraftBackend {
 	getSecurity(): Promise<Security>;
 	/** Quitar roles de la verificación obligatoria pide la prueba de identidad: va en el cuerpo, junto a la lista. */
 	putSecurity(b: SecurityInput, proof?: AdminProof): Promise<Security>;
+	getUpdates(): Promise<Updates>;
+	putUpdates(check: boolean): Promise<Updates>;
 	/* archivos */
 	listFiles(id: string, path: string): Promise<Listing>;
 	readFile(id: string, path: string): Promise<TextFile>;

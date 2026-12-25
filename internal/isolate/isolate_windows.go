@@ -17,7 +17,8 @@ import (
 )
 
 const (
-	// helperArg activa el modo auxiliar que envía Ctrl+C a la consola de otro proceso.
+	// helperArg activa el modo auxiliar que envía Ctrl+C a la consola de otro proceso. Tras «colmena update», la que
+	// sigue abierta se lo pide al programa nuevo: no cambies ni el nombre ni lo que espera.
 	helperArg     = "__colmena-ctrl-c"
 	helperTimeout = 5 * time.Second
 

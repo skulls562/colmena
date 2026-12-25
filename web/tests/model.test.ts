@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromApiInstance, fromApiMetrics, fromApiSecurity, fromApiTemplate, fromApiUser, isInstalling } from '../src/lib/model';
+import { fromApiInstance, fromApiMetrics, fromApiSecurity, fromApiTemplate, fromApiUpdates, fromApiUser, isInstalling } from '../src/lib/model';
 import { coerceVariables, defaultsFor, validateVariable } from '../src/lib/variables';
 import type { TemplateVariable } from '../src/lib/types';
 
@@ -94,6 +94,17 @@ describe('variables de plantilla', () => {
 		// el entero llega como texto del input; el secreto vacío no se envía; el booleano siempre
 		expect(coerceVariables(t, { n: '12', b: 1, s: '', e: 'a' })).toEqual({ n: 12, b: true, e: 'a' });
 		expect(coerceVariables(t, { n: 8, b: false, s: 'clave-nueva', e: 'a' }).s).toBe('clave-nueva');
+	});
+});
+
+describe('fromApiUpdates', () => {
+	it('sin versión nueva no hay enlace ni orden', () => {
+		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false });
+	});
+	it('solo enlaza a GitHub', () => {
+		const url = 'https://github.com/skulls562/colmena/releases/tag/v0.2.0';
+		expect(fromApiUpdates({ latest: '0.2.0', url }).url).toBe(url);
+		expect(fromApiUpdates({ latest: '0.2.0', url: 'javascript:alert(1)' }).url).toBe('');
 	});
 });
 

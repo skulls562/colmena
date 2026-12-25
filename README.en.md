@@ -51,7 +51,8 @@ curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install
   and saves to `codigo-inicial.txt` (or run `colmena init`).
 
 There is no published release yet: until then, build from source (`scripts/build.sh` or `scripts/build.ps1`; needs Go 1.27 and
-Node 24). By default Colmena listens on `127.0.0.1` only. See [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish) for the LAN and
+Node 24). By default Colmena listens on `127.0.0.1` only. `colmena update` installs the latest published version after
+checking its signature. See [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish) for the LAN and
 reverse-proxy setup, and [docs/SEGURIDAD.md](docs/SEGURIDAD.md) for what process isolation does and does not do: on Windows it
 limits resources but the game runs as your own user; on Linux the game runs as an unprivileged system user under a hardened
 systemd unit, with no containers, and all instances share that user.

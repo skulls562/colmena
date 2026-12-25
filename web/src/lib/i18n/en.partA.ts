@@ -52,7 +52,7 @@ const part: Record<string, string> = {
 	'auth.entering': 'Signing in...',
 	'auth.setup.title': 'Create the administrator account',
 	'auth.setup.lead': 'This is the first start. This account controls the whole panel.',
-	'auth.setup.aside': 'Data is stored on this machine. Colmena sends nothing to the internet.',
+	'auth.setup.aside': 'Data is stored on this machine. Colmena does not send it to the internet.',
 	'auth.setup.create': 'Create account and sign in',
 	'auth.creating': 'Creating...',
 	'auth.userInvalid': 'Use 3 to 32 characters: letters, numbers, dot, hyphen and underscore.',

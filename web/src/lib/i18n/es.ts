@@ -60,7 +60,7 @@ const es = {
 	'auth.entering': 'Entrando...',
 	'auth.setup.title': 'Crea la cuenta de administración',
 	'auth.setup.lead': 'Es el primer arranque. Esta cuenta controla todo el panel.',
-	'auth.setup.aside': 'Los datos se guardan en este equipo. Colmena no envía nada a internet.',
+	'auth.setup.aside': 'Los datos se guardan en este equipo. Colmena no los envía a internet.',
 	'auth.setup.create': 'Crear cuenta y entrar',
 	'auth.creating': 'Creando...',
 	'auth.userInvalid': 'Usa de 3 a 32 caracteres: letras, números, punto, guion y guion bajo.',

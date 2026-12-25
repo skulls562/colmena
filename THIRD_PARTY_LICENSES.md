@@ -10,6 +10,7 @@ licencias de `web/node_modules`.
 
 | Módulo | Versión | Licencia | Dónde |
 |---|---|---|---|
+| aead.dev/minisign | v0.4.0 | MIT | https://codeberg.org/aead/minisign |
 | github.com/coder/websocket | v1.8.17 | ISC | https://github.com/coder/websocket |
 | github.com/dustin/go-humanize | v1.1.0 | MIT | https://github.com/dustin/go-humanize |
 | github.com/hashicorp/yamux | v0.1.2 | **MPL-2.0** | https://github.com/hashicorp/yamux |
@@ -20,6 +21,7 @@ licencias de `web/node_modules`.
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | https://github.com/remyoudompheng/bigfft |
 | go.yaml.in/yaml/v3 | v3.0.6 | MIT y Apache-2.0 | https://github.com/yaml/go-yaml |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | https://github.com/golang/crypto |
+| golang.org/x/mod | v0.44.0 | BSD-3-Clause | https://github.com/golang/mod |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause | https://github.com/golang/sys |
 | golang.org/x/term | v0.49.0 | BSD-3-Clause | https://github.com/golang/term |
 | golang.org/x/time | v0.16.0 | BSD-3-Clause | https://github.com/golang/time |

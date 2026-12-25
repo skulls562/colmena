@@ -1,0 +1,58 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+type fakeUpdates struct {
+	latest string
+	err    error
+	asked  int
+}
+
+func (f *fakeUpdates) Latest(context.Context) (string, error) { f.asked++; return f.latest, f.err }
+func (f *fakeUpdates) Command() string                        { return "colmena update" }
+
+func TestUpdateNotice(t *testing.T) {
+	const path = "/api/settings/updates"
+	h := setup(t, "")
+	adm := h.admin()
+
+	// Sin quien pregunte (una compilación de prueba) contesta sin novedades.
+	if r := adm.want(200, "GET", path, ""); !strings.Contains(r.body, `"check":true,"current":"prueba","latest":""`) {
+		t.Error(r.body)
+	}
+
+	fake := &fakeUpdates{latest: "0.2.0"}
+	h.api.Updates = fake
+	if r := adm.want(200, "GET", path, ""); !strings.Contains(r.body, `"latest":"0.2.0"`) || !strings.Contains(r.body, `/releases/tag/v0.2.0"`) || !strings.Contains(r.body, `"command":"colmena update"`) {
+		t.Error(r.body)
+	}
+
+	// Un fallo se dice sin contar por qué, y queda en el registro.
+	fake.latest, fake.err = "", errors.New("sin red en 10.0.0.1")
+	if r := adm.want(200, "GET", path, ""); !strings.Contains(r.body, `"failed":true`) || strings.Contains(r.body, "10.0.0.1") || !strings.Contains(h.log.String(), "10.0.0.1") {
+		t.Error(r.body)
+	}
+
+	// Apagado no se pregunta a nadie, tampoco después de reiniciar.
+	fake.asked = 0
+	adm.want(400, "PUT", path, `{}`)
+	if r := adm.want(200, "PUT", path, `{"check":false}`); !strings.Contains(r.body, `"check":false`) {
+		t.Error(r.body)
+	}
+	adm.want(200, "GET", path, "")
+	if saved, err := h.api.Store.Setting(t.Context(), settingUpdateCheck); err != nil || saved != "false" || fake.asked != 0 {
+		t.Errorf("guardado %q, %v; preguntó %d veces", saved, err, fake.asked)
+	}
+	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "avisar de versiones nuevas: no") {
+		t.Error(r.body)
+	}
+	adm.want(200, "PUT", path, `{"check":true}`)
+	if fake.asked == 0 {
+		t.Error("encendido no preguntó")
+	}
+}

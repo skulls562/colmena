@@ -71,6 +71,8 @@ type Options struct {
 	// Confinement dice hasta dónde se confina a los juegos, y RequireConfined, si se exige; nil empieza sin exigirlo.
 	Confinement     isolate.Confinement
 	RequireConfined *atomic.Bool
+	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
+	Updates Updates
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
 	OnSetup func()
 	// Context se cancela al apagar Colmena y corta los WebSocket abiertos.
@@ -269,6 +271,8 @@ var routes = []route{
 	{"DELETE", "/api/webhooks/{webhook}", admin, (*Server).deleteWebhook},
 	{"GET", "/api/settings/security", admin, (*Server).getSecurity},
 	{"PUT", "/api/settings/security", admin, (*Server).putSecurity},
+	{"GET", "/api/settings/updates", admin, (*Server).getUpdates},
+	{"PUT", "/api/settings/updates", admin, (*Server).putUpdates},
 	{"GET", "/api/users", admin, (*Server).listUsers},
 	{"POST", "/api/users", admin, (*Server).createUser},
 	{"PATCH", "/api/users/{id}", admin, (*Server).updateUser},

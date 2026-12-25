@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	_ "time/tzdata" // Windows no trae la base de zonas horarias
@@ -23,6 +22,7 @@ import (
 	"github.com/skulls562/colmena/internal/app"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/testgame"
+	"github.com/skulls562/colmena/internal/update"
 )
 
 // version se fija al compilar con -ldflags "-X main.version=...".
@@ -34,6 +34,7 @@ Uso:
   colmena [serve] [opciones]   Abre Colmena en este equipo (por defecto)
   colmena init [opciones]      Crea el primer administrador desde la terminal
                              (--reset cambia la contraseña de un usuario existente)
+  colmena update               Pone la última versión publicada, si su firma es correcta
   colmena version              Muestra la versión
 
 Usa «colmena <orden> -h» para ver sus opciones.
@@ -71,9 +72,10 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return serve(ctx, args, out, errOut)
 	case "init":
 		return initAdmin(ctx, args, in, out, errOut)
+	case "update":
+		return updateSelf(ctx, args, out, errOut)
 	case "version":
-		fmt.Fprintf(out, "colmena %s %s/%s\n", version, runtime.GOOS, runtime.GOARCH)
-		return nil
+		return showVersion(ctx, args, out, errOut)
 	case "help":
 		fmt.Fprint(out, usage)
 		return nil
@@ -214,6 +216,55 @@ func initAdmin(ctx context.Context, args []string, in io.Reader, out, errOut io.
 	}
 	fmt.Fprintf(out, "Administrador «%s» creado. Ahora ejecuta: colmena serve\n", created)
 	return nil
+}
+
+func updateSelf(ctx context.Context, args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("update", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	u := update.New(version)
+	u.Out = out
+	return u.Run(ctx)
+}
+
+// showVersion escribe la versión. Una «colmena update» anterior depende de --check y de lo que escribe: no cambies ni lo
+// uno ni lo otro.
+func showVersion(ctx context.Context, args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("version", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	check := fs.Bool("check", false, "antes comprueba que esta versión arranca, con una carpeta de datos temporal")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *check {
+		if err := selfCheck(ctx); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(out, update.VersionLine(version))
+	return nil
+}
+
+// selfCheck enciende una Colmena vacía en un puerto libre de este equipo y la apaga en cuanto está lista.
+func selfCheck(ctx context.Context) error {
+	dir, err := os.MkdirTemp("", "colmena-prueba-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	ready := false
+	err = app.Run(ctx, app.Config{
+		DataDir: dir, Listen: "127.0.0.1:0", Version: version, Log: slog.New(slog.DiscardHandler),
+		Ready: func(net.Addr, string, string) { ready = true; stop() },
+	})
+	if err == nil && !ready {
+		err = errors.New("no llegó a encenderse")
+	}
+	return err
 }
 
 // prompter pregunta por la terminal o, si no la hay, lee líneas de la entrada estándar.

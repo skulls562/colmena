@@ -14,6 +14,7 @@ import {
 	fromApiRun,
 	fromApiSchedule,
 	fromApiSecurity,
+	fromApiUpdates,
 	fromApiTask,
 	fromApiTemplate,
 	fromApiText,
@@ -226,6 +227,8 @@ export function createHttpBackend(
 		deleteWebhook: (id) => request<void>('DELETE', `/api/webhooks/${enc(id)}`),
 		getSecurity: async () => fromApiSecurity(await request('GET', '/api/settings/security')),
 		putSecurity: async (b, proof) => fromApiSecurity(await request('PUT', '/api/settings/security', { ...b, ...proof })),
+		getUpdates: async () => fromApiUpdates(await request('GET', '/api/settings/updates')),
+		putUpdates: async (check) => fromApiUpdates(await request('PUT', '/api/settings/updates', { check })),
 
 		listFiles: async (id, path) => fromApiListing(await request('GET', `${inst(id)}/files?${q(path)}`)),
 		readFile: async (id, path) => fromApiText(await request('GET', `${inst(id)}/files/content?${q(path)}`)),
