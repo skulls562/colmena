@@ -1,5 +1,5 @@
 ﻿# Compila Colmena y deja en dist\ todo lo que se publica en una release:
-#   - binarios: Windows amd64, Linux amd64/arm64 y, si compilan, macOS arm64/amd64
+#   - binarios: Windows amd64 (con su aplicación, colmena-app), Linux amd64/arm64 y, si compilan, macOS arm64/amd64
 #   - la versión portable de Windows (zip)
 #   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
 #   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
@@ -45,6 +45,12 @@ try {
             throw "falló la compilación para $objetivo"
         }
     }
+    # La aplicación de Windows: sin consola.
+    $env:GOOS, $env:GOARCH = 'windows', 'amd64'
+    $nombre = 'colmena-app-windows-amd64.exe'
+    & go build -trimpath -ldflags '-s -w -H windowsgui' -o (Join-Path $dist $nombre) ./cmd/colmena-app
+    if ($LASTEXITCODE -ne 0) { throw 'falló la compilación de la aplicación de Windows' }
+    $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
     # El relay solo se publica para servidores Linux.
     foreach ($arch in 'amd64', 'arm64') {
         $env:GOOS, $env:GOARCH = 'linux', $arch
@@ -58,7 +64,7 @@ try {
     # 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
     foreach ($f in 'packaging/linux/install.sh', 'packaging/linux/uninstall.sh', 'packaging/linux/colmena.service',
                    'packaging/windows/install.ps1', 'packaging/windows/uninstall.ps1',
-                   'packaging/windows/integracion.ps1', 'packaging/windows/abrir-colmena.ps1', 'packaging/windows/colmena.ico') {
+                   'packaging/windows/integracion.ps1', 'packaging/windows/colmena.ico') {
         Copy-Item -LiteralPath $f -Destination $dist -Force
         $producidos.Add((Split-Path $f -Leaf))
     }
@@ -75,7 +81,8 @@ try {
     New-Item -ItemType Directory -Path $carpeta | Out-Null
     try {
         Copy-Item (Join-Path $dist 'colmena-windows-amd64.exe') (Join-Path $carpeta 'colmena.exe')
-        Copy-Item 'packaging/windows/abrir-colmena.ps1', 'LICENSE', 'THIRD_PARTY_LICENSES.md' $carpeta
+        Copy-Item (Join-Path $dist 'colmena-app-windows-amd64.exe') (Join-Path $carpeta 'colmena-app.exe')
+        Copy-Item 'LICENSE', 'THIRD_PARTY_LICENSES.md' $carpeta
         foreach ($f in 'Abrir-Colmena.cmd', 'LEEME.txt') { # los .cmd y .txt de Windows llevan CRLF
             $texto = (Get-Content -Raw -Encoding UTF8 (Join-Path 'packaging/windows/portable' $f)) -replace "`r?`n", "`r`n"
             [IO.File]::WriteAllText((Join-Path $carpeta $f), $texto, (New-Object Text.UTF8Encoding($false)))
@@ -105,7 +112,7 @@ try {
         }
         if (-not $iscc) { throw 'No se encontró Inno Setup 6 (ISCC.exe). Instálalo desde https://jrsoftware.org/isdl.php o quita -Instalador.' }
         $numerica = if ($Version -match '^(\d+)\.(\d+)\.(\d+)') { "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" } else { throw "La versión debe empezar por X.Y.Z: $Version" }
-        & $iscc "/DAppVersion=$Version" "/DAppVersionNum=$numerica" "/DSourceExe=$(Join-Path $dist 'colmena-windows-amd64.exe')" "/O$dist" 'packaging/windows/colmena.iss'
+        & $iscc "/DAppVersion=$Version" "/DAppVersionNum=$numerica" "/DSourceExe=$(Join-Path $dist 'colmena-windows-amd64.exe')" "/DSourceApp=$(Join-Path $dist 'colmena-app-windows-amd64.exe')" "/O$dist" 'packaging/windows/colmena.iss'
         if ($LASTEXITCODE -ne 0) { throw 'Inno Setup falló' }
         $producidos.Add("colmena-$Version-windows-amd64-setup.exe")
     }

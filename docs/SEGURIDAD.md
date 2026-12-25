@@ -154,6 +154,9 @@ Lo que esto **no** cubre:
   usuario ([INSTALACION.md](INSTALACION.md#versión-portable-windows)).
 - Un **administrador** del equipo (o root): puede leerlo todo.
 - Las **copias de seguridad** que mandes a una carpeta elegida por ti: usan los permisos de esa carpeta.
+- Si pones la **carpeta de los servidores** en un sitio donde otra cuenta puede escribir (por ejemplo, la raíz de `D:\`), Colmena cierra la
+  suya, pero un disco compartido sigue siendo menos seguro que tu carpeta de usuario. Solo un administrador de Colmena elige carpetas; las
+  rutas de red se rechazan sin tocarlas, para no mandar tus credenciales de Windows a otro equipo.
 - Lo que alguien hubiera leído o cambiado **antes** de que se cerrara. Si tuviste los datos a la vista en un PC compartido,
   cambia las contraseñas y, con Colmena parada, borra `session.key`: crea otra y se cierran todas las sesiones. Con ella se
   cifran la verificación en dos pasos, las claves de CurseForge o del asistente y las direcciones de los avisos (webhooks), así que tendrás que volver a escribirlas y activar otra vez los avisos en cada teléfono,

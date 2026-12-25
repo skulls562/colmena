@@ -6,15 +6,16 @@ No necesita instalación ni permisos de administrador.
 1. Descomprime esta carpeta dentro de tu carpeta de usuario (por ejemplo, en Documentos). No la
    pongas en Archivos de programa, porque Colmena tiene que poder escribir en ella, ni en C:\ o D:\
    si compartes el PC: las otras cuentas podrían cambiar el programa.
-2. Haz doble clic en "Abrir-Colmena.cmd". Arranca Colmena en segundo plano y abre
-   http://127.0.0.1:8420 en tu navegador.
-3. La primera vez, crea el administrador (te pide el código de configuración inicial que Colmena guarda en codigo-inicial.txt, dentro de la carpeta datos).
+2. Haz doble clic en "Abrir-Colmena.cmd". Arranca Colmena en segundo plano y abre su ventana.
+   (Si a tu Windows le falta WebView2, se abre http://127.0.0.1:8420 en tu navegador.)
+3. La primera vez, crea el administrador (la ventana pone sola el código de configuración inicial; en el navegador, está en codigo-inicial.txt, dentro de la carpeta datos).
 
-Tus datos (servidores, mundos, cuentas) quedan en la carpeta "datos" de al lado de colmena.exe.
-Para pasarlos a otro PC o hacer una copia, para Colmena y copia esa carpeta.
+Tus datos (servidores, mundos, cuentas) quedan en la carpeta "datos" de al lado de colmena.exe,
+salvo los servidores que pongas en otra carpeta. Para pasarlos a otro PC o hacer una copia, para
+Colmena y copia esa carpeta.
 
-Para cerrar Colmena: para tus servidores desde el panel y termina el proceso "colmena" en el
-Administrador de tareas. (Si lo cierras con servidores en marcha, Windows los cierra de golpe.)
+Al cerrar la ventana tus servidores siguen encendidos y Colmena queda junto al reloj. Para apagarlo
+todo: clic derecho en ese icono, "Salir", y "Sí".
 
 Más datos: https://github.com/skulls562/colmena  (docs\INSTALACION.md)
 Licencia MIT: archivo LICENSE.

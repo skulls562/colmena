@@ -1,5 +1,5 @@
 ﻿# Desinstala Colmena instalada con install.ps1. NO borra tus datos (servidores, mundos, cuentas)
-# salvo que lo pidas con -BorrarDatos.
+# salvo que lo pidas con -BorrarDatos. Las carpetas que elegiste para tus servidores no se borran nunca.
 #
 #   powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1" [-BorrarDatos]
 [CmdletBinding()]
@@ -19,6 +19,9 @@ if (-not $Destino -or -not (Test-Path -LiteralPath (Join-Path $Destino 'colmena.
 $Destino = (Resolve-Path -LiteralPath $Destino).Path
 $exe = Join-Path $Destino 'colmena.exe'
 
+# Cierra la ventana y apaga este Colmena guardando los mundos.
+$app = Join-Path $Destino 'colmena-app.exe'
+if (Test-Path -LiteralPath $app) { Start-Process -FilePath $app -ArgumentList '--quit', '--stop' -Wait }
 $enMarcha = Get-Process -Name colmena -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
 if ($enMarcha) { throw 'Colmena está en marcha. Para sus servidores desde el panel y ciérrala antes de desinstalar.' }
 
@@ -27,14 +30,16 @@ $integracion = Join-Path $Destino 'integracion.ps1'
 try { & $integracion -Accion QuitarRegla } catch { Write-Warning "No se quitó la regla del Firewall: $($_.Exception.Message)" }
 
 foreach ($menu in [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms')) {
-    $atajo = Join-Path $menu 'Abrir Colmena.lnk'
-    if (Test-Path -LiteralPath $atajo) { Remove-Item -LiteralPath $atajo -Force -ErrorAction SilentlyContinue }
+    foreach ($nombre in 'Colmena.lnk', 'Abrir Colmena.lnk') {
+        $atajo = Join-Path $menu $nombre
+        if (Test-Path -LiteralPath $atajo) { Remove-Item -LiteralPath $atajo -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 if ($BorrarDatos) {
     if (Test-Path -LiteralPath $Datos) {
         if (-not $Si) {
-            $r = Read-Host "Se borrará '$Datos' con todos tus servidores, mundos y cuentas. Escribe BORRAR para confirmar"
+            $r = Read-Host "Se borrará '$Datos' con los servidores y mundos que guardas ahí y las cuentas. Escribe BORRAR para confirmar"
             if ($r -cne 'BORRAR') { throw 'Cancelado: no se borró nada más.' }
         }
         Remove-Item -LiteralPath $Datos -Recurse -Force

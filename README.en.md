@@ -46,8 +46,9 @@ curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install
 ```
 
 - **Windows:** download `colmena-<version>-windows-amd64-setup.exe` from the Releases page and run it (no administrator rights
-  needed), or use the portable zip and double-click `Abrir-Colmena.cmd`.
-- **Then:** open <http://127.0.0.1:8420> and create your administrator account with the setup code Colmena prints in its console
+  needed), or use the portable zip and double-click `Abrir-Colmena.cmd`. Colmena opens in its own window; when you close it, your
+  servers keep running. You can choose which folder or drive they live in.
+- **Then:** on Linux, open <http://127.0.0.1:8420> and create your administrator account with the setup code Colmena prints in its console
   and saves to `codigo-inicial.txt` (or run `colmena init`).
 
 There is no published release yet: until then, build from source (`scripts/build.sh` or `scripts/build.ps1`; needs Go 1.27 and

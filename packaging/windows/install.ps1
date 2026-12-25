@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Inicio] [-RedLocal] [-Https] [-TodosLosUsuarios]
 #
 # Descarga la versión publicada, comprueba su huella SHA-256 contra el archivo SHA256SUMS de la
-# misma versión, copia colmena.exe, crea el acceso directo «Abrir Colmena» en el menú Inicio y, si lo
+# misma versión, copia Colmena y su aplicación, crea el acceso directo «Colmena» en el menú Inicio y, si lo
 # pides, el inicio automático al abrir sesión (tarea programada, no un servicio de Windows).
 [CmdletBinding()]
 param(
@@ -20,10 +20,13 @@ param(
     [switch]$RedLocal,
     # Cifrar con un certificado propio (--https); recomendado con -RedLocal. El navegador avisará la primera vez.
     [switch]$Https,
+    # Carpeta para los servidores nuevos, por ejemplo D:\Servidores; nueva o vacía. Sin esto, dentro de los datos de Colmena.
+    [string]$CarpetaServidores = '',
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
-    # Usar un colmena.exe que ya tienes en lugar de descargarlo (no se comprueba la huella).
+    # Usar un colmena.exe que ya tienes en lugar de descargarlo (no se comprueba la huella), con el
+    # colmena-app-windows-amd64.exe que haya a su lado.
     [string]$Binario = '',
-    # Usar los scripts de apoyo (integracion.ps1, abrir-colmena.ps1, uninstall.ps1) y el icono que están junto a este
+    # Usar los scripts de apoyo (integracion.ps1, uninstall.ps1) y el icono que están junto a este
     # script, en una copia del repositorio. Sin esto, o -Binario, se descargan y se comprueban con SHA256SUMS.
     [switch]$Local,
     # Para pruebas: otra carpeta o dirección con los archivos de la versión.
@@ -92,18 +95,28 @@ try {
     if ($Binario) {
         if (-not (Test-Path -LiteralPath $Binario -PathType Leaf)) { throw "No existe $Binario" }
         $exeOrigen = $Binario
+        $appOrigen = Join-Path (Split-Path (Resolve-Path -LiteralPath $Binario).Path) 'colmena-app-windows-amd64.exe'
+        if (-not (Test-Path -LiteralPath $appOrigen -PathType Leaf)) { throw "Falta $appOrigen" }
     } else {
-        Write-Host 'Descargando colmena.exe y comprobando su huella...'
+        Write-Host 'Descargando Colmena y comprobando su huella...'
         $exeOrigen = Get-Verificado 'colmena-windows-amd64.exe'
+        $appOrigen = Get-Verificado 'colmena-app-windows-amd64.exe'
     }
-    $scripts = 'integracion.ps1', 'abrir-colmena.ps1', 'uninstall.ps1', 'colmena.ico' | ForEach-Object { @{ Nombre = $_; Ruta = (Get-Apoyo $_) } }
+    $scripts = 'integracion.ps1', 'uninstall.ps1', 'colmena.ico' | ForEach-Object { @{ Nombre = $_; Ruta = (Get-Apoyo $_) } }
 
     $exeDestino = Join-Path $Destino 'colmena.exe'
+    $appDestino = Join-Path $Destino 'colmena-app.exe'
     $enMarcha = Get-Process -Name colmena -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exeDestino }
     if ($enMarcha) { throw "Colmena está en marcha desde $exeDestino. Para sus servidores desde el panel y ciérrala antes de actualizar." }
 
     New-Item -ItemType Directory -Force -Path $Destino | Out-Null
+    if (Test-Path -LiteralPath $appDestino) { # la ventana no guarda nada: se cierra sola
+        Start-Process -FilePath $appDestino -ArgumentList '--quit', '--port', $Puerto -Wait
+        Start-Sleep -Seconds 1
+    }
     Copy-Item -LiteralPath $exeOrigen -Destination $exeDestino -Force
+    Copy-Item -LiteralPath $appOrigen -Destination $appDestino -Force
+    Remove-Item -LiteralPath (Join-Path $Destino 'abrir-colmena.ps1') -Force -ErrorAction SilentlyContinue # el de antes
     foreach ($s in $scripts) { Copy-Item -LiteralPath $s.Ruta -Destination (Join-Path $Destino $s.Nombre) -Force }
     Write-Host "Colmena instalada en $Destino"
 
@@ -113,19 +126,24 @@ try {
     $opcionesServe = "serve --listen $escucha" + $(if ($Https) { ' --https' })
 
     $menu = if ($TodosLosUsuarios) { [Environment]::GetFolderPath('CommonPrograms') } else { [Environment]::GetFolderPath('Programs') }
-    $atajo = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'Abrir Colmena.lnk'))
-    $atajo.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $atajo.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Destino 'abrir-colmena.ps1')`" -Puerto $Puerto -Escucha $escucha" + $(if ($Https) { ' -Https' })
-    $atajo.IconLocation = Join-Path $Destino 'colmena.ico'
-    $atajo.Description = "Abre Colmena en $url"
+    Remove-Item -LiteralPath (Join-Path $menu 'Abrir Colmena.lnk') -Force -ErrorAction SilentlyContinue # el de antes
+    $atajo = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'Colmena.lnk'))
+    $atajo.TargetPath = $appDestino
+    $atajo.Arguments = "--listen $escucha" + $(if ($Https) { ' --https' })
+    $atajo.WorkingDirectory = $Destino
+    $atajo.Description = 'Tus servidores de juegos'
     $atajo.Save()
-    Write-Host "Acceso directo «Abrir Colmena» creado en el menú Inicio."
+    Write-Host 'Acceso directo «Colmena» creado en el menú Inicio.'
 
+    if ($CarpetaServidores) {
+        & $exeDestino folder --set $CarpetaServidores
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Colmena queda instalado con la carpeta de siempre; elige otra en Administración > Carpetas.' }
+    }
     if ($Inicio) { & $integracion -Accion CrearTarea -Exe $exeDestino -Argumentos $opcionesServe }
     if ($RedLocal) { & $integracion -Accion CrearRegla -Exe $exeDestino -Puerto $Puerto }
 
     Write-Host ''
-    Write-Host "Listo. Abre «Abrir Colmena» desde el menú Inicio o ve a $url"
+    Write-Host "Listo. Abre «Colmena» desde el menú Inicio o ve a $url"
     Write-Host 'La primera vez te pedirá crear el administrador (solo desde este equipo).'
     Write-Host "Para desinstalar: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Destino 'uninstall.ps1')`""
 } finally {

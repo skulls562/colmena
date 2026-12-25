@@ -50,8 +50,9 @@ curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install
 ```
 
 - **Windows:** descarga `colmena-<versión>-windows-amd64-setup.exe` de la página de *Releases* y ábrelo (no hace falta ser
-  administrador), o prueba la versión portable (`...-portable.zip` y doble clic en `Abrir-Colmena.cmd`).
-- **Después:** abre <http://127.0.0.1:8420> y crea tu administrador con el código de configuración inicial que Colmena
+  administrador), o prueba la versión portable (`...-portable.zip` y doble clic en `Abrir-Colmena.cmd`). Colmena se abre en su propia
+  ventana; al cerrarla, tus servidores siguen encendidos. Puedes elegir en qué carpeta o disco van.
+- **Después:** en Linux, abre <http://127.0.0.1:8420> y crea tu administrador con el código de configuración inicial que Colmena
   muestra en su consola y guarda en `codigo-inicial.txt` (o usa `colmena init`).
 
 Puedes descargar la beta de la página de *Releases*; si prefieres compilar desde el código (`scripts/build.sh` o `scripts/build.ps1`; hace falta

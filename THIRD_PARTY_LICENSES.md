@@ -6,7 +6,7 @@ están en el repositorio de cada proyecto (y en su carpeta del módulo de Go o d
 `0.1.0-alpha`; se puede regenerar con `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/...` y con las
 licencias de `web/node_modules`.
 
-## Go (en los ejecutables `colmena` y `colmena-relay`)
+## Go (en los ejecutables `colmena`, `colmena-relay` y `colmena-app`)
 
 | Módulo | Versión | Licencia | Dónde |
 |---|---|---|---|
@@ -19,6 +19,7 @@ licencias de `web/node_modules`.
 | github.com/ncruces/go-strftime | v1.1.0 | MIT | https://github.com/ncruces/go-strftime |
 | github.com/pires/go-proxyproto | v0.16.0 | Apache-2.0 | https://github.com/pires/go-proxyproto |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | https://github.com/remyoudompheng/bigfft |
+| github.com/wailsapp/go-webview2 (solo `colmena-app`) | v1.0.23 | MIT (© 2020 John Chadwick, partes © 2017 Serge Zaitsev); su cargador, ISC (© 2020 John Chadwick, © 2022 Wails Project Developers) | https://github.com/wailsapp/go-webview2 |
 | go.yaml.in/yaml/v3 | v3.0.6 | MIT y Apache-2.0 | https://github.com/yaml/go-yaml |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause | https://github.com/golang/crypto |
 | golang.org/x/mod | v0.44.0 | BSD-3-Clause | https://github.com/golang/mod |

@@ -14,7 +14,9 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
   y en archivos dentro de la carpeta de datos.
 - La API es REST (JSON) más un WebSocket por instancia para la consola en vivo. Su contrato está en [API.md](API.md), y
   una prueba comprueba que cada ruta del código está documentada con su rol.
-- Una **instancia** es una carpeta (`instances/<id>/`), su configuración guardada en SQLite y un supervisor de proceso.
+- **`cmd/colmena-app`** es la ventana de Windows (WebView2): otro proceso, que arranca `colmena serve` si hace falta y enseña el panel. No
+  tiene lógica propia ni permisos especiales: habla con el panel como un navegador.
+- Una **instancia** es una carpeta (`instances/<id>/` o, en Windows, la que se elija), su configuración guardada en SQLite y un supervisor de proceso.
   Lo que sabe de cada juego viene de una **plantilla** YAML ([PLANTILLAS.md](PLANTILLAS.md)); el código no conoce ningún
   juego salvo a través de un **proveedor**, una pieza de Go que la plantilla elige por su nombre. Vienen incluidas la del
   servidor de demostración (`testgame`) y la de Minecraft Java (`minecraft-java`).

@@ -10,6 +10,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Aplicación de Windows.** Colmena se abre en su propia ventana, con icono en el menú Inicio y el escritorio; arranca sola lo que haga falta y pone el código de la primera vez. Al cerrarla, los servidores siguen y queda un icono junto al reloj para volver o salir (y, si quieres, apagarlo todo guardando los mundos). Solo enseña el panel: lo de fuera se abre en tu navegador. Si a Windows le falta WebView2, lo dice y usa el navegador. Desinstalar apaga Colmena en orden antes. **Sin probar aún en un equipo sin WebView2 ni con el instalador real**: [INSTALACION.md](docs/INSTALACION.md#la-aplicación-de-windows).
+- **Elige dónde van tus servidores (Windows).** Al instalar o en *Administración → Carpetas*, la carpeta de los nuevos; al crear uno, la suya. En los *Ajustes* de cada servidor, *Abrir carpeta* y *Mover…*: copia, comprueba archivo por archivo y solo entonces borra la de antes; un apagón a mitad no pierde nada. Rechaza carpetas de Windows, personales, de OneDrive, de red, de otros servidores o con cosas dentro, y las cierra a las demás cuentas. El desinstalador nunca las borra. También `colmena folder --set`: [INSTALACION.md](docs/INSTALACION.md#elegir-dónde-van-los-servidores-windows).
 - **Texturas originales de Minecraft, apagadas por defecto.** En *Administración → Contenido*, aceptando el EULA de Mojang, tu servidor baja el juego oficial y usa sus texturas en bloques, cabeceras y mapas. Solo para tu uso: no van en Colmena. **Sin probar aún con una descarga real de Mojang.**
 - **Mismo aspecto de lanzador en todo el panel.** El detalle de cada servidor tiene su mapa en la cabecera, el botón grande *Encender/Apagar* y la dirección con copiar; Administración, Cuenta, inicio de sesión y primera configuración usan el mismo paisaje, pestañas y paneles.
 - **El mapa del mundo como portada.** En la lista, la cabecera y la barra lateral, cada servidor de Minecraft enseña una vista desde arriba de su mundo alrededor del punto de aparición, dibujada por Colmena. Se dibuja en segundo plano y se rehace con el servidor apagado o tras una copia. Sin mundo todavía, un paisaje de bloques. **Sin probar aún con un mundo generado por un Minecraft real.**
@@ -22,6 +24,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
 
 ### Cambiado
+- **«Abrir Colmena» ahora se llama «Colmena»** y abre la aplicación en vez del navegador; el script `abrir-colmena.ps1` desaparece. El instalador ofrece marcado el acceso directo del escritorio.
 - **Arte nuevo.** Los bloques, paisajes e iconos salen ahora de las texturas libres «Pixel-Perfection» de XSSheep (CC BY-SA 4.0) en lugar de los dibujos anteriores.
 
 ### Arreglado

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Compila Colmena y deja en dist/ todo lo que se publica en una release:
-#   - binarios: Windows amd64, Linux amd64/arm64 y, si compilan, macOS arm64/amd64
+#   - binarios: Windows amd64 (con su aplicación, colmena-app), Linux amd64/arm64 y, si compilan, macOS arm64/amd64
 #   - la versión portable de Windows (zip)
 #   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
 #   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
@@ -64,6 +64,13 @@ for target in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; d
 	rm -f "$log"
 done
 
+# La aplicación de Windows: sin consola.
+name=colmena-app-windows-amd64.exe
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o "$dist/$name" ./cmd/colmena-app ||
+	die "falló la compilación de la aplicación de Windows"
+add "$name"
+echo "$dist/$name"
+
 # El relay solo se publica para servidores Linux.
 for arch in amd64 arm64; do
 	name=colmena-relay-linux-$arch
@@ -76,7 +83,7 @@ done
 # 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
 for f in packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/colmena.service \
 	packaging/windows/install.ps1 packaging/windows/uninstall.ps1 \
-	packaging/windows/integracion.ps1 packaging/windows/abrir-colmena.ps1 packaging/windows/colmena.ico; do
+	packaging/windows/integracion.ps1 packaging/windows/colmena.ico; do
 	cp "$f" "$dist/$(basename "$f")"
 	add "$(basename "$f")"
 done
@@ -92,7 +99,8 @@ portable=colmena-$version-windows-amd64-portable
 stage=$(mktemp -d)
 mkdir "$stage/$portable"
 cp "$dist/colmena-windows-amd64.exe" "$stage/$portable/colmena.exe"
-cp packaging/windows/abrir-colmena.ps1 LICENSE THIRD_PARTY_LICENSES.md "$stage/$portable/"
+cp "$dist/colmena-app-windows-amd64.exe" "$stage/$portable/colmena-app.exe"
+cp LICENSE THIRD_PARTY_LICENSES.md "$stage/$portable/"
 for f in Abrir-Colmena.cmd LEEME.txt; do # los .cmd y .txt de Windows llevan CRLF
 	sed 's/\r$//; s/$/\r/' "packaging/windows/portable/$f" >"$stage/$portable/$f"
 done

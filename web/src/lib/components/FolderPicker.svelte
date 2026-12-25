@@ -38,6 +38,7 @@
 
 	function use(e: Event) {
 		e.preventDefault();
+		e.stopPropagation(); // va dentro de otro formulario, que no se envía por elegir una carpeta
 		if (!chosen || badSub) return;
 		onpick(chosen);
 		open = false;

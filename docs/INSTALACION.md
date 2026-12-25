@@ -68,11 +68,31 @@ Los scripts de instalación no comprueban ninguna de las dos. Lo que sigue sin c
    - *Permitir acceso desde la red local* (solo con administrador): Colmena escucha en toda la red y se crea una regla
      del Firewall solo para redes privadas y solo para la subred local. Léelo antes en
      [Abrirlo a la red local](#abrirlo-a-la-red-local-con-seguridad).
-5. Abre **Abrir Colmena** desde el menú Inicio. Si Colmena no estaba en marcha, el acceso directo la arranca y abre el
-   navegador en `http://127.0.0.1:8420`.
+   - *Carpeta de los servidores* (solo la primera vez): la de Colmena u otra que elijas, por ejemplo en otro disco. En
+     silencio, `/CARPETASERVIDORES="D:\Servidores"`. Ver [Elegir dónde van los servidores](#elegir-dónde-van-los-servidores-windows).
+5. Abre **Colmena** desde el menú Inicio o el escritorio. Se abre [su ventana](#la-aplicación-de-windows).
 
-Para desinstalar usa *Configuración → Aplicaciones*. **No borra tus datos** (servidores, mundos, cuentas) salvo que
-contestes que sí a la pregunta del final. En un desinstalado silencioso, solo se borran con el parámetro `/BORRARDATOS`.
+Para desinstalar usa *Configuración → Aplicaciones*: apaga Colmena guardando los mundos y quita el programa. **No borra tus
+datos** (servidores, mundos, cuentas) salvo que contestes que sí a la pregunta del final. En un desinstalado silencioso, solo se
+borran con el parámetro `/BORRARDATOS`. Las carpetas que elegiste tú para tus servidores no se borran nunca.
+
+### La aplicación de Windows
+
+`colmena-app.exe` es una ventana con el panel dentro. Si Colmena está apagado, lo arranca.
+
+- **Al cerrarla, tus servidores siguen encendidos** y Colmena queda junto al reloj. Clic derecho en su icono: *Abrir* o
+  *Salir*, que pregunta si apagar también los servidores (guarda los mundos antes).
+- La primera vez pone sola el código de configuración inicial. Después recuerda tu sesión como un navegador, y caduca igual.
+- Solo enseña el panel: los enlaces de fuera se abren en tu navegador. Antes de abrirlo comprueba que lo que escucha en el puerto es
+  un Colmena de tu cuenta.
+- Usa **WebView2**, de Microsoft, que ya viene con Windows 11 y con casi todos los Windows 10. Si falta, lo dice y abre el
+  panel en tu navegador, que funciona igual.
+- Los [avisos en el equipo](INSTALAR-IPHONE.md#avisos-en-el-teléfono) siguen necesitando un navegador: WebView2 no los tiene.
+- Con `--https`, la ventana avisa la primera vez del certificado, como el navegador.
+- Opciones: `--port 8420`, `--listen 0.0.0.0:8420`, `--data <carpeta>`, `--https`, `--browser` (en el navegador), `--quit` (cierra la
+  ventana) y `--quit --stop` (además, apaga Colmena).
+
+En Linux y macOS el panel se abre en el navegador.
 
 ### Sin el instalador: `install.ps1`
 
@@ -84,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1            # solo para ti
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Inicio    # además, inicia con Windows
 ```
 
-Otras opciones: `-Version 0.1.0`, `-Destino C:\ruta`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
+Otras opciones: `-Version 0.1.0`, `-Destino C:\ruta`, `-CarpetaServidores D:\Servidores`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
 administrador) y `-Https` ([HTTPS propio](#https-propio)). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
 (añade `-BorrarDatos` si también quieres borrar tus datos; pregunta antes).
 También descarga y comprueba los scripts de apoyo; solo usa los que están junto a `install.ps1` si ejecutas una copia del repositorio con `-Local` (o con `-Binario`).
@@ -93,7 +113,7 @@ También descarga y comprueba los scripts de apoyo; solo usa los que están junt
 
 1. Descarga `colmena-<versión>-windows-amd64-portable.zip` y descomprímelo **dentro de tu carpeta de usuario** (por ejemplo
    `Documentos\Colmena`). No en *Archivos de programa*: Colmena necesita escribir al lado.
-2. Doble clic en **`Abrir-Colmena.cmd`**. Arranca Colmena oculta y abre el navegador.
+2. Doble clic en **`Abrir-Colmena.cmd`**. Arranca Colmena oculta y abre [su ventana](#la-aplicación-de-windows).
 3. Tus datos quedan en la carpeta `datos\` de al lado de `colmena.exe`. Para mudarte de PC, cierra Colmena y copia la carpeta
    entera.
 
@@ -102,8 +122,8 @@ lo que hay. Colmena cierra la carpeta `datos\` a las otras cuentas, pero **no** 
 ahí. En un pendrive (FAT32 o exFAT) o una unidad de red no se puede cerrar nada y Colmena lo avisa. Más en
 [SEGURIDAD.md](SEGURIDAD.md#la-carpeta-de-datos).
 
-Para cerrarla, para tus servidores desde el panel y termina el proceso `colmena` en el Administrador de tareas. Ojo: si
-la cierras a la fuerza con servidores encendidos, Windows los cierra de golpe (sin guardar el mundo).
+Para cerrarla, clic derecho en el icono de junto al reloj, *Salir* y *Sí*: guarda los mundos y apaga todo. Ojo: si terminas el
+proceso `colmena` en el Administrador de tareas con servidores encendidos, Windows los cierra de golpe (sin guardar el mundo).
 
 ## Linux
 
@@ -207,6 +227,25 @@ una carpeta con otras cosas, porque Colmena la cierra a las demás cuentas del e
 (clave que firma las sesiones; es secreta), `instances/` (una carpeta por servidor), `trash/` (instancias borradas, por si
 te arrepientes) y `templates/` (tus propias plantillas, ver [PLANTILLAS.md](PLANTILLAS.md)).
 **Haz copia de toda la carpeta** con Colmena parada para llevarte todo a otro equipo.
+
+### Elegir dónde van los servidores (Windows)
+
+- **Los nuevos:** al instalar, o en *Administración → Carpetas*. Cada uno crea ahí su propia carpeta. Los que ya tienes no se mueven.
+- **Uno en concreto:** al crearlo, en las opciones avanzadas.
+- **Mover uno que ya tienes:** apágalo y usa *Ajustes → Carpeta del servidor → Mover…*. Colmena lo copia, comprueba que cada
+  archivo llegó igual y solo entonces borra lo de antes. Hace falta sitio para las dos copias mientras dura. Si se va la luz o algo falla, el
+  servidor sigue entero en una de las dos y el resto se limpia al volver a arrancar.
+- **Abrir carpeta** la enseña en el Explorador; solo sale si estás en el mismo equipo.
+
+La carpeta tiene que ser nueva o estar vacía, en un disco fijo NTFS o ReFS. No valen la raíz de un disco, las de Windows y los
+programas, AppData, OneDrive, una carpeta personal entera (sí una dentro de Documentos), la de datos o copias de Colmena, la de otro
+servidor ni las de red. Colmena la cierra a las demás cuentas del equipo.
+
+Un servidor borrado desde una carpeta elegida queda en `.colmena-papelera\`, a su lado. Esas carpetas **no van dentro de la de datos**:
+cópialas aparte si te mudas de equipo. Si el disco no está conectado, el servidor no se enciende y lo dice. Un archivo
+`.colmena\instancia.txt` marca de qué servidor es cada carpeta: no lo borres.
+
+En Linux los servidores van siempre dentro de la carpeta de datos, que es lo único que el servicio puede escribir.
 
 ## Abrirlo a la red local con seguridad
 
@@ -366,7 +405,7 @@ cuadra, no toca nada. No instala nunca una versión anterior y, desde una establ
 - **Volver atrás:** la versión anterior queda al lado, como `colmena-anterior.exe` (`colmena-anterior` en Linux), hasta la siguiente
   actualización. Con Colmena cerrada, borra `colmena.exe` y quítale el `-anterior`. Si la nueva ya había cambiado la base de datos, puede que la
   vieja no la entienda: para eso es la copia de la carpeta de datos.
-- **Solo cambia el programa.** Si una versión cambia también el servicio de Linux, los accesos directos o el instalador, sus notas dirán
+- **Solo cambia el programa** (`colmena`), no la ventana de Windows (`colmena-app.exe`), que apenas cambia. Si una versión cambia también esa, el servicio de Linux, los accesos directos o el instalador, sus notas dirán
   que uses una de las formas de abajo. Windows seguirá enseñando el número viejo en *Aplicaciones*.
 - **«Esta Colmena no lleva la clave pública»** o **«no está firmada»**: esa versión se publicó sin firma. Usa una de las formas de abajo.
 
@@ -380,7 +419,7 @@ También puedes hacerlo a mano:
   Para tus servidores desde el panel antes.
 - **`install.ps1` / `install.sh`:** vuelve a ejecutarlos (`-Version`/`COLMENA_VERSION` para elegir versión).
 - **.deb / .rpm:** instala el paquete nuevo con `apt`/`dnf`.
-- **Portable:** cierra Colmena, reemplaza `colmena.exe` por el nuevo y conserva la carpeta `datos\`.
+- **Portable:** cierra Colmena, reemplaza `colmena.exe` y `colmena-app.exe` por los nuevos y conserva la carpeta `datos\`.
 
 Tus datos y cuentas se conservan en todos los casos. Haz una copia de la carpeta de datos antes de cambiar de versión.
 Estas formas comprueban la huella, pero no la firma.
