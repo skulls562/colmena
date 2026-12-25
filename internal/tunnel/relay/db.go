@@ -77,7 +77,14 @@ CREATE TABLE IF NOT EXISTS visits (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS visits_account ON visits(account_id);
 CREATE INDEX IF NOT EXISTS visits_ended ON visits(ended_at);
+CREATE INDEX IF NOT EXISTS visits_regular ON visits(account_id, ip) WHERE ip IS NOT NULL AND ` + playedAWhile + `;
 `
+
+// playedAWhile separa a quien jugó, al menos un minuto, de quien solo llamó a la puerta: la portería
+// despide en segundos a los desconocidos.
+const playedAWhile = "ended_at - started_at >= 60000"
+
+const regularQuery = "SELECT EXISTS (SELECT 1 FROM visits WHERE account_id = ? AND ip = ? AND " + playedAWhile + ")"
 
 type database struct{ *sql.DB }
 
@@ -233,6 +240,13 @@ func (d *database) addVisits(ctx context.Context, visits []Visit) error {
 		}
 		return nil
 	})
+}
+
+// regular dice si desde esa dirección ya se jugó un rato en una cuenta, mientras se guarde.
+func (d *database) regular(ctx context.Context, account, ip string) (bool, error) {
+	var known bool
+	err := d.QueryRowContext(ctx, regularQuery, account, ip).Scan(&known)
+	return known, err
 }
 
 // purge olvida lo que ya cumplió su plazo.

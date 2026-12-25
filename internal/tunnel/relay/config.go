@@ -90,6 +90,15 @@ type Config struct {
 	KeepDays    int `json:"keep_days"`
 }
 
+// reserved son los cupos de una cuenta que solo ocupan las direcciones que ya jugaron en ella. Sin
+// guardar direcciones nadie es conocido, así que no se reserva nada.
+func (c Config) reserved(conns int) int {
+	if c.KeepIPHours == 0 {
+		return 0
+	}
+	return conns * reservedPercent / 100
+}
+
 // Defaults son los valores recomendados para un VPS pequeño.
 func Defaults(domain string) Config {
 	return Config{

@@ -26,7 +26,11 @@ const (
 	// de una dirección.
 	maxGreeting      = 64
 	maxGreetingPerIP = 4
+	// reservedGreeting son los turnos que solo ocupan las direcciones desde las que ya entró una Colmena.
+	reservedGreeting = maxGreeting * reservedPercent / 100
 	perMinuteControl = 20
+	// reservedPercent es la parte de los cupos que un desconocido no puede ocupar.
+	reservedPercent = 30
 	// announceEvery es lo mínimo entre dos anuncios de una cuenta, que escriben en disco.
 	announceEvery = time.Second
 	announceBurst = 5
@@ -60,6 +64,7 @@ type server struct {
 	mu       sync.Mutex
 	sessions map[string]*session // por cuenta
 	routes   map[string]*session // por nombre de túnel
+	homes    map[string]string   // por cuenta, la dirección desde la que entró su Colmena; no se guarda en disco
 }
 
 // Serve atiende hasta que ctx se cancele.
@@ -81,11 +86,11 @@ func (r *Relay) Serve(ctx context.Context, o Options) error {
 	defer game.Close()
 	s := &server{
 		Relay: r, Options: o, ctx: ctx, visits: make(chan Visit, visitQueue),
-		greeting: newTally(maxGreeting, maxGreetingPerIP, perMinuteControl), callers: newTally(r.Conns, r.PerIP, r.PerMinute),
-		sessions: map[string]*session{}, routes: map[string]*session{},
+		greeting: newTally(maxGreeting, reservedGreeting, maxGreetingPerIP, perMinuteControl), callers: newTally(r.Conns, 0, r.PerIP, r.PerMinute),
+		sessions: map[string]*session{}, routes: map[string]*session{}, homes: map[string]string{},
 	}
-	s.work.Go(func() { s.accept(control, s.greeting, s.colmena) })
-	s.work.Go(func() { s.accept(game, s.callers, s.caller) })
+	s.work.Go(func() { s.accept(control, s.greeting, s.isHome, s.colmena) })
+	s.work.Go(func() { s.accept(game, s.callers, nil, s.caller) })
 	var record sync.WaitGroup
 	record.Go(s.record)
 	s.work.Go(s.housekeeping)
@@ -106,9 +111,38 @@ func (r *Relay) Serve(ctx context.Context, o Options) error {
 	return nil
 }
 
+// admit cuenta una conexión y dice si cabe. known, que puede ser nil, dice si su dirección es conocida;
+// solo se pregunta cuando ya no queda sitio para desconocidos.
+func (s *server) admit(t *tally, ip string, now time.Time, known func(ip string) bool) bool {
+	return t.enter(ip, now) || known != nil && known(ip) && t.enterKnown(ip)
+}
+
+// isHome dice si desde esa dirección ya entró una Colmena.
+func (s *server) isHome(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, home := range s.homes {
+		if home == ip {
+			return true
+		}
+	}
+	return false
+}
+
+// regular dice si desde esa dirección ya se jugó un rato en una cuenta.
+func (s *server) regular(account, ip string) bool {
+	ctx, cancel := context.WithTimeout(s.ctx, greetTimeout)
+	defer cancel()
+	known, err := s.db.regular(ctx, account, ip)
+	if err != nil && s.ctx.Err() == nil {
+		s.Log.Error("buscar una dirección conocida", "account", account, "error", err)
+	}
+	return known
+}
+
 // accept reparte las conexiones que caben según t. Al cancelar ctx, corta las que queden. Lo que
 // devuelva handle sigue atendiendo la conexión cuando ya no ocupa su cupo.
-func (s *server) accept(l net.Listener, t *tally, handle func(net.Conn, netip.AddrPort) (rest func())) {
+func (s *server) accept(l net.Listener, t *tally, known func(ip string) bool, handle func(net.Conn, netip.AddrPort) (rest func())) {
 	for {
 		conn, err := l.Accept()
 		if s.ctx.Err() != nil {
@@ -128,7 +162,7 @@ func (s *server) accept(l net.Listener, t *tally, handle func(net.Conn, netip.Ad
 			continue
 		}
 		ip := mcwire.Address(from.AddrPort().Addr())
-		if !t.enter(ip, time.Now()) {
+		if !s.admit(t, ip, time.Now(), known) {
 			conn.Close()
 			continue
 		}
@@ -146,7 +180,7 @@ func (s *server) accept(l net.Listener, t *tally, handle func(net.Conn, netip.Ad
 }
 
 // colmena atiende a una Colmena: la empareja o abre su sesión.
-func (s *server) colmena(raw net.Conn, _ netip.AddrPort) (session func()) {
+func (s *server) colmena(raw net.Conn, from netip.AddrPort) (session func()) {
 	conn := tls.Server(raw, link.ServerTLS(s.cert))
 	_ = conn.SetDeadline(time.Now().Add(greetTimeout))
 	var hello link.Hello
@@ -176,6 +210,9 @@ func (s *server) colmena(raw net.Conn, _ netip.AddrPort) (session func()) {
 		conn.Close()
 		return nil
 	}
+	s.mu.Lock()
+	s.homes[a.ID] = mcwire.Address(from.Addr())
+	s.mu.Unlock()
 	return func() {
 		_ = conn.SetDeadline(time.Time{})
 		mux, err := yamux.Server(link.Guard(conn), link.MuxConfig())
@@ -183,7 +220,7 @@ func (s *server) colmena(raw net.Conn, _ netip.AddrPort) (session func()) {
 			return
 		}
 		defer mux.Close()
-		s.run(newSession(a, mux))
+		s.run(newSession(a, mux, s.reserved(a.Limits.Conns)))
 	}
 }
 
@@ -335,7 +372,7 @@ func (s *server) recheck(x *session) {
 				s.Log.Error("repasar una cuenta", "account", x.account.ID, "error", err)
 			}
 		default:
-			x.update(a)
+			x.update(a, s.reserved(a.Limits.Conns))
 		}
 	}
 }

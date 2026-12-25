@@ -58,7 +58,7 @@ func (s *server) player(conn net.Conn, from netip.AddrPort) {
 	ip := mcwire.Address(from.Addr())
 	// La misma respuesta si el nombre no existe, si está desconectado o si está lleno. También está
 	// llena una Colmena que no cierra sus canales: cada uno ocupa memoria aquí hasta que lo hace.
-	if x == nil || x.mux.NumStreams() > 2*x.current().Limits.Conns+maxStrays || !x.callers.enter(ip, time.Now()) {
+	if x == nil || x.mux.NumStreams() > 2*x.current().Limits.Conns+maxStrays || !s.admit(x.callers, ip, time.Now(), func(ip string) bool { return s.regular(x.account.ID, ip) }) {
 		s.away(conn, hello.Next, within)
 		return
 	}

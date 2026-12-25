@@ -97,6 +97,7 @@ Conviene tenerlo claro para no confiarse de más:
 - **Límites por servidor:** 100 conexiones (30 reservadas a conocidos), 8 por dirección, 8 segundos por paquete inicial y 30 solicitudes pendientes. Frenan abusos; **no paran un DDoS** que llene la conexión.
 - **El relay es de confianza.** Le dice a Colmena de dónde viene cada jugador: quien lo administre puede fingir la dirección de un amigo aprobado y, con `online-mode=false`, entrar como él. También ve nombres, direcciones y, en ese modo, la
   partida sin cifrar. Usa uno tuyo ([RELAY.md](RELAY.md)).
+- **Cupos del relay:** 40 conexiones por cuenta y 6 por dirección, con un 30 % reservado a direcciones que ya jugaron. Hace falta más que un puñado de direcciones para dejar fuera a tus amigos, pero **no para un ataque grande**.
 - **La conexión con el relay** es TLS 1.3 con su clave fijada desde el emparejamiento. El código sirve una vez y vence; la credencial se guarda cifrada en Colmena y como huella en el relay.
 - **Las invitaciones** no aprueban a nadie: solo marcan la solicitud.
 - **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas, también en la consola (en vivo y en el historial) y en los archivos de texto que pueda leer. Se guardan 90 días como máximo.

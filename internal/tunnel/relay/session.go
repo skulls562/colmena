@@ -30,9 +30,10 @@ type session struct {
 	callers *tally
 }
 
-func newSession(a Account, mux *yamux.Session) *session {
+// newSession empieza una sesión con reserved cupos para direcciones conocidas.
+func newSession(a Account, mux *yamux.Session, reserved int) *session {
 	return &session{
-		mux: mux, account: a, callers: newTally(a.Limits.Conns, a.Limits.PerIP, 0),
+		mux: mux, account: a, callers: newTally(a.Limits.Conns, reserved, a.Limits.PerIP, 0),
 		bandwidth: rate.NewLimiter(rate.Limit(a.Limits.KBps<<10), burst),
 	}
 }
@@ -58,14 +59,14 @@ func (x *session) current() Account {
 }
 
 // update cambia los límites sin cortar a nadie.
-func (x *session) update(a Account) {
+func (x *session) update(a Account, reserved int) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.account.Limits == a.Limits {
 		return
 	}
 	x.account.Limits = a.Limits
-	x.callers.resize(a.Limits.Conns, a.Limits.PerIP)
+	x.callers.resize(a.Limits.Conns, reserved, a.Limits.PerIP)
 	x.bandwidth.SetLimit(rate.Limit(a.Limits.KBps << 10))
 }
 
@@ -111,6 +112,7 @@ type tally struct {
 	total     int
 	perIP     map[string]int
 	max       int
+	reserved  int // de max, los que solo ocupan direcciones conocidas
 	maxPerIP  int
 	perMinute int // 0, sin límite
 	window    time.Time
@@ -120,16 +122,17 @@ type tally struct {
 // maxRecent acota la memoria de las direcciones vistas en el último minuto.
 const maxRecent = 100_000
 
-func newTally(limit, perIP, perMinute int) *tally {
-	return &tally{max: limit, maxPerIP: perIP, perMinute: perMinute, perIP: map[string]int{}, recent: map[string]int{}}
+func newTally(limit, reserved, perIP, perMinute int) *tally {
+	return &tally{max: limit, reserved: reserved, maxPerIP: perIP, perMinute: perMinute, perIP: map[string]int{}, recent: map[string]int{}}
 }
 
-func (t *tally) resize(limit, perIP int) {
+func (t *tally) resize(limit, reserved, perIP int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.max, t.maxPerIP = limit, perIP
+	t.max, t.reserved, t.maxPerIP = limit, reserved, perIP
 }
 
+// enter cuenta una conexión y dice si cabe sin tocar los cupos reservados.
 func (t *tally) enter(ip string, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -141,7 +144,22 @@ func (t *tally) enter(ip string, now time.Time) bool {
 			return false
 		}
 	}
-	if t.total >= t.max || t.perIP[ip] >= t.maxPerIP {
+	return t.add(ip, t.max-t.reserved)
+}
+
+// enterKnown es el segundo intento de una conexión que no cupo en enter y es de una dirección
+// conocida. Los topes por dirección y por minuto son los mismos.
+func (t *tally) enterKnown(ip string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.perMinute > 0 && t.recent[ip] > t.perMinute {
+		return false
+	}
+	return t.add(ip, t.max)
+}
+
+func (t *tally) add(ip string, limit int) bool {
+	if t.total >= limit || t.perIP[ip] >= t.maxPerIP {
 		return false
 	}
 	t.total++

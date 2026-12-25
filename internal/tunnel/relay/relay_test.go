@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -196,7 +197,7 @@ func TestOldNamesAreReleasedWhenOverTheQuota(t *testing.T) {
 }
 
 func TestTally(t *testing.T) {
-	c, now := newTally(3, 2, 4), time.Now()
+	c, now := newTally(3, 0, 2, 4), time.Now()
 	for n, want := range []bool{true, true, false} {
 		if c.enter("a", now) != want {
 			t.Errorf("a %d", n)
@@ -215,6 +216,89 @@ func TestTally(t *testing.T) {
 	}
 	if !c.enter("a", now.Add(time.Minute)) {
 		t.Error("pasado el minuto, vuelve a poder")
+	}
+}
+
+// TestTallyKeepsRoomForKnownAddresses: los desconocidos no pueden llenarlo todo, y ser conocido no
+// salta los topes por dirección ni por minuto.
+func TestTallyKeepsRoomForKnownAddresses(t *testing.T) {
+	c, now := newTally(5, 2, 2, 3), time.Now()
+	for n, want := range []bool{true, true, true, false} {
+		if ip := string(rune('a' + n)); c.enter(ip, now) != want {
+			t.Errorf("desconocido %d", n)
+		}
+	}
+	if !c.enterKnown("amigo") || !c.enterKnown("amigo") {
+		t.Error("los conocidos tienen sitio reservado")
+	}
+	if c.enterKnown("otro") {
+		t.Error("pasó del total")
+	}
+	c.leave("a")
+	c.leave("b")
+	if c.enterKnown("amigo") {
+		t.Error("pasó de las de una dirección")
+	}
+	c.leave("amigo")
+	for range 4 {
+		c.enter("amigo", now) // las del minuto se gastan aquí, quepan o no
+	}
+	c.leave("amigo")
+	if c.enterKnown("amigo") {
+		t.Error("pasó de las de un minuto")
+	}
+}
+
+// TestKnownPlayers: conocida es la dirección que ya jugó un rato en esa cuenta, y solo mientras se
+// guarde. Con el registro lleno se busca por índice: se mira justo cuando hay un ataque.
+func TestKnownPlayers(t *testing.T) {
+	r, _ := create(t, nil)
+	a, b := account(t, r, "a", r.Account), account(t, r, "b", r.Account)
+	now := time.Now()
+	visit := func(ip string, ago, lasted time.Duration) Visit {
+		return Visit{Account: a.ID, Name: "amigos", IP: ip, Start: now.Add(-ago - lasted), End: now.Add(-ago)}
+	}
+	if err := r.db.addVisits(ctx, []Visit{visit("203.0.113.7", time.Hour, time.Hour), visit("203.0.113.8", time.Hour, 5*time.Second), visit("203.0.113.9", 72*time.Hour, time.Hour), visit("", time.Hour, time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.db.purge(ctx, r.Config, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		account, ip string
+		want        bool
+	}{{a.ID, "203.0.113.7", true}, {a.ID, "203.0.113.8", false}, {a.ID, "203.0.113.9", false}, {a.ID, "", false}, {b.ID, "203.0.113.7", false}} {
+		if got, err := r.db.regular(ctx, c.account, c.ip); err != nil || got != c.want {
+			t.Errorf("%+v: %v %v", c, got, err)
+		}
+	}
+	var id, parent, unused int
+	var plan string
+	rows, err := r.db.Query("EXPLAIN QUERY PLAN "+regularQuery, a.ID, "203.0.113.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() { // vale el último paso, el que recorre la tabla
+		if err := rows.Scan(&id, &parent, &unused, &plan); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(plan, "visits_regular") {
+		t.Errorf("no usa su índice: %s", plan)
+	}
+}
+
+func TestReservedShare(t *testing.T) {
+	remembers, forgets := Defaults("juegos.ejemplo.com"), Defaults("juegos.ejemplo.com")
+	forgets.KeepIPHours = 0
+	for _, c := range []struct {
+		config      Config
+		conns, want int
+	}{{remembers, 40, 12}, {remembers, 1, 0}, {forgets, 40, 0}} {
+		if got := c.config.reserved(c.conns); got != c.want {
+			t.Errorf("%d de %d, se guardan %d horas: %d", got, c.conns, c.config.KeepIPHours, c.want)
+		}
 	}
 }
 
@@ -315,6 +399,27 @@ func TestControlAttemptsAreLimited(t *testing.T) {
 	}
 	if answered != perMinuteControl {
 		t.Errorf("atendió %d", answered)
+	}
+}
+
+// TestSlowGreetingsDoNotKeepColmenaOut: quien ocupa los turnos presentándose despacio no deja fuera
+// a una Colmena que ya entró desde su casa.
+func TestSlowGreetingsDoNotKeepColmenaOut(t *testing.T) {
+	r, _ := create(t, nil)
+	s := &server{Relay: r, greeting: newTally(maxGreeting, reservedGreeting, maxGreetingPerIP, perMinuteControl), homes: map[string]string{}}
+	now := time.Now()
+	for n := range maxGreeting {
+		s.admit(s.greeting, "198.51.100."+strconv.Itoa(n), now, s.isHome)
+	}
+	if s.admit(s.greeting, "203.0.113.7", now, s.isHome) {
+		t.Error("una dirección nueva no cabe")
+	}
+	s.homes["cuenta"] = "203.0.113.7"
+	if !s.admit(s.greeting, "203.0.113.7", now, s.isHome) {
+		t.Error("la de una Colmena que ya entró sí cabe")
+	}
+	if s.admit(s.greeting, "203.0.113.8", now, s.isHome) || s.admit(s.greeting, "203.0.113.8", now, nil) {
+		t.Error("las demás siguen fuera")
 	}
 }
 

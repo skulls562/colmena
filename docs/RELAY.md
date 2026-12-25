@@ -129,7 +129,13 @@ colmena-relay accounts remove ID                # borra la cuenta, sus nombres y
 | Ancho de banda, sumando los dos sentidos | 2048 KB/s | `--kbps` |
 
 Las mismas opciones valen en `code create`. Los límites de **todo el relay** están en `/var/lib/colmena-relay/relay.json` (reinicia el servicio al cambiarlos): 500 conexiones, 12 a la vez y 60
-nuevas por minuto por dirección, saludo de 1 KB en 5 segundos y corte tras 2 minutos de silencio. Para ti y tus amigos sobran. Si dejas el relay a más gente, baja los de cada cuenta de modo que
+nuevas por minuto por dirección, saludo de 1 KB en 5 segundos y corte tras 2 minutos de silencio. Para ti y tus amigos sobran.
+
+**El 30 % de los jugadores de cada cuenta (12 de 40) se reserva a direcciones que ya jugaron en ella al menos un minuto**, para que unas pocas direcciones ajenas no dejen fuera a tus amigos. Quien entra por primera vez
+usa el resto: si esperas a más de 28 personas nuevas a la vez, sube `--conns`. Dura lo que se guardan las direcciones (`keep_ip_hours`); con `0` no hay reserva. Del mismo modo, parte de los turnos para conectar una Colmena se
+reserva a las casas desde las que ya entró alguna, hasta que se reinicie el relay. No protege de un ataque que llene las 500 conexiones de todo el relay.
+
+Si dejas el relay a más gente, baja los de cada cuenta de modo que
 la suma quepa en tu VPS.
 
 Desinstalar: `curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall-relay.sh | sudo sh` (con `sh -s -- --purge` borra también la clave y las cuentas).
@@ -139,7 +145,7 @@ Desinstalar: `curl -fsSL https://github.com/skulls562/colmena/releases/latest/do
 - **Ve** la dirección de cada jugador, su nombre al entrar y el tráfico. Con las cuentas de Minecraft comprobadas (`online-mode=true`) el juego cifra la partida después de entrar; **con
   `online-mode=false` no va cifrada**, y quien controle el relay podría leerla.
 - **Guarda** de cada conexión: cuenta, túnel, principio, final y bytes. La dirección del jugador se borra a las 48 horas (`keep_ip_hours`; con `0` no se guarda nunca) y el resto a los 30 días (`keep_days`).
-  **No guarda nombres ni contenido.** De las credenciales y los códigos solo guarda la huella.
+  **No guarda nombres ni contenido.** La dirección de cada Colmena conectada solo está en memoria. De las credenciales y los códigos solo guarda la huella.
 - **Hay que fiarse de quien lo administra.** Es él quien le dice a tu Colmena de dónde viene cada jugador, así que podría hacerse pasar por la dirección de un amigo aprobado. Con
   `online-mode=true` aún le faltaría su cuenta de Minecraft; **con `online-mode=false` entraría como él.** Usa un relay tuyo o de alguien de confianza.
 
