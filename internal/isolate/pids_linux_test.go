@@ -14,7 +14,12 @@ func TestTasksAreCapped(t *testing.T) {
 	if err != nil || len(warnings) > 0 {
 		t.Fatalf("%v %v", warnings, err)
 	}
-	if got := readTrim(t, filepath.Join(dir, "pids.max")); got != strconv.Itoa(maxTasks) {
+	limit := filepath.Join(dir, "pids.max")
+	// En cgroupfs el archivo lo pone el núcleo; en esta carpeta corriente nace con el modo 0 que se le da.
+	if err := os.Chmod(limit, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTrim(t, limit); got != strconv.Itoa(maxTasks) {
 		t.Errorf("pids.max = %q", got)
 	}
 }
