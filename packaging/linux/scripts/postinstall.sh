@@ -16,5 +16,11 @@ if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
 	systemctl enable colmena >/dev/null 2>&1 || true
 	# Instalación nueva: arranca. Actualización: reinicia solo si ya estaba en marcha.
-	systemctl try-restart colmena >/dev/null 2>&1 || systemctl start colmena || true
+	# deb: $1=configure y $2 vacío si es nueva. rpm: $1=1 si es nueva.
+	# (try-restart de un servicio parado termina bien sin arrancarlo: no sirve para distinguirlo.)
+	if [ "${1:-}" = "1" ] || { [ "${1:-}" = "configure" ] && [ -z "${2:-}" ]; }; then
+		systemctl start colmena || true
+	else
+		systemctl try-restart colmena >/dev/null 2>&1 || true
+	fi
 fi

@@ -7,6 +7,9 @@ versiones.
 
 Al publicar una versión, la sección `## [Sin publicar]
 
+### Corregido
+- **Paquetes `.deb` y `.rpm`:** en una instalación nueva el servicio quedaba habilitado pero sin arrancar.
+
 ## [0.1.0-beta.1] - 2026-12-25
 
 Primera **beta**: ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos. Pasó una revisión de seguridad completa y se probó a mano en Windows; **sigue sin probarse con jugadores reales por internet ni en un VPS**. Los ejecutables y el instalador no están firmados.
