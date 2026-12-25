@@ -10,6 +10,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Mismo aspecto de lanzador en todo el panel.** El detalle de cada servidor tiene su mapa en la cabecera, el botón grande *Encender/Apagar* y la dirección con copiar; Administración, Cuenta, inicio de sesión y primera configuración usan el mismo paisaje, pestañas y paneles.
 - **El mapa del mundo como portada.** En la lista, la cabecera y la barra lateral, cada servidor de Minecraft enseña una vista desde arriba de su mundo alrededor del punto de aparición, dibujada por Colmena con sus propios colores. Se dibuja en segundo plano y se rehace con el servidor apagado o tras una copia. Sin mundo todavía, un paisaje de bloques. **Sin probar aún con un mundo generado por un Minecraft real.**
 - **Icono nuevo.** La app instalada y los accesos directos usan el bloque de césped.
 - **Encender cuando alguien intenta entrar, apagado por defecto.** En «Red y túnel», con el servidor apagado Colmena atiende su puerto, se ve como «dormido» y lo enciende cuando intenta entrar alguien aprobado en la portería o, sin ella, de la lista blanca u operador (un desconocido o un ping no encienden nada; como mucho 3 encendidos seguidos y luego uno cada 2 minutos). No enciende durante una copia o una actualización. También lo apaga tras los minutos sin jugadores que elijas (15; 0, nunca). Vale además si lo apagaste a mano. **Sin probar aún con un Minecraft real.**
@@ -20,6 +21,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
 
 ### Arreglado
+- En el móvil, las secciones de un servidor de Minecraft quedaban tapadas por la barra inferior.
 - **El mapa de un mundo recién creado** ya no sale vacío cuando el terreno generado cae lejos del punto de aparición: se centra donde hay terreno, aunque sea poco.
 - **Jugar fuera de casa:** guardar la dirección de Playit daba siempre error y la pantalla no enseñaba las de Tailscale ni Playit. Ahora solo se toma como Tailscale la red que de verdad lo es y está activa, y un puerto fuera de 1 a 65535 no se acepta.
 - **Cancelar al añadir a un operador** ya no lo deja en la lista blanca.

@@ -44,11 +44,17 @@
 
 <svelte:head><title>{t('admin.title')} · Colmena</title></svelte:head>
 
+{#if can.admin}
+	<header class="banner">
+		<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+		<h1>{t('admin.title')}</h1>
+	</header>
+{/if}
+
 <div class="page">
 	{#if !can.admin}
 		<EmptyState title={t('admin.onlyTitle')} body={t('admin.onlyBody')}><a class="btn" href="/">{t('nav.library')}</a></EmptyState>
 	{:else}
-		<h1>{t('admin.title')}</h1>
 		<AdminUpdates bind:info={updates} />
 		<div class="tabs" role="tablist" aria-label={t('admin.sections')}>
 			{#each SECTIONS as s, i (s.key)}
@@ -65,39 +71,3 @@
 		</div>
 	{/if}
 </div>
-
-<style>
-	h1 {
-		margin-bottom: 12px;
-	}
-	.tabs {
-		display: flex;
-		gap: 2px;
-		margin-bottom: 20px;
-		border-bottom: 1px solid var(--rule);
-		overflow-x: auto;
-		overflow-y: hidden;
-	}
-	.tab {
-		min-height: 44px;
-		padding: 0 14px;
-		background: none;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		color: var(--muted);
-		font-size: 14px;
-		cursor: pointer;
-		white-space: nowrap;
-		margin-bottom: -1px;
-	}
-	.tab:hover {
-		color: var(--text);
-	}
-	.tab[aria-selected='true'] {
-		color: var(--text);
-		border-bottom-color: var(--accent);
-	}
-	.tab:focus-visible {
-		outline-offset: -2px;
-	}
-</style>

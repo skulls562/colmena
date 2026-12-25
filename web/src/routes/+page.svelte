@@ -7,15 +7,13 @@
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
-	import Copy from 'phosphor-svelte/lib/Copy';
-	import { api } from '#lib/api.ts';
-	import StateLabel from '#lib/components/StateLabel.svelte';
 	import { bloqueSrc, type Bloque } from '#lib/bloques.ts';
 	import Cover from '#lib/components/Cover.svelte';
+	import Playbar from '#lib/components/Playbar.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { getLocale, t } from '#lib/i18n/index.ts';
-	import { can, instances, refreshInstances, runAction, session, toast } from '#lib/stores.svelte.ts';
+	import { can, instances, refreshInstances, runAction, session } from '#lib/stores.svelte.ts';
 	import type { InstanceState } from '#lib/types.ts';
 
 	type View = 'tiles' | 'list' | 'map';
@@ -46,27 +44,6 @@
 	const isMc = $derived(main?.template === MC_TEMPLATE);
 	function toggle() {
 		if (main) runAction(main.id, action?.stop ? 'stop' : 'start');
-	}
-	// Dirección para copiar: en Minecraft la dice el servidor; en otros juegos, el equipo y el puerto.
-	let address = $state('');
-	$effect(() => {
-		const id = picked;
-		const mc = isMc;
-		const port = main?.port;
-		address = !mc && port ? `${location.hostname}:${port}` : '';
-		if (!id || !mc) return;
-		api
-			.mcOverview(id)
-			.then((o) => id === picked && (address = o.address.java))
-			.catch(() => {});
-	});
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(address);
-			toast(t('mc.copied'));
-		} catch {
-			toast(t('console.copyFail'), 'error');
-		}
 	}
 	const shortcuts = $derived<{ tab: string; label: string; art: Bloque }[]>([
 		{ tab: 'jugadores', label: t('tab.players'), art: 'diamante' },
@@ -115,7 +92,7 @@
 </div>
 
 {#if main}
-	<div class="playbar">
+	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={toggle}>
 		<div class="which">
 			<span class="thumb"><Cover instance={main} /></span>
 			<span class="pickbox">
@@ -125,16 +102,7 @@
 				<span class="tpl">{main.template_name}</span>
 			</span>
 		</div>
-		<button type="button" class="btn play" class:primary={!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} onclick={toggle}>
-			{action?.stop ? t('lib.powerOff') : t('lib.powerOn')}
-		</button>
-		<div class="now">
-			<StateLabel state={main.state} install={main.install.status} />
-			{#if address}
-				<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
-			{/if}
-		</div>
-	</div>
+	</Playbar>
 	<div class="shortcuts">
 		{#each shortcuts as c (c.tab)}
 			<a href="/i/{main.id}?tab={c.tab}">
@@ -268,16 +236,6 @@
 		text-shadow: 0 4px 0 rgb(0 0 0 / 0.55);
 		text-transform: uppercase;
 	}
-	.playbar {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-		align-items: center;
-		gap: 16px;
-		padding: 12px 20px 14px;
-		background: var(--head);
-		border-top: 3px solid var(--edge);
-		border-bottom: 2px solid var(--line-dark);
-	}
 	.which {
 		display: flex;
 		align-items: center;
@@ -314,32 +272,6 @@
 		padding-left: 4px;
 		font-size: 12px;
 		color: var(--dim);
-	}
-	/* El botón monta sobre el paisaje, como el de un lanzador. */
-	.play {
-		position: relative;
-		z-index: 1;
-		min-width: 280px;
-		min-height: 70px;
-		margin-top: -34px;
-		font-size: 40px;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		border-width: 3px;
-	}
-	.now {
-		justify-self: end;
-		display: grid;
-		justify-items: end;
-		gap: 2px;
-		min-width: 0;
-	}
-	.addr {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		font-size: 14px;
-		overflow-wrap: anywhere;
 	}
 	/* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Feature card» (arte arriba, título pesado debajo). */
 	.shortcuts {
@@ -390,26 +322,8 @@
 		.art {
 			height: 180px;
 		}
-		.playbar {
-			grid-template-columns: minmax(0, 1fr);
-			justify-items: stretch;
-			gap: 10px;
-			padding: 0 12px 12px;
-		}
-		.play {
-			grid-row: 1;
-			width: 100%;
-			min-width: 0;
-		}
 		.which {
 			width: 100%;
-		}
-		.now {
-			justify-self: stretch;
-			display: flex;
-			flex-wrap: wrap;
-			justify-content: space-between;
-			align-items: center;
 		}
 		.shortcuts {
 			gap: 8px;

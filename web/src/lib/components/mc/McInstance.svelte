@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Archive from 'phosphor-svelte/lib/Archive';
-	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import Broadcast from 'phosphor-svelte/lib/Broadcast';
 	import CaretRight from 'phosphor-svelte/lib/CaretRight';
 	import ClockCountdown from 'phosphor-svelte/lib/ClockCountdown';
@@ -9,21 +8,19 @@
 	import Globe from 'phosphor-svelte/lib/Globe';
 	import House from 'phosphor-svelte/lib/House';
 	import Package from 'phosphor-svelte/lib/Package';
-	import Play from 'phosphor-svelte/lib/Play';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
-	import Stop from 'phosphor-svelte/lib/Stop';
 	import Terminal from 'phosphor-svelte/lib/Terminal';
 	import UsersThree from 'phosphor-svelte/lib/UsersThree';
 	import { onMount, type Component } from 'svelte';
 	import { page } from '$app/state';
 	import BackupsTab from '../BackupsTab.svelte';
 	import FilesTab from '../FilesTab.svelte';
+	import InstanceHeader from '../InstanceHeader.svelte';
 	import InstanceNotices from '../InstanceNotices.svelte';
 	import { dismissRestartOp, isRestartProblem, restartState } from '#lib/minecraft/restartState.svelte.ts';
 	import Menu from '../Menu.svelte';
 	import SchedulerTab from '../SchedulerTab.svelte';
-	import StateLabel from '../StateLabel.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { badgeText } from '#lib/minecraft/access.ts';
 	import { accessAlerts, refreshPending } from '#lib/minecraft/accessAlerts.svelte.ts';
@@ -106,28 +103,13 @@
 	]);
 </script>
 
-{#snippet who()}
-	<div class="who">
-		<h1>{inst.name}</h1>
-		<p class="meta">
-			<StateLabel state={inst.state} install={inst.install.status} />
-			<span class="mono dim">{software} {version}</span>
-		</p>
-		<div class="acts" role="group" aria-label={t('detail.actions')}>
-			{#if a?.stop}
-				<button class="btn sm" disabled={busy !== null || !can.operate} onclick={() => ask('stop')}><Stop size={16} weight="fill" />{t('action.stop')}</button>
-			{:else}
-				<button class="btn sm primary" disabled={!a?.start || busy !== null || !can.operate || restoringNow} onclick={() => act('start')}><Play size={16} weight="fill" />{t('action.start')}</button>
-			{/if}
-			<Menu items={menuItems} label={t('mc.moreActions')} onpick={(k) => ask(k as InstanceAction)} />
-		</div>
-	</div>
-{/snippet}
+<InstanceHeader {inst} {a} {busy} {act} {ask} {restoringNow}>
+	{#snippet meta()}<span class="mono dim">{software} {version}</span>{/snippet}
+	{#snippet actions()}<Menu items={menuItems} label={t('mc.moreActions')} onpick={(k) => ask(k as InstanceAction)} />{/snippet}
+</InstanceHeader>
 
 <div class="page mc">
 	<aside class="rail">
-		<a class="back btn sm ghost" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
-		{@render who()}
 		<nav aria-label={t('mc.nav.label')} class="side">
 			{#each MC_NAV_GROUPS as group, gi (gi)}
 				<ul class="grp">
@@ -146,11 +128,6 @@
 			{/each}
 		</nav>
 	</aside>
-
-	<div class="top">
-		<a class="back btn sm ghost" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
-		{@render who()}
-	</div>
 
 	<section class="stage" aria-label={label(section)}>
 		<InstanceNotices {inst} {restoringNow} />
@@ -232,27 +209,6 @@
 		gap: 14px;
 		max-height: calc(100dvh - 84px);
 		overflow-y: auto;
-	}
-	.back {
-		justify-self: start;
-		margin-left: -10px;
-	}
-	.who h1 {
-		font-size: 20px;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 2px 12px;
-		margin-top: 4px;
-		font-size: 13px;
-	}
-	.acts {
-		display: flex;
-		gap: 8px;
-		margin-top: 12px;
-		align-items: center;
 	}
 	.side {
 		display: grid;
@@ -340,12 +296,8 @@
 		min-width: 0;
 	}
 	.sec {
-		font-size: 22px;
-		font-weight: 500;
-		letter-spacing: -0.01em;
 		margin-bottom: 16px;
 	}
-	.top,
 	.bar {
 		display: none;
 	}
@@ -356,14 +308,6 @@
 		}
 		.rail {
 			display: none;
-		}
-		.top {
-			display: grid;
-			gap: 6px;
-			margin-bottom: 14px;
-		}
-		.sec {
-			font-size: 18px;
 		}
 		.bar {
 			display: block;
@@ -422,6 +366,16 @@
 		.sheet a[aria-current='page'] {
 			box-shadow: none;
 			color: var(--accent-text);
+		}
+	}
+	/* En el móvil la barra de secciones va encima de la barra general, no debajo de ella. */
+	@media (max-width: 720px) {
+		.mc {
+			padding-bottom: 152px;
+		}
+		.bar {
+			bottom: calc(57px + env(safe-area-inset-bottom));
+			padding-bottom: 0;
 		}
 	}
 </style>

@@ -1,18 +1,15 @@
 <script lang="ts">
-	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
-	import Play from 'phosphor-svelte/lib/Play';
 	import Skull from 'phosphor-svelte/lib/Skull';
-	import Stop from 'phosphor-svelte/lib/Stop';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
 	import BackupsTab from '#lib/components/BackupsTab.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Console from '#lib/components/Console.svelte';
-	import Cover from '#lib/components/Cover.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FilesTab from '#lib/components/FilesTab.svelte';
+	import InstanceHeader from '#lib/components/InstanceHeader.svelte';
 	import InstanceNotices from '#lib/components/InstanceNotices.svelte';
 	import McInstance from '#lib/components/mc/McInstance.svelte';
 	import McRestartDialog from '#lib/components/mc/McRestartDialog.svelte';
@@ -20,7 +17,6 @@
 	import PlayersTab from '#lib/components/PlayersTab.svelte';
 	import SchedulerTab from '#lib/components/SchedulerTab.svelte';
 	import SettingsTab from '#lib/components/SettingsTab.svelte';
-	import StateLabel from '#lib/components/StateLabel.svelte';
 	import { actionsFor } from '#lib/filters.ts';
 	import { formatLimit, formatMb } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -131,36 +127,23 @@
 		onconfirm={() => act(confirm.action)}
 	/>
 {:else if inst}
-	<div class="hero" data-state={inst.state}>
-		<div class="art"><Cover instance={inst} /></div>
-		<div class="fade"></div>
-		<div class="page in">
-			<a class="btn sm glass back" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
-			<div class="title">
-				<div class="tcol">
-					<h1>{inst.name}</h1>
-					<p class="meta">
-						<StateLabel state={inst.state} install={inst.install.status} />
-						<span class="mono muted">{inst.template_name}</span>
-						{#each inst.ports as p (p.key)}<span class="mono muted" title={p.label}>:{p.port}/{p.protocol === 'both' ? 'tcp+udp' : p.protocol}</span>{/each}
-						{#if inst.state === 'running'}
-							<span class="mono muted">{inst.players}{inst.players_max ? `/${inst.players_max}` : ''} {t('unit.players')}</span>
-							<span class="mono muted">{Math.round(inst.cpu)}% CPU</span>
-							<span class="mono muted">{formatMb(inst.ram_mb)}{inst.ram_max_mb ? `/${formatMb(inst.ram_max_mb)}` : ''}</span>
-						{:else}
-							<span class="mono muted">{t('field.ramLimit', { size: formatLimit(inst.limits.ram_mb, t('common.noLimit')) })}</span>
-						{/if}
-					</p>
-				</div>
-				<div class="actions" role="group" aria-label={t('detail.actions')}>
-					<button class="btn primary" disabled={!a?.start || busy !== null || !can.operate || restoringNow} onclick={() => act('start')}><Play size={16} weight="fill" />{t('action.start')}</button>
-					<button class="btn glass" disabled={!a?.stop || busy !== null || !can.operate} onclick={() => ask('stop')}><Stop size={16} weight="fill" />{t('action.stop')}</button>
-					<button class="btn glass" disabled={!a?.restart || busy !== null || !can.operate || restoringNow} onclick={() => ask('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
-					<button class="btn glass danger" disabled={!a?.kill || busy !== null || !can.operate} onclick={() => ask('kill')}><Skull size={16} />{t('action.kill')}</button>
-				</div>
-			</div>
-		</div>
-	</div>
+	<InstanceHeader {inst} {a} {busy} {act} {ask} {restoringNow}>
+		{#snippet meta()}
+			<span class="mono muted">{inst.template_name}</span>
+			{#each inst.ports as p (p.key)}<span class="mono muted" title={p.label}>:{p.port}/{p.protocol === 'both' ? 'tcp+udp' : p.protocol}</span>{/each}
+			{#if inst.state === 'running'}
+				<span class="mono muted">{inst.players}{inst.players_max ? `/${inst.players_max}` : ''} {t('unit.players')}</span>
+				<span class="mono muted">{Math.round(inst.cpu)}% CPU</span>
+				<span class="mono muted">{formatMb(inst.ram_mb)}{inst.ram_max_mb ? `/${formatMb(inst.ram_max_mb)}` : ''}</span>
+			{:else}
+				<span class="mono muted">{t('field.ramLimit', { size: formatLimit(inst.limits.ram_mb, t('common.noLimit')) })}</span>
+			{/if}
+		{/snippet}
+		{#snippet actions()}
+			<button class="btn sm" disabled={!a?.restart || busy !== null || !can.operate || restoringNow} onclick={() => ask('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
+			<button class="btn sm danger" disabled={!a?.kill || busy !== null || !can.operate} onclick={() => ask('kill')}><Skull size={16} />{t('action.kill')}</button>
+		{/snippet}
+	</InstanceHeader>
 
 	{#key inst.id}
 	<div class="page body">
@@ -230,104 +213,7 @@
 {/if}
 
 <style>
-	.hero {
-		position: relative;
-		border-bottom: 1px solid var(--rule);
-		overflow: hidden;
-	}
-	.art {
-		position: absolute;
-		inset: 0;
-		opacity: 0.85;
-	}
-	.fade {
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(color-mix(in srgb, var(--canvas) 10%, transparent), var(--canvas) 96%);
-	}
-	.in {
-		position: relative;
-		display: grid;
-		gap: 36px;
-		padding-top: 16px;
-		padding-bottom: 20px;
-	}
-	.back {
-		justify-self: start;
-	}
-	.title {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-end;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	h1 {
-		font-size: 26px;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 16px;
-		align-items: center;
-		margin-top: 6px;
-		font-size: 13px;
-	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.btn.glass.danger {
-		color: var(--bad-text);
-		border-color: color-mix(in srgb, var(--bad) 40%, transparent);
-	}
-	@media (max-width: 640px) {
-		.actions {
-			width: 100%;
-			display: grid;
-			grid-template-columns: 1fr 1fr;
-		}
-		.in {
-			gap: 20px;
-		}
-		h1 {
-			font-size: 22px;
-		}
-	}
 	.body {
 		padding-top: 16px;
-	}
-	.tabs {
-		display: flex;
-		gap: 2px;
-		margin-bottom: 16px;
-		border-bottom: 1px solid var(--rule);
-		overflow-x: auto;
-		overflow-y: hidden;
-		scrollbar-width: thin;
-	}
-	.tab {
-		min-height: 44px;
-		padding: 0 14px;
-		background: none;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		color: var(--muted);
-		font-size: 14px;
-		cursor: pointer;
-		white-space: nowrap;
-		transition: color var(--t), border-color var(--t);
-		margin-bottom: -1px;
-	}
-	.tab:hover {
-		color: var(--text);
-	}
-	.tab[aria-selected='true'] {
-		color: var(--text);
-		border-bottom-color: var(--accent);
-	}
-	.tab:focus-visible {
-		outline-offset: -2px;
 	}
 </style>

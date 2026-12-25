@@ -142,8 +142,12 @@
 
 <svelte:head><title>{t('acct.title')} · Colmena</title></svelte:head>
 
-<div class="page narrow">
+<header class="banner">
+	<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
 	<h1>{t('acct.title')}</h1>
+</header>
+
+<div class="page narrow">
 	{#if user}
 		<p class="muted who"><span class="mono">{user.username}</span> · {t(ROLE_KEY[user.role])} · {t('acct.since', { date: formatDateTime(user.created_at) })}</p>
 
@@ -294,8 +298,11 @@
 	.blk {
 		display: grid;
 		gap: 12px;
-		padding: 20px 0 24px;
-		border-top: 1px solid var(--rule);
+		margin-bottom: 16px;
+		padding: 20px;
+		border: 2px solid var(--rule);
+		border-radius: var(--r-card);
+		background: var(--card);
 	}
 	.form {
 		display: grid;
