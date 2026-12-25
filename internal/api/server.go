@@ -63,6 +63,8 @@ type Options struct {
 	PublicURL *url.URL
 	// TrustProxy usa el X-Forwarded-For de un proxy de este mismo equipo.
 	TrustProxy bool
+	// TLS indica que cifra la propia Colmena, sin proxy delante.
+	TLS bool
 	// Warning es un problema del equipo que solo ven los administradores; vacío si no hay ninguno.
 	Warning string
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
@@ -274,7 +276,7 @@ var routes = []route{
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow}}
-	if s.https() && !s.TrustProxy {
+	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}
 	s.assistantDefaults()

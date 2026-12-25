@@ -32,9 +32,12 @@ auditoría** que solo ve un administrador y se conserva 90 días.
 
 Conviene tenerlo claro para no confiarse de más:
 
-- **No cifra el tráfico por sí misma.** Escucha en HTTP. En `127.0.0.1` no hace falta; si lo abres a la red, tu
-  contraseña viaja en claro por ella. Para cifrar, pon delante un proxy con HTTPS ([INSTALACION.md](INSTALACION.md)) o
-  usa una VPN o un túnel SSH. No la expongas directamente a Internet.
+- **No cifra el tráfico si no se lo pides.** Escucha en HTTP. En `127.0.0.1` no hace falta; si lo abres a la red, tu
+  contraseña viaja en claro por ella. Para cifrar, usa `--https` ([HTTPS propio](INSTALACION.md#https-propio)), un proxy con
+  HTTPS, una VPN o un túnel SSH. No la expongas directamente a Internet, tampoco con `--https`.
+- **El certificado de `--https` no lo avala nadie.** Cifra, pero el navegador no puede saber que es el tuyo: la primera vez,
+  compara la huella con la que Colmena enseñó al arrancar. Si aceptas sin mirar, alguien de tu red podría haberse puesto en medio. No
+  sirve para firmar otros sitios aunque roben su clave. Lleva dentro el nombre y las direcciones de tu equipo, que ve quien se conecte.
 - **No te protege de un administrador malicioso.** Un administrador es de confianza: puede crear instancias. Un
   operador, además de escribir en la consola de cada juego, puede ejecutar cualquier programa en este equipo (con el usuario de Colmena) y, con ello,
   convertirse en administrador; es de confianza en todas las instancias. Si la consola de un juego permite ejecutar cosas en el sistema
@@ -114,7 +117,7 @@ Colmena comprueba que nadie más pueda entrar y, si hace falta, lo corrige:
   cuenta que ejecuta Colmena, `SYSTEM` y `Administradores` (así siguen funcionando el antivirus y las copias de Windows).
   Vale para todo lo que hay dentro, salvo un archivo al que alguien le puso permisos a mano. Antes de darla por buena prueba a crear, leer y borrar un archivo; si no puede, deja los
   permisos de antes. No cambia el propietario.
-- **Linux y macOS:** modo `0700` para la carpeta y `0600` para `session.key` y `colmena.db`, si son de tu usuario.
+- **Linux y macOS:** modo `0700` para la carpeta y `0600` para `session.key`, `colmena.db` y `colmena-https.key`, si son de tu usuario.
 
 Puedes verlo con `icacls "C:\ruta\de\datos"` o `ls -ld`.
 
@@ -123,7 +126,7 @@ Puedes verlo con `icacls "C:\ruta\de\datos"` o `ls -ld`.
 
 - el disco no guarda permisos (**FAT32 o exFAT**, lo normal en pendrives), es extraíble o es una **unidad de red**;
 - la carpeta tiene cosas que no son de Colmena, o es la raíz de un disco: cerrarla dejaría a otras cuentas sin lo suyo. En ese
-  caso solo se cierran `session.key`, `colmena.db` y `codigo-inicial.txt`, **no** los archivos de los servidores;
+  caso solo se cierran `session.key`, `colmena.db`, `colmena-https.key` y `codigo-inicial.txt`, **no** los archivos de los servidores;
 - la carpeta es de otra cuenta, o está reservada para otra.
 
 Lo que esto **no** cubre:
@@ -174,7 +177,7 @@ En pocas palabras:
 
 ## Buenas prácticas
 
-1. Mantén Colmena en `127.0.0.1` y llega por un túnel SSH o una VPN. Si usas un proxy, que sea con HTTPS.
+1. Mantén Colmena en `127.0.0.1` y llega por un túnel SSH o una VPN. Si usas un proxy, que sea con HTTPS; si lo abres a tu red, `--https`.
 2. Crea contraseñas largas y únicas (mínimo 10 caracteres). Da a cada persona el rol más bajo que le sirva.
 3. No ejecutes Colmena como administrador (Windows) ni como `root` (Linux).
 4. Instala solo plantillas que entiendas. Una plantilla con `download` sin una huella SHA-256 que tú verificaste es una

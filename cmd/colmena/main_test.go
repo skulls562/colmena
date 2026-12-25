@@ -51,7 +51,8 @@ func TestVersionHelpAndBadUsage(t *testing.T) {
 	if out, err := cli("", "serve", "-h"); !errors.Is(err, flag.ErrHelp) || !strings.Contains(out, "127.0.0.1:8420") {
 		t.Errorf("%s, %v", out, err)
 	}
-	for _, args := range [][]string{{"--public-url=ftp://x"}, {"--public-url=https://x/ruta"}, {"--listen=no-es-direccion"}} {
+	for _, args := range [][]string{{"--public-url=ftp://x"}, {"--public-url=https://x/ruta"}, {"--listen=no-es-direccion"},
+		{"--listen=127.0.0.1:0", "--tls-cert=solo.crt"}, {"--listen=127.0.0.1:0", "--https", "--public-url=http://juegos.ejemplo.com"}} {
 		if _, err := cli("", append([]string{"serve", "--data", t.TempDir()}, args...)...); err == nil {
 			t.Errorf("%v debía fallar", args)
 		}

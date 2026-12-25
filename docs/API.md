@@ -5,11 +5,11 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 
 ## Reglas generales
 
-- **Sesión**: cookie `colmena_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` si `--public-url` es HTTPS). Entrando
-  por esa dirección HTTPS se llama `__Host-colmena_session`, y la otra no vale. No hay token que guardar en JavaScript: usa
+- **Sesión**: cookie `colmena_session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` con HTTPS). Entrando por HTTPS
+  (el propio de `--https` o la dirección de `--public-url`) se llama `__Host-colmena_session`, y la otra no vale. No hay token que guardar en JavaScript: usa
   `fetch` normal (mismo origen).
 - **Origen**: `POST`, `PUT`, `PATCH`, `DELETE` y la apertura del WebSocket exigen el encabezado `Origin` y que coincida con el
-  servidor. El navegador lo envía solo. Con `curl` hay que añadir `-H "Origin: http://127.0.0.1:8420"`.
+  servidor (con HTTPS propio, también el `https://`). El navegador lo envía solo. Con `curl` hay que añadir `-H "Origin: http://127.0.0.1:8420"`.
   Con el proxy de desarrollo de Vite basta `proxy: {'/api': {target: 'http://127.0.0.1:8420', ws: true}}` sin
   `changeOrigin`.
 - **Host**: solo se atienden `localhost`, direcciones IP y los nombres permitidos con `--public-url` (evita DNS rebinding).

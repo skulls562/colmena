@@ -9,6 +9,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+### Añadido
+- **HTTPS propio, apagado por defecto.** `--https` cifra el panel con un certificado que Colmena crea en la carpeta de datos, renueva sola y cuya huella SHA-256 enseña al arrancar; `--tls-cert` y `--tls-key` usan uno tuyo y lo recargan cuando cambia. Pensado para la red local y Tailscale, sin proxy. «Abrir Colmena» lo detecta e `install.ps1` tiene la opción `-Https`. El navegador avisa la primera vez, y el iPhone necesita un certificado de confianza (`tailscale serve`) para instalar la app: [INSTALACION.md](docs/INSTALACION.md#https-propio).
+
 ### Seguridad
 - **Aviso si falta `--trust-proxy`.** Detrás de un proxy (Caddy, nginx, `tailscale serve`, Cloudflare Tunnel) y sin esa opción, 20 contraseñas malas de cualquiera dejaban a todos sin poder iniciar sesión. Ahora se avisa en el registro y a los administradores, y la guía del iPhone la incluye.
 - **Cookie de sesión con el prefijo `__Host-` al entrar por HTTPS**, para que otro subdominio no pueda cambiarla por la suya. **Quien entre por HTTPS tendrá que iniciar sesión otra vez** al actualizar. Documentado que el navegador manda la cookie a todos los puertos de un mismo nombre.

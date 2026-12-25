@@ -2,9 +2,11 @@
 # Después de cambiar algo:  sudo systemctl restart colmena
 
 # Dónde escuchar. Por defecto solo este equipo. 0.0.0.0:8420 abre el panel a toda la red
-# SIN cifrar: léelo antes en docs/SEGURIDAD.md y docs/INSTALACION.md.
+# SIN cifrar (salvo con --https, abajo): léelo antes en docs/SEGURIDAD.md y docs/INSTALACION.md.
 COLMENA_LISTEN=127.0.0.1:8420
 
 # Opciones extra, por ejemplo detrás de un proxy con HTTPS:
 #   COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
+# o para cifrar con un certificado propio en tu red (docs/INSTALACION.md, «HTTPS propio»):
+#   COLMENA_ARGS=--https
 COLMENA_ARGS=

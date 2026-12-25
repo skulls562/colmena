@@ -20,6 +20,10 @@ puedes usar la interfaz en el navegador, pero no instalarla. La forma gratuita y
    ```
    (ver «Detrás de un proxy con HTTPS» en [INSTALACION.md](INSTALACION.md#detrás-de-un-proxy-con-https)).
 
+**`--https` no sirve para esto.** El [HTTPS propio](INSTALACION.md#https-propio) de Colmena usa un certificado que firma ella misma, y el
+iPhone no instala la web ni permitirá avisos push con un certificado en el que no confía. Tailscale Serve sí da uno de confianza. No
+uses los dos a la vez: con `serve`, deja Colmena sin `--https`.
+
 No uses «Funnel» de Tailscale: publicaría Colmena en Internet. Con `serve` solo entran tus dispositivos.
 
 ## Instalar

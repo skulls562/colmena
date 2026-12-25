@@ -116,6 +116,9 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 	listen := fs.String("listen", app.DefaultListen, "dirección y puerto donde escuchar; 0.0.0.0:8420 abre a toda la red")
 	public := fs.String("public-url", "", "dirección externa si hay un proxy delante, p. ej. https://juegos.ejemplo.com")
 	trust := fs.Bool("trust-proxy", false, "cree el X-Forwarded-For que añade un proxy de este mismo equipo")
+	https := fs.Bool("https", false, "cifra con un certificado propio, que se crea y se renueva solo en la carpeta de datos")
+	cert := fs.String("tls-cert", "", "certificado tuyo (PEM, con la cadena) para HTTPS; va con --tls-key")
+	key := fs.String("tls-key", "", "clave del certificado de --tls-cert (PEM)")
 	debug := fs.Bool("debug", false, "registro detallado")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -130,9 +133,18 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 	}
 	return app.Run(ctx, app.Config{
 		DataDir: dir, Listen: *listen, PublicURL: *public, TrustProxy: *trust, Version: version,
+		HTTPS: *https, TLSCert: *cert, TLSKey: *key,
 		Log: slog.New(slog.NewTextHandler(errOut, &slog.HandlerOptions{Level: level})),
-		Ready: func(addr net.Addr, setupCode string) {
-			fmt.Fprintf(out, "Colmena %s está lista en http://%s\nDatos: %s\nPulsa Ctrl+C para apagarla.\n", version, addr, dir)
+		Ready: func(addr net.Addr, setupCode, fingerprint string) {
+			scheme := "http"
+			if fingerprint != "" {
+				scheme = "https"
+			}
+			fmt.Fprintf(out, "Colmena %s está lista en %s://%s\nDatos: %s\nPulsa Ctrl+C para apagarla.\n", version, scheme, addr, dir)
+			if fingerprint != "" {
+				fmt.Fprintf(out, "\nHuella SHA-256 del certificado: %s\n"+
+					"Si el navegador avisa de que no lo conoce, acéptalo solo si enseña esta misma huella.\n", fingerprint)
+			}
 			if setupCode != "" {
 				fmt.Fprintf(out, "\nTodavía no hay ningún usuario. Código de configuración inicial (sirve una vez): %s\n"+
 					"Escríbelo en la página para crear el administrador, o usa «colmena init» en este equipo.\n"+

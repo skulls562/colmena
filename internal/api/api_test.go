@@ -603,6 +603,23 @@ func TestProxyWarningOnlyWhenItIsOne(t *testing.T) {
 	}
 }
 
+// TestOwnHTTPSIsNotAProxy: con HTTPS propio y un nombre en --public-url no hay proxy del que avisar.
+func TestOwnHTTPSIsNotAProxy(t *testing.T) {
+	public := &url.URL{Scheme: "https", Host: "juegos.example:8420"}
+	for _, own := range []bool{true, false} {
+		h := setup(t, "")
+		o := h.api.Options
+		o.PublicURL, o.TLS = public, own
+		s, err := New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.untrustedProxy.Load(); got == own {
+			t.Errorf("HTTPS propio %v: aviso %v", own, got)
+		}
+	}
+}
+
 func TestClientIP(t *testing.T) {
 	cases := []struct {
 		trust                bool

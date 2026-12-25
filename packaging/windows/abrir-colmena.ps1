@@ -9,6 +9,8 @@ param(
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
     # Dónde escuchar al arrancar; por defecto solo este equipo. 0.0.0.0:8420 abre a la red local.
     [string]$Escucha = '',
+    # Arrancarla con --https. El navegador avisará de que no conoce el certificado: docs/INSTALACION.md, «HTTPS propio».
+    [switch]$Https,
     # Solo arranca Colmena (sin abrir el navegador); útil en pruebas y scripts.
     [switch]$SinNavegador
 )
@@ -43,8 +45,14 @@ function Assert-Propio([switch]$DebeHaber) {
     exit 1
 }
 
+# Colmena puede estar en marcha con o sin HTTPS, lo diga o no este acceso directo. Cuando cifra, contesta 400 a una
+# petición sin cifrar: así se sabe sin tener que fiarse aquí del certificado. De quién es el puerto lo mira Assert-Propio.
 function Test-Colmena {
-    try { (Invoke-WebRequest -Uri "$url/api/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+    $script:url = "http://127.0.0.1:$Puerto"
+    try { return (Invoke-WebRequest -Uri "$url/api/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 }
+    catch { if ([int]$_.Exception.Response.StatusCode -ne 400) { return $false } }
+    $script:url = "https://127.0.0.1:$Puerto"
+    $true
 }
 
 function Show-Error([string]$texto) {
@@ -57,6 +65,7 @@ if (-not (Test-Colmena)) {
     if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { Show-Error "No se encuentra colmena.exe en:`n$Exe"; exit 1 }
     if (-not $Escucha) { $Escucha = "127.0.0.1:$Puerto" }
     $opciones = "serve --listen $Escucha"
+    if ($Https) { $opciones += ' --https' }
     if ($Datos) { $opciones += " --data `"$Datos`"" }
     Start-Process -FilePath $Exe -ArgumentList $opciones -WorkingDirectory (Split-Path $Exe) -WindowStyle Hidden
     $listo = $false

@@ -1,7 +1,7 @@
 ﻿# Instala Colmena en Windows sin el instalador gráfico. No hace falta ser administrador.
 #
 #   irm https://github.com/skulls562/colmena/releases/latest/download/install.ps1 -OutFile install.ps1
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Inicio] [-RedLocal] [-TodosLosUsuarios]
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Inicio] [-RedLocal] [-Https] [-TodosLosUsuarios]
 #
 # Descarga la versión publicada, comprueba su huella SHA-256 contra el archivo SHA256SUMS de la
 # misma versión, copia colmena.exe, crea el acceso directo «Abrir Colmena» en el menú Inicio y, si lo
@@ -18,6 +18,8 @@ param(
     [switch]$Inicio,
     # Escuchar en toda la red local y abrir el puerto en el Firewall (solo redes privadas). Necesita administrador.
     [switch]$RedLocal,
+    # Cifrar con un certificado propio (--https); recomendado con -RedLocal. El navegador avisará la primera vez.
+    [switch]$Https,
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
     # Usar un colmena.exe que ya tienes en lugar de descargarlo (no se comprueba la huella).
     [string]$Binario = '',
@@ -107,21 +109,23 @@ try {
 
     $escucha = if ($RedLocal) { "0.0.0.0:$Puerto" } else { "127.0.0.1:$Puerto" }
     $integracion = Join-Path $Destino 'integracion.ps1'
+    $url = if ($Https) { "https://127.0.0.1:$Puerto" } else { "http://127.0.0.1:$Puerto" }
+    $opcionesServe = "serve --listen $escucha" + $(if ($Https) { ' --https' })
 
     $menu = if ($TodosLosUsuarios) { [Environment]::GetFolderPath('CommonPrograms') } else { [Environment]::GetFolderPath('Programs') }
     $atajo = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'Abrir Colmena.lnk'))
     $atajo.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $atajo.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Destino 'abrir-colmena.ps1')`" -Puerto $Puerto -Escucha $escucha"
+    $atajo.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$(Join-Path $Destino 'abrir-colmena.ps1')`" -Puerto $Puerto -Escucha $escucha" + $(if ($Https) { ' -Https' })
     $atajo.IconLocation = Join-Path $Destino 'colmena.ico'
-    $atajo.Description = "Abre Colmena en http://127.0.0.1:$Puerto"
+    $atajo.Description = "Abre Colmena en $url"
     $atajo.Save()
     Write-Host "Acceso directo «Abrir Colmena» creado en el menú Inicio."
 
-    if ($Inicio) { & $integracion -Accion CrearTarea -Exe $exeDestino -Argumentos "serve --listen $escucha" }
+    if ($Inicio) { & $integracion -Accion CrearTarea -Exe $exeDestino -Argumentos $opcionesServe }
     if ($RedLocal) { & $integracion -Accion CrearRegla -Exe $exeDestino -Puerto $Puerto }
 
     Write-Host ''
-    Write-Host "Listo. Abre «Abrir Colmena» desde el menú Inicio o ve a http://127.0.0.1:$Puerto"
+    Write-Host "Listo. Abre «Abrir Colmena» desde el menú Inicio o ve a $url"
     Write-Host 'La primera vez te pedirá crear el administrador (solo desde este equipo).'
     Write-Host "Para desinstalar: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Destino 'uninstall.ps1')`""
 } finally {

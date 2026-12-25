@@ -100,6 +100,9 @@ func (s *Server) originAllowed(r *http.Request) bool {
 	if s.PublicURL != nil && strings.EqualFold(origin.Host, s.PublicURL.Host) {
 		return origin.Scheme == s.PublicURL.Scheme
 	}
+	if r.TLS != nil && origin.Scheme != "https" {
+		return false // una página sin cifrar del mismo equipo la puede cambiar cualquiera de la red
+	}
 	return strings.EqualFold(origin.Host, r.Host)
 }
 
@@ -155,7 +158,7 @@ func remoteIP(r *http.Request) string {
 	return host
 }
 
-// https indica que la dirección externa es HTTPS: lo pone un proxy, porque Colmena no cifra.
+// https indica que la dirección externa es HTTPS: lo pone un proxy o la propia Colmena (Options.TLS).
 func (s *Server) https() bool { return s.PublicURL != nil && s.PublicURL.Scheme == "https" }
 
 // sessionCookieName depende de por dónde se entra: por la IP de este equipo, sin HTTPS, el navegador

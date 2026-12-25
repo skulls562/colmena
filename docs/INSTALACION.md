@@ -81,7 +81,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Inicio    # además, ini
 ```
 
 Otras opciones: `-Version 0.1.0`, `-Destino C:\ruta`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
-administrador). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
+administrador) y `-Https` ([HTTPS propio](#https-propio)). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
 (añade `-BorrarDatos` si también quieres borrar tus datos; pregunta antes).
 También descarga y comprueba los scripts de apoyo; solo usa los que están junto a `install.ps1` si ejecutas una copia del repositorio con `-Local` (o con `-Binario`).
 
@@ -217,8 +217,8 @@ Windows, marca la opción del instalador o usa `install.ps1 -RedLocal`.
 
 Cosas que tienes que saber antes:
 
-1. **Va sin cifrar (HTTP).** Cualquiera en tu red que pueda ver el tráfico podría leer tu contraseña de acceso. Colmena
-   avisa de esto en su registro cada vez que arranca así. En una red doméstica de confianza es razonable; en una red
+1. **Va sin cifrar (HTTP) salvo que añadas `--https`** ([HTTPS propio](#https-propio)). Sin él, cualquiera en tu red que
+   pueda ver el tráfico podría leer tu contraseña de acceso. Colmena avisa de esto en su registro cada vez que arranca así. En una red doméstica de confianza es razonable; en una red
    compartida (universidad, oficina, coworking) **no lo hagas**.
 2. **Crea el administrador primero.** Mientras no exista, el paso de configuración solo se abre con el código de
    configuración inicial, que está en la consola de Colmena y en `codigo-inicial.txt`; aun así, así no hay ninguna duda.
@@ -233,6 +233,45 @@ Cosas que tienes que saber antes:
    usa una VPN (WireGuard, Tailscale), un túnel SSH (`ssh -L 8420:127.0.0.1:8420 usuario@servidor`) o un proxy con HTTPS.
 6. Hay límite de intentos de acceso (5 fallos por usuario y dirección cada 15 minutos) y todo queda en el registro de
    auditoría, pero eso no sustituye lo anterior.
+
+## HTTPS propio
+
+Cifra el panel sin poner nada delante. Está apagado por defecto y sirve para la red local o Tailscale:
+
+```sh
+colmena serve --listen 0.0.0.0:8420 --https
+```
+
+En Linux con el servicio, `COLMENA_ARGS=--https` en `/etc/default/colmena` y `sudo systemctl restart colmena`. En Windows,
+`install.ps1 -RedLocal -Https`; el instalador gráfico todavía no lo ofrece. Con HTTPS, la dirección es `https://` y la de
+`http://` deja de funcionar: cambia tus marcadores (y, en un Linux de escritorio, abre el panel desde el navegador, porque el icono
+«Colmena» sigue apuntando a `http://`).
+
+- **El navegador avisa la primera vez** de que no conoce el certificado: lo firma tu propia Colmena. Compara la huella SHA-256 del
+  aviso (*detalles del certificado*) con la que Colmena enseña al arrancar y acéptalo solo si es la misma. Con el servicio:
+  `journalctl -u colmena | grep Huella`. También sale de
+  `openssl x509 -in <carpeta de datos>/colmena-https.crt -noout -fingerprint -sha256`.
+- **Cuándo cambia la huella** (y vuelve a avisar): al renovarse, a los 11 o 12 meses, y si el equipo estrena una dirección IPv4 o
+  un nombre. Para que no pase lo segundo, fija la IP del equipo en tu router. Los archivos son `colmena-https.crt` y
+  `colmena-https.key`; bórralos con Colmena cerrada para empezar de nuevo.
+- **Para entrar por un nombre** y no por la IP, añade `--public-url https://mi-equipo.local:8420`. Sin él responde `bad_host`.
+- **No basta para el iPhone.** Safari deja usar el panel tras aceptar el aviso, pero la app instalable y los avisos push (cuando los
+  haya) piden un certificado de confianza. Usa `tailscale serve`: [Instalar en el iPhone](INSTALAR-IPHONE.md). En Chrome tampoco se
+  instala como app con un certificado autofirmado.
+- **No la expongas a Internet** por tener `--https`: para eso sigue haciendo falta un proxy, una VPN o un túnel.
+
+Con un certificado tuyo no hay aviso. Ya activan HTTPS, sin `--https`:
+
+```sh
+colmena serve --listen 0.0.0.0:8420 --tls-cert /ruta/panel.crt --tls-key /ruta/panel.key --public-url https://panel.ejemplo.com:8420
+```
+
+El `.crt` lleva también los intermedios. Colmena tiene que poder leer los dos archivos (con el servicio, el usuario `colmena`, que
+no ve `/home` ni `/root`) y los recarga solos, en un minuto, cuando otro programa los renueva. Con Tailscale puedes sacarlos con
+`tailscale cert <equipo>.<red>.ts.net`.
+
+No lo juntes con un proxy o con `tailscale serve` que apunten a `http://127.0.0.1:8420`: ya cifran ellos, y no podrían hablar con
+Colmena.
 
 ## Usarlo desde el móvil como una app
 
@@ -334,6 +373,8 @@ ese sistema. Se comprueba que compilan y pasan `go vet`, pero aún no se han pro
 | `setup_code_invalid` al crear el administrador | El código de configuración no es el que Colmena mostró. Míralo en su consola o en `codigo-inicial.txt` de la carpeta de datos; si lo perdiste, reinicia Colmena para tener uno nuevo, o usa `colmena init`. |
 | `bad_host` (421) | Entraste por un nombre que Colmena no conoce. Usa la IP o `--public-url`. |
 | `bad_origin` (403) | La petición viene de otro sitio o el proxy no conserva `Host`/`Origin`. Revisa el proxy. |
+| `Client sent an HTTP request to an HTTPS server` | Colmena está con [HTTPS propio](#https-propio): entra con `https://`. |
+| El navegador dice que el certificado no es de confianza | Es lo esperable con `--https`. Compara la huella antes de aceptarlo ([HTTPS propio](#https-propio)). |
 | La consola en vivo no conecta detrás de un proxy | Falta permitir WebSocket (`Upgrade`/`Connection`) en el proxy. |
 | «sin cgroups v2, los límites de RAM y CPU no se aplican» | Tu sistema no delega cgroups a Colmena. El servicio systemd incluido sí los delega (`Delegate=yes`); si lo lanzas a mano, Colmena funciona sin esos límites. |
 | «La carpeta de datos no se pudo proteger» | Otras cuentas del PC pueden entrar en ella. El registro dice el motivo: mueve la carpeta a un disco NTFS dentro de tu usuario, o usa una solo para Colmena. Si nadie más usa el PC, puedes seguir igual. |

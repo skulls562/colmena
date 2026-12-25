@@ -4,6 +4,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -61,11 +62,15 @@ type Config struct {
 	PublicURL string
 	// TrustProxy usa el X-Forwarded-For de un proxy de este equipo.
 	TrustProxy bool
-	Version    string
-	Log        *slog.Logger
+	// HTTPS cifra con un certificado propio; TLSCert y TLSKey usan el del dueño y ya lo activan.
+	HTTPS           bool
+	TLSCert, TLSKey string
+	Version         string
+	Log             *slog.Logger
 	// Ready se llama con la dirección real cuando ya se aceptan conexiones. setupCode es el
-	// código para crear el primer administrador, o "" si ya hay usuarios.
-	Ready func(addr net.Addr, setupCode string)
+	// código para crear el primer administrador, o "" si ya hay usuarios; fingerprint, la huella del
+	// certificado, o "" si Colmena no cifra.
+	Ready func(addr net.Addr, setupCode, fingerprint string)
 }
 
 // DefaultDataDir es la carpeta de datos habitual del sistema.
@@ -186,6 +191,13 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	defer unlock()
 	addr, _ := listener.Addr().(*net.TCPAddr)
+	certs, err := newCertificates(cfg, c.dir, addr.IP, public)
+	if err != nil {
+		return err
+	}
+	if err := checkPublicScheme(public, certs != nil); err != nil {
+		return err
+	}
 	games, err := newGames(ctx, c, cfg, addr.Port)
 	if err != nil {
 		return err
@@ -216,7 +228,7 @@ func Run(ctx context.Context, cfg Config) error {
 	handler, err := api.New(api.Options{
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
-		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, Context: live,
+		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
 		Warning: c.warning,
 		OnSetup: func() {
@@ -228,8 +240,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	if !addr.IP.IsLoopback() {
-		cfg.Log.Warn("Colmena acepta conexiones de la red sin cifrar; para usarlo desde Internet pon delante un proxy con HTTPS", "listen", addr.String())
+	fingerprint := ""
+	if certs != nil {
+		listener, fingerprint = tls.NewListener(listener, certs.config()), certs.fingerprint()
+	} else if !addr.IP.IsLoopback() {
+		cfg.Log.Warn("Colmena acepta conexiones de la red sin cifrar; usa --https en tu red, y desde Internet un proxy con HTTPS", "listen", addr.String())
 	}
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
@@ -254,7 +269,7 @@ func Run(ctx context.Context, cfg Config) error {
 	access.Tunnel.Start()
 	jobs.schedules.Run()
 	if cfg.Ready != nil {
-		cfg.Ready(addr, code)
+		cfg.Ready(addr, code, fingerprint)
 	}
 
 	select {

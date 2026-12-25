@@ -23,7 +23,8 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 
 `colmena serve` (por defecto) abre Colmena; `colmena init` crea el primer administrador desde la terminal (`--reset` cambia la
 contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena version`. Opciones de `serve`: `--data`,
-`--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy` y `--debug`.
+`--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy`, `--https`, `--tls-cert`,
+`--tls-key` y `--debug`.
 
 ## Módulos de `internal/`
 
@@ -142,8 +143,10 @@ confina un juego hostil.
 
 ## Seguridad en el código
 
-- **Cerrado por defecto:** escucha solo en `127.0.0.1`; si se abre a la red lo avisa, porque va en HTTP (para cifrar,
-  proxy con HTTPS y `--public-url`).
+- **Cerrado por defecto:** escucha solo en `127.0.0.1`; si se abre a la red sin cifrar lo avisa.
+- **HTTPS propio (`internal/app/tls.go`), opcional:** autofirmado ECDSA P-256 que no es una autoridad, con las IPv4 y el nombre del
+  equipo. Dura 397 días y se cambia 30 antes, también en marcha. Un nombre nuevo solo se mira al arrancar y conserva los
+  anteriores, para que la huella cambie lo menos posible. Solo HTTP/1.1, por los WebSocket.
 - **Navegador:** cookie `HttpOnly` + `SameSite=Strict`, `Origin` obligatorio en lo que cambia algo, `Host` limitado
   (defensa contra DNS rebinding), CSP estricta y sin recursos externos.
 - **Cuentas:** tres roles (viewer < operator < admin) comprobados en cada ruta y en cada mensaje de consola; Argon2id;
