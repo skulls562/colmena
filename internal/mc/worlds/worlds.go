@@ -556,3 +556,12 @@ func dimensionPaths(name, id string) []string {
 	}
 	return []string{path.Join(name, dimensionsDir, ns, rest)}
 }
+
+// Active es la carpeta del mundo que abre el servidor; falso si su nombre no vale.
+func Active(root *os.Root, wanted string) (string, bool) {
+	_, file, err := server.Properties(root, wanted)
+	if err != nil {
+		return "", false
+	}
+	return activeName(root, file)
+}

@@ -1,16 +1,33 @@
 <script lang="ts">
-	import { coverSpec } from '#lib/covers.ts';
-	import { bloqueDe, bloqueSrc } from '#lib/bloques.ts';
+	import { paisajeDe } from '#lib/bloques.ts';
+	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 
-	// El mismo texto de portada da siempre el mismo bloque (arte de Kenney, CC0: static/arte/CREDITOS.md) y el mismo color.
-	let { cover, label = '' }: { cover: string; label?: string } = $props();
-	const hue = $derived(coverSpec(cover).hue);
-	const bloque = $derived(bloqueDe(cover));
+	// Portada: el mapa del mundo real (lo dibuja Colmena) y, mientras no lo haya, un paisaje de bloques
+	// CC0 elegido por el id (static/arte/CREDITOS.md). Es decorativa: el nombre va siempre al lado.
+	let { instance }: { instance: { id: string; template?: string; art: string; state?: string } } = $props();
+
+	const isMc = $derived(instance.template === MC_TEMPLATE && instance.id !== 'preview');
+	// El mapa se dibuja en segundo plano: se vuelve a pedir un rato después de cada cambio de estado.
+	let tries = $state(0);
+	$effect(() => {
+		void instance.state;
+		if (!isMc) return;
+		const timers = [4000, 20000].map((ms) => setTimeout(() => tries++, ms));
+		return () => timers.forEach(clearTimeout);
+	});
+	const src = $derived(isMc ? `/api/instances/${encodeURIComponent(instance.id)}/minecraft/map?v=${instance.state}-${tries}` : '');
+	let shown = $state('');
+	// Solo vale lo ya cargado si es de este mismo servidor (la portada de Inicio cambia de uno a otro).
+	const kept = $derived(shown && shown.split('?')[0] === src.split('?')[0] ? shown : '');
 </script>
 
-<div class="cv" style="--h:{hue}" role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
-	<img class="big" src={bloqueSrc(bloque)} alt="" width="111" height="128" />
-	<img class="small" src={bloqueSrc(bloque)} alt="" width="111" height="128" />
+<div class="cv" aria-hidden="true">
+	<img src={paisajeDe(instance.id || instance.art)} alt="" width="640" height="360" loading="lazy" />
+	{#if src}
+		<img class="map" class:ok={shown === src} {src} alt="" width="512" height="288" onload={() => (shown = src)} />
+		<!-- El mapa anterior se queda puesto mientras llega el nuevo. -->
+		{#if kept && kept !== src}<img class="map ok" src={kept} alt="" width="512" height="288" />{/if}
+	{/if}
 </div>
 
 <style>
@@ -19,25 +36,19 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
-		background: hsl(var(--h) 55% 30%);
 	}
 	img {
 		position: absolute;
-		height: auto;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
-	.big {
-		right: 8%;
-		top: 50%;
-		height: 82%;
-		width: auto;
-		transform: translateY(-50%);
-		filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.25));
+	.map {
+		image-rendering: pixelated;
+		opacity: 0;
 	}
-	.small {
-		right: 40%;
-		bottom: -12%;
-		height: 42%;
-		width: auto;
-		opacity: 0.55;
+	.map.ok {
+		opacity: 1;
 	}
 </style>

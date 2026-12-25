@@ -46,5 +46,9 @@ Contraste 4,5:1 en texto y 3:1 en controles; foco visible de 2-3 px; objetivos d
 texto alternativo; sobre el paisaje el texto va siempre encima de un velo oscuro.
 
 ## Marca
-Bloque de césped (CC0) + «Colmena» en Jersey 15. La marca «Paja» de `assets/brand/` queda pendiente de decidir:
-los iconos de la PWA y del instalador todavía la usan.
+Bloque de césped (CC0) + «Colmena» en Jersey 15; el mismo bloque es el icono de la PWA y de los instaladores
+(`node web/scripts/make-icons.mjs`). El logotipo «Paja» de `assets/brand/` solo queda en la cabecera de los README.
+
+## Portadas
+La de un servidor de Minecraft es el mapa cenital de su mundo, dibujado por Colmena con paleta propia (sin texturas de
+Mojang). Sin mundo, uno de los paisajes de bloques CC0, elegido por el id.

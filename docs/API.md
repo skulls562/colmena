@@ -1277,6 +1277,7 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 
 | Ruta | Rol | Cuerpo → respuesta |
 |---|---|---|
+| `GET /api/instances/{id}/minecraft/map` | viewer | → PNG de 512×288: mapa cenital del mundo en torno al punto de aparición. `404` si aún no hay; la petición lo manda dibujar en segundo plano. Se rehace con el servidor apagado o tras una copia |
 | `GET /api/instances/{id}/minecraft/worlds` | viewer | → **Worlds** |
 | `POST /api/instances/{id}/minecraft/worlds/reset` | admin | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
 | `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |

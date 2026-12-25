@@ -6,7 +6,7 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import { page } from '$app/state';
-	import { bloqueDe, bloqueSrc } from '#lib/bloques.ts';
+	import Cover from './Cover.svelte';
 	import { sortInstances } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { can, instances, session } from '#lib/stores.svelte.ts';
@@ -29,7 +29,7 @@
 	<nav class="list" aria-label={t('nav.library')}>
 		{#each list as i (i.id)}
 			<a class="it" href="/i/{i.id}" aria-current={path === `/i/${i.id}` ? 'page' : undefined} data-state={i.state}>
-				<img src={bloqueSrc(bloqueDe(i.art))} alt="" width="30" height="35" />
+				<span class="thumb"><Cover instance={i} /></span>
 				<span class="txt">
 					<strong>{i.name}</strong>
 					<span><span class="dot" aria-hidden="true"></span>{t(`state.${i.state}`)}</span>
@@ -94,10 +94,11 @@
 		width: 4px;
 		background: var(--text);
 	}
-	img {
+	.thumb {
 		flex: none;
-		width: 30px;
-		height: auto;
+		width: 44px;
+		height: 34px;
+		border: 2px solid var(--line-dark);
 	}
 	.it :global(svg) {
 		flex: none;

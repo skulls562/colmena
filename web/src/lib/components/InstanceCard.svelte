@@ -13,7 +13,7 @@
 <!-- Refero 5b6fe855-d622-4ed8-a989-5062996487dd (IFTTT «Feature card»: pozo de arte arriba, título pesado y datos debajo). -->
 <article class="wrap" class:featured data-state={instance.state}>
 	<div class="cover">
-		<Cover cover={instance.art} />
+		<Cover {instance} />
 	</div>
 	<div class="body">
 		<div class="head">

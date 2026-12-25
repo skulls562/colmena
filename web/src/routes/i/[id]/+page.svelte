@@ -132,7 +132,7 @@
 	/>
 {:else if inst}
 	<div class="hero" data-state={inst.state}>
-		<div class="art"><Cover cover={inst.art} /></div>
+		<div class="art"><Cover instance={inst} /></div>
 		<div class="fade"></div>
 		<div class="page in">
 			<a class="btn sm glass back" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>

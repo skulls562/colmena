@@ -24,6 +24,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/worlds"
+	"github.com/skulls562/colmena/internal/mc/worlds/mapa"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
@@ -92,6 +93,7 @@ type Server struct {
 	worlds    *worlds.Service
 	ticks     *tick.Sampler
 	preflight *preflight.Checker
+	maps      *mapa.Service
 	upkeep    upkeep
 	// sources limita lo que cada usuario puede pedir a las tiendas de Internet.
 	sources perUserLimit
@@ -194,6 +196,7 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/minecraft/properties", viewer, (*Server).getProperties},
 	{"PUT", "/api/instances/{id}/minecraft/properties", operator, (*Server).putProperties},
 	{"POST", "/api/instances/{id}/minecraft/preflight", viewer, (*Server).minecraftPreflight},
+	{"GET", "/api/instances/{id}/minecraft/map", viewer, (*Server).minecraftMap},
 	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, (*Server).listWorlds},
 	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, (*Server).resetWorld},
 	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, (*Server).uploadWorld},

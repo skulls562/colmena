@@ -10,7 +10,8 @@
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import { api } from '#lib/api.ts';
 	import StateLabel from '#lib/components/StateLabel.svelte';
-	import { bloqueDe, bloqueSrc, type Bloque } from '#lib/bloques.ts';
+	import { bloqueSrc, type Bloque } from '#lib/bloques.ts';
+	import Cover from '#lib/components/Cover.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { getLocale, t } from '#lib/i18n/index.ts';
@@ -116,7 +117,7 @@
 {#if main}
 	<div class="playbar">
 		<div class="which">
-			<img src={bloqueSrc(bloqueDe(main.art))} alt="" width="36" height="42" />
+			<span class="thumb"><Cover instance={main} /></span>
 			<span class="pickbox">
 				<select aria-label={t('nav.library')} value={main.id} onchange={(e) => (picked = e.currentTarget.value)}>
 					{#each sortInstances(instances.list) as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
@@ -286,10 +287,11 @@
 		border: 2px solid var(--accent-fill);
 		background: var(--card);
 	}
-	.which img {
+	.thumb {
 		flex: none;
-		width: 36px;
-		height: auto;
+		width: 56px;
+		height: 42px;
+		border: 2px solid var(--line-dark);
 	}
 	.pickbox {
 		display: grid;

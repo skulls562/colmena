@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/mc/worlds"
+	"github.com/skulls562/colmena/internal/mc/worlds/mapa"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -33,6 +35,7 @@ const (
 // worldDefaults prepara lo que miran las rutas de Minecraft y completa lo que falte.
 func (s *Server) worldDefaults() {
 	s.worlds, s.ticks = worlds.New(), tick.New(s.Log)
+	s.maps = mapa.New(cmp.Or(s.Context, context.Background()), s.Log)
 	if s.Minecraft != nil {
 		s.preflight = &preflight.Checker{Inspector: s.Minecraft.Inspector}
 	}
