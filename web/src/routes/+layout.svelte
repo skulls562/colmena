@@ -12,13 +12,19 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { api, MOCK, setTotpSetupHandler, setUnauthorizedHandler } from '#lib/api.ts';
+	import BottomNav from '#lib/components/BottomNav.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
-	import { t } from '#lib/i18n/index.ts';
+	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
+	import { initLocale, t } from '#lib/i18n/index.ts';
+	import { registerWorker } from '#lib/pwa/register.ts';
+	import { pwaState } from '#lib/pwa/state.svelte.ts';
 	import { can, loadSession, loadTemplates, refreshInstances, session, startPolling, stopPolling } from '#lib/stores.svelte.ts';
 
 	let { children } = $props();
+	// Antes de pintar nada: idioma guardado o, la primera vez, el del navegador (no se envía nada fuera).
+	initLocale();
 	let palette = $state(false);
 
 	onMount(() => {
@@ -30,6 +36,10 @@
 			if (session.user) session.user = { ...session.user, totp: { ...session.user.totp, required: true } };
 		});
 		loadSession();
+		registerWorker((h) => {
+			pwaState.update = h;
+			pwaState.dismissed = false;
+		});
 		return () => {
 			setUnauthorizedHandler(null);
 			setTotpSetupHandler(null);
@@ -101,7 +111,7 @@
 	</header>
 {/if}
 
-<main id="main" tabindex="-1">
+<main id="main" tabindex="-1" class:withTabs={session.status === 'authed' && !authPage}>
 	{#if session.status === 'loading'}
 		<div class="boot" role="status" aria-label={t('common.loading')}>
 			<Logo size={36} />
@@ -112,6 +122,8 @@
 </main>
 
 {#if session.status === 'authed'}<CommandPalette bind:open={palette} />{/if}
+{#if session.status === 'authed' && !authPage}<BottomNav />{/if}
+<UpdateBanner />
 <Toasts />
 </IconContext>
 
@@ -138,8 +150,8 @@
 	.in {
 		max-width: 1280px;
 		margin: 0 auto;
-		height: 60px;
-		padding: 0 20px;
+		height: calc(60px + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
 		display: flex;
 		align-items: center;
 		gap: 20px;
@@ -213,15 +225,28 @@
 		border-radius: 4px;
 		padding: 2px 6px;
 	}
+	:global(:root) {
+		--bottom-nav-h: 0px;
+	}
 	.boot {
 		min-height: 100dvh;
 		display: grid;
 		place-items: center;
 	}
 	@media (max-width: 720px) {
+		:global(:root) {
+			--bottom-nav-h: 56px;
+		}
 		.in {
-			padding: 0 12px;
+			padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 			gap: 4px;
+		}
+		/* Cuenta y administración viven en la barra inferior. */
+		.end .who {
+			display: none;
+		}
+		main.withTabs {
+			padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
 		}
 		.end {
 			gap: 2px;
@@ -232,8 +257,7 @@
 			display: none;
 		}
 		.search,
-		.end .primary,
-		.end .who {
+		.end .primary {
 			width: 44px;
 			min-height: 44px;
 			padding: 0;
