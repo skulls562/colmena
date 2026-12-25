@@ -219,6 +219,11 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if in.Kind == updates.Content || in.Kind == updates.Modpack {
+		if err := s.limitSources(w, r); err != nil {
+			return err
+		}
+	}
 	patient(w, contentTimeout)
 	plan, err := s.upkeep.updates.Plan(r.Context(), inst, updates.Request{
 		Kind: in.Kind, IDs: in.IDs, MCVersion: in.MCVersion, Loader: in.Loader, RemoveStuck: in.RemoveStuck, Token: in.Token, Source: in.Source, ID: in.ID, Version: in.VersionID,
@@ -380,6 +385,9 @@ func (s *Server) previewRecipe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.limitSources(w, r); err != nil {
+		return err
+	}
 	patient(w, contentTimeout)
 	p, plan, err := s.upkeep.recipes.Preview(r.Context(), inst, r.PathValue("recipe"), in.Items)
 	if err != nil {
@@ -405,6 +413,9 @@ func (s *Server) applyRecipe(w http.ResponseWriter, r *http.Request) error {
 	}
 	inst, _, err := s.minecraft(r)
 	if err != nil {
+		return err
+	}
+	if err := s.limitSources(w, r); err != nil {
 		return err
 	}
 	patient(w, contentTimeout)

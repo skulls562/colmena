@@ -79,6 +79,8 @@ type Server struct {
 	ticks     *tick.Sampler
 	preflight *preflight.Checker
 	upkeep    upkeep
+	// sources limita lo que cada usuario puede pedir a las tiendas de Internet.
+	sources perUserLimit
 }
 
 // access es quién puede usar una ruta.
@@ -265,7 +267,7 @@ var routes = []route{
 // New prepara el servidor.
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
-	s := &Server{Options: o, sessionCheck: 30 * time.Second}
+	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow}}
 	s.assistantDefaults()
 	s.worldDefaults()
 	s.upkeepDefaults()

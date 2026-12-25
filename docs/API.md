@@ -990,6 +990,11 @@ está; `requested: false`, uno que se instaló solo porque otro lo necesita. `so
 10 últimos cambios y se deshacen de uno en uno. Vuelven los jar y la lista, **no la configuración ni los datos** que el plugin o mod haya
 cambiado al arrancar: para eso están las copias de la instancia.
 
+**Límite de ritmo de las tiendas**: las rutas que consultan Modrinth, CurseForge o Hangar por orden de una persona (búsqueda y ficha de plugins, mods y modpacks, `modpacks/preview`, `modpacks/install` sin `token`,
+`content/update` y `update-all`, `POST …/minecraft/updates` con `kind` `content` o `modpack`, y las vistas previas y aplicaciones de recetas) comparten un tope de **30 peticiones por minuto y usuario**
+(ventana deslizante; constante `sourceRequestsPerMinute` en `internal/api/ratelimit.go`). Pasado el tope, `429` `too_many_requests` con la cabecera `Retry-After` (segundos) y un mensaje en español
+que dice cuánto esperar. No se anota en la auditoría para que un abuso no la llene; lo que no sale a Internet (`GET …/content?updates=false`, `content/audit`) no cuenta.
+
 **ContentChange**: `{installed: [ContentItem], warnings: [texto], optional: [{id, name, kind}], restart_required}`. Un envío de `upload` puede ocupar hasta 1 GB, ya descomprimido. El primero de `installed` es
 el pedido; los demás, sus dependencias obligatorias. `optional` son las recomendadas que no están.
 

@@ -180,6 +180,9 @@ func (s *Server) searchContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.limitSources(w, r); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
 	defer cancel()
 	found, err := s.Library.Content.Search(ctx, source, q)
@@ -195,6 +198,9 @@ func (s *Server) searchContent(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) contentDetail(w http.ResponseWriter, r *http.Request) error {
+	if err := s.limitSources(w, r); err != nil {
+		return err
+	}
 	var t content.Target
 	if id := r.URL.Query().Get("instance"); id != "" {
 		inst, err := s.Manager.Get(id)
@@ -469,6 +475,9 @@ type updateView struct {
 func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []string, dry bool, confirm string) error {
 	var out content.UpdateResult
 	var err error
+	if err := s.limitSources(w, r); err != nil {
+		return err
+	}
 	if !dry && confirm != "" {
 		if err := s.confirmUpdate(w, r, ids, confirm); err != nil {
 			return err

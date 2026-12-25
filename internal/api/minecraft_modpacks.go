@@ -46,6 +46,9 @@ func (s *Server) searchModpacks(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.limitSources(w, r); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
 	defer cancel()
 	found, err := s.Library.Content.Search(ctx, source, q)
@@ -107,6 +110,9 @@ func (s *Server) previewModpack(w http.ResponseWriter, r *http.Request) error {
 		VersionID string `json:"version_id"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if err := s.limitSources(w, r); err != nil {
 		return err
 	}
 	patient(w, contentTimeout)
@@ -175,6 +181,9 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 	if in.Token == "" {
 		if len(in.KeepScripts) > 0 {
 			return badRequest("keep_scripts", "mira antes el modpack con preview: los guiones se confirman después de verlos")
+		}
+		if err := s.limitSources(w, r); err != nil {
+			return err
 		}
 		p, err := s.Library.Modpacks.Fetch(r.Context(), cmp.Or(in.Source, modrinth.ID), in.ID, in.VersionID)
 		if err != nil {
