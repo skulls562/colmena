@@ -169,7 +169,7 @@ usan respuestas reales recortadas (`internal/mc/mctest/testdata`).
 | Quilt | `meta.quiltmc.org/v3` + instalador | SHA-256 | Su marca `stable`; cargador más alto sin sufijo |
 | NeoForge | `maven.neoforged.net` | SHA-256 | Sin `-beta` ni `-alpha`; desde 1.20.2 |
 | Forge | `promotions_slim.json` + `maven.minecraftforge.net` | SHA-256 | Las `recommended`; desde 1.12.2 |
-| Java | `api.adoptium.net/v3` (Temurin; JRE o, si no hay, JDK) | SHA-256 | La última de cada versión |
+| Java | `api.adoptium.net/v3` (Temurin; JRE o, si no hay, JDK); si falla, respaldo en `api.github.com/repos/adoptium/temurin<N>-binaries/releases/latest` (JDK) | SHA-256 (`.sha256.txt` o `digest` del lanzamiento) | La última de cada versión |
 
 Los instaladores de los cargadores de mods, y Paper al arrancar por primera vez, descargan sus propias bibliotecas: Colmena
 comprueba la huella del instalador, y la de lo que baje depende de él. Velocity se sabe resolver pero aún no tiene plantilla. **Sin comprobar:** macOS, Linux con musl (Alpine) y ARM64

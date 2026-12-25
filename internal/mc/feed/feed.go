@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,11 +28,12 @@ import (
 )
 
 const (
-	timeout     = time.Minute
-	maxBody     = 16 << 20
-	maxAttempts = 3
-	firstDelay  = 500 * time.Millisecond
-	maxDelay    = 10 * time.Second
+	timeout      = time.Minute
+	maxBody      = 16 << 20
+	maxAttempts  = 3
+	maxRedirects = 5
+	firstDelay   = 500 * time.Millisecond
+	maxDelay     = 10 * time.Second
 	// downFor es cuánto se deja de insistir a un servidor que no contesta si hay copia guardada.
 	downFor = 30 * time.Second
 
@@ -45,6 +47,8 @@ const (
 // ErrMissing es un 404: la respuesta es firme y no se tapa con una copia vieja.
 var ErrMissing = errors.New("no existe")
 
+var errRedirect = errors.New("redirección rechazada")
+
 // Request es una consulta. Con body es un POST (GraphQL).
 type Request struct {
 	URL  string
@@ -52,6 +56,9 @@ type Request struct {
 	TTL  time.Duration
 	// SHA1, si no está vacío, debe coincidir con lo recibido.
 	SHA1 string
+	// AllowedHosts, si no está vacío, limita los dominios permitidos en la consulta y en sus
+	// redirecciones (siempre por HTTPS).
+	AllowedHosts []string
 }
 
 func (r Request) key() string {
@@ -159,6 +166,22 @@ func hostOf(text string) string {
 	return u.Host
 }
 
+func allowedURL(u *url.URL, hosts []string) bool {
+	if u == nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, allowed := range hosts {
+		if host == strings.ToLower(allowed) {
+			return true
+		}
+	}
+	return false
+}
+
 // download hace la petición y la repite, esperando cada vez más, si el fallo es temporal.
 func (f *Client) download(ctx context.Context, r Request) ([]byte, error) {
 	delay := firstDelay
@@ -190,8 +213,34 @@ func (f *Client) once(ctx context.Context, r Request) (body []byte, wait time.Du
 	if r.Body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := f.client.Do(req)
+	client := f.client
+	if len(r.AllowedHosts) > 0 {
+		if !allowedURL(req.URL, r.AllowedHosts) {
+			return nil, -1, fmt.Errorf("%w: el servidor %q no está permitido", errRedirect, req.URL.Hostname())
+		}
+		restricted := *f.client
+		baseRedirect := restricted.CheckRedirect
+		restricted.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if baseRedirect != nil {
+				if err := baseRedirect(next, via); err != nil {
+					return err
+				}
+			}
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("%w: hay demasiadas redirecciones", errRedirect)
+			}
+			if !allowedURL(next.URL, r.AllowedHosts) {
+				return fmt.Errorf("%w: el servidor %q no está permitido", errRedirect, next.URL.Hostname())
+			}
+			return nil
+		}
+		client = &restricted
+	}
+	resp, err := client.Do(req)
 	if err != nil {
+		if errors.Is(err, errRedirect) {
+			return nil, -1, err
+		}
 		return nil, 0, err
 	}
 	defer resp.Body.Close()

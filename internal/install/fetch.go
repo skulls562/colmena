@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -36,6 +37,9 @@ type File struct {
 	Dest string
 	// Max es el tamaño máximo en bytes.
 	Max int64
+	// AllowedHosts, si no está vacío, limita los dominios permitidos en la URL y en cualquier
+	// redirección (siempre por HTTPS).
+	AllowedHosts []string
 }
 
 func (f File) hash() (hash.Hash, error) {
@@ -95,7 +99,27 @@ func (in *Installer) fetchOnce(ctx context.Context, root *os.Root, name string, 
 		return err
 	}
 	req.Header.Set("User-Agent", in.userAgent)
-	resp, err := in.client.Do(req)
+	client := in.client
+	if len(f.AllowedHosts) > 0 {
+		if !allowedURL(req.URL, f.AllowedHosts) {
+			return fmt.Errorf("descargar: %w: el servidor %q no está permitido", errRedirect, req.URL.Hostname())
+		}
+		restricted := *in.client
+		baseRedirect := restricted.CheckRedirect
+		restricted.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if baseRedirect != nil {
+				if err := baseRedirect(next, via); err != nil {
+					return err
+				}
+			}
+			if !allowedURL(next.URL, f.AllowedHosts) {
+				return fmt.Errorf("%w: el servidor %q no está permitido", errRedirect, next.URL.Hostname())
+			}
+			return nil
+		}
+		client = &restricted
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, errRedirect) {
 			return fmt.Errorf("descargar: %w", err)
@@ -178,4 +202,20 @@ func hashFile(root *os.Root, name string, spec File) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func allowedURL(u *url.URL, hosts []string) bool {
+	if u == nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, allowed := range hosts {
+		if host == strings.ToLower(allowed) {
+			return true
+		}
+	}
+	return false
 }

@@ -55,12 +55,18 @@ func New(client *http.Client, userAgent string) *Installer {
 		}}
 	}
 	secured := *client
+	prevRedirect := client.CheckRedirect
 	secured.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" {
 			return fmt.Errorf("%w: lleva a una dirección sin HTTPS", errRedirect)
 		}
 		if len(via) >= maxRedirects {
 			return fmt.Errorf("%w: hay demasiadas redirecciones", errRedirect)
+		}
+		if prevRedirect != nil {
+			if err := prevRedirect(req, via); err != nil {
+				return fmt.Errorf("%w: %w", errRedirect, err)
+			}
 		}
 		return nil
 	}

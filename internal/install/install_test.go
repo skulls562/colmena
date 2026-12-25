@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -181,5 +182,73 @@ func TestWriteOnStart(t *testing.T) {
 	tpl.Install[1].Write.Content = "{{vars.nada}}"
 	if err := WriteOnStart(dir, tpl, template.Context{}); err == nil {
 		t.Error("hueco inexistente")
+	}
+}
+
+type routeTransport struct{ targets map[string]*httptest.Server }
+
+func (rt routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	srv := rt.targets[req.URL.Hostname()]
+	target, err := url.Parse(srv.URL)
+	if err != nil {
+		return nil, err
+	}
+	clone := req.Clone(req.Context())
+	clone.Host, clone.URL.Scheme, clone.URL.Host = req.URL.Host, target.Scheme, target.Host
+	resp, err := http.DefaultTransport.RoundTrip(clone)
+	if resp != nil {
+		resp.Request = req
+	}
+	return resp, err
+}
+
+func TestFetchAllowedHosts(t *testing.T) {
+	body := []byte("contenido seguro")
+	evilHits := 0
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			http.Redirect(w, r, "https://cdn.example/archivo.bin", http.StatusFound)
+		case "/malo":
+			http.Redirect(w, r, "https://malo.example/archivo.bin", http.StatusFound)
+		}
+	}))
+	defer origin.Close()
+	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	defer cdn.Close()
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		evilHits++
+		_, _ = w.Write(body)
+	}))
+	defer evil.Close()
+
+	client := &http.Client{Transport: routeTransport{targets: map[string]*httptest.Server{
+		"origen.example": origin, "cdn.example": cdn, "malo.example": evil,
+	}}}
+	in := New(client, "Colmena/prueba").hurry()
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	allowed := []string{"origen.example", "cdn.example"}
+	if err := in.Fetch(context.Background(), root, File{
+		URL: "https://origen.example/ok", Algorithm: "sha256", Sum: sum(body), Dest: "ok.bin", Max: 1024, AllowedHosts: allowed,
+	}); err != nil {
+		t.Fatalf("redirección permitida falló: %v", err)
+	}
+	if err := in.Fetch(context.Background(), root, File{
+		URL: "https://origen.example/malo", Algorithm: "sha256", Sum: sum(body), Dest: "malo.bin", Max: 1024, AllowedHosts: allowed,
+	}); err == nil || !strings.Contains(err.Error(), "no está permitido") {
+		t.Fatalf("debía rechazar redirección a malo.example: %v", err)
+	}
+	if err := in.Fetch(context.Background(), root, File{
+		URL: "https://malo.example/archivo.bin", Algorithm: "sha256", Sum: sum(body), Dest: "malo2.bin", Max: 1024, AllowedHosts: allowed,
+	}); err == nil || !strings.Contains(err.Error(), "no está permitido") {
+		t.Fatalf("debía rechazar URL inicial en malo.example: %v", err)
+	}
+	if evilHits != 0 {
+		t.Errorf("llegaron %d peticiones a malo.example", evilHits)
 	}
 }
