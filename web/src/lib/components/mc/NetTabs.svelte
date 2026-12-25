@@ -46,7 +46,7 @@
 		min-width: 20px;
 		padding: 0 6px;
 		border-radius: 10px;
-		background: rgba(245, 179, 46, 0.16);
+		background: color-mix(in srgb, var(--ready) 16%, transparent);
 		color: var(--ready);
 		font-size: 12px;
 		line-height: 20px;

@@ -226,7 +226,7 @@
 		transition: background var(--t);
 	}
 	.ahead.tog:hover {
-		background: rgba(255, 255, 255, 0.025);
+		background: color-mix(in srgb, var(--text) 2.5%, transparent);
 	}
 	.act.off .albl strong {
 		color: var(--muted);

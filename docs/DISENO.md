@@ -1,25 +1,50 @@
-# Dirección visual (Reference lock)
+# Dirección visual: lanzador de juego
 
-Líder: Axiom «sala de máquinas» (Refero `39f9e47d-d764-4326-b9e6-0dea27b9c2e0`). Rasgo prestado: portadas con
-degradado inferior y controles de vidrio de OpenSea (`61804dea-d56d-48b8-9e18-e4d14da6bb36`). Patrón de logs de
-Laravel Cloud (`ed5f286a-f231-4742-883f-44d032645db9`). Solo principios; no se copian logos ni textos.
+Encargo: que se sienta como el lanzador de Minecraft (captura de referencia del dueño), juvenil y muy fácil de usar.
+Se toman **solo la composición y los colores**. **Prohibido** usar logotipos, texturas, arte, iconos o la fuente de
+Mojang, Minecraft u otras marcas. Sin abejas (el nombre Colmena no se ilustra), sin mascotas ni aspecto infantil. Arte y
+fuentes con licencia libre, guardados en el repo (ver `web/static/arte/CREDITOS.md`).
 
-## Tokens
-| Rol | Valor |
-|---|---|
-| canvas / well / card / control | `#090B10` / `#0C0F15` / `#0F121A` / `#12161F` |
-| rule / edge | `#1B2030` / `#262C3F` |
-| text / muted / dim | `#F4F6FB` / `#A4AABC` / `#6F768A` |
-| accent (cobalto) | `#4C6BFF`, hover `#1D3FD6` |
-| ready (ámbar, solo «listo») | `#F5B32E` |
-| ok / bad (solo estado real) | `#30A46C` / `#E24756` |
+Recetas de Refero (se copian recetas, no identidad): IFTTT `5b6fe855-d622-4ed8-a989-5062996487dd` (tarjetas),
+Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
 
-Tipografía: Geist (interfaz), mono para logs, IDs y métricas; pesos 400/500. Radios: controles 6, tarjetas 10, tiles de
-juego 8. Movimiento: 150 ms `cubic-bezier(.4,0,.2,1)`, siempre con `prefers-reduced-motion`.
+## Composición
+- Barra lateral gris carbón (≥900 px): cuenta y salir arriba; Inicio; cada servidor como entrada rectangular (bloque,
+  nombre, estado) con marca vertical en la activa; abajo Nueva instancia y Administración. En estrechas se colapsa a la
+  barra inferior.
+- Cabecera: nombre de la sección en pequeño y pestañas en línea (Instancias, Hoy) con subrayado verde; búsqueda a la derecha.
+- Inicio: paisaje de bloques a todo el ancho; franja con selector de servidor (izquierda), **botón grande
+  Encender/Apagar** que monta sobre la imagen (centro) y estado más dirección con copiar (derecha); fila de tarjetas
+  (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (portadas, lista o mapa).
+- Nueva instancia: cabecera con paisaje, pasos en casillas, fichas con un bloque por tipo.
 
-## Rechazos
-Píldoras con puntito, etiquetas en mayúsculas sobre cada título, filas de tarjetas idénticas, degradados morados,
-KPI gigantes, anillos decorativos, copiar logos o textos de terceros.
+## Color
+Oscuro es el principal; el claro sigue al sistema y es sencillo (grises piedra, sin blanco puro). Valores en `web/src/app.css`.
+| Rol | Oscuro | Claro |
+|---|---|---|
+| lienzo / lateral / cabecera / tarjeta / control | `#1a1918` `#2f2d2c` `#252322` `#2a2827` `#43403e` | `#dcdbd7` `#cbcac5` `#d3d2ce` `#e9e8e4` `#d8d7d2` |
+| texto / secundario / tenue | `#f5f4f3` `#cbc8c5` `#aca8a5` | `#181716` `#383633` `#45433f` |
+| verde de acción (texto blanco) | `#3a7f26` | `#3a7f26` |
+| estados: listo, cambiando, fallo | `#ffc93c` `#54c8f2` `#ff6478` | `#7a4f00` `#54c8f2` `#b92339` |
+
+## Tipografía
+- Jersey 15 (peso 400): solo títulos y botones; nunca por debajo de 18 px.
+- Figtree: todo lo demás (16 px base). Geist Mono: datos, registros, direcciones.
+
+## Formas y componentes
+- Cuadrado: radios de 2 a 4 px. Botones con borde oscuro y relieve (luz arriba, sombra abajo); al pulsar se hunden 2 px.
+- Un selector nunca parece texto: desplegable con caja verde y flecha; opciones como fichas con casilla marcada; pocas
+  opciones cortas (dificultad, modo) como riel segmentado.
+- Opciones avanzadas: panel con borde amarillo, trama diagonal e icono; «Más opciones» es un botón con «+».
+- Estado siempre con color **y** texto.
+
+## Movimiento
+150 ms en controles, 200 ms en tarjetas, `cubic-bezier(.4,0,.2,1)`. Con `prefers-reduced-motion` no se anima nada.
+
+## Accesibilidad (AA)
+Contraste 4,5:1 en texto y 3:1 en controles; foco visible de 2-3 px; objetivos de 44 px en táctil; arte decorativo sin
+texto alternativo; sobre el paisaje el texto va siempre encima de un velo oscuro.
 
 ## Marca
-Logo «Paja» en `assets/brand/`. Neutros cálidos de marca: hueso `--brand` `#EDE8DF` y grafito `--brand-ink` `#1F1E1B`. No sustituyen al acento de interfaz (`--accent`) ni al ámbar «listo» (`--ready`). Hasta 32 px se usa el corte `favicon` del símbolo.
+Bloque de césped (CC0) + «Colmena» en Jersey 15. La marca «Paja» de `assets/brand/` queda pendiente de decidir:
+los iconos de la PWA y del instalador todavía la usan.

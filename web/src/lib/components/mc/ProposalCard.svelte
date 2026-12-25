@@ -116,7 +116,7 @@
 		display: grid;
 		gap: 8px;
 		padding: 14px 16px 14px 20px;
-		background: rgba(76, 107, 255, 0.08);
+		background: color-mix(in srgb, var(--accent) 8%, transparent);
 		border-radius: 0 var(--r-tile) var(--r-tile) 0;
 		text-align: left;
 		min-width: 0;

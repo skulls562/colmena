@@ -620,7 +620,7 @@
 		place-items: center;
 		text-align: center;
 		padding: 16px;
-		background: rgba(9, 11, 16, 0.86);
+		background: color-mix(in srgb, var(--canvas) 86%, transparent);
 		border-radius: var(--r-card);
 		color: var(--accent-text);
 		pointer-events: none;
@@ -679,10 +679,10 @@
 		color: var(--muted);
 	}
 	tr.sel td {
-		background: rgba(76, 107, 255, 0.07);
+		background: color-mix(in srgb, var(--accent) 7%, transparent);
 	}
 	tbody tr:hover td {
-		background: rgba(255, 255, 255, 0.02);
+		background: color-mix(in srgb, var(--text) 2%, transparent);
 	}
 	.trunc {
 		margin: 8px;

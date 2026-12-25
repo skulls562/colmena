@@ -1,16 +1,30 @@
 <script lang="ts">
-	// Marca «Paja» (assets/brand/). Con `word` sale el logotipo horizontal (símbolo + «colmena»);
-	// `size` es el alto. Hasta 32 px se usa el corte simplificado, que aguanta a 16, 24 y 32 px.
+	// Marca: un bloque isométrico (Kenney, CC0) y, con `word`, el nombre en la tipografía de títulos. `size` es el alto.
 	let { size = 22, word = false }: { size?: number; word?: boolean } = $props();
-	const RATIO = 498.261 / 112; // ancho / alto del logotipo horizontal
-	const src = $derived(word ? '/marca/colmena-horizontal-claro.svg' : size <= 32 ? '/marca/colmena-favicon-claro.svg' : '/marca/colmena-simbolo-claro.svg');
 </script>
 
-<img class="logo" {src} width={word ? Math.round(size * RATIO) : size} height={size} alt="" aria-hidden="true" />
+<span class="logo" style="--s:{size}px" aria-hidden="true">
+	<img src="/arte/cesped.png" alt="" height={size} width={Math.round((size * 111) / 128)} />
+	{#if word}<span class="w">Colmena</span>{/if}
+</span>
 
 <style>
 	.logo {
-		display: block;
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 		flex: none;
+	}
+	img {
+		display: block;
+		height: var(--s);
+		width: auto;
+	}
+	.w {
+		font-family: var(--display);
+		font-weight: 400;
+		font-size: var(--s);
+		letter-spacing: -0.02em;
+		color: var(--text);
 	}
 </style>

@@ -119,7 +119,7 @@
 	.day.on {
 		background: var(--accent-fill);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.preview {
 		padding: 10px 14px;

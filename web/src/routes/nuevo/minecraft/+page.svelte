@@ -13,6 +13,8 @@
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RateLimitNote from '#lib/components/RateLimitNote.svelte';
+	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
+	import { bloqueSrc, type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import {
@@ -460,6 +462,7 @@
 	]);
 	/** Nombres de lo que el plan instalará (para la revisión). */
 	const planNames = $derived(plan ? plan.draft.items.filter((i) => plan!.picked.includes(i.id)).map((i) => i.name) : []);
+	const KIND_ART: Record<McCreateKind, Bloque> = { vanilla: 'cesped', plugins: 'oro', mods: 'diamante', modpack: 'tronco' };
 </script>
 
 {#snippet verdict()}
@@ -475,8 +478,9 @@
 
 {#snippet modeSwitch()}
 	<div class="adv" class:on={advanced}>
+		<SlidersHorizontal size={26} weight="bold" />
 		<span><strong>{t(advanced ? 'mc.cr.adv.on' : 'mc.cr.adv.title')}</strong><span class="muted small">{t(advanced ? 'mc.cr.adv.onHelp' : 'mc.cr.adv.help')}</span></span>
-		<button type="button" class="btn sm" aria-pressed={advanced} disabled={!!plan} onclick={() => (advanced = !advanced)}>{t(advanced ? 'mc.cr.adv.off' : 'mc.cr.adv.show')}</button>
+		<button type="button" class="btn" class:primary={!advanced} aria-pressed={advanced} disabled={!!plan} onclick={() => (advanced = !advanced)}>{t(advanced ? 'mc.cr.adv.off' : 'mc.cr.adv.show')}</button>
 	</div>
 {/snippet}
 
@@ -484,7 +488,10 @@
 
 <div class="page">
 	<a class="btn sm ghost back" href="/nuevo"><ArrowLeft size={16} />{t('mc.cr.otherGames')}</a>
-	<h1>{t('mc.cr.title')}</h1>
+	<div class="hero">
+		<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+		<h1>{t('mc.cr.title')}</h1>
+	</div>
 
 	{#if !can.admin}
 		<div class="gap"><EmptyState title={t('wizard.adminOnlyTitle')} body={t('wizard.adminOnlyBody')}><a class="btn" href="/">{t('nav.library')}</a></EmptyState></div>
@@ -544,7 +551,8 @@
 						{#each KINDS as o (o.k)}
 							<label class="tile" class:on={d.kind === o.k}>
 								<input type="radio" class="sr-only" name="kind" checked={d.kind === o.k} onchange={() => pickKind(o.k)} />
-								<span class="tn">{t(o.name)}</span>
+								<img class="bk" src={bloqueSrc(KIND_ART[o.k])} alt="" width="111" height="128" />
+									<span class="tn">{t(o.name)}</span>
 								<span class="tl">{t(o.line)}</span>
 							</label>
 						{/each}
@@ -700,12 +708,26 @@
 						<details class="more">
 							<summary>{t('mc.cr.moreOpts')}</summary>
 							<div class="morebody">
-								<div class="two">
-									<div class="field"><label for="c-diff">{t('mc.ov.difficulty')}</label>
-										<select id="c-diff" class="input" bind:value={d.difficulty}>{#each ['peaceful', 'easy', 'normal', 'hard'] as o (o)}<option value={o}>{t(`mc.diff.${o}` as MessageKey)}</option>{/each}</select></div>
-									<div class="field"><label for="c-mode">{t('mc.ov.mode')}</label>
-										<select id="c-mode" class="input" bind:value={d.gamemode}>{#each ['survival', 'creative', 'adventure'] as o (o)}<option value={o}>{t(`mc.mode.${o}` as MessageKey)}</option>{/each}</select></div>
-								</div>
+								<fieldset class="pick">
+									<legend>{t('mc.ov.difficulty')}</legend>
+									<div class="seg">
+										{#each ['peaceful', 'easy', 'normal', 'hard'] as const as o (o)}
+											<label class="pill" class:on={d.difficulty === o}>
+												<input type="radio" class="sr-only" name="c-diff" value={o} bind:group={d.difficulty} />{t(`mc.diff.${o}` as MessageKey)}
+											</label>
+										{/each}
+									</div>
+								</fieldset>
+								<fieldset class="pick">
+									<legend>{t('mc.ov.mode')}</legend>
+									<div class="seg">
+										{#each ['survival', 'creative', 'adventure'] as const as o (o)}
+											<label class="pill" class:on={d.gamemode === o}>
+												<input type="radio" class="sr-only" name="c-mode" value={o} bind:group={d.gamemode} />{t(`mc.mode.${o}` as MessageKey)}
+											</label>
+										{/each}
+									</div>
+								</fieldset>
 								<div class="field"><label for="c-jvm">{t('mc.cr.jvm')}</label>
 									<select id="c-jvm" class="input" bind:value={d.jvm_profile}><option value="recommended">{t('mc.cr.jvmRec')}</option><option value="advanced">{t('mc.cr.jvmAdv')}</option></select>
 									<p class="hint">{t('mc.cr.jvmHelp')}</p></div>
@@ -831,49 +853,46 @@
 	.gap {
 		margin-top: 20px;
 	}
+	/* Pasos en casillas cuadradas: el actual en verde con relieve, los hechos con marca. */
 	.steps {
 		display: flex;
-		gap: 0;
-		margin: 18px 0 24px;
-		padding: 0;
 		flex-wrap: wrap;
-		border: 1px solid var(--rule);
-		border-radius: var(--r-tile);
-		overflow: hidden;
-		background: var(--well);
+		gap: 8px;
+		margin: 20px 0 26px;
+		padding: 0;
+		list-style: none;
 	}
 	.steps li {
-		flex: 1 1 0;
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 0 12px;
-		min-height: 44px;
+		padding: 0 16px 0 6px;
+		min-height: 40px;
+		border-radius: var(--r-ctl);
+		background: var(--card);
 		color: var(--dim);
-		font-size: 13px;
-		border-right: 1px solid var(--rule);
+		font-size: 14px;
+		font-weight: 700;
 		min-width: 0;
 	}
-	.steps li:last-child {
-		border-right: 0;
-	}
 	.steps li[aria-current='step'] {
-		color: var(--text);
-		background: #161b28;
-		box-shadow: inset 0 -2px 0 var(--accent);
+		background: var(--accent-fill);
+		box-shadow: var(--bevel);
+		color: var(--on-accent);
 	}
 	.steps li.done {
-		color: var(--muted);
+		color: var(--text);
 	}
 	.num {
 		display: inline-grid;
 		place-items: center;
 		flex: none;
-		width: 20px;
-		height: 20px;
-		border-radius: 4px;
+		width: 28px;
+		height: 28px;
+		border-radius: var(--r-ctl);
 		background: var(--control);
-		font-size: 12px;
+		color: var(--text);
+		font-size: 13px;
 	}
 	.lbl {
 		overflow: hidden;
@@ -881,16 +900,53 @@
 		white-space: nowrap;
 	}
 	@media (max-width: 720px) {
+		.steps {
+			flex-wrap: nowrap;
+			gap: 6px;
+		}
 		.steps li:not([aria-current='step']) .lbl {
 			display: none;
 		}
 		.steps li:not([aria-current='step']) {
-			flex: 0 0 44px;
-			justify-content: center;
-			padding: 0;
+			padding: 0 6px;
 		}
-		.steps li[aria-current='step'] {
-			flex: 1 1 auto;
+	}
+	.hero {
+		position: relative;
+		display: flex;
+		align-items: flex-end;
+		min-height: 200px;
+		margin-top: 6px;
+		padding: 18px 24px;
+		border: 2px solid var(--line-dark);
+		border-bottom: 4px solid var(--accent);
+		overflow: hidden;
+		background: #7fdff7;
+	}
+	.hero img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 45%;
+	}
+	.hero::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(to top right, rgb(8 10 9 / 0.88) 0%, rgb(8 10 9 / 0.5) 40%, transparent 68%);
+	}
+	.hero h1 {
+		position: relative;
+		z-index: 1;
+		color: #fff;
+		text-shadow: 0 3px 0 rgb(0 0 0 / 0.5);
+	}
+	@media (max-width: 640px) {
+		.hero {
+			min-height: 150px;
+			padding: 12px 14px;
 		}
 	}
 	.layout {
@@ -913,17 +969,16 @@
 		max-width: 720px;
 	}
 	h2 {
-		font-size: 22px;
+		font-size: 27px;
 	}
 	.lead {
 		max-width: 60ch;
 	}
-	/* Refero c89e9ae6-ade1-4bd7-8581-f8b8e7ed7dc9 – Reown «Select a platform» (patrón): fichas grandes de selección con título y una línea,
-	   la elegida con borde y fondo propios, y un solo botón «Siguiente» abajo. Aquí cuatro fichas, no nueve, y con texto. */
+	/* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Feature card», elegida con contorno verde y marca de visto. */
 	.tiles {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 10px;
+		gap: 12px;
 	}
 	@media (max-width: 560px) {
 		.tiles {
@@ -931,62 +986,107 @@
 		}
 	}
 	.tile {
+		position: relative;
 		display: grid;
-		gap: 6px;
-		align-content: start;
+		grid-template-columns: 64px minmax(0, 1fr);
+		gap: 4px 14px;
+		align-content: center;
 		padding: 18px;
-		min-height: 118px;
-		border: 1px solid var(--rule);
+		min-height: 120px;
+		border: 3px solid var(--rule);
 		border-radius: var(--r-card);
 		background: var(--card);
 		cursor: pointer;
-		transition: border-color var(--t), background var(--t);
+		transition:
+			border-color var(--t),
+			background var(--t),
+			transform var(--t);
 	}
 	.tile:hover {
 		border-color: var(--edge-hover);
+		transform: translateY(-2px);
 	}
 	.tile.on {
 		border-color: var(--accent);
-		background: #121832;
+		background: var(--tint);
+	}
+	.tile.on::after {
+		content: '✓';
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: var(--r-ctl);
+		background: var(--accent-fill);
+		color: var(--on-accent);
+		font-weight: 800;
+	}
+	.bk {
+		grid-row: span 2;
+		align-self: center;
+		width: 64px;
+		height: auto;
 	}
 	.tile:has(input:focus-visible),
 	.opt:has(input:focus-visible),
-	.vrow:has(input:focus-visible) {
-		outline: 2px solid var(--accent);
+	.vrow:has(input:focus-visible),
+	.pill:has(input:focus-visible) {
+		outline: 3px solid var(--accent);
 		outline-offset: 2px;
 	}
 	.tn {
-		font-size: 17px;
-		font-weight: 500;
+		font-family: var(--display);
+		font-size: 24px;
+		font-weight: 400;
+		align-self: end;
+		padding-right: 24px;
 	}
 	.tl {
 		font-size: 14px;
 		color: var(--muted);
+		align-self: start;
 	}
 	.list {
 		display: grid;
-		border: 1px solid var(--rule);
-		border-radius: var(--r-tile);
-		background: var(--well);
-		overflow: hidden;
+		gap: 8px;
 	}
+	/* Cada opción es una fila propia con su botón redondo: se ve de lejos que se elige. */
 	.opt {
 		display: flex;
-		gap: 12px;
-		padding: 14px 16px;
-		border-bottom: 1px solid var(--rule);
+		align-items: flex-start;
+		gap: 14px;
+		padding: 14px 18px;
+		border: 2px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--card);
 		cursor: pointer;
-		transition: background var(--t);
+		transition:
+			background var(--t),
+			border-color var(--t);
 	}
-	.opt:last-child {
-		border-bottom: 0;
+	.opt::before {
+		content: '';
+		flex: none;
+		width: 22px;
+		height: 22px;
+		margin-top: 1px;
+		border-radius: var(--r-ctl);
+		border: 2px solid var(--edge-hover);
+		background: var(--well);
 	}
 	.opt:hover {
-		background: var(--card);
+		border-color: var(--edge-hover);
 	}
 	.opt.on {
-		background: #121832;
-		box-shadow: inset 2px 0 0 var(--accent);
+		background: var(--tint);
+		border-color: var(--accent);
+	}
+	.opt.on::before {
+		border: 7px solid var(--accent);
+		background: var(--on-accent);
 	}
 	.opt.off {
 		opacity: 0.55;
@@ -997,7 +1097,43 @@
 		gap: 2px;
 	}
 	.otxt strong {
-		font-weight: 500;
+		font-weight: 700;
+	}
+	.pick {
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+	.pick legend {
+		padding: 0;
+		margin-bottom: 8px;
+		font-size: 15px;
+		font-weight: 700;
+	}
+	.pick .seg {
+		border-radius: var(--r-card);
+	}
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 1 1 auto;
+		min-height: 44px;
+		padding: 0 18px;
+		border-radius: var(--r-ctl);
+		color: var(--muted);
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.pill:hover {
+		background: var(--control);
+		color: var(--text);
+	}
+	.pill.on {
+		box-shadow: var(--bevel);
+		background: var(--accent-fill);
+		color: var(--on-accent);
 	}
 	.small {
 		font-size: 13px;
@@ -1006,7 +1142,7 @@
 		font-size: 11.5px;
 		font-weight: 400;
 		color: var(--warn-text);
-		border: 1px solid rgba(232, 153, 111, 0.35);
+		border: 1px solid color-mix(in srgb, var(--warn-text) 45%, transparent);
 		border-radius: 4px;
 		padding: 0 6px;
 		margin-left: 6px;
@@ -1050,7 +1186,7 @@
 		background: var(--card);
 	}
 	.vrow.on {
-		background: #121832;
+		background: var(--tint);
 		box-shadow: inset 2px 0 0 var(--accent);
 	}
 	.vrow {
@@ -1076,16 +1212,17 @@
 	.fit p {
 		margin: 4px 0 0;
 	}
+	/* Refero afd725f0-1182-48bc-be7a-7e643412f1a9 – Lightdash: «Hatched interlude» (trama diagonal a 135deg). */
 	.adv {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
-		gap: 12px;
+		gap: 14px;
 		flex-wrap: wrap;
 		margin-top: 8px;
-		padding: 12px 16px;
-		border: 1px dashed var(--edge);
-		border-radius: var(--r-tile);
+		padding: 18px;
+		border: 2px solid var(--sun);
+		border-radius: var(--r-card);
+		background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--sun) 14%, transparent) 6px 12px), var(--card);
 		font-size: 14px;
 	}
 	.adv.on {
@@ -1095,6 +1232,9 @@
 		display: grid;
 		gap: 2px;
 		flex: 1 1 220px;
+	}
+	.adv strong {
+		font-size: 16px;
 	}
 	.packinfo {
 		display: grid;
@@ -1154,16 +1294,30 @@
 	}
 	.more summary {
 		cursor: pointer;
-		min-height: var(--ctl-h);
+		width: fit-content;
+		min-height: 44px;
 		display: flex;
 		align-items: center;
-		color: var(--muted);
-		font-size: 14px;
+		gap: 10px;
+		padding: 0 18px;
+		list-style: none;
+		border: 2px solid var(--edge);
+		border-radius: var(--r-ctl);
+		background: var(--control);
+		font-weight: 700;
+	}
+	.more summary::after {
+		content: '+';
+		font-size: 20px;
+		color: var(--accent-text);
+	}
+	.more[open] summary::after {
+		content: '−';
 	}
 	.morebody {
 		display: grid;
-		gap: 14px;
-		padding-top: 8px;
+		gap: 18px;
+		padding-top: 14px;
 	}
 	.eula {
 		margin-top: 4px;
@@ -1308,15 +1462,15 @@
 		padding: 14px 18px;
 		text-align: left;
 		color: var(--text);
-		background: rgba(76, 107, 255, 0.08);
-		border: 1px solid var(--accent);
+		background: var(--tint);
+		border: 2px solid var(--accent);
 		border-radius: var(--r-card);
 		cursor: pointer;
 		min-height: 44px;
 		transition: background var(--t), border-color var(--t);
 	}
 	.help:hover {
-		background: rgba(76, 107, 255, 0.14);
+		background: color-mix(in srgb, var(--accent) 22%, var(--card));
 	}
 	.help:focus-visible {
 		outline: 2px solid var(--accent);

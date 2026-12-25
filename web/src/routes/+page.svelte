@@ -7,9 +7,14 @@
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
-	import { allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
+	import Copy from 'phosphor-svelte/lib/Copy';
+	import { api } from '#lib/api.ts';
+	import StateLabel from '#lib/components/StateLabel.svelte';
+	import { bloqueDe, bloqueSrc, type Bloque } from '#lib/bloques.ts';
+	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
+	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { getLocale, t } from '#lib/i18n/index.ts';
-	import { can, instances, refreshInstances, session } from '#lib/stores.svelte.ts';
+	import { can, instances, refreshInstances, runAction, session, toast } from '#lib/stores.svelte.ts';
 	import type { InstanceState } from '#lib/types.ts';
 
 	type View = 'tiles' | 'list' | 'map';
@@ -26,6 +31,47 @@
 		view = v;
 		localStorage.setItem('colmena.view', v);
 	}
+
+	// La franja grande manda sobre un servidor: el elegido y, si no, el primero que se pueda encender. Se fija para que no salte al arrancarlo.
+	let picked = $state('');
+	$effect(() => {
+		if (instances.list.some((i) => i.id === picked)) return;
+		const list = sortInstances(instances.list);
+		picked = (list.find((i) => i.state === 'stopped' && actionsFor(i).start) ?? list[0])?.id ?? '';
+	});
+	const main = $derived(instances.list.find((i) => i.id === picked));
+	const action = $derived(main && actionsFor(main));
+	const busy = $derived(main?.state === 'starting' || main?.state === 'stopping');
+	const isMc = $derived(main?.template === MC_TEMPLATE);
+	function toggle() {
+		if (main) runAction(main.id, action?.stop ? 'stop' : 'start');
+	}
+	// Dirección para copiar: en Minecraft la dice el servidor; en otros juegos, el equipo y el puerto.
+	let address = $state('');
+	$effect(() => {
+		const id = picked;
+		const mc = isMc;
+		const port = main?.port;
+		address = !mc && port ? `${location.hostname}:${port}` : '';
+		if (!id || !mc) return;
+		api
+			.mcOverview(id)
+			.then((o) => id === picked && (address = o.address.java))
+			.catch(() => {});
+	});
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(address);
+			toast(t('mc.copied'));
+		} catch {
+			toast(t('console.copyFail'), 'error');
+		}
+	}
+	const shortcuts = $derived<{ tab: string; label: string; art: Bloque }[]>([
+		{ tab: 'jugadores', label: t('tab.players'), art: 'diamante' },
+		{ tab: 'copias', label: t('tab.backups'), art: 'oro' },
+		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), art: 'esmeralda' } : { tab: 'archivos', label: t('tab.files'), art: 'tronco' }
+	]);
 
 	const sum = $derived(summarize(instances.list));
 	const tagList = $derived(allTags(instances.list));
@@ -60,16 +106,53 @@
 
 <svelte:head><title>{t('nav.library')} · Colmena</title></svelte:head>
 
+<!-- Composición de lanzador: paisaje de bloques (Kenney, CC0) a todo el ancho, franja con selector, botón grande y
+     dirección, y debajo accesos en tarjetas. -->
+<div class="art">
+	<img src="/arte/paisaje.webp" alt="" width="918" height="408" />
+	<h1>{t('nav.library')}</h1>
+</div>
+
+{#if main}
+	<div class="playbar">
+		<div class="which">
+			<img src={bloqueSrc(bloqueDe(main.art))} alt="" width="36" height="42" />
+			<span class="pickbox">
+				<select aria-label={t('nav.library')} value={main.id} onchange={(e) => (picked = e.currentTarget.value)}>
+					{#each sortInstances(instances.list) as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
+				</select>
+				<span class="tpl">{main.template_name}</span>
+			</span>
+		</div>
+		<button type="button" class="btn play" class:primary={!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} onclick={toggle}>
+			{action?.stop ? t('lib.powerOff') : t('lib.powerOn')}
+		</button>
+		<div class="now">
+			<StateLabel state={main.state} install={main.install.status} />
+			{#if address}
+				<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
+			{/if}
+		</div>
+	</div>
+	<div class="shortcuts">
+		{#each shortcuts as c (c.tab)}
+			<a href="/i/{main.id}?tab={c.tab}">
+				<span class="pic"><img src={bloqueSrc(c.art)} alt="" width="111" height="128" /></span>
+				<span class="cap">{c.label}</span>
+			</a>
+		{/each}
+	</div>
+{/if}
+
 <div class="page">
 	<div class="head">
-		<h1>{t('nav.library')}</h1>
+		<h2>{t('nav.library')}</h2>
 		<div class="seg" role="group" aria-label={t('lib.view')}>
 			{#each ['tiles', 'list', 'map'] as const as v}
 				<button class="btn sm" class:on={view === v} aria-pressed={view === v} onclick={() => setView(v)}>{t(`lib.view.${v}`)}</button>
 			{/each}
 		</div>
 	</div>
-
 	{#if session.user?.warning}<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. --><p class="warn-line" role="status" lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
 
 	{#if session.user?.modify_inherited_users?.length}<p class="warn-line" role="status">{t('lib.modifyInherited', { names: session.user.modify_inherited_users.join(', ') })} <a href="/admin?seccion=usuarios">{t('lib.modifyInheritedLink')}</a></p>{/if}
@@ -152,36 +235,194 @@
 		padding: 8px 12px;
 		font-size: 13px;
 		color: var(--warn-text);
-		border: 1px solid rgba(232, 153, 111, 0.3);
+		border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent);
 		border-radius: var(--r-ctl);
-		background: rgba(232, 153, 111, 0.05);
+		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
+	}
+	.art {
+		position: relative;
+		height: clamp(170px, 34vh, 340px);
+		overflow: hidden;
+		background: #7fdff7;
+	}
+	.art img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: 50% 62%;
+	}
+	/* Velo superior: el título centrado se lee sobre cualquier parte del paisaje. */
+	.art::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(rgb(8 10 9 / 0.75) 0%, transparent 55%);
+	}
+	.art h1 {
+		position: absolute;
+		z-index: 1;
+		inset: 14px 16px auto;
+		text-align: center;
+		color: #fff;
+		text-shadow: 0 4px 0 rgb(0 0 0 / 0.55);
+		text-transform: uppercase;
+	}
+	.playbar {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: 16px;
+		padding: 12px 20px 14px;
+		background: var(--head);
+		border-top: 3px solid var(--edge);
+		border-bottom: 2px solid var(--line-dark);
+	}
+	.which {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		width: min(100%, 300px);
+		padding: 6px 12px;
+		border: 2px solid var(--accent-fill);
+		background: var(--card);
+	}
+	.which img {
+		flex: none;
+		width: 36px;
+		height: auto;
+	}
+	.pickbox {
+		display: grid;
+		flex: 1;
+		min-width: 0;
+	}
+	.pickbox select {
+		width: 100%;
+		min-height: 28px;
+		border: 0;
+		background: var(--card);
+		color: var(--text);
+		font-weight: 800;
+		cursor: pointer;
+	}
+	.pickbox select:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	.tpl {
+		padding-left: 4px;
+		font-size: 12px;
+		color: var(--dim);
+	}
+	/* El botón monta sobre el paisaje, como el de un lanzador. */
+	.play {
+		position: relative;
+		z-index: 1;
+		min-width: 280px;
+		min-height: 70px;
+		margin-top: -34px;
+		font-size: 40px;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		border-width: 3px;
+	}
+	.now {
+		justify-self: end;
+		display: grid;
+		justify-items: end;
+		gap: 2px;
+		min-width: 0;
+	}
+	.addr {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+	/* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Feature card» (arte arriba, título pesado debajo). */
+	.shortcuts {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 20px;
+		max-width: 920px;
+		margin: 0 auto;
+		padding: 24px 24px 0;
+	}
+	.shortcuts a {
+		border: 2px solid var(--edge);
+		background: var(--card);
+		color: var(--text);
+		text-decoration: none;
+	}
+	.shortcuts a:hover {
+		border-color: var(--accent);
+		text-decoration: none;
+	}
+	.pic {
+		display: grid;
+		place-items: center;
+		height: 110px;
+		background: var(--well);
+	}
+	.pic img {
+		width: 68px;
+		height: auto;
+	}
+	.cap {
+		display: block;
+		padding: 10px 12px;
+		font-family: var(--display);
+		font-size: 23px;
+		font-weight: 400;
+		text-align: center;
 	}
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		flex-wrap: wrap;
 		margin-bottom: 14px;
 	}
-	.seg {
-		display: flex;
-	}
-	.seg .btn {
-		background: transparent;
-		color: var(--muted);
-		border-radius: 0;
-		min-height: var(--ctl-h);
-	}
-	.seg .btn:first-child {
-		border-radius: var(--r-ctl) 0 0 var(--r-ctl);
-	}
-	.seg .btn:last-child {
-		border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
-	}
-	.seg .btn.on {
-		background: var(--control);
-		color: var(--text);
+	@media (max-width: 760px) {
+		.art {
+			height: 180px;
+		}
+		.playbar {
+			grid-template-columns: minmax(0, 1fr);
+			justify-items: stretch;
+			gap: 10px;
+			padding: 0 12px 12px;
+		}
+		.play {
+			grid-row: 1;
+			width: 100%;
+			min-width: 0;
+		}
+		.which {
+			width: 100%;
+		}
+		.now {
+			justify-self: stretch;
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			align-items: center;
+		}
+		.shortcuts {
+			gap: 8px;
+			padding: 12px 12px 0;
+		}
+		.pic {
+			height: 70px;
+		}
+		.pic img {
+			width: 44px;
+		}
+		.cap {
+			padding: 8px 4px;
+			font-size: 19px;
+		}
 	}
 	.status {
 		display: flex;
@@ -197,8 +438,8 @@
 		font-size: 13px;
 	}
 	.stat .bar {
-		width: 3px;
-		height: 14px;
+		width: 10px;
+		height: 10px;
 		border-radius: 2px;
 		background: var(--state);
 	}
@@ -221,13 +462,13 @@
 	}
 	.find :global(svg) {
 		position: absolute;
-		left: 11px;
+		left: 14px;
 		top: 50%;
 		transform: translateY(-50%);
 		pointer-events: none;
 	}
 	.find .input {
-		padding-left: 34px;
+		padding-left: 40px;
 	}
 	.tags {
 		display: flex;
@@ -236,8 +477,8 @@
 	}
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-		gap: 14px;
+		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+		gap: 18px;
 	}
 	@media (min-width: 900px) {
 		.cell.feat {
@@ -253,7 +494,7 @@
 	}
 	.skel {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
 		gap: 14px;
 	}
 </style>

@@ -284,7 +284,7 @@
 	}
 	.prov.on {
 		border-color: var(--accent);
-		background: rgba(76, 107, 255, 0.08);
+		background: color-mix(in srgb, var(--accent) 8%, transparent);
 	}
 	.prov:focus-within {
 		outline: 2px solid var(--accent);

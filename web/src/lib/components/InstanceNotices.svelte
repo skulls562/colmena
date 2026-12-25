@@ -82,8 +82,8 @@
 		padding: 8px 12px;
 		font-size: 13px;
 		color: var(--warn-text);
-		border: 1px solid rgba(232, 153, 111, 0.3);
+		border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent);
 		border-radius: var(--r-ctl);
-		background: rgba(232, 153, 111, 0.05);
+		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
 	}
 </style>

@@ -10,22 +10,19 @@
 	const live = $derived(instance.state === 'running');
 </script>
 
-<!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom «Product frame») + 61804dea-d56d-48b8-9e18-e4d14da6bb36 (OpenSea «Image tile»):
-     marco doble 16/6/10, portada con disolución inferior y título anclado abajo a la izquierda. -->
-<article class="frame wrap" class:featured data-state={instance.state}>
-	<div class="tile">
-		<span class="edge" aria-hidden="true"></span>
-		<div class="cover">
-			<Cover cover={instance.art} />
-			<div class="tile-fade"></div>
-			<div class="quick"><QuickAction {instance} glass /></div>
-			<div class="head">
-				<h2><a class="stretch" href="/i/{instance.id}">{instance.name}</a></h2>
-				<p class="mono">{instance.template_name}</p>
-			</div>
+<!-- Refero 5b6fe855-d622-4ed8-a989-5062996487dd (IFTTT «Feature card»: pozo de arte arriba, título pesado y datos debajo). -->
+<article class="wrap" class:featured data-state={instance.state}>
+	<div class="cover">
+		<Cover cover={instance.art} />
+	</div>
+	<div class="body">
+		<div class="head">
+			<h2><a class="stretch" href="/i/{instance.id}">{instance.name}</a></h2>
+			<p class="mono">{instance.template_name}</p>
 		</div>
+		<div class="quick"><QuickAction {instance} /></div>
 		<div class="meta">
-			<div class="state"><StateLabel state={instance.state} install={instance.install.status} /></div>
+			<StateLabel state={instance.state} install={instance.install.status} />
 			<div>
 				<span class="sr-only">{t('field.players')}</span>
 				<span class="mono">{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if} <span class="dim">{t('unit.players')}</span></span>
@@ -49,56 +46,51 @@
 <style>
 	.wrap {
 		position: relative;
-		transition: border-color var(--t-card);
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		background: var(--card);
+		border: 2px solid color-mix(in srgb, var(--text) 10%, transparent);
+		border-radius: var(--r-card);
+		overflow: hidden;
+		box-shadow: var(--shadow-card);
+		transition:
+			border-color var(--t-card),
+			transform var(--t-card);
 	}
 	.wrap:hover {
-		border-color: var(--edge-hover);
+		border-color: var(--accent);
+		transform: translateY(-3px);
 	}
 	.wrap:focus-within {
 		border-color: var(--accent);
 	}
-	.tile {
-		position: relative;
-		background: var(--well);
-		border: 1px solid var(--edge);
-		border-radius: var(--r-card);
-		overflow: hidden;
-	}
-	.edge {
-		position: absolute;
-		z-index: 2;
-		inset: 0 auto 0 0;
-		width: 3px;
-		background: var(--state);
-	}
 	.cover {
-		position: relative;
-		aspect-ratio: 16 / 9;
-		border-radius: var(--r-tile);
-		margin: 6px 6px 0 9px;
-		overflow: hidden;
-	}
-	.featured .cover {
 		aspect-ratio: 16 / 8;
 	}
-	.quick {
-		position: absolute;
-		z-index: 3;
-		top: 8px;
-		right: 8px;
+	.featured .cover {
+		aspect-ratio: auto;
+		flex: 1;
+		min-height: 150px;
 	}
-	.head {
-		position: absolute;
-		left: 12px;
-		right: 12px;
-		bottom: 8px;
+	/* Parado: el escenario pierde color; el estado además se dice con texto. */
+	[data-state='stopped'] .cover {
+		filter: saturate(0.45);
+	}
+	.body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 10px 12px;
+		align-items: center;
+		padding: 14px 16px 16px;
 	}
 	h2 {
-		font-size: 16px;
-		line-height: 1.25;
+		font-size: 19px;
+		line-height: 1.15;
+		overflow-wrap: anywhere;
 	}
 	.featured h2 {
-		font-size: 19px;
+		font-size: 24px;
 	}
 	.stretch {
 		color: var(--text);
@@ -118,16 +110,22 @@
 		font-size: 12px;
 		color: var(--muted);
 	}
+	.quick {
+		position: relative;
+		z-index: 2;
+	}
+	.quick :global(.btn) {
+		width: 48px;
+		min-height: 48px;
+		background: var(--accent-fill);
+		color: var(--on-accent);
+	}
 	.meta {
+		grid-column: 1 / -1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 16px;
-		margin: 0;
-		padding: 8px 14px 12px 15px;
+		gap: 6px 14px;
 		font-size: 13px;
-	}
-	.state {
-		margin-right: auto;
 	}
 </style>

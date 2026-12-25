@@ -24,7 +24,7 @@
 		place-items: center;
 		padding: 24px 16px;
 		background:
-			radial-gradient(ellipse 60% 50% at 50% -10%, rgba(76, 107, 255, 0.1), transparent 70%),
+			radial-gradient(ellipse 60% 50% at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
 			var(--canvas);
 		gap: 16px;
 		align-content: center;

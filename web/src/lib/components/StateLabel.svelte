@@ -17,26 +17,29 @@
 </span>
 
 <style>
+	/* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Outcome badge» (etiqueta redondeada del color de su estado). */
 	.st {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
+		padding: 3px 12px 3px 10px;
+		border-radius: var(--r-ctl);
+		background: color-mix(in srgb, var(--state) 18%, transparent);
 		font-size: 13px;
-		color: var(--muted);
+		font-weight: 700;
+		color: var(--text);
 		white-space: nowrap;
 	}
 	.bar {
-		width: 3px;
-		height: 14px;
+		width: 9px;
+		height: 9px;
 		border-radius: 2px;
 		background: var(--state);
 		flex: none;
 	}
-	[data-state='running'] {
-		color: #6fd6a3;
-	}
-	[data-state='crashed'] {
-		color: var(--bad-text);
+	[data-state='stopped'] {
+		background: var(--control);
+		color: var(--muted);
 	}
 	@keyframes breathe {
 		50% {

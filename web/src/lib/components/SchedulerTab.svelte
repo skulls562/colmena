@@ -270,7 +270,7 @@
 		border-bottom: 0;
 	}
 	.r.sel {
-		background: rgba(76, 107, 255, 0.07);
+		background: color-mix(in srgb, var(--accent) 7%, transparent);
 	}
 	.r.dis .nm {
 		color: var(--muted);
@@ -383,7 +383,7 @@
 		font-size: 14px;
 	}
 	.rs[data-s='ok'] {
-		color: #6fd6a3;
+		color: var(--ok-text);
 	}
 	.rs[data-s='failed'] {
 		color: var(--bad-text);

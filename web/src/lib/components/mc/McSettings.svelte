@@ -241,7 +241,7 @@
 		border-bottom: 0;
 	}
 	.prow.chg {
-		background: rgba(76, 107, 255, 0.06);
+		background: color-mix(in srgb, var(--accent) 6%, transparent);
 		box-shadow: inset 2px 0 0 var(--accent);
 	}
 	@media (max-width: 640px) {
@@ -265,7 +265,7 @@
 		justify-self: start;
 		font-size: 11.5px;
 		color: var(--warn-text);
-		border: 1px solid rgba(232, 153, 111, 0.35);
+		border: 1px solid color-mix(in srgb, var(--warn-text) 35%, transparent);
 		border-radius: 4px;
 		padding: 0 6px;
 		margin-top: 2px;
@@ -305,7 +305,7 @@
 		padding: 12px 16px;
 		border: 1px solid var(--edge);
 		border-radius: var(--r-card);
-		background: rgba(15, 18, 26, 0.92);
+		background: color-mix(in srgb, var(--canvas) 92%, transparent);
 		backdrop-filter: blur(10px);
 		box-shadow: var(--shadow-card);
 		z-index: 5;

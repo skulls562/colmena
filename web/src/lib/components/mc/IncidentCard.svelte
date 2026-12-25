@@ -168,7 +168,7 @@
 		gap: 8px;
 		padding: 10px 12px;
 		border-radius: var(--r-ctl);
-		background: rgba(76, 107, 255, 0.07);
+		background: color-mix(in srgb, var(--accent) 7%, transparent);
 	}
 	.aihead {
 		display: flex;

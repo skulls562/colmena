@@ -30,18 +30,18 @@
 		grid-template-columns: minmax(0, 2.2fr) 120px 70px 60px 80px 70px 44px;
 		align-items: center;
 		gap: 12px;
-		padding: 6px 10px 6px 18px;
+		padding: 8px 12px 8px 20px;
 		min-height: 52px;
 		font-size: 13px;
 		transition: background var(--t);
 	}
 	.row:hover {
-		background: #121620;
+		background: var(--control);
 	}
 	.edge {
 		position: absolute;
 		inset: 0 auto 0 0;
-		width: 3px;
+		width: 6px;
 		background: var(--state);
 	}
 	.id {

@@ -317,9 +317,9 @@
 		align-items: center;
 		gap: 12px;
 		padding: 12px 16px;
-		border: 1px solid rgba(245, 179, 46, 0.28);
+		border: 1px solid color-mix(in srgb, var(--ready) 28%, transparent);
 		border-radius: var(--r-card);
-		background: rgba(245, 179, 46, 0.06);
+		background: color-mix(in srgb, var(--ready) 6%, transparent);
 		flex-wrap: wrap;
 	}
 	.wait :global(svg) {

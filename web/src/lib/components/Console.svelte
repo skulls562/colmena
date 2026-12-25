@@ -347,7 +347,7 @@
 	.tog[aria-pressed='true'] {
 		border-color: var(--accent);
 		color: var(--accent-text);
-		background: rgba(76, 107, 255, 0.14);
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
 	}
 	.seg {
 		display: flex;
@@ -368,9 +368,9 @@
 	}
 	/* Seleccionado como el chip de OpenSea 61804dea-d56d-48b8-9e18-e4d14da6bb36: relleno blanco al 8 %, borde al 12 %. */
 	.seg .btn.on {
-		background: rgba(255, 255, 255, 0.08);
+		background: color-mix(in srgb, var(--text) 8%, transparent);
 		color: var(--text);
-		border-color: rgba(255, 255, 255, 0.12);
+		border-color: color-mix(in srgb, var(--text) 12%, transparent);
 	}
 	.n.bad {
 		color: var(--bad-text);
@@ -399,7 +399,7 @@
 	}
 	.note.warn {
 		color: var(--warn-text);
-		background: rgba(232, 153, 111, 0.06);
+		background: color-mix(in srgb, var(--warn-text) 6%, transparent);
 	}
 	.log {
 		position: relative;
@@ -430,7 +430,7 @@
 		transition: background var(--t);
 	}
 	.ln:hover {
-		background: rgba(255, 255, 255, 0.04);
+		background: color-mix(in srgb, var(--text) 4%, transparent);
 	}
 	@media (max-width: 640px) {
 		.ln {
@@ -464,7 +464,7 @@
 		content: ']';
 	}
 	.tx {
-		color: #d6dae6;
+		color: var(--text);
 	}
 	.ln[data-level='debug'] .tx {
 		color: var(--dim);
@@ -477,7 +477,7 @@
 		color: var(--muted);
 	}
 	.ln[data-level='chat'] .tx {
-		color: #fff;
+		color: var(--text);
 	}
 	.ln[data-level='command'] .tx::before {
 		content: '> ';
@@ -490,21 +490,21 @@
 	}
 	.ln[data-level='warn'] {
 		border-left-color: var(--warn-text);
-		background: rgba(232, 153, 111, 0.05);
+		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
 	}
 	.ln[data-level='warn'] .lv {
 		color: var(--warn-text);
 	}
 	.ln[data-level='error'] {
 		border-left-color: var(--bad);
-		background: rgba(226, 71, 86, 0.08);
+		background: color-mix(in srgb, var(--bad) 8%, transparent);
 	}
 	.ln[data-level='error'] .lv,
 	.ln[data-level='error'] .tx {
 		color: var(--bad-text);
 	}
 	mark {
-		background: rgba(76, 107, 255, 0.4);
+		background: color-mix(in srgb, var(--accent) 40%, transparent);
 		color: var(--text);
 		border-radius: 2px;
 		padding: 0 1px;
@@ -538,7 +538,7 @@
 		right: 14px;
 		bottom: 12px;
 		backdrop-filter: blur(16px);
-		background: rgba(18, 22, 31, 0.85);
+		background: color-mix(in srgb, var(--canvas) 85%, transparent);
 		border-color: var(--edge);
 	}
 	.cmd {

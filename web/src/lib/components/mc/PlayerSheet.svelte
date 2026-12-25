@@ -133,7 +133,7 @@
 	}
 	.chip-s[data-bad='true'] {
 		color: var(--bad-text);
-		border-color: rgba(226, 71, 86, 0.5);
+		border-color: color-mix(in srgb, var(--bad) 50%, transparent);
 	}
 	h3 {
 		font-size: 13px;

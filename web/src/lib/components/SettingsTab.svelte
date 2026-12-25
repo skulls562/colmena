@@ -349,7 +349,7 @@
 		align-items: center;
 		gap: 16px;
 		flex-wrap: wrap;
-		border-color: rgba(226, 71, 86, 0.35);
+		border-color: color-mix(in srgb, var(--bad) 35%, transparent);
 	}
 	.danger-zone p {
 		margin-top: 2px;

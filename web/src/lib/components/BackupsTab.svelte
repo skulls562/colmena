@@ -282,7 +282,7 @@
 		color: var(--muted);
 	}
 	.vs[data-v='ok'] {
-		color: #6fd6a3;
+		color: var(--ok-text);
 	}
 	.vs[data-v='failed'] {
 		color: var(--bad-text);

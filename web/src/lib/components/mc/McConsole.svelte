@@ -232,10 +232,10 @@
 		gap: 10px;
 		padding: 1px 14px;
 		border-left: 2px solid transparent;
-		color: #c3c8d8;
+		color: var(--text);
 	}
 	.ln:hover {
-		background: rgba(255, 255, 255, 0.025);
+		background: color-mix(in srgb, var(--text) 2.5%, transparent);
 	}
 	.ts {
 		color: var(--dim);
@@ -248,12 +248,12 @@
 		color: var(--dim);
 	}
 	.ln[data-level='warn'] {
-		border-left-color: rgba(232, 153, 111, 0.55);
-		color: #d9b49c;
+		border-left-color: color-mix(in srgb, var(--warn-text) 55%, transparent);
+		color: var(--warn-text);
 	}
 	.ln[data-level='error'] {
-		border-left-color: rgba(226, 71, 86, 0.6);
-		color: #e8a0a7;
+		border-left-color: color-mix(in srgb, var(--bad) 60%, transparent);
+		color: var(--bad-text);
 	}
 	.ln[data-level='chat'] {
 		color: var(--text);
@@ -284,7 +284,7 @@
 		padding: 0 7px;
 	}
 	mark {
-		background: rgba(76, 107, 255, 0.35);
+		background: color-mix(in srgb, var(--accent) 35%, transparent);
 		color: inherit;
 		border-radius: 2px;
 	}

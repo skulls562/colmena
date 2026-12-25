@@ -470,7 +470,7 @@
 		transition: background var(--t);
 	}
 	.tpl:hover:not(.off) {
-		background: #121620;
+		background: var(--control);
 	}
 	.tpl.off {
 		cursor: not-allowed;
@@ -488,7 +488,7 @@
 		border: 1px solid var(--edge);
 	}
 	.tpl.on {
-		background: #121826;
+		background: var(--tint);
 		box-shadow: inset 3px 0 0 var(--accent);
 	}
 	.tpl.on .mk {
@@ -645,12 +645,12 @@
 	.stages li[data-ready='true'][data-st='done'] {
 		color: var(--ready);
 		box-shadow: inset 3px 0 0 var(--ready);
-		background: rgba(245, 179, 46, 0.06);
+		background: color-mix(in srgb, var(--ready) 6%, transparent);
 	}
 	.stages li[data-ready='true'][data-st='done'] .mk {
 		background: var(--ready);
 		border-color: var(--ready);
-		color: #1a1405;
+		color: var(--canvas);
 	}
 	.step {
 		font-size: 13px;

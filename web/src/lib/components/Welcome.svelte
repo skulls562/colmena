@@ -3,11 +3,11 @@
 	import { formatMb } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { templates } from '#lib/stores.svelte.ts';
-	import Filaments from './Filaments.svelte';
+	import { bloqueSrc } from '#lib/bloques.ts';
 
 	// Bienvenida del panel sin instancias. Composición de Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom, «Instrument-stage
 	// opening»): promesa a la izquierda, acciones compactas, escena de producto en marco doble debajo del texto y los
-	// filamentos de luz en el lado libre de la derecha (solo en pantallas anchas, nunca detrás del texto).
+	// bloques en el lado libre de la derecha (solo en pantallas anchas, nunca detrás del texto).
 	const tpl = $derived(templates.list.find((x) => x.supported));
 	const port = $derived(tpl?.ports[0]);
 </script>
@@ -34,7 +34,9 @@
 		</div>
 	</div>
 
-	<div class="light"><Filaments /></div>
+	<div class="light" aria-hidden="true">
+		{#each ['cesped', 'diamante', 'tronco', 'lava', 'oro'] as const as b (b)}<img class={b} src={bloqueSrc(b)} alt="" width="111" height="128" />{/each}
+	</div>
 </section>
 
 <style>
@@ -54,7 +56,7 @@
 		font-size: clamp(26px, 4vw, 34px);
 		line-height: 1.1;
 		letter-spacing: -0.015em;
-		font-weight: 500;
+		font-weight: 400;
 	}
 	.copy p {
 		font-size: 15px;
@@ -111,6 +113,11 @@
 	.light {
 		display: none;
 	}
+	.light img {
+		width: 111px;
+		height: auto;
+		filter: drop-shadow(0 8px 0 rgb(0 0 0 / 0.2));
+	}
 	@media (min-width: 1024px) {
 		.stage {
 			grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
@@ -122,7 +129,11 @@
 			grid-column: 1;
 		}
 		.light {
-			display: block;
+			display: flex;
+			flex-wrap: wrap;
+			align-content: center;
+			justify-content: center;
+			gap: 12px;
 			position: relative;
 			grid-column: 2;
 			grid-row: 1 / span 2;

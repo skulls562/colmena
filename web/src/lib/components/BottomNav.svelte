@@ -35,7 +35,7 @@
 			bottom: 0;
 			display: flex;
 			padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-			background: rgba(9, 11, 16, 0.96);
+			background: var(--side);
 			border-top: 1px solid var(--rule);
 			backdrop-filter: blur(12px);
 		}
@@ -50,8 +50,8 @@
 		justify-content: center;
 		gap: 2px;
 		color: var(--muted);
-		font-size: 11px;
-		font-weight: 450;
+		font-size: 12px;
+		font-weight: 700;
 		touch-action: manipulation;
 		transition: color var(--t);
 	}
@@ -61,6 +61,9 @@
 	}
 	a[aria-current='page'] {
 		color: var(--text);
+	}
+	a[aria-current='page'] :global(svg) {
+		color: var(--accent-text);
 	}
 	a[aria-current='page']::before {
 		content: '';

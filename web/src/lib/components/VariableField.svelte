@@ -95,7 +95,7 @@
 		transition: transform var(--t), background var(--t);
 	}
 	.check input:checked + .box {
-		background: rgba(76, 107, 255, 0.2);
+		background: color-mix(in srgb, var(--accent) 20%, transparent);
 		border-color: var(--accent);
 	}
 	.check input:checked + .box::after {

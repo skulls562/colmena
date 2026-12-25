@@ -243,7 +243,7 @@
 	.fade {
 		position: absolute;
 		inset: 0;
-		background: linear-gradient(rgba(9, 11, 16, 0.1), var(--canvas) 96%);
+		background: linear-gradient(color-mix(in srgb, var(--canvas) 10%, transparent), var(--canvas) 96%);
 	}
 	.in {
 		position: relative;
@@ -280,7 +280,7 @@
 	}
 	.btn.glass.danger {
 		color: var(--bad-text);
-		border-color: rgba(226, 71, 86, 0.4);
+		border-color: color-mix(in srgb, var(--bad) 40%, transparent);
 	}
 	@media (max-width: 640px) {
 		.actions {

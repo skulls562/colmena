@@ -162,7 +162,7 @@
 		background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--row) - 1px), var(--rule) calc(var(--row) - 1px), var(--rule) var(--row));
 	}
 	.col.today {
-		background-color: rgba(76, 107, 255, 0.04);
+		background-color: color-mix(in srgb, var(--accent) 4%, transparent);
 	}
 	.mark {
 		position: absolute;
@@ -176,7 +176,7 @@
 		border: 0;
 		border-left: 3px solid var(--accent);
 		border-radius: 4px;
-		background: rgba(76, 107, 255, 0.2);
+		background: color-mix(in srgb, var(--accent) 20%, transparent);
 		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 		transition:
 			background var(--t),
@@ -190,7 +190,7 @@
 		z-index: 2;
 	}
 	.mark:hover {
-		background: rgba(76, 107, 255, 0.4);
+		background: color-mix(in srgb, var(--accent) 40%, transparent);
 	}
 	.mark.on {
 		background: var(--accent-fill);
@@ -202,7 +202,7 @@
 		flex: none;
 	}
 	.mark.on .mt {
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.mn {
 		overflow: hidden;

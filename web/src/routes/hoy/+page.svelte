@@ -395,7 +395,7 @@
 		min-height: 76px;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-frame);
-		background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015)), var(--card);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--text) 3.5%, transparent), color-mix(in srgb, var(--text) 1.5%, transparent)), var(--card);
 		overflow: hidden;
 	}
 	.glow {
@@ -455,7 +455,7 @@
 		background: var(--well);
 	}
 	.req.known {
-		border-color: rgba(232, 153, 111, 0.45);
+		border-color: color-mix(in srgb, var(--warn-text) 45%, transparent);
 	}
 	.rwho {
 		display: grid;

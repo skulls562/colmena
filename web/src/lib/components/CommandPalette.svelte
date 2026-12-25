@@ -140,7 +140,7 @@
 		transition: background var(--t);
 	}
 	li.on {
-		background: rgba(255, 255, 255, 0.07);
+		background: color-mix(in srgb, var(--text) 7%, transparent);
 	}
 	/* Sobre el relleno de la fila activa el gris tenue no llega a 4,5:1; se sube un escalón. */
 	li.on .s.dim {
