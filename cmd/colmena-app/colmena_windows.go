@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,8 +68,9 @@ func (s *server) answers() (string, bool) {
 	if err != nil {
 		return at, false
 	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
 	resp.Body.Close()
-	if resp.StatusCode == http.StatusBadRequest {
+	if resp.StatusCode == http.StatusBadRequest && strings.Contains(string(body), "HTTP request to an HTTPS server") {
 		return fmt.Sprintf("https://127.0.0.1:%d", s.port), true
 	}
 	return at, resp.StatusCode == http.StatusOK
@@ -86,16 +89,16 @@ func (s *server) start() error {
 	}
 	cmd := exec.Command(s.exe, args...)
 	cmd.Dir = filepath.Dir(s.exe)
-	// Con su propia consola invisible: sobrevive a esta ventana y por ella se le pide que se apague.
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	// Con su propia consola invisible y grupo de procesos: sobrevive a esta ventana y solo él recibe la señal de cierre.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	return cmd.Process.Release()
 }
 
-// owner es el proceso que escucha donde llega el panel; 0 si no hay. Da error si no es un Colmena de esta cuenta:
-// cualquier otra del equipo puede ocupar antes el puerto e imitar la entrada para quedarse la contraseña.
+// owner es el proceso que escucha donde llega el panel; 0 si no hay. Da error si no es el colmena.exe de esta
+// aplicación en esta cuenta: otro programa podría ocupar el puerto e imitar la entrada para quedarse la contraseña.
 func (s *server) owner() (uint32, error) {
 	pids, err := listeners(uint16(s.port))
 	if err != nil {
@@ -103,7 +106,7 @@ func (s *server) owner() (uint32, error) {
 	}
 	var found uint32
 	for _, pid := range pids {
-		if path, ok := oursIs(pid); !ok {
+		if path, ok := sameProgram(pid, s.exe); !ok {
 			return 0, fmt.Errorf(s.say.foreign, s.port, fmt.Sprintf("%s %d", filepath.Base(path), pid), fmt.Sprintf("http://127.0.0.1:%d", s.port))
 		}
 		found = pid
@@ -111,9 +114,36 @@ func (s *server) owner() (uint32, error) {
 	return found, nil
 }
 
-// oursIs dice la ruta del programa de un proceso y si es un Colmena de esta misma cuenta. De uno ajeno, Windows no da el dueño: sin
-// respuesta, no es de fiar.
-func oursIs(pid uint32) (string, bool) {
+// canonicalPath resuelve enlaces, uniones y nombres cortos 8.3 para comparar rutas de ejecutables.
+func canonicalPath(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	p, err := windows.UTF16PtrFromString(abs)
+	if err != nil {
+		return abs
+	}
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	h, err := windows.CreateFile(p, windows.FILE_READ_ATTRIBUTES, share, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			return real
+		}
+		return abs
+	}
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0)
+	if err != nil || n == 0 || n >= uint32(len(buf)) {
+		return abs
+	}
+	return strings.TrimPrefix(windows.UTF16ToString(buf[:n]), `\\?\`)
+}
+
+// sameProgram dice la ruta del programa de un proceso y si es exactamente wantExe de esta misma cuenta. De uno ajeno,
+// Windows no da el dueño: sin respuesta, no es de fiar.
+func sameProgram(pid uint32, wantExe string) (string, bool) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
 		return "?", false
@@ -138,11 +168,21 @@ func oursIs(pid uint32) (string, bool) {
 	if err != nil {
 		return path, false
 	}
-	low := strings.ToLower(filepath.Base(path))
-	return path, windows.EqualSid(theirs.User.Sid, mine.User.Sid) && strings.HasPrefix(low, "colmena") && strings.HasSuffix(low, ".exe")
+	return path, windows.EqualSid(theirs.User.Sid, mine.User.Sid) && strings.EqualFold(canonicalPath(path), canonicalPath(wantExe))
 }
 
 var tcpTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
+
+var loopbackV4 = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+
+func reachesLoopbackV4(addr []byte) bool {
+	ip, ok := netip.AddrFromSlice(addr)
+	if !ok {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsUnspecified() || ip == loopbackV4
+}
 
 // listeners son los procesos que escuchan en un puerto donde llega 127.0.0.1.
 func listeners(port uint16) ([]uint32, error) {
@@ -161,8 +201,7 @@ func listeners(port uint16) ([]uint32, error) {
 				continue
 			}
 			addr := row[t.addr:][:t.addrLen]
-			everywhere := strings.Trim(string(addr), "\x00") == ""
-			if everywhere || (t.addrLen == 4 && addr[0] == 127) {
+			if reachesLoopbackV4(addr) {
 				out = append(out, binary.LittleEndian.Uint32(row[t.pid:]))
 			}
 		}
@@ -189,7 +228,6 @@ func readTable(family int) ([]byte, error) {
 var (
 	attachConsole = kernel32.NewProc("AttachConsole")
 	freeConsole   = kernel32.NewProc("FreeConsole")
-	setCtrl       = kernel32.NewProc("SetConsoleCtrlHandler")
 )
 
 var errNotStopped = errors.New("sigue apagando")
@@ -197,14 +235,11 @@ var errNotStopped = errors.New("sigue apagando")
 // installed dice si lo que hay en marcha es el colmena.exe de esta aplicación, y no otro que tenga la persona.
 func (s *server) installed() bool {
 	pid, err := s.owner()
-	if err != nil || pid == 0 {
-		return false
-	}
-	path, _ := oursIs(pid)
-	return strings.EqualFold(path, s.exe)
+	return err == nil && pid != 0
 }
 
-// stop pide a Colmena que se apague, como un Ctrl+C: guarda los mundos y apaga los servidores. Nunca lo mata.
+// stop pide a Colmena que se apague, enviando CTRL_BREAK solo a su grupo de procesos: guarda los mundos y apaga los
+// servidores. Nunca lo mata ni manda Ctrl+C al grupo 0.
 func (s *server) stop(ctx context.Context) error {
 	pid, err := s.owner()
 	if err != nil || pid == 0 {
@@ -219,8 +254,7 @@ func (s *server) stop(ctx context.Context) error {
 	if ok, _, err := attachConsole.Call(uintptr(pid)); ok == 0 {
 		return fmt.Errorf("AttachConsole: %w", err)
 	}
-	setCtrl.Call(0, 1) // que no nos cierre a nosotros
-	err = windows.GenerateConsoleCtrlEvent(windows.CTRL_C_EVENT, 0)
+	err = windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, pid)
 	freeConsole.Call()
 	if err != nil {
 		return err

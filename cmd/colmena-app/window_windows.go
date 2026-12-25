@@ -32,23 +32,33 @@ const (
 // ui es la ventana, con su icono junto al reloj. Todo pasa en su hilo; lo lento va aparte y avisa con un mensaje.
 type ui struct {
 	server  *server
+	self    string
 	profile string // lo que guarda WebView2
 	say     texts
 	dark    bool
 
-	window  windows.HWND
-	web     *web
-	icon    uintptr
-	panel   string
-	failure error
-	status  string
-	busy    bool // hay algo lento en marcha
-	hinted  bool
-	redraw  uint32 // el Explorador se reinició: hay que volver a poner el icono
+	window   windows.HWND
+	web      *web
+	icon     uintptr
+	token    uintptr
+	panel    string
+	failure  error
+	status   string
+	busy     bool // hay algo lento en marcha
+	asking   bool // el diálogo de salida está abierto
+	stopping bool // ya se está apagando Colmena
+	wantStop bool // pidieron apagar mientras conectaba
+	hinted   bool
+	redraw   uint32 // el Explorador se reinició: hay que volver a poner el icono
 }
 
 // open crea la ventana y ya la enseña, con «Abriendo…».
 func (u *ui) open(class string) error {
+	tok, err := writeWindowToken(u.profile)
+	if err != nil {
+		return err
+	}
+	u.token = tok
 	instance, _, _ := getModuleHandle.Call(0)
 	const image, shared = 1, 0x8000 // IMAGE_ICON, LR_SHARED
 	big, _, _ := loadImage.Call(instance, iconID, image, 0, 0, shared|0x40)
@@ -97,6 +107,9 @@ func (u *ui) show() {
 	}
 	showWindow.Call(uintptr(u.window), uintptr(how))
 	setForeground.Call(uintptr(u.window))
+	if u.stopping || u.wantStop {
+		return
+	}
 	if u.web != nil {
 		_ = u.web.Show()
 		u.web.focus()
@@ -133,6 +146,11 @@ func (u *ui) connect() {
 // ready pone el panel en la ventana cuando Colmena contesta.
 func (u *ui) ready() {
 	u.busy = false
+	if u.wantStop {
+		u.wantStop = false
+		u.shutdown()
+		return
+	}
 	if u.failure != nil {
 		say(u.window, u.failure.Error(), windows.MB_ICONERROR)
 		u.exit(1)
@@ -174,7 +192,13 @@ func (u *ui) surrender(err error) {
 }
 
 func (u *ui) askQuit() {
-	switch say(u.window, u.say.askStop, windows.MB_YESNOCANCEL|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON2) {
+	if u.asking || u.stopping {
+		return
+	}
+	u.asking = true
+	answer := say(u.window, u.say.askStop, windows.MB_YESNOCANCEL|windows.MB_ICONQUESTION|windows.MB_DEFBUTTON2)
+	u.asking = false
+	switch answer {
 	case answerNo:
 		u.exit(0)
 	case answerYes:
@@ -184,17 +208,26 @@ func (u *ui) askQuit() {
 
 // shutdown apaga Colmena con sus servidores y se cierra al terminar.
 func (u *ui) shutdown() {
-	if u.busy {
+	if u.stopping {
 		return
 	}
-	u.busy = true
 	if u.web != nil {
 		_ = u.web.Hide()
 	}
 	showWindow.Call(uintptr(u.window), swShow)
 	u.write(u.say.stopping)
+	if u.busy {
+		u.wantStop = true
+		return
+	}
+	u.stopping = true
+	u.busy = true
 	go func() {
-		u.failure = u.server.stop(context.Background())
+		if u.server.installed() {
+			u.failure = u.server.stop(context.Background())
+		} else {
+			u.failure = nil
+		}
 		u.post(msgDone)
 	}()
 }
@@ -210,10 +243,20 @@ func (u *ui) done() {
 
 func (u *ui) exit(code int) {
 	u.tray(2, "") // NIM_DELETE
+	_ = os.Remove(filepath.Join(u.profile, tokenFile))
 	if u.web != nil {
 		u.web.close()
 	}
 	os.Exit(code)
+}
+
+func (u *ui) fromPeer(w, l uintptr) bool {
+	pid := uint32(w)
+	if u.token == 0 || l != u.token || pid == 0 || pid == windows.GetCurrentProcessId() {
+		return false
+	}
+	_, ok := sameProgram(pid, u.self)
+	return ok
 }
 
 func (u *ui) post(msg uint32) { postMessage.Call(uintptr(u.window), uintptr(msg), 0, 0) }
@@ -231,9 +274,13 @@ func (u *ui) handle(window windows.HWND, msg uint32, w, l uintptr) uintptr {
 	case msgDone:
 		u.done()
 	case msgShow:
-		u.show()
+		if u.fromPeer(w, l) {
+			u.show()
+		}
 	case msgQuit:
-		u.exit(0)
+		if u.fromPeer(w, l) {
+			u.exit(0)
+		}
 	case msgTray:
 		u.trayEvent(uint32(l) & 0xffff)
 	case wmClose:
@@ -320,6 +367,9 @@ func (u *ui) trayEvent(event uint32) {
 	case wmLeftUp:
 		u.show()
 	case wmRightUp, wmContextMenu:
+		if u.asking || u.stopping {
+			return
+		}
 		menu, _, _ := createMenu.Call()
 		defer destroyMenu.Call(menu)
 		appendMenu.Call(menu, 0, itemOpen, ptr(wide(u.say.open)))

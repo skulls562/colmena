@@ -44,6 +44,7 @@ type Mover struct {
 	i       *Instance
 	from    string
 	to      string
+	opened  bool
 	release func()
 }
 
@@ -137,7 +138,14 @@ func (v *Mover) Close() {
 	half := v.i.cfg.Move.To != ""
 	v.i.mu.Unlock()
 	if half {
-		if err := v.m.finishMove(v.i); err != nil {
+		if !v.opened {
+			v.i.mu.Lock()
+			err := v.i.saveMove(v.i.cfg.Dir, Move{})
+			v.i.mu.Unlock()
+			if err != nil {
+				v.m.log.Warn("limpiar una mudanza no iniciada", "instance", v.i.id, "folder", v.to, "error", err)
+			}
+		} else if err := v.m.finishMove(v.i); err != nil {
 			v.m.log.Warn("quitar una mudanza a medias", "instance", v.i.id, "folder", v.to, "error", err)
 		}
 	}
@@ -162,6 +170,7 @@ func (v *Mover) Run(ctx context.Context, p *task.Progress) error {
 	if _, err := v.m.openPlace(v.to, v.i.id); err != nil {
 		return err
 	}
+	v.opened = true
 	if err := files.Room(v.to, size, files.MinFree); err != nil {
 		return err
 	}
@@ -212,7 +221,20 @@ func (v *Mover) commit() error {
 // finishMoves termina, al arrancar, las mudanzas que cortó un apagón.
 func (m *Manager) finishMoves() {
 	for _, i := range m.all() {
-		if err := m.finishMove(i); err != nil {
+		i.mu.Lock()
+		pending := i.cfg.Move != (Move{})
+		i.mu.Unlock()
+		if !pending {
+			continue
+		}
+		release, err := i.Seize(moving)
+		if err != nil {
+			m.log.Warn("quedan restos de una mudanza", "instance", i.id, "error", err)
+			continue
+		}
+		err = m.finishMove(i)
+		release()
+		if err != nil {
 			m.log.Warn("quedan restos de una mudanza", "instance", i.id, "error", err)
 		}
 	}
@@ -221,7 +243,7 @@ func (m *Manager) finishMoves() {
 // finishMove borra la carpeta que sobra de una mudanza: lo copiado a medias o la de antes.
 func (m *Manager) finishMove(i *Instance) error {
 	i.mu.Lock()
-	mv, dir := i.cfg.Move, i.dir
+	mv, dir, reachErr := i.cfg.Move, i.dir, i.reachable()
 	i.mu.Unlock()
 	if mv == (Move{}) {
 		return nil
@@ -229,6 +251,14 @@ func (m *Manager) finishMove(i *Instance) error {
 	spare := mv.To + mv.Old // solo hay una
 	if overlap(spare, dir) {
 		return errors.New("es la carpeta en uso")
+	}
+	if mv.Old != "" {
+		if reachErr != nil {
+			return reachErr
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || markerOf(dir) != i.id {
+			return errors.New("la carpeta nueva no está completa; se conserva la anterior")
+		}
 	}
 	// Un apagón podría deshacer lo último que se guardó, y entonces la buena sería la que se va a borrar.
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
@@ -272,12 +302,32 @@ func (m *Manager) sweep(dir, id string) error {
 		return bytes.Compare([]byte{last(a)}, []byte{last(b)})
 	})
 	for _, item := range items {
-		if err := insist(func() error { return root.RemoveAll(item.Name()) }); err != nil {
+		if err := insist(func() error {
+			if err := root.RemoveAll(item.Name()); err != nil {
+				makeWritable(root, item.Name())
+				return root.RemoveAll(item.Name())
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
 	root.Close()
 	return insist(func() error { return removeIfThere(dir) })
+}
+
+func makeWritable(root *os.Root, name string) {
+	_ = fs.WalkDir(root.FS(), name, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			_ = root.Chmod(p, dirPerm)
+		} else if d.Type().IsRegular() {
+			_ = root.Chmod(p, 0o640)
+		}
+		return nil
+	})
 }
 
 func last(e os.DirEntry) byte {
@@ -376,7 +426,7 @@ func copyFile(ctx context.Context, src, dst *os.Root, it *item, p *task.Progress
 	if err := dst.Chtimes(it.name, it.info.ModTime(), it.info.ModTime()); err != nil {
 		return err
 	}
-	return dst.Chmod(it.name, it.info.Mode().Perm())
+	return dst.Chmod(it.name, it.info.Mode().Perm()|0o200)
 }
 
 // verifyTree lee lo copiado y comprueba que es igual, que no sobra nada y que nadie tocó el original mientras tanto.

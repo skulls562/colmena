@@ -6,7 +6,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,6 +27,7 @@ import (
 const (
 	setupCodeFile = "codigo-inicial.txt" // app.SetupCodeFile, sin traerse todo Colmena
 	profileDir    = "colmena-app"
+	tokenFile     = "ventana.token"
 	appID         = "Colmena.Panel"
 	defaultPort   = 8420
 	findWait      = 5 * time.Second
@@ -95,20 +98,42 @@ func readOptions(args []string, text texts) (options, error) {
 }
 
 func run(o options, text texts) error {
-	// La ventana lleva el puerto en su nombre: dos Colmenas distintas pueden estar abiertas a la vez.
-	class := fmt.Sprintf("ColmenaApp-%x", sha256.Sum256([]byte(strconv.Itoa(o.server.port))))[:24]
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	self = canonicalPath(self)
+	data := o.server.data
+	if data == "" {
+		cache, err := os.UserCacheDir() // %LOCALAPPDATA%, como Colmena
+		if err != nil {
+			return err
+		}
+		data = filepath.Join(cache, "Colmena")
+	}
+	profile := filepath.Join(data, profileDir)
+	// La ventana y el mutex dependen del usuario, ejecutable, carpeta de datos y puerto.
+	sid := ""
+	if user, err := windows.GetCurrentProcessToken().GetTokenUser(); err == nil {
+		sid = user.User.Sid.String()
+	}
+	key := fmt.Sprintf("%s\x00%s\x00%s\x00%d", sid, strings.ToLower(self), strings.ToLower(canonicalPath(data)), o.server.port)
+	class := fmt.Sprintf("ColmenaApp-%x", sha256.Sum256([]byte(key)))[:27]
 	if o.quit {
-		if window := findOther(class); window != 0 {
-			postMessage.Call(window, msgQuit, 0, 0)
+		if window, _ := findOther(class, self); window != 0 {
+			if tok, ok := readWindowToken(profile); ok {
+				var res uintptr
+				sendMessageTimeout.Call(window, msgQuit, uintptr(windows.GetCurrentProcessId()), tok, 0x0002, 2000, ptr(&res))
+			}
 		}
 		if o.andStop && o.server.installed() {
 			return o.server.stop(context.Background())
 		}
 		return nil
 	}
-	_, err := windows.CreateMutex(nil, false, wide(`Local\`+class)) // lo suelta Windows al terminar
+	_, err = windows.CreateMutex(nil, false, wide(`Local\`+class)) // lo suelta Windows al terminar
 	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-		return wakeOther(class, text)
+		return wakeOther(class, self, profile, text)
 	}
 	if err != nil {
 		return err
@@ -125,15 +150,7 @@ func run(o options, text texts) error {
 		}
 		return nil
 	}
-	data := o.server.data
-	if data == "" {
-		cache, err := os.UserCacheDir() // %LOCALAPPDATA%, como Colmena
-		if err != nil {
-			return err
-		}
-		data = filepath.Join(cache, "Colmena")
-	}
-	u := &ui{server: &o.server, profile: filepath.Join(data, profileDir), say: text, dark: prefersDark(), status: text.opening}
+	u := &ui{server: &o.server, self: self, profile: profile, say: text, dark: prefersDark(), status: text.opening}
 	if err := u.open(class); err != nil {
 		return err
 	}
@@ -141,20 +158,58 @@ func run(o options, text texts) error {
 	return nil
 }
 
-func findOther(class string) uintptr {
-	window, _, _ := findWindow.Call(ptr(wide(class)), 0)
-	return window
+func findOther(class, self string) (uintptr, uint32) {
+	for prev := uintptr(0); ; {
+		window, _, _ := findWindowEx.Call(0, prev, ptr(wide(class)), 0)
+		if window == 0 {
+			return 0, 0
+		}
+		var pid uint32
+		getWindowPID.Call(window, ptr(&pid))
+		if pid != 0 && pid != windows.GetCurrentProcessId() {
+			if _, ok := sameProgram(pid, self); ok {
+				return window, pid
+			}
+		}
+		prev = window
+	}
 }
 
-// wakeOther enseña la ventana que ya está abierta.
-func wakeOther(class string, text texts) error {
+// wakeOther enseña la ventana que ya está abierta, solo si pertenece a este mismo programa y cuenta.
+func wakeOther(class, self, profile string, text texts) error {
 	for deadline := time.Now().Add(findWait); time.Now().Before(deadline); time.Sleep(pollEvery) {
-		if window := findOther(class); window != 0 {
-			const anyProcess = 0xffffffff
-			allowForeground.Call(anyProcess)
-			postMessage.Call(window, msgShow, 0, 0)
+		if window, pid := findOther(class, self); window != 0 {
+			allowForeground.Call(uintptr(pid))
+			if tok, ok := readWindowToken(profile); ok {
+				var res uintptr
+				sendMessageTimeout.Call(window, msgShow, uintptr(windows.GetCurrentProcessId()), tok, 0x0002, 2000, ptr(&res))
+			}
 			return nil
 		}
 	}
 	return errors.New(strings.TrimSpace(text.alreadyOpen))
+}
+
+func writeWindowToken(profile string) (uintptr, error) {
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		return 0, err
+	}
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return 0, err
+	}
+	tok := uintptr(binary.LittleEndian.Uint64(b[:]))
+	if tok == 0 {
+		tok = 1
+	}
+	return tok, os.WriteFile(filepath.Join(profile, tokenFile), []byte(strconv.FormatUint(uint64(tok), 16)), 0o600)
+}
+
+func readWindowToken(profile string) (uintptr, bool) {
+	data, err := os.ReadFile(filepath.Join(profile, tokenFile))
+	if err != nil {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(strings.TrimSpace(string(data)), 16, 64)
+	return uintptr(v), err == nil && v != 0
 }

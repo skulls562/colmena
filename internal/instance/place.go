@@ -184,9 +184,24 @@ func (m *Manager) newPlace(ctx context.Context, asked, id, name string) (string,
 	if info, err := os.Stat(m.servers); err != nil || !info.IsDir() {
 		return "", conflict("no se encuentra la carpeta de los servidores (%s); conecta su disco o elige otra en Administración", m.servers)
 	}
+	base, err := m.opts.Places.Check(m.servers)
+	if err != nil {
+		return "", err
+	}
+	if base != m.servers {
+		return "", conflict("la carpeta de los servidores (%s) cambió o es un enlace; elige otra en Administración", m.servers)
+	}
 	slug := unsafeName.ReplaceAllString(strings.ToLower(name), "-")
 	slug = strings.Trim(slug[:min(len(slug), maxSlug)], "-")
-	return filepath.Join(m.servers, strings.TrimLeft(slug+"-"+id, "-")), nil
+	dir := filepath.Join(base, strings.TrimLeft(slug+"-"+id, "-"))
+	checked, err := m.opts.Places.Check(dir)
+	if err != nil {
+		return "", err
+	}
+	if checked != dir {
+		return "", invalid("dir", "esa carpeta cambió o apunta a otro sitio")
+	}
+	return checked, nil
 }
 
 // settle da carpeta a una instancia nueva y la guarda. Llamar con mu.
@@ -222,6 +237,14 @@ func (m *Manager) openPlace(dir, id string) (undo func() error, err error) {
 			return nil, fmt.Errorf("crear la carpeta de la instancia: %w", err)
 		}
 	} else {
+		if m.opts.Places == nil {
+			return nil, conflict("en este sistema los servidores van en la carpeta de datos")
+		}
+		if checked, err := m.opts.Places.Check(dir); err != nil {
+			return nil, err
+		} else if checked != dir {
+			return nil, invalid("dir", "esa carpeta cambió o apunta a otro sitio")
+		}
 		if err := m.prepare(dir); err != nil {
 			return nil, err
 		}
@@ -289,6 +312,9 @@ func (m *Manager) trashFor(i *Instance) (string, error) {
 	}
 	if m.opts.Places == nil {
 		return "", errors.New("carpeta elegida en otro sistema")
+	}
+	if checked, err := m.opts.Places.Check(i.dir); err != nil || checked != i.dir {
+		return "", errors.New("la carpeta del servidor cambió o apunta a otro sitio")
 	}
 	bin := filepath.Join(filepath.Dir(i.dir), trashName)
 	return bin, m.opts.Places.Prepare(bin)

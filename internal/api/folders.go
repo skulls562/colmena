@@ -135,7 +135,7 @@ func (s *Server) openFolder(w http.ResponseWriter, r *http.Request) error {
 
 // sameDesk indica que quien pide está en este equipo: por aquí y sin un proxy en medio, que también llega desde aquí.
 func sameDesk(r *http.Request) bool {
-	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login"} {
+	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "Via", "Tailscale-User-Login"} {
 		if r.Header.Get(h) != "" {
 			return false
 		}

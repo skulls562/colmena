@@ -169,17 +169,47 @@ func checkSystem(dir string) error {
 }
 
 func (places) Prepare(dir string) error {
-	_, err := os.Stat(dir)
+	dir, err := local(dir)
+	if err != nil {
+		return err
+	}
+	if err := noReparse(dir); err != nil {
+		return err
+	}
+	_, err = os.Lstat(dir)
 	fresh := errors.Is(err, os.ErrNotExist)
 	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
 		return errors.New("no se puede crear: revisa que puedas escribir ahí")
 	}
 	// Quien llama ya comprobó que está vacía o que lo de dentro es de Colmena.
-	err = closeDir(dir, func(string) error { return nil })
+	err = closeDirNoFollow(dir)
 	if err != nil && fresh {
 		err = errors.Join(err, os.Remove(dir))
 	}
 	return err
+}
+
+func noReparse(dir string) error {
+	for at := dir; ; at = filepath.Dir(at) {
+		ptr, err := windows.UTF16PtrFromString(at)
+		if err != nil {
+			return err
+		}
+		attrs, err := windows.GetFileAttributes(ptr)
+		if err == nil {
+			if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+				return errors.New("es un enlace y no se puede usar")
+			}
+			if attrs&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+				return errors.New("no es una carpeta")
+			}
+		} else if !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+			return errors.New("no se puede comprobar la carpeta")
+		}
+		if filepath.Dir(at) == at {
+			return nil
+		}
+	}
 }
 
 // Browse enseña las carpetas de una ruta; vacía, los discos fijos.

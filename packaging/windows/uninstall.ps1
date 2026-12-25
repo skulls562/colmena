@@ -10,7 +10,9 @@ param(
     [switch]$BorrarDatos,
     [string]$Datos = (Join-Path $env:LOCALAPPDATA 'Colmena'),
     # No preguntar al borrar los datos.
-    [switch]$Si
+    [switch]$Si,
+    # Puerto del panel (0 lo deduce del acceso directo o usa 8420).
+    [ValidateRange(0, 65535)][int]$Puerto = 0
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Destino -or -not (Test-Path -LiteralPath (Join-Path $Destino 'colmena.exe'))) {
@@ -21,7 +23,21 @@ $exe = Join-Path $Destino 'colmena.exe'
 
 # Cierra la ventana y apaga este Colmena guardando los mundos.
 $app = Join-Path $Destino 'colmena-app.exe'
-if (Test-Path -LiteralPath $app) { Start-Process -FilePath $app -ArgumentList '--quit', '--stop' -Wait }
+if ($Puerto -eq 0) {
+    $Puerto = 8420
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($menu in [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms')) {
+        $atajo = Join-Path $menu 'Colmena.lnk'
+        if (Test-Path -LiteralPath $atajo) {
+            $lnk = $shell.CreateShortcut($atajo)
+            if ($lnk.TargetPath -eq $app -and $lnk.Arguments -match '(?:--listen\s+\S*:|--port\s+)(\d+)') {
+                $Puerto = [int]$Matches[1]
+                break
+            }
+        }
+    }
+}
+if (Test-Path -LiteralPath $app) { Start-Process -FilePath $app -ArgumentList '--quit', '--stop', '--port', $Puerto -Wait }
 $enMarcha = Get-Process -Name colmena -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
 if ($enMarcha) { throw 'Colmena está en marcha. Para sus servidores desde el panel y ciérrala antes de desinstalar.' }
 

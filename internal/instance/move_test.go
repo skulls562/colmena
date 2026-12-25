@@ -236,6 +236,98 @@ func TestMoveSurvivesAPowerCut(t *testing.T) {
 	gone(t, to)
 }
 
+// TestFinishMoveKeepsOldWhenDestinationIsMissing comprueba que un fallo o desconexión del destino nunca destruye el original.
+func TestFinishMoveKeepsOldWhenDestinationIsMissing(t *testing.T) {
+	f, disk := placed(t)
+	id := f.create(Input{})
+	from, to := f.view(id).Dir, filepath.Join(disk, "Mundo")
+	put(t, "mundo", from, "world", "level.dat")
+	if _, err := f.openPlace(to, id); err != nil {
+		t.Fatal(err)
+	}
+	put(t, "mundo", to, "world", "level.dat")
+	i, _ := f.Get(id)
+	i.mu.Lock()
+	if err := i.saveMove(to, Move{Old: from}); err != nil {
+		i.mu.Unlock()
+		t.Fatal(err)
+	}
+	i.dir = to
+	i.mu.Unlock()
+
+	// Destino ausente (disco desconectado tras apagón): no se borra el original ni se limpia Move.Old.
+	away := to + "-fuera"
+	if err := os.Rename(to, away); err != nil {
+		t.Fatal(err)
+	}
+	f.finishMoves()
+	if read(t, from, "world", "level.dat") != "mundo" || f.config(id).Move.Old != from {
+		t.Fatalf("se tocó el original sin destino: %+v", f.config(id).Move)
+	}
+
+	// Destino vacío sin marca de la instancia: tampoco se borra el original.
+	if err := os.Mkdir(to, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	f.finishMoves()
+	if read(t, from, "world", "level.dat") != "mundo" || f.config(id).Move.Old != from {
+		t.Fatalf("se tocó el original con destino incompleto: %+v", f.config(id).Move)
+	}
+
+	// Al volver el destino completo, la limpieza termina y borra el anterior.
+	if err := os.Remove(to); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, to); err != nil {
+		t.Fatal(err)
+	}
+	f.finishMoves()
+	gone(t, from)
+	if read(t, to, "world", "level.dat") != "mundo" || f.config(id).Move != (Move{}) {
+		t.Fatalf("no terminó al volver el destino: %+v", f.config(id).Move)
+	}
+}
+
+func TestMoveCloseBeforeOpenDoesNotTrapOrDelete(t *testing.T) {
+	f, disk := placed(t)
+	id := f.create(Input{})
+
+	// Carpeta vacía existente si falla antes de Run: no se borra ni deja Move.To colgado.
+	empty := filepath.Join(disk, "Vacia")
+	if err := os.Mkdir(empty, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.PlanMove(ctx, id, empty)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Close()
+	if _, err := os.Stat(empty); err != nil {
+		t.Errorf("se borró la carpeta vacía existente: %v", err)
+	}
+	if mv := f.config(id).Move; mv != (Move{}) {
+		t.Errorf("quedó Move colgado: %+v", mv)
+	}
+
+	// Si aparece un archivo ajeno en destino antes de openPlace, no se toca y Move.To se limpia.
+	taken := filepath.Join(disk, "Ocupada")
+	v, err = f.PlanMove(ctx, id, taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, "ajeno", taken, "nota.txt")
+	if err := v.Run(ctx, nil); err == nil {
+		t.Fatal("debió fallar porque la carpeta ya no está vacía")
+	}
+	v.Close()
+	if read(t, taken, "nota.txt") != "ajeno" {
+		t.Error("se borró un archivo ajeno")
+	}
+	if mv := f.config(id).Move; mv != (Move{}) {
+		t.Errorf("Move.To quedó bloqueado: %+v", mv)
+	}
+}
+
 func TestChosenFolders(t *testing.T) {
 	f, disk := placed(t)
 	servers := filepath.Join(disk, "Servidores")

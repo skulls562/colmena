@@ -124,6 +124,10 @@ func finalPath(name string) (string, error) {
 		return "", err
 	}
 	defer windows.CloseHandle(h)
+	return handleFinalPath(h)
+}
+
+func handleFinalPath(h windows.Handle) (string, error) {
 	buf := make([]uint16, longPathLimit)
 	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0)
 	if err != nil {
@@ -132,7 +136,88 @@ func finalPath(name string) (string, error) {
 	if n >= uint32(len(buf)) {
 		return "", windows.ERROR_FILENAME_EXCED_RANGE
 	}
-	return windows.UTF16ToString(buf), nil
+	return windows.UTF16ToString(buf[:n]), nil
+}
+
+func longPath(name string) (string, error) {
+	ptr, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return "", err
+	}
+	buf := make([]uint16, longPathLimit)
+	n, err := windows.GetLongPathName(ptr, &buf[0], uint32(len(buf)))
+	if err != nil {
+		return "", err
+	}
+	if n >= uint32(len(buf)) {
+		return "", windows.ERROR_FILENAME_EXCED_RANGE
+	}
+	return windows.UTF16ToString(buf[:n]), nil
+}
+
+// closeDirNoFollow cierra una carpeta sin seguir uniones ni enlaces simbólicos y aplicando los
+// permisos sobre el propio descriptor abierto.
+func closeDirNoFollow(dir string) error {
+	ptr, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	const access = windows.READ_CONTROL | windows.WRITE_DAC | windows.FILE_READ_ATTRIBUTES
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	const flags = windows.FILE_FLAG_BACKUP_SEMANTICS | windows.FILE_FLAG_OPEN_REPARSE_POINT
+	h, err := windows.CreateFile(ptr, access, share, nil, windows.OPEN_EXISTING, flags, 0)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(h)
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return err
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return errors.New("es un enlace y no se puede usar")
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		return errors.New("no es una carpeta")
+	}
+	final, err := handleFinalPath(h)
+	if err != nil {
+		return err
+	}
+	if err := permanentVolume(final); err != nil {
+		return err
+	}
+	long, err := longPath(dir)
+	if err != nil || !strings.EqualFold(strings.TrimPrefix(final, `\\?\`), long) {
+		return errors.New("la carpeta apunta a otro sitio")
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return fmt.Errorf("averiguar la cuenta actual: %w", err)
+	}
+	me := user.User.Sid.String()
+	now, err := readPermissionsHandle(h)
+	if err != nil {
+		return err
+	}
+	if err := now.mine(me); err != nil {
+		return err
+	}
+	acl, err := privateACL(me, inheritable)
+	if err != nil {
+		return err
+	}
+	if now.exactly(me, inheritable) {
+		return nil
+	}
+	if err := setACLHandle(h, acl, true); err != nil {
+		return fmt.Errorf("cambiar los permisos: %w", err)
+	}
+	if err := tryDir(final); err != nil {
+		return errors.Join(fmt.Errorf("con los permisos nuevos no se podía trabajar y se dejaron los de antes: %w", err),
+			setACLHandle(h, now.acl, now.protected))
+	}
+	return nil
 }
 
 // permanentVolume rechaza los discos donde una lista de permisos no se guarda o podría dejar fuera
@@ -167,6 +252,18 @@ func readPermissions(path string) (permissions, error) {
 	if err != nil {
 		return permissions{}, fmt.Errorf("leer los permisos: %w", err)
 	}
+	return parsePermissions(sd)
+}
+
+func readPermissionsHandle(h windows.Handle) (permissions, error) {
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return permissions{}, fmt.Errorf("leer los permisos: %w", err)
+	}
+	return parsePermissions(sd)
+}
+
+func parsePermissions(sd *windows.SECURITY_DESCRIPTOR) (permissions, error) {
 	owner, _, err := sd.Owner()
 	if err != nil {
 		return permissions{}, fmt.Errorf("leer el propietario: %w", err)
@@ -306,6 +403,14 @@ func setACL(path string, acl *windows.ACL, protected bool) error {
 		info = windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION
 	}
 	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, info, nil, nil, acl, nil)
+}
+
+func setACLHandle(h windows.Handle, acl *windows.ACL, protected bool) error {
+	var info windows.SECURITY_INFORMATION = windows.DACL_SECURITY_INFORMATION | windows.UNPROTECTED_DACL_SECURITY_INFORMATION
+	if protected {
+		info = windows.DACL_SECURITY_INFORMATION | windows.PROTECTED_DACL_SECURITY_INFORMATION
+	}
+	return windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT, info, nil, nil, acl, nil)
 }
 
 // tryDir crea, lee y borra un archivo dentro de la carpeta.

@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,5 +60,31 @@ func TestPlacesPrepareClosesTheFolder(t *testing.T) {
 	}
 	if _, err := (places{}).Browse(`\\servidor\x`); err == nil {
 		t.Error("una ruta de red no se toca")
+	}
+}
+
+func TestPlacesPrepareRejectsJunctions(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "ajeno")
+	if err := os.MkdirAll(target, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	openToEveryone(t, target)
+	before := sddl(t, target)
+	link := filepath.Join(base, ".colmena-papelera")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := (places{}).Prepare(link); err == nil {
+		t.Error("Prepare aceptó una junction")
+	}
+	if err := (places{}).Prepare(filepath.Join(link, "sub")); err == nil {
+		t.Error("Prepare aceptó una carpeta bajo una junction")
+	}
+	if got := sddl(t, target); got != before {
+		t.Errorf("se cambiaron las ACLs del destino de la junction: %s -> %s", before, got)
+	}
+	if _, err := os.Stat(filepath.Join(target, "sub")); err == nil {
+		t.Error("se creó una subcarpeta en el destino de la junction")
 	}
 }

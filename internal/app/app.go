@@ -210,7 +210,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp", cmp.Or(cfg.Listen, DefaultListen))
+	listener, err := listenTCP(ctx, cmp.Or(cfg.Listen, DefaultListen))
 	if err != nil {
 		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
 	}
@@ -296,11 +296,11 @@ func Run(ctx context.Context, cfg Config) error {
 	// Antes de aceptar peticiones y de encender nada: termina o deshace lo que un apagón dejó a medias.
 	jobs.backups.Recover(ctx)
 	resume := handler.Recover(ctx)
+	watcher.Start(live)
+	manager.Boot()
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	go clean(live, c.store, cfg.Log)
-	watcher.Start(live)
-	manager.Boot()
 	if resume != nil {
 		resume()
 	}
