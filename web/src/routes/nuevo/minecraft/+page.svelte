@@ -420,6 +420,17 @@
 	const planNames = $derived(plan ? plan.draft.items.filter((i) => plan!.picked.includes(i.id)).map((i) => i.name) : []);
 </script>
 
+{#snippet verdict()}
+	{@const f = preview?.fit}
+	{#if f}
+		{@const size = (mb: number) => (mb > 0 ? formatMb(mb) : '?')}
+		<div class="note fit" class:warn={f.verdict === 'tight'} class:bad={f.verdict === 'no'} role="status">
+			<strong>{t(`mc.fit.${f.verdict}` as MessageKey)}</strong>
+			<p>{t(`mc.fit.why.${f.why || 'ok'}` as MessageKey, { need: size(f.need_ram_mb), total: size(f.total_ram_mb), free: size(f.free_ram_mb), disk: size(f.need_disk_mb), diskFree: size(f.free_disk_mb) })}</p>
+		</div>
+	{/if}
+{/snippet}
+
 <svelte:head><title>{t('mc.cr.title')} · Colmena</title></svelte:head>
 
 <div class="page">
@@ -575,6 +586,7 @@
 					{/if}
 				{:else if step === 'resources'}
 					<h2>{t('mc.cr.resTitle')}</h2>
+					{#if d.kind === 'modpack'}{@render verdict()}{/if}
 					<form class="form" onsubmit={(ev) => { ev.preventDefault(); next(); }} novalidate>
 						<div class="field">
 							<label for="c-name">{t('settings.name')}</label>
@@ -663,6 +675,7 @@
 					{#if plan && planNames.length}<p class="note" role="status">{t('mc.plan.willInstall', { list: planNames.join(', ') })}</p>{/if}
 					{#if d.kind === 'modpack' && preview}
 						<div class="packinfo">
+							{@render verdict()}
 							{#if packMods.length}
 								<div>
 									<p class="packhead">{t('mc.pk.toInstall', { n: serverMods })}{#if preview.server_pack}{' '}{t('mc.pk.serverPack')}{/if}</p>
@@ -978,6 +991,9 @@
 	}
 	.vid {
 		min-width: 90px;
+	}
+	.fit p {
+		margin: 4px 0 0;
 	}
 	.packinfo {
 		display: grid;

@@ -10,6 +10,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **¿Correrá este modpack?** Antes de instalarlo, Colmena dice si correrá bien, justo o no en tu equipo y por qué, comparando la memoria que se le estima (según sus mods) y el disco que pide con lo que hay libre.
 - **Jugar fuera de casa.** La guía de «Red y túnel» explica cómo compartir el equipo por Tailscale (y detecta su dirección) y cómo usar Playit.gg (y guardar la dirección que dé). El *Resumen* enseña junto a la de casa las direcciones que sirven desde fuera, listas para copiar, y la ficha de *Invitar* usa la del túnel, la de Playit o la de Tailscale cuando las hay. Colmena no crea cuentas ni instala nada. **Sin probar aún con un Tailscale ni un Playit reales.**
 - **Añadir a alguien en un solo sitio.** En *Jugadores*, un nombre de Minecraft y su rol (jugador u operador) van a la lista blanca de una vez, con enlace a los usuarios del panel.
 

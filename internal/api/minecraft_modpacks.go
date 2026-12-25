@@ -108,6 +108,8 @@ type packView struct {
 	RecommendedRAM int `json:"recommended_ram_mb"`
 	// Confirm es el sello del pack: devolverlo al instalar comprueba que es el mismo que se vio.
 	Confirm string `json:"confirm"`
+	// Fit dice si el pack correrá bien, justo o no en este equipo.
+	Fit packFit `json:"fit"`
 }
 
 func viewPack(p modpack.Preview) packView {
@@ -117,7 +119,7 @@ func viewPack(p modpack.Preview) packView {
 	}
 	return packView{
 		p.Token, p.Format, p.Name, p.Version, p.Software, p.MCVersion, p.Loader, p.Files, p.Size, p.ClientOnly, p.Scripts, p.Ignored, p.Manual, p.Warnings, mods, p.ServerPack,
-		java.Suggest(true, isolate.TotalRAMMB()), p.Seal,
+		java.Suggest(true, isolate.TotalRAMMB()), p.Seal, packFit{},
 	}
 }
 
@@ -138,7 +140,7 @@ func (s *Server) previewModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusOK, viewPack(p))
+	s.writeJSON(w, http.StatusOK, s.packView(p))
 	return nil
 }
 
@@ -156,7 +158,7 @@ func (s *Server) uploadModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusCreated, viewPack(out))
+	s.writeJSON(w, http.StatusCreated, s.packView(out))
 	return nil
 }
 

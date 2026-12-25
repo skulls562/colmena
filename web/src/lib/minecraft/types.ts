@@ -267,6 +267,8 @@ export interface ModpackPreview {
 	/** Se usa el paquete para servidores que publica su autor. */
 	server_pack?: boolean;
 	recommended_ram_mb: number;
+	/** Cómo correrá en este equipo: bien, justo o no, y qué manda (ram, ram_free, disk). Los 0 son «no se sabe». */
+	fit?: { verdict: 'ok' | 'tight' | 'no'; why?: string; need_ram_mb: number; total_ram_mb: number; free_ram_mb: number; need_disk_mb: number; free_disk_mb: number };
 	ignored: string[];
 	warnings: string[];
 	/** Archivos que su autor no deja descargar a un programa. */
