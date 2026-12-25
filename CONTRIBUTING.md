@@ -104,4 +104,4 @@ de lo que descarga, y no incluyas binarios.
 1. Mueve lo de «Sin publicar» del CHANGELOG a `## [X.Y.Z] - AAAA-MM-DD`.
 2. Crea y sube la etiqueta: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 3. El flujo `release.yml` prueba, compila, genera `SHA256SUMS` y crea una release **en borrador**. Descarga los archivos,
-   compruébalos (`sha256sum -c SHA256SUMS`), prueba el instalador y solo entonces pulsa *Publish release*.
+   compruébalos (`sha256sum -c SHA256SUMS`), mira que esté la firma `SHA256SUMS.minisig2` ([docs/FIRMA.md](docs/FIRMA.md)), prueba el instalador y solo entonces pulsa *Publish release*.
