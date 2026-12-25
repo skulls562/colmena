@@ -219,6 +219,11 @@ Cosas que tienes que saber antes:
 6. Hay límite de intentos de acceso (5 fallos por usuario y dirección cada 15 minutos) y todo queda en el registro de
    auditoría, pero eso no sustituye lo anterior.
 
+## Usarlo desde el móvil como una app
+
+Con HTTPS (por ejemplo `tailscale serve`) puedes añadir Colmena a la pantalla de inicio del iPhone o de Android y usar la vista
+**Hoy**: [Instalar en el iPhone](INSTALAR-IPHONE.md).
+
 ## Detrás de un proxy con HTTPS
 
 Para publicarlo con un nombre y certificado (Caddy, nginx...): deja Colmena escuchando solo en local, y dile cuál es su
