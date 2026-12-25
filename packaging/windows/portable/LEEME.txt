@@ -3,8 +3,9 @@ Colmena (versión portable para Windows)
 
 No necesita instalación ni permisos de administrador.
 
-1. Descomprime esta carpeta donde quieras (mejor fuera de "Descargas" y sin ponerla en
-   Archivos de programa, para que Colmena pueda escribir en ella).
+1. Descomprime esta carpeta dentro de tu carpeta de usuario (por ejemplo, en Documentos). No la
+   pongas en Archivos de programa, porque Colmena tiene que poder escribir en ella, ni en C:\ o D:\
+   si compartes el PC: las otras cuentas podrían cambiar el programa.
 2. Haz doble clic en "Abrir-Colmena.cmd". Arranca Colmena en segundo plano y abre
    http://127.0.0.1:8420 en tu navegador.
 3. La primera vez, crea el administrador (te pide el código de configuración inicial que Colmena guarda en codigo-inicial.txt, dentro de la carpeta datos).

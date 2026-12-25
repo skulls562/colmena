@@ -79,11 +79,16 @@ administrador). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCAL
 
 ### Versión portable (Windows)
 
-1. Descarga `colmena-<versión>-windows-amd64-portable.zip` y descomprímelo donde quieras (no en *Archivos de programa*:
-   Colmena necesita escribir al lado).
+1. Descarga `colmena-<versión>-windows-amd64-portable.zip` y descomprímelo **dentro de tu carpeta de usuario** (por ejemplo
+   `Documentos\Colmena`). No en *Archivos de programa*: Colmena necesita escribir al lado.
 2. Doble clic en **`Abrir-Colmena.cmd`**. Arranca Colmena oculta y abre el navegador.
 3. Tus datos quedan en la carpeta `datos\` de al lado de `colmena.exe`. Para mudarte de PC, cierra Colmena y copia la carpeta
    entera.
+
+**¿Y en `C:\Colmena` o en `D:\`?** Funciona, pero en la raíz de un disco Windows deja que las demás cuentas del PC cambien
+lo que hay. Colmena cierra la carpeta `datos\` a las otras cuentas, pero **no** `colmena.exe`: si compartes el PC, no la pongas
+ahí. En un pendrive (FAT32 o exFAT) o una unidad de red no se puede cerrar nada y Colmena lo avisa. Más en
+[SEGURIDAD.md](SEGURIDAD.md#la-carpeta-de-datos).
 
 Para cerrarla, para tus servidores desde el panel y termina el proceso `colmena` en el Administrador de tareas. Ojo: si
 la cierras a la fuerza con servidores encendidos, Windows los cierra de golpe (sin guardar el mundo).
@@ -184,7 +189,9 @@ carpeta de datos ya es dueño de Colmena.
 | Linux con el servicio | `/var/lib/colmena` |
 | Linux a mano | `$XDG_DATA_HOME/colmena` o `~/.local/share/colmena` |
 
-Se cambia con `--data <carpeta>`. Dentro hay: `codigo-inicial.txt` (solo mientras no hay usuarios), `colmena.db` (cuentas, instancias y registro de auditoría), `session.key`
+Lo mejor es dejar la de por defecto. Se cambia con `--data <carpeta>`: usa una **solo para Colmena**, nunca la raíz de un disco ni
+una carpeta con otras cosas, porque Colmena la cierra a las demás cuentas del equipo y con otras cosas dentro no lo hace
+([detalles](SEGURIDAD.md#la-carpeta-de-datos)). Dentro hay: `codigo-inicial.txt` (solo mientras no hay usuarios), `colmena.db` (cuentas, instancias y registro de auditoría), `session.key`
 (clave que firma las sesiones; es secreta), `instances/` (una carpeta por servidor), `trash/` (instancias borradas, por si
 te arrepientes) y `templates/` (tus propias plantillas, ver [PLANTILLAS.md](PLANTILLAS.md)).
 **Haz copia de toda la carpeta** con Colmena parada para llevarte todo a otro equipo.
@@ -313,4 +320,6 @@ ese sistema. Se comprueba que compilan y pasan `go vet`, pero aún no se han pro
 | `bad_origin` (403) | La petición viene de otro sitio o el proxy no conserva `Host`/`Origin`. Revisa el proxy. |
 | La consola en vivo no conecta detrás de un proxy | Falta permitir WebSocket (`Upgrade`/`Connection`) en el proxy. |
 | «sin cgroups v2, los límites de RAM y CPU no se aplican» | Tu sistema no delega cgroups a Colmena. El servicio systemd incluido sí los delega (`Delegate=yes`); si lo lanzas a mano, Colmena funciona sin esos límites. |
+| «La carpeta de datos no se pudo proteger» | Otras cuentas del PC pueden entrar en ella. El registro dice el motivo: mueve la carpeta a un disco NTFS dentro de tu usuario, o usa una solo para Colmena. Si nadie más usa el PC, puedes seguir igual. |
+| `Access is denied` o «Acceso denegado» en Windows con una carpeta que antes funcionaba | La carpeta es de otra cuenta: reinstalaste Windows, conectaste el disco a otro PC o abriste Colmena una vez con otro usuario. Tus datos siguen ahí. Con Colmena cerrada, en una consola de administrador: `icacls "C:\ruta\datos" /setowner TU_USUARIO /T /C` y luego `icacls "C:\ruta\datos" /reset /T /C`. Al abrir Colmena, la vuelve a cerrar para ti. |
 | SmartScreen avisa en Windows | El instalador/ejecutable aún no está firmado. Comprueba su huella en `SHA256SUMS`. |

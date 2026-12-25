@@ -67,7 +67,7 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 ## Flujos principales
 
 **Primer arranque.** Sin usuarios, Colmena crea un código de configuración, lo imprime en la consola y lo guarda en
-`codigo-inicial.txt` en la carpeta de datos (solo lo lee su dueño; se borra al crear el primer administrador).
+`codigo-inicial.txt` en la carpeta de datos, que al abrir se cierra a las demás cuentas del equipo (`internal/app/protect*.go`; se borra al crear el primer administrador).
 `POST /api/setup` exige ese `setup_code`, con límite de intentos; `colmena init` crea el administrador sin pasar por la
 web. Así, abrir la web por un proxy no deja a un desconocido quedarse con Colmena.
 

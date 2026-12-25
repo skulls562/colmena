@@ -196,6 +196,9 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
 {"id": "u7k2m9x4qa", "username": "admin", "role": "admin", "created_at": "2026-12-23T20:00:00Z",
  "totp": {"enabled": true, "required": false, "recovery_codes_left": 10}}
 ```
+En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), un administrador recibe además `warning` si
+Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo: un texto listo para mostrar. Sin problemas, no está.
+
 `POST /api/users` recibe `{username, password, role, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
 `{role?, password?, admin_password?, admin_code?}` (cierra las sesiones de ese usuario). La contraseña propia se cambia en
 `/api/me/password`, que pide la actual (`409` si no). No se puede borrar ni degradar al último administrador (`409`).

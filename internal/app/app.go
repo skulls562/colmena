@@ -89,9 +89,11 @@ type core struct {
 	dir   string
 	store *store.Store
 	auth  *auth.Service
+	// warning avisa al dueño de que otras cuentas del equipo pueden entrar en la carpeta de datos.
+	warning string
 }
 
-func open(dataDir string) (*core, error) {
+func open(dataDir string, log *slog.Logger) (*core, error) {
 	dir, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, err
@@ -99,6 +101,8 @@ func open(dataDir string) (*core, error) {
 	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
 		return nil, fmt.Errorf("crear la carpeta de datos: %w", err)
 	}
+	// Antes de crear nada dentro: los archivos nuevos heredan los permisos de la carpeta.
+	warning, reason := protectDataDir(dir)
 	key, err := auth.LoadKey(filepath.Join(dir, "session.key"))
 	if err != nil {
 		return nil, err
@@ -112,12 +116,16 @@ func open(dataDir string) (*core, error) {
 		db.Close()
 		return nil, err
 	}
-	return &core{dir, db, accounts}, nil
+	fileWarning, fileReason := protectDataFiles(dir)
+	if warning = cmp.Or(warning, fileWarning); warning != "" {
+		log.Warn(warning, "folder", dir, "error", cmp.Or(reason, fileReason))
+	}
+	return &core{dir, db, accounts, warning}, nil
 }
 
 // CreateAdmin crea el primer administrador («colmena init»).
 func CreateAdmin(ctx context.Context, dataDir, username, password string) (string, error) {
-	c, err := open(dataDir)
+	c, err := open(dataDir, slog.Default())
 	if err != nil {
 		return "", err
 	}
@@ -133,7 +141,7 @@ func CreateAdmin(ctx context.Context, dataDir, username, password string) (strin
 // también quita su verificación en dos pasos. Solo se ofrece desde la terminal: quien puede
 // escribir en la carpeta de datos ya es el dueño.
 func ResetPassword(ctx context.Context, dataDir, username, password string, dropFactor bool) (string, error) {
-	c, err := open(dataDir)
+	c, err := open(dataDir, slog.Default())
 	if err != nil {
 		return "", err
 	}
@@ -167,7 +175,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
 	}
 	defer listener.Close()
-	c, err := open(cfg.DataDir)
+	c, err := open(cfg.DataDir, cfg.Log)
 	if err != nil {
 		return err
 	}
@@ -210,6 +218,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts,
+		Warning: c.warning,
 		OnSetup: func() {
 			if err := dropSetupCode(c.dir); err != nil {
 				cfg.Log.Warn("configuración inicial terminada", "error", err)
@@ -273,7 +282,7 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 // setupCode crea el código de configuración inicial si todavía no hay usuarios. Además de
-// mostrarse, queda en un archivo de la carpeta de datos que solo lee su dueño: abierto desde un
+// mostrarse, queda en un archivo de la carpeta de datos que solo lee su dueño (ver protect.go): abierto desde un
 // acceso directo o como servicio, Colmena no tiene una ventana donde enseñarlo.
 func setupCode(ctx context.Context, c *core) (string, error) {
 	if err := dropSetupCode(c.dir); err != nil {
@@ -288,6 +297,9 @@ func setupCode(ctx context.Context, c *core) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("guardar el código de configuración: %w", err)
 	}
+	// En una carpeta protegida ya lo hereda; si no se pudo proteger, el dueño ya tiene el aviso y
+	// esto cierra al menos el archivo, antes de escribir en él.
+	_ = secureFile(f.Name())
 	_, err = f.WriteString(code + "\n")
 	return code, errors.Join(err, f.Close())
 }

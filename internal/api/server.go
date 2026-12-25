@@ -62,6 +62,8 @@ type Options struct {
 	PublicURL *url.URL
 	// TrustProxy usa el X-Forwarded-For de un proxy de este mismo equipo.
 	TrustProxy bool
+	// Warning es un problema del equipo que solo ven los administradores; vacío si no hay ninguno.
+	Warning string
 	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
 	OnSetup func()
 	// Context se cancela al apagar Colmena y corta los WebSocket abiertos.

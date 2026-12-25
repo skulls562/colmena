@@ -47,6 +47,23 @@ func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u
 	return nil
 }
 
+// writeSelf responde con la cuenta de quien pregunta; a un administrador le añade el aviso del equipo.
+func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
+	v, err := s.viewUser(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	self := struct {
+		userView
+		Warning string `json:"warning,omitempty"`
+	}{userView: v}
+	if u.Role == store.RoleAdmin {
+		self.Warning = s.Warning
+	}
+	s.writeJSON(w, status, self)
+	return nil
+}
+
 // record añade una entrada a la auditoría. detail no debe llevar secretos. Se guarda
 // aunque el cliente corte la conexión.
 func (s *Server) record(r *http.Request, user, action, target, detail string, err error) {
@@ -111,7 +128,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setSession(w, r, cookie)
-	return s.writeUser(w, r, http.StatusCreated, u)
+	return s.writeSelf(w, r, http.StatusCreated, u)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
@@ -138,7 +155,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setSession(w, r, e.Cookie)
-	return s.writeUser(w, r, http.StatusOK, e.User)
+	return s.writeSelf(w, r, http.StatusOK, e.User)
 }
 
 // loginDetail dice si un intento de entrada merece quedar en la auditoría y con qué texto.
@@ -168,7 +185,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
-	return s.writeUser(w, r, http.StatusOK, currentUser(r))
+	return s.writeSelf(w, r, http.StatusOK, currentUser(r))
 }
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
