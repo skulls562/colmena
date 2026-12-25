@@ -1,15 +1,19 @@
+<!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { revertConfirmation } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
+	import { createFollower, hasUpdateInFlight, updateOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McUpdateEntry, McUpdatePreview, McUpdateRequest, McUpdatesView, McVersion } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
-	import type { Instance } from '#lib/types.ts';
+	import type { Instance, Task } from '#lib/types.ts';
 	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
+	import McTaskLive from './McTaskLive.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 
@@ -27,17 +31,31 @@
 	let autoRevert = $state(true);
 	let applying = $state(false);
 	let reverting = $state<{ open: boolean; entry: McUpdateEntry | null }>({ open: false, entry: null });
+	let active = $state<Task[]>([]);
+
+	// Mientras haya una actualización o una marcha atrás en curso se sigue su tarea y, al acabar, se recarga el historial con el resultado.
+	const follower = createFollower({
+		list: () => api.listTasks(inst.id),
+		onActive: (a) => (active = a),
+		onFinished: () => load()
+	});
+	onDestroy(follower.stop);
 
 	const software = $derived(view?.current?.software || String(inst.variables.software ?? 'paper'));
 	const stableVersions = $derived(versions.filter((v) => v.stable));
 	const blocked = $derived(!!preview?.risks.some((r) => r.level === 'blocked'));
 	const confirmRisks = $derived((preview?.risks ?? []).filter((r) => r.level === 'confirm'));
 	const allAccepted = $derived(confirmRisks.every((r) => accepted[r.id]));
+	const revertAsk = $derived(
+		reverting.entry ? revertConfirmation(reverting.entry, inst.name, t('mc.up.revertBody')) : { head: '', body: t('mc.up.revertBody'), requireText: '' }
+	);
 
 	async function load() {
 		try {
 			const r = await api.mcUpdates(inst.id);
+			announceOutcomes(view?.updates ?? [], r.updates);
 			view = r;
+			if (hasUpdateInFlight(r.updates)) follower.poke();
 			soon = false;
 			error = null;
 			const sw = r.current?.software || String(inst.variables.software ?? 'paper');
@@ -54,6 +72,14 @@
 		}
 	}
 	onMount(load);
+
+	/** Dice el resultado de lo que acaba de salir de «en marcha»: incluido el caso de que Colmena volviera atrás sola. */
+	function announceOutcomes(before: McUpdateEntry[], after: McUpdateEntry[]) {
+		for (const u of after) {
+			const o = updateOutcome(before.find((b) => b.id === u.id), u);
+			if (o) toast(t(`mc.up.out.${o}` as MessageKey), o === 'failed' || o === 'auto_reverted' ? 'error' : 'info');
+		}
+	}
 
 	async function askPreview(req: McUpdateRequest) {
 		previewing = true;
@@ -80,6 +106,7 @@
 			toast(t('mc.up.started'));
 			preview = null;
 			previewReq = null;
+			follower.poke();
 			await load();
 		} catch (e) {
 			toast(errorMessage(e), 'error');
@@ -94,6 +121,7 @@
 		try {
 			await api.mcUpdateRevert(inst.id, entry.id);
 			toast(t('mc.up.reverted'));
+			follower.poke();
 			await load();
 		} catch (e) {
 			toast(errorMessage(e), 'error');
@@ -111,6 +139,8 @@
 	<div class="up">
 		<p class="hint">{t('mc.up.lead')}</p>
 		{#if !can.admin}<p class="note">{t('mc.up.adminOnly')}</p>{/if}
+
+		<McTaskLive tasks={active} />
 
 		{#if view.current}
 			<div class="card cur">
@@ -150,10 +180,10 @@
 		</div>
 
 		{#if preview}
-			<section class="card pv" aria-label={preview.title}>
+			<section class="card pv" aria-label={preview.title} aria-live="polite">
 				<div class="pvhead">
 					<h3>{preview.title}</h3>
-					<button class="btn sm ghost" onclick={() => (preview = null)}>{t('mc.rec.closePreview')}</button>
+					<button class="btn sm tall ghost" onclick={() => (preview = null)}>{t('mc.rec.closePreview')}</button>
 				</div>
 				{#if preview.changes.length}
 					<div>
@@ -207,7 +237,7 @@
 								{#if u.revert_note}<span class="hint">{u.revert_note}</span>{/if}
 							</div>
 							{#if u.revertible && can.admin}
-								<button class="btn sm danger" onclick={() => (reverting = { open: true, entry: u })}>{t('mc.up.revert')}</button>
+								<button class="btn sm tall danger" onclick={() => (reverting = { open: true, entry: u })}>{t('mc.up.revert')}</button>
 							{/if}
 						</li>
 					{/each}
@@ -219,7 +249,8 @@
 	<ConfirmDialog
 		bind:open={reverting.open}
 		title={t('mc.up.revertTitle', { title: reverting.entry?.title ?? '' })}
-		body={t('mc.up.revertBody')}
+		body={revertAsk.body}
+		requireText={revertAsk.requireText}
 		confirmLabel={t('mc.up.revert')}
 		onconfirm={doRevert}
 	/>

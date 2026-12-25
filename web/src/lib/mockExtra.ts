@@ -143,9 +143,9 @@ const SECRET_RE = /^(rcon\.password)=.*$/gm;
 
 /* ---------- Tareas ---------- */
 const TASKS = new Map<string, any[]>();
-const tasksOf = (id: string) => TASKS.get(id) ?? (TASKS.set(id, []), TASKS.get(id)!);
+export const tasksOf = (id: string) => TASKS.get(id) ?? (TASKS.set(id, []), TASKS.get(id)!);
 const TIMERS = new Map<string, ReturnType<typeof setInterval>>();
-function startTask(c: Ctx, id: string, kind: string, o: { ref?: string; total: number; steps: string[]; onDone?: () => void; message?: string; failAt?: number; error?: string }) {
+export function startTask(c: Ctx, id: string, kind: string, o: { ref?: string; total: number; steps: string[]; onDone?: () => void; message?: string; failAt?: number; error?: string }) {
 	const task = { id: rid(), kind, status: 'running', step: o.steps[0], done: 0, total: o.total, message: '', error: '', ref: o.ref ?? '', user: c.user.username, created_at: iso(), finished_at: null as string | null };
 	tasksOf(id).unshift(task);
 	if (tasksOf(id).length > 20) tasksOf(id).length = 20;

@@ -7,6 +7,7 @@ import type { Ctx } from '../mockExtra';
 import { auditContent } from './compat';
 import { ActionError, availability, catalogEntry, CATALOG as ACTIONS, describe, prepare } from './catalog';
 import { handleAccess } from './mockAccess';
+import { handleUpdates } from './mockUpdates';
 import { layoutDefaults } from './mockPrefs';
 import { CATALOG, restartKeys } from './properties';
 import { HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
@@ -264,6 +265,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 	}
 
 	if (area === 'minecraft') {
+		const m7 = handleUpdates(c, inst, rest);
+		if (m7) return m7;
 		if (rest === 'overview') {
 			const now = Date.now();
 			return c.json(200, {

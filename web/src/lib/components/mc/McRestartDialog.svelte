@@ -1,5 +1,7 @@
+<!-- Refero: sin bloque copiado (usa .seg, .btn y .note de app.css, que ya llevan sus UUID de Refero). -->
 <script lang="ts">
 	import { api } from '#lib/api.ts';
+	import { focusHeading } from '#lib/focus.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import type { McRestartAction, McRestartMode } from '#lib/minecraft/types.ts';
@@ -27,10 +29,16 @@
 	let onTimeout = $state<'force' | 'cancel'>('force');
 	let busy = $state(false);
 
+	// Sin nadie dentro el servidor corta la cuenta atrás por sí solo (salvo «contar aunque no haya nadie»): no se ofrece una larga.
+	const empty = $derived(inst.players === 0);
+	const showSeconds = $derived(mode === 'when_empty' || !empty || alwaysCount);
+
 	$effect(() => {
 		if (open) {
 			kind = action;
-			mode = inst.players > 0 ? 'countdown' : 'countdown';
+			mode = 'countdown';
+			alwaysCount = false;
+			seconds = inst.players > 0 ? 60 : 10;
 		}
 	});
 
@@ -65,8 +73,9 @@
 
 <Dialog bind:open label={title}>
 	<form class="box" onsubmit={submit}>
-		<h2>{title}</h2>
+		<h2 {@attach focusHeading}>{title}</h2>
 		<p class="hint">{t('mc.rs.players', { n: inst.players })}</p>
+		{#if empty && mode === 'countdown'}<p class="hint" role="status">{t('mc.rs.emptyHint')}</p>{/if}
 
 		<div class="field">
 			<span class="lbl">{t('mc.rs.action')}</span>
@@ -100,11 +109,13 @@
 			</div>
 		{/if}
 
-		<div class="field">
-			<label for="rs-sec">{t('mc.rs.seconds')}</label>
-			<input id="rs-sec" class="input mono" type="number" min="5" max="3600" bind:value={seconds} />
-			<p class="hint">{t('mc.rs.secondsHelp')}</p>
-		</div>
+		{#if showSeconds}
+			<div class="field">
+				<label for="rs-sec">{t('mc.rs.seconds')}</label>
+				<input id="rs-sec" class="input mono" type="number" min="5" max="3600" bind:value={seconds} />
+				<p class="hint">{t('mc.rs.secondsHelp')}</p>
+			</div>
+		{/if}
 
 		{#if mode === 'countdown'}
 			<label class="check">

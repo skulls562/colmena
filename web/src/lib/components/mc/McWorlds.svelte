@@ -1,3 +1,4 @@
+<!-- Refero 96a95e41-7c23-4cf7-85fd-2485e62dbe26 (Linear): fondo atenuado del <dialog>, en Dialog.svelte; botones .btn de Axiom 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 en app.css. Sin otro bloque copiado. -->
 <script lang="ts">
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
@@ -5,6 +6,7 @@
 	import UploadSimple from 'phosphor-svelte/lib/UploadSimple';
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api.ts';
+	import { focusHeading } from '#lib/focus.ts';
 	import { formatBytes } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McChangedWorlds, McDatapack, McWorld, McWorldUploadHandle } from '#lib/minecraft/types.ts';
@@ -30,11 +32,13 @@
 	let dpRemove = $state<{ open: boolean; world: string; pack: string }>({ open: false, world: '', pack: '' });
 
 	let uploadActivate = $state(true);
-	let uploadReplace = $state(false);
 	let uploadPct = $state<number | null>(null);
 	let uploadHandle = $state<McWorldUploadHandle<McChangedWorlds> | null>(null);
 	let uploadPending = $state<{ world: string; file: File } | null>(null);
 	let replaceDialog = $state(false);
+	/** Lo que dijo el servidor al avisar de que ya existe: nombra el mundo (o el datapack) que se sustituiría. */
+	let replaceMsg = $state('');
+	let dpReplaceMsg = $state('');
 
 	let dpPct = $state<number | null>(null);
 	let dpPending = $state<{ world: string; file: File } | null>(null);
@@ -131,6 +135,15 @@
 	}
 
 	async function startWorldUpload(file: File, replace: boolean, name?: string) {
+		// El servidor avisa con un 409 que nombra el mundo, pero si responde antes de leer un archivo grande el navegador solo ve un corte de red:
+		// con el mundo de destino ya conocido se pide la confirmación antes de enviar nada, con el mismo texto.
+		const target = replace || fallback ? undefined : worlds?.find((w) => (name ? w.name === name : w.active) && w.exists !== false);
+		if (target) {
+			uploadPending = { world: name ?? '', file };
+			replaceMsg = t('mc.wd.willReplace', { name: target.name });
+			replaceDialog = true;
+			return;
+		}
 		uploadPct = 0;
 		const h = api.mcWorldUpload(
 			inst.id,
@@ -146,6 +159,7 @@
 			if (e instanceof ApiError && e.code === 'aborted') return;
 			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
 				uploadPending = { world: name ?? '', file };
+				replaceMsg = e.message;
 				replaceDialog = true;
 				return;
 			}
@@ -161,7 +175,7 @@
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
-		startWorldUpload(file, uploadReplace, uploadTargetWorld || undefined);
+		startWorldUpload(file, false, uploadTargetWorld || undefined);
 	}
 
 	function pickDatapack(worldName: string) {
@@ -178,6 +192,7 @@
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
 				dpPending = { world, file };
+				dpReplaceMsg = e.message;
 				dpReplaceDialog = true;
 				return;
 			}
@@ -278,7 +293,7 @@
 										<span class="mono dim small">{formatBytes(d.size_bytes)}</span>
 										{#if d.id !== 'overworld'}
 											<button
-												class="btn sm ghost danger-txt"
+												class="btn sm tall ghost danger-txt"
 												disabled={fallback || !stopped || !can.admin}
 												onclick={() => (dimReset = { open: true, world: w.name, dim: d.id })}
 											>{t('mc.wd.dimReset')}</button>
@@ -312,7 +327,7 @@
 										{/if}
 										<span class="mono dim small">{formatBytes(p.size_bytes)}</span>
 										<button
-											class="btn sm icon ghost danger-txt"
+											class="btn sm tall icon ghost danger-txt"
 											aria-label={t('mc.wd.dpRemove')}
 											disabled={fallback || !can.operate}
 											onclick={() => (dpRemove = { open: true, world: w.name, pack: p.file })}
@@ -336,7 +351,6 @@
 							{#if !fallback}
 								<div class="opts">
 									<label class="check"><input type="checkbox" bind:checked={uploadActivate} /><span>{t('mc.wd.uploadActivate')}</span></label>
-									<label class="check"><input type="checkbox" bind:checked={uploadReplace} /><span>{t('mc.wd.uploadReplace')}</span></label>
 								</div>
 							{/if}
 							{#if uploadPct !== null}
@@ -365,7 +379,7 @@
 							<p class="hint">{t('mc.wd.resetHelp')}</p>
 							{#if !stopped && !fallback}<p class="warnt">{t('mc.wd.stopFirst')}</p>{/if}
 						</div>
-						<button class="btn sm danger" disabled={fallback || !stopped || !can.admin} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
+						<button class="btn sm tall danger" disabled={fallback || !stopped || !can.admin} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
 							{fallback ? t('mc.wd.soon') : t('mc.wd.resetBtn')}
 						</button>
 					</div>
@@ -385,7 +399,7 @@
 			await doReset();
 		}}
 	>
-		<h2>{t('mc.wd.resetTitle', { name: reset.world })}</h2>
+		<h2 {@attach focusHeading}>{t('mc.wd.resetTitle', { name: reset.world })}</h2>
 		<p class="muted">{t('mc.wd.resetBody')}</p>
 		<div class="field">
 			<label for="reset-seed">{t('mc.wd.resetSeed')}</label>
@@ -421,9 +435,9 @@
 
 <ConfirmDialog
 	bind:open={replaceDialog}
-	title={t('mc.wd.upload')}
-	body={t('mc.wd.uploadReplaceConfirm')}
-	confirmLabel={t('mc.wd.uploadPick')}
+	title={t('mc.wd.uploadReplaceTitle')}
+	body={replaceMsg ? t('mc.wd.uploadReplaceNamed', { msg: replaceMsg }) : t('mc.wd.uploadReplaceConfirm')}
+	confirmLabel={t('mc.wd.replaceGo')}
 	onconfirm={() => {
 		const p = uploadPending;
 		uploadPending = null;
@@ -434,7 +448,7 @@
 <ConfirmDialog
 	bind:open={dpReplaceDialog}
 	title={t('mc.wd.addPack')}
-	body={t('mc.wd.dpReplace')}
+	body={dpReplaceMsg ? t('mc.wd.dpReplaceNamed', { msg: dpReplaceMsg }) : t('mc.wd.dpReplace')}
 	confirmLabel={t('mc.wd.addPackPick')}
 	onconfirm={() => {
 		const p = dpPending;

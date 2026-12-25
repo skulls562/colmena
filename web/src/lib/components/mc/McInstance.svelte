@@ -20,6 +20,7 @@
 	import BackupsTab from '../BackupsTab.svelte';
 	import FilesTab from '../FilesTab.svelte';
 	import InstanceNotices from '../InstanceNotices.svelte';
+	import { dismissRestartOp, isRestartProblem, restartState } from '#lib/minecraft/restartState.svelte.ts';
 	import Menu from '../Menu.svelte';
 	import SchedulerTab from '../SchedulerTab.svelte';
 	import StateLabel from '../StateLabel.svelte';
@@ -95,6 +96,10 @@
 		return () => clearInterval(timer);
 	});
 
+	// Un reinicio que falló o se canceló sin que lo pidiera la persona no desaparece solo: se queda aquí hasta que se descarte.
+	const restartOp = $derived(restartState.byId[inst.id] ?? null);
+	const restartProblem = $derived(isRestartProblem(restartOp) ? restartOp : null);
+
 	const menuItems = $derived([
 		{ key: 'restart', label: t('action.restart'), disabled: !a?.restart || !can.operate || restoringNow },
 		{ key: 'kill', label: t('action.kill'), disabled: !a?.kill || !can.operate, danger: true }
@@ -149,6 +154,15 @@
 
 	<section class="stage" aria-label={label(section)}>
 		<InstanceNotices {inst} {restoringNow} />
+		{#if restartProblem}
+			<section class="note bad restartbad" role="alert">
+				<div>
+					<strong>{t(`mc.rs.problem.${restartProblem.phase === 'failed' ? 'failed' : 'canceled'}` as MessageKey)}</strong>
+					<p>{restartProblem.error || t('mc.rs.problem.noReason')}</p>
+				</div>
+				<button class="btn sm tall" onclick={() => dismissRestartOp(inst.id)}>{t('mc.rs.problem.dismiss')}</button>
+			</section>
+		{/if}
 		<h2 class="sec">{label(section)}</h2>
 
 		<!-- La consola sigue montada: no pierde el búfer ni la conexión al cambiar de sección, y mantiene vivas las métricas. -->
@@ -313,6 +327,14 @@
 	}
 	.row:focus-visible {
 		outline-offset: -2px;
+	}
+	.restartbad {
+		display: flex;
+		margin-bottom: 12px;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: wrap;
 	}
 	.stage {
 		min-width: 0;

@@ -12,7 +12,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
-	import { isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
+	import { dismissRestartOp, isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McOverview, McPreflightItem } from '#lib/minecraft/types.ts';
@@ -71,6 +71,7 @@
 		try {
 			const r = await api.mcRestartCancel(inst.id);
 			setRestartOp(inst.id, r.operation);
+			dismissRestartOp(inst.id); // lo canceló la propia persona: ya lo sabe, no hace falta banner
 			toast(t('mc.rs.canceled'));
 		} catch (e) {
 			toast(errorMessage(e), 'error');
