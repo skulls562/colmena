@@ -6,6 +6,7 @@
 	import FileText from 'phosphor-svelte/lib/FileText';
 	import FolderSimple from 'phosphor-svelte/lib/FolderSimple';
 	import FolderPlus from 'phosphor-svelte/lib/FolderPlus';
+	import LockSimple from 'phosphor-svelte/lib/LockSimple';
 	import LinkSimple from 'phosphor-svelte/lib/LinkSimple';
 	import Trash from 'phosphor-svelte/lib/Trash';
 	import UploadSimple from 'phosphor-svelte/lib/UploadSimple';
@@ -13,11 +14,11 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
-	import { checkUpload, fileKind, filePerms, isArchive, sortEntries, suggestArchive, textVerdict, uploadConflicts, type Sort, type SortKey } from '#lib/files.ts';
+	import { checkUpload, fileKind, filePerms, isArchive, mayHoldSecrets, sortEntries, suggestArchive, textVerdict, uploadConflicts, type Sort, type SortKey } from '#lib/files.ts';
 	import { formatBytes, formatDateTime, relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { baseName, copyName, crumbs, join, normalize, parent, ROOT, validName, validPath } from '#lib/paths.ts';
-	import { deny, type Perm } from '#lib/perms.ts';
+	import { deny, hasRole, type Perm } from '#lib/perms.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import { restoring, visibleTasks } from '#lib/tasks.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
@@ -37,6 +38,8 @@
 	const dir = $derived(normalize(page.url.searchParams.get('dir') ?? ROOT));
 	const editing = $derived(page.url.searchParams.get('edit'));
 	const role = $derived(session.user?.role);
+	/** Quien solo puede mirar no ve archivos que pueden tener claves (el servidor responde 403): se atenúan. */
+	const viewer = $derived(!!role && !hasRole(role, 'operator'));
 	const lockedByRestore = $derived(!!watcher && restoring(watcher.list));
 	const fp = $derived(filePerms(role, instance.secrets_set.length > 0));
 	const write = $derived<Perm>(lockedByRestore ? deny(t('files.restoring')) : fp.write);
@@ -441,10 +444,11 @@
 					{/if}
 					{#each rows as e (e.path)}
 						{@const Icon = iconFor(e)}
-						<tr class:sel={selected.includes(e.path)}>
+						{@const hush = viewer && mayHoldSecrets(e)}
+						<tr class:sel={selected.includes(e.path)} class:hush>
 							<td class="chk"><input type="checkbox" checked={selected.includes(e.path)} aria-label={t('files.select', { name: e.name })} onchange={() => toggle(e.path)} /></td>
 							<td>
-								<button class="link name" onclick={() => openEntry(e)} title={e.path}><Icon size={18} weight={e.type === 'dir' ? 'fill' : 'regular'} /><span>{e.name}</span></button>
+								<button class="link name" onclick={() => openEntry(e)} title={hush ? t('files.secretHint') : e.path}><Icon size={18} weight={e.type === 'dir' ? 'fill' : 'regular'} /><span>{e.name}</span>{#if hush}<LockSimple size={14} aria-hidden="true" /><span class="sr-only">{t('files.secretHint')}</span>{/if}</button>
 							</td>
 							<td class="num mono muted">{e.type === 'dir' ? '' : formatBytes(e.size)}</td>
 							<td class="mod muted" title={formatDateTime(e.modified_at)}>{relativeTime(e.modified_at)}</td>
@@ -669,6 +673,9 @@
 	}
 	.name span {
 		min-width: 0;
+	}
+	tr.hush .name {
+		color: var(--muted);
 	}
 	tr.sel td {
 		background: rgba(76, 107, 255, 0.07);

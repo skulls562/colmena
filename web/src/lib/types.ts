@@ -389,14 +389,16 @@ export interface Backend extends MinecraftBackend {
 	listUsers(): Promise<User[]>;
 	createUser(b: CreateUserBody): Promise<User>;
 	patchUser(id: string, b: PatchUserBody): Promise<User>;
-	deleteUser(id: string): Promise<void>;
+	/** Con la prueba de identidad de quien actúa (`admin_password`, `admin_code?`) en el cuerpo. */
+	deleteUser(id: string, proof?: AdminProof): Promise<void>;
 	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
 	audit(limit: number): Promise<AuditEntry[]>;
 	listWebhooks(): Promise<Webhook[]>;
 	createWebhook(b: { name: string; url: string; allow_private?: boolean }): Promise<Webhook>;
 	deleteWebhook(id: string): Promise<void>;
 	getSecurity(): Promise<Security>;
-	putSecurity(b: Security): Promise<Security>;
+	/** Quitar roles de la verificación obligatoria pide la prueba de identidad: va en el cuerpo, junto a la lista. */
+	putSecurity(b: Security, proof?: AdminProof): Promise<Security>;
 	/* archivos */
 	listFiles(id: string, path: string): Promise<Listing>;
 	readFile(id: string, path: string): Promise<TextFile>;

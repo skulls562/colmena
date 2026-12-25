@@ -62,7 +62,7 @@ describe('cliente de Minecraft', () => {
 		expect(r.installed).toHaveLength(1);
 		expect(h.calls()[0]).toMatchObject(['/api/instances/i1/content', { method: 'POST' }]);
 		await h.api.mcContentUpdate('i1', []);
-		expect(h.calls()[1][0]).toBe('/api/instances/i1/content/update');
+		expect(h.calls()[1][0]).toBe('/api/instances/i1/content/update-all');
 		expect(JSON.parse(h.calls()[1][1].body as string)).toEqual({});
 		await h.api.mcContentUpdate('i1', ['a']);
 		expect(JSON.parse(h.calls()[2][1].body as string)).toEqual({ ids: ['a'] });

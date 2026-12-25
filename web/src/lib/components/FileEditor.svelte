@@ -13,7 +13,7 @@
 
 	let file = $state<TextFile | null>(null);
 	let text = $state('');
-	let error = $state<{ code: string; message: string } | null>(null);
+	let error = $state<{ code: string; status: number; message: string } | null>(null);
 	let saving = $state(false);
 	let conflict = $state(false);
 	let askLeave = $state(false);
@@ -34,7 +34,7 @@
 			file = f;
 			text = f.content;
 		} catch (e) {
-			if (mine === seq) error = { code: e instanceof ApiError ? e.code : '', message: errorMessage(e) };
+			if (mine === seq) error = { code: e instanceof ApiError ? e.code : '', status: e instanceof ApiError ? e.status : 0, message: errorMessage(e) };
 		}
 	}
 	$effect(() => {
@@ -88,11 +88,12 @@
 
 	{#if error}
 		<div class="note bad" role="alert">
-			<strong>{error.code === 'not_text' ? t('files.notText') : error.code === 'too_large' ? t('files.tooLarge') : t('files.openFail')}</strong>
+			<strong>{error.status === 403 ? t('files.secretTitle') : error.code === 'not_text' ? t('files.notText') : error.code === 'too_large' ? t('files.tooLarge') : t('files.openFail')}</strong>
 			<p>{error.message}</p>
+			{#if error.status === 403}<p class="muted">{t('files.secretBody')}</p>{/if}
 			<div class="acts">
 				{#if error.code === 'not_text' || error.code === 'too_large'}<button class="btn sm" onclick={() => api.download({ kind: 'file', id, path })}>{t('files.download')}</button>{/if}
-				<button class="btn sm" onclick={load}>{t('common.retry')}</button>
+				{#if error.status !== 403}<button class="btn sm" onclick={load}>{t('common.retry')}</button>{/if}
 			</div>
 		</div>
 	{:else if !file}

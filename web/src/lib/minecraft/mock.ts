@@ -8,6 +8,7 @@ import { auditContent } from './compat';
 import { ActionError, availability, catalogEntry, CATALOG as ACTIONS, describe, prepare } from './catalog';
 import { handleAccess } from './mockAccess';
 import { handleUpdates } from './mockUpdates';
+import { checkMockSeal, mockSearchLimit, mockSeal } from './mockSeal';
 import { layoutDefaults } from './mockPrefs';
 import { CATALOG, restartKeys } from './properties';
 import { HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
@@ -203,6 +204,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 	}
 	if (path === '/api/minecraft/content/sources') return c.json(200, SOURCES.map((s) => (s.id === 'curseforge' ? { ...s, available: true, key_set: curseKey } : s)));
 	if (path === '/api/minecraft/content/search') {
+		const limited = mockSearchLimit(url.searchParams.get('q') ?? '');
+		if (limited) return limited;
 		const source = url.searchParams.get('source') ?? 'modrinth';
 		if (source === 'curseforge' && !curseKey) return c.fail(409, 'key_missing', 'CurseForge necesita tu propia clave de API; añádela en Administración');
 		if (source !== 'modrinth' && source !== 'curseforge') return c.fail(503, 'unavailable', 'esa fuente todavía no está disponible');
@@ -214,6 +217,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 		return c.json(200, { hits, total: hits.length });
 	}
 	if (path === '/api/minecraft/modpacks/search') {
+		const limited = mockSearchLimit(url.searchParams.get('q') ?? '');
+		if (limited) return limited;
 		const q = (url.searchParams.get('q') ?? '').toLowerCase();
 		return c.json(200, { hits: MODPACKS.filter((p) => !q || `${p.name} ${p.summary}`.toLowerCase().includes(q)) });
 	}
@@ -245,8 +250,17 @@ export function handleMinecraft(c: Ctx): Response | null {
 			s.content = [...s.content, ...installed];
 			return c.json(201, { installed });
 		}
-		if (rest === 'update' && method === 'POST') {
-			const ids: string[] = Array.isArray(body.ids) && body.ids.length ? body.ids : s.content.filter((x) => x.update_to).map((x) => x.id);
+		if ((rest === 'update' || rest === 'update-all') && method === 'POST') {
+			const ids: string[] = rest === 'update' && Array.isArray(body.ids) && body.ids.length ? body.ids : s.content.filter((x) => x.update_to).map((x) => x.id);
+			const targets = s.content.filter((x) => ids.includes(x.id) && x.update_to);
+			const key = `content:${inst.id}`;
+			const lines = targets.map((x) => `${x.source}/${x.id}/${x.version}>${x.update_to}`);
+			if (body.dry_run) {
+				const updates = targets.map((x) => ({ id: x.id, source: x.source, name: x.name, from: x.version, to: x.update_to, channel: 'release' }));
+				return c.json(200, { installed: [], dry_run: true, updates, skipped: [], adds: [], confirm: mockSeal(key, lines) });
+			}
+			const stale = checkMockSeal(c, key, body.confirm, lines);
+			if (stale) return stale;
 			const done: ContentItem[] = [];
 			s.content = s.content.map((x) => {
 				if (!ids.includes(x.id) || !x.update_to) return x;

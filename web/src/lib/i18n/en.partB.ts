@@ -328,7 +328,7 @@ const part: Record<string, string> = {
 	'admin.createUser': 'Create user',
 	'admin.tempPassword': 'Temporary password',
 	'admin.role': 'Role',
-	'admin.roleHelp': 'Anyone who can change an instance\'s files can change the programs it runs: give the operator role only to trusted people.',
+	'admin.roleHelp': 'An operator can run any program on this computer as your user (by uploading a plugin), so it is equivalent to an administrator. Roles are global: they apply to all instances.',
 	'admin.roleOf': 'Role of {name}',
 	'admin.roleSet': '{name} is now {role}.',
 	'admin.created': 'Created',

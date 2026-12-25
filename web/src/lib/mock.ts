@@ -9,6 +9,7 @@ import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
 import { getDraft, MOCK_THINK_MS, planItemIds } from './minecraft/mockAssistant';
+import { checkMockSeal, mockSeal } from './minecraft/mockSeal';
 import type { UploadHandle, UploadProgress } from './types';
 
 const ADMIN_KEY = 'colmena.mock.admin';
@@ -234,7 +235,8 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return json(204);
 	}
 	if (!authed) return fail(401, 'unauthorized', 'inicia sesión para continuar');
-	if (path === '/api/me') return json(200, user);
+	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo administradores), para probar cómo se ve.
+	if (path === '/api/me') return json(200, user.role === 'admin' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
 	const extra = handleExtra({ path, method, body, hasBody: !!init.body, url, user, inst: find, emit, json, fail }, TEMPLATES);
 	if (extra) return extra;
@@ -272,12 +274,16 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
 		return json(200, {
+			confirm: mockSeal(`modpack:${body.id}`, [String(body.id), '1.0.0']),
 			token: `mock-${body.id}`, format: 'modrinth', name: String(body.id), version: '1.0.0', software: 'fabric', mc_version: '1.21.1', loader_version: '0.16.9', files: 42, size: 61_000_000, client_only: 6,
 			recommended_ram_mb: 6144, ignored: ['ops.json'], warnings: [], manual: [],
 			scripts: [{ path: 'start.sh', size: 64, text: '#!/bin/sh\njava -Xmx4G -jar server.jar nogui\n', truncated: false }]
 		});
 	}
 	if (path === '/api/minecraft/modpacks/install' && method === 'POST') {
+		const packId = String(body.token ?? '').replace(/^mock-/, '');
+		const stale = checkMockSeal({ fail } as never, `modpack:${packId}`, body.confirm, [packId, '1.0.0']);
+		if (stale) return stale;
 		const r = create({ ...body, template: 'minecraft-java', variables: { ...(body.variables ?? {}), software: 'fabric', mc_version: '1.21.1' } });
 		return r.error ?? json(202, { instance: visible(r.inst), task: { id: 'mock-task', kind: 'modpack.install', state: 'running' } });
 	}

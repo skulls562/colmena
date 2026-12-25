@@ -4,7 +4,8 @@
 	import EmptyState from '../EmptyState.svelte';
 	import FormDialog from '../FormDialog.svelte';
 	import Menu, { type MenuItem } from '../Menu.svelte';
-	import ReauthDialog from '../ReauthDialog.svelte';
+	import ProofAsk, { type ProofPending } from '../ProofAsk.svelte';
+	import { isProofNeeded } from '#lib/errors.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { ROLE_KEY } from '#lib/perms.ts';
@@ -19,30 +20,8 @@
 	let delFor = $state<User | null>(null);
 	let delOpen = $state(false);
 
-	/** Acción que espera la prueba de identidad: qué decir en el diálogo, qué hacer con la prueba y cómo deshacer si se cancela. */
-	interface Pending {
-		title?: string;
-		lead?: string;
-		label?: string;
-		danger?: boolean;
-		run: (proof: AdminProof) => Promise<void>;
-		cancel?: () => void;
-	}
-	let proofOpen = $state(false);
-	let needsCode = $state(false);
-	let pending = $state.raw<Pending | null>(null);
-
-	/** Abre «Confirma con tu contraseña». Pregunta de nuevo a `/api/me` si hay verificación en dos pasos: pudo activarse tras iniciar sesión. */
-	async function askProof(p: Pending) {
-		try {
-			session.user = await api.me();
-		} catch {
-			// Sin respuesta nos quedamos con lo último que sabíamos; el servidor corrige el campo si hace falta.
-		}
-		needsCode = !!session.user?.totp.enabled;
-		pending = p;
-		proofOpen = true;
-	}
+	let proof: ReturnType<typeof ProofAsk>;
+	const askProof = (p: ProofPending) => proof.ask(p);
 
 	const ROLES: Role[] = ['viewer', 'operator', 'admin'];
 	const roleOptions = ROLES.map((r) => ({ value: r, label: t(ROLE_KEY[r]) }));
@@ -64,7 +43,7 @@
 		if (role === u.role) return;
 		askProof({
 			title: t('admin.roleConfirmTitle', { name: u.username }),
-			lead: t('admin.roleConfirmLead', { name: u.username, role: t(ROLE_KEY[role]) }),
+			lead: t(role === 'operator' ? 'admin.roleOperatorLead' : 'admin.roleConfirmLead', { name: u.username, role: t(ROLE_KEY[role]) }),
 			run: async (proof) => {
 				const n = await api.patchUser(u.id, { role, ...proof });
 				list = (list ?? []).map((x) => (x.id === n.id ? n : x));
@@ -102,7 +81,10 @@
 </script>
 
 <div class="head">
-	<p class="muted lead">{t('admin.usersLead')}</p>
+	<div class="leads">
+		<p class="muted lead">{t('admin.usersLead')}</p>
+		<p class="note warn" role="note" data-operator-note>{t('admin.operatorEq')}</p>
+	</div>
 	<button class="btn primary" onclick={() => (create = true)}>{t('admin.newUser')}</button>
 </div>
 
@@ -155,14 +137,28 @@
 	})}
 	onsubmit={async (v) => {
 		const body = { username: String(v.username).trim().toLowerCase(), password: String(v.password), role: v.role as Role };
-		const created = async (proof?: AdminProof) => {
-			await api.createUser({ ...body, ...proof });
+		const created = async (admin?: AdminProof) => {
+			await api.createUser({ ...body, ...admin });
 			toast(t('admin.created2', { name: body.username }));
 			await load();
 		};
-		// Un administrador nuevo da tu mismo poder: pide la prueba. Operador y lectura, no.
-		if (body.role !== 'admin') return created();
-		await askProof({ title: t('admin.createAdminTitle'), lead: t('admin.createAdminLead', { name: body.username }), label: t('admin.createUser'), run: created });
+		// Un administrador o un operador nuevo ejecuta programas en este equipo: piden la prueba. Lectura, no; pero si el servidor la
+		// pide igualmente (la prueba es suya, no de la interfaz), se pregunta y se repite.
+		if (body.role !== 'viewer') {
+			await askProof({
+				title: t(body.role === 'admin' ? 'admin.createAdminTitle' : 'admin.createOperatorTitle'),
+				lead: t(body.role === 'admin' ? 'admin.createAdminLead' : 'admin.createOperatorLead', { name: body.username }),
+				label: t('admin.createUser'),
+				run: created
+			});
+			return;
+		}
+		try {
+			await created();
+		} catch (e) {
+			if (!isProofNeeded(e)) throw e;
+			await askProof({ title: t('admin.createOperatorTitle'), lead: t('admin.createOperatorLead', { name: body.username }), label: t('admin.createUser'), run: created });
+		}
 	}}
 />
 <FormDialog
@@ -187,16 +183,7 @@
 		});
 	}}
 />
-<ReauthDialog
-	bind:open={proofOpen}
-	title={pending?.title}
-	lead={pending?.lead}
-	submitLabel={pending?.label}
-	danger={pending?.danger}
-	{needsCode}
-	run={(proof) => (pending ? pending.run(proof) : Promise.resolve())}
-	oncancel={() => pending?.cancel?.()}
-/>
+<ProofAsk bind:this={proof} />
 <ConfirmDialog
 	bind:open={delOpen}
 	title={t('admin.deleteTitle', { name: delFor?.username ?? '' })}
@@ -204,13 +191,20 @@
 	requireText={delFor?.username ?? ''}
 	confirmLabel={t('admin.delete')}
 	onconfirm={async () => {
-		try {
-			if (delFor) await api.deleteUser(delFor.id);
-			toast(t('admin.deleted', { name: delFor?.username ?? '' }));
-		} catch (e) {
-			toast(errorMessage(e), 'error');
-		}
-		await load();
+		const target = delFor;
+		if (!target) return;
+		// Borrar una cuenta pide la contraseña de quien actúa (y su código, si lo usa).
+		await askProof({
+			title: t('admin.deleteProofTitle', { name: target.username }),
+			lead: t('admin.deleteProofLead'),
+			label: t('admin.delete'),
+			danger: true,
+			run: async (admin) => {
+				await api.deleteUser(target.id, admin);
+				toast(t('admin.deleted', { name: target.username }));
+				await load();
+			}
+		});
 	}}
 />
 
@@ -223,9 +217,13 @@
 		flex-wrap: wrap;
 		margin-bottom: 14px;
 	}
+	.leads {
+		display: grid;
+		gap: 8px;
+		max-width: 60ch;
+	}
 	.lead {
 		font-size: 14px;
-		max-width: 60ch;
 	}
 	.role {
 		min-height: 36px;

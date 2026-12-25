@@ -97,3 +97,18 @@ export function checkUpload(files: readonly { size: number }[]): UploadProblem {
 	if (files.reduce((s, f) => s + f.size, 0) > UPLOAD_MAX_BYTES) return 'big';
 	return null;
 }
+
+const CONFIG_EXT = new Set('yml yaml toml json properties conf cfg ini env secret'.split(' '));
+/**
+ * ¿Es de los archivos donde plugins y juegos guardan claves (configuración de plugins, `config/`, `server.properties`, `.env`)?
+ * Solo es una pista para atenuarlo a quien solo puede mirar: el servidor decide al abrirlo (`403`, solo operador).
+ */
+export function mayHoldSecrets(e: Pick<FileEntry, 'path' | 'name' | 'type'>): boolean {
+	if (e.type !== 'file') return false;
+	const name = e.name.toLowerCase();
+	const x = extension(e.name);
+	if (name === 'server.properties' || name === '.env' || x === 'env') return true;
+	if (!CONFIG_EXT.has(x)) return false;
+	const parts = e.path.split('/').filter(Boolean);
+	return parts.length > 1 && (parts[0] === 'plugins' || parts[0] === 'config');
+}

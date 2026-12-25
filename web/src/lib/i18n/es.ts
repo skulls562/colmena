@@ -1,6 +1,7 @@
 import mc from './es.mc';
 import misc from './es.misc';
 import pwa from './es.pwa';
+import seal from './es.seal';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -745,7 +746,7 @@ const es = {
 	'admin.createUser': 'Crear usuario',
 	'admin.tempPassword': 'Contraseña temporal',
 	'admin.role': 'Rol',
-	'admin.roleHelp': 'Quien puede cambiar los archivos de una instancia puede cambiar los programas que ejecuta: da el rol de operador solo a gente de confianza.',
+	'admin.roleHelp': 'Un operador puede ejecutar cualquier programa en este equipo con tu usuario (subiendo un plugin) y por tanto equivale a un administrador. Los roles son globales: valen para todas las instancias.',
 	'admin.roleOf': 'Rol de {name}',
 	'admin.roleSet': '{name} ahora es {role}.',
 	'admin.created': 'Creado',
@@ -830,6 +831,7 @@ const es = {
 	'admin.secSelfLink': 'Actívala primero.'
 	,...mc,
 	...pwa,
+	...seal,
 	...misc
 } as const;
 

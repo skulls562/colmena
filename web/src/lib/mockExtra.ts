@@ -355,7 +355,8 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		const f = forbid('admin', 'gestionar usuarios');
 		if (f) return f;
 		if (method === 'GET') return c.json(200, users.map(userView));
-		if (body.role === 'admin') {
+		// Un administrador o un operador nuevo ejecuta programas en el equipo: piden la prueba de quien actúa.
+		if (body.role === 'admin' || body.role === 'operator') {
 			const denied = checkProof(c, findUser(user.username)!, String(body.username ?? '').trim().toLowerCase(), 'user.create');
 			if (denied) return denied;
 		}
@@ -400,6 +401,8 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			return c.json(200, userView(u));
 		}
 		if (method === 'DELETE') {
+			const denied = checkProof(c, findUser(user.username)!, u.username, 'user.delete');
+			if (denied) return denied;
 			if (u.role === 'admin' && admins.length === 1) return c.fail(409, 'conflict', 'no se puede borrar al último administrador');
 			if (u.username === user.username) return c.fail(409, 'conflict', 'no puedes borrar tu propia cuenta');
 			users = users.filter((x) => x !== u);
@@ -448,6 +451,11 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			const roles: string[] = body.totp_required_roles ?? [];
 			const me = findUser(user.username);
 			if (me && roles.includes(me.role) && !me.totp) return c.fail(409, 'conflict', 'activa primero tu verificación en dos pasos: el cambio también te afecta a ti');
+			// Quitar roles de la lista pide la prueba de quien actúa.
+			if (securityRoles.some((r) => !roles.includes(r))) {
+				const denied = checkProof(c, me!, 'settings.security', 'settings.security');
+				if (denied) return denied;
+			}
 			securityRoles = roles;
 			audit(user.username, 'settings.security', '', roles.join(','));
 		}
@@ -501,6 +509,8 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			if (n.content === undefined) return c.fail(415, 'not_text', 'ese archivo no es texto: descárgalo');
 			if (n.size > 2 * 1024 * 1024) return c.fail(413, 'too_large', 'el archivo pesa más de 2 MiB: descárgalo');
 			const viewer = user.role === 'viewer';
+			// Un lector no abre la configuración de plugins ni `config/`: puede tener claves.
+			if (viewer && /^(plugins|config)\/.+\.(ya?ml|toml|json|properties|conf|cfg|ini)$/i.test(qp)) return c.fail(403, 'forbidden', 'los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así');
 			const content = viewer ? n.content.replace(SECRET_RE, '$1=***') : n.content;
 			return c.json(200, { path: qp, content, sha256: viewer ? '' : `sha-${n.modified}`, size: n.size, modified_at: iso(n.modified), redacted: viewer && content !== n.content });
 		}

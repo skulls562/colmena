@@ -4,7 +4,10 @@
 	import { ROLE_KEY } from '#lib/perms.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import type { Role } from '#lib/types.ts';
+	import { isProofNeeded } from '#lib/errors.ts';
+	import type { AdminProof } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
+	import ProofAsk from '../ProofAsk.svelte';
 
 	const ROLES: Role[] = ['admin', 'operator', 'viewer'];
 	let saved = $state<Role[] | null>(null);
@@ -12,6 +15,7 @@
 	let error = $state<string | null>(null);
 	let top = $state('');
 	let busy = $state(false);
+	let proof: ReturnType<typeof ProofAsk>;
 
 	async function load() {
 		error = null;
@@ -34,18 +38,25 @@
 	function toggle(r: Role) {
 		chosen = chosen.includes(r) ? chosen.filter((x) => x !== r) : [...chosen, r];
 	}
+	/** Manda la lista; con la prueba de identidad (contraseña y código de quien actúa) si el servidor la pidió. */
+	async function put(admin?: AdminProof) {
+		const roles = ROLES.filter((r) => chosen.includes(r));
+		const s = await api.putSecurity({ totp_required_roles: roles }, admin);
+		saved = s.totp_required_roles;
+		chosen = [...s.totp_required_roles];
+		toast(t('settings.saved'));
+	}
 	async function save(e: Event) {
 		e.preventDefault();
 		if (busy || !dirty || selfBlock) return;
 		busy = true;
 		top = '';
 		try {
-			const s = await api.putSecurity({ totp_required_roles: ROLES.filter((r) => chosen.includes(r)) });
-			saved = s.totp_required_roles;
-			chosen = [...s.totp_required_roles];
-			toast(t('settings.saved'));
+			await put();
 		} catch (er) {
-			top = errorMessage(er);
+			// Quitar roles pide la contraseña de quien actúa: se pregunta y se repite con ella.
+			if (isProofNeeded(er)) await proof.ask({ title: t('admin.secProofTitle'), lead: t('admin.secProofLead'), label: t('common.save'), danger: true, run: put });
+			else top = errorMessage(er);
 		} finally {
 			busy = false;
 		}
@@ -73,6 +84,7 @@
 		</div>
 	</form>
 {/if}
+<ProofAsk bind:this={proof} />
 
 <style>
 	.form {

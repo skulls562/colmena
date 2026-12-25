@@ -5,19 +5,22 @@
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
 	import XCircle from 'phosphor-svelte/lib/XCircle';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { auditContent, compatibility, contentKindFor, filterHits, searchLoader } from '#lib/minecraft/compat.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
 	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind } from '#lib/minecraft/types.ts';
-	import { ApiError } from '#lib/errors.ts';
+	import { Cooldown } from '#lib/cooldown.svelte.ts';
+	import { ApiError, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import ComingSoon from '../ComingSoon.svelte';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import EmptyState from '../EmptyState.svelte';
+	import RateLimitNote from '../RateLimitNote.svelte';
+	import McContentUpdate from './McContentUpdate.svelte';
 	import McRecipes from './McRecipes.svelte';
 
 	let { inst }: { inst: Instance } = $props();
@@ -37,6 +40,13 @@
 	let hits = $state<ContentHit[]>([]);
 	let searching = $state(false);
 	let searchError = $state<string | null>(null);
+	/** Pausa tras un `429`: mientras dura no se busca (cada intento gasta cupo) y al acabar se busca sola con lo último escrito. */
+	const searchWait = new Cooldown(() => {});
+	let searchLimited = $state(false);
+	/** Sube al pulsar «Reintentar»: la búsqueda lo lee y se vuelve a lanzar aunque no cambie nada más. */
+	let retryTick = $state(0);
+	/** Pausa del teclado antes de buscar: el cupo es de 30 peticiones por minuto y por persona. */
+	const TYPING_PAUSE_MS = 450;
 	let keyMissing = $state(false);
 	let installed = $state<ContentItem[]>([]);
 	let undo = $state<ContentUndo | null>(null);
@@ -83,27 +93,36 @@
 		const q = query;
 		const only = onlyCompatible;
 		const s = source;
+		retryTick;
 		if (!kind || soon) return;
 		const mine = ++seq;
+		if (searchWait.left > 0) return;
 		const timer = setTimeout(async () => {
 			searching = true;
 			searchError = null;
 			keyMissing = false;
 			try {
 				const r = await api.mcContentSearch({ source: s, q, kind, ...(only ? { mc_version: version, loader: searchLoader(software) } : {}) });
-				if (mine === seq) hits = r.hits;
+				if (mine === seq) {
+					hits = r.hits;
+					searchLimited = false;
+				}
 			} catch (e) {
 				if (mine !== seq) return;
 				hits = [];
 				const code = (e as { code?: string }).code;
 				if (code === 'key_missing') keyMissing = true;
-				else searchError = errorMessage(e);
+				else if (isRateLimited(e)) {
+					searchLimited = true;
+					searchWait.start(rateWait(e));
+				} else searchError = errorMessage(e);
 			} finally {
 				if (mine === seq) searching = false;
 			}
-		}, q ? 300 : 0);
+		}, q ? TYPING_PAUSE_MS : 0);
 		return () => clearTimeout(timer);
 	});
+	onDestroy(() => searchWait.stop());
 
 	async function install(h: ContentHit, forced = false) {
 		busy[h.id] = true;
@@ -121,18 +140,15 @@
 			busy[h.id] = false;
 		}
 	}
-	async function update(ids: string[]) {
-		const key = ids.length === 1 ? ids[0] : '*';
-		busy[key] = true;
-		try {
-			const r = await api.mcContentUpdate(inst.id, ids);
-			await loadInstalled();
-			toast(t('mc.ct.updated', { n: r.installed.length }));
-		} catch (e) {
-			toast(errorMessage(e), 'error');
-		} finally {
-			busy[key] = false;
-		}
+	/** Actualizar pasa por una vista previa con sello (`confirm`): se abre el plan y se aplica desde ahí. */
+	let upPlan = $state<{ open: boolean; ids: string[] }>({ open: false, ids: [] });
+	function update(ids: string[]) {
+		upPlan = { open: true, ids };
+	}
+	/** El servidor no necesita la vista previa para el arreglo «actualizar» de la revisión: pasa por el mismo plan. */
+	async function updated(r: { installed: ContentItem[] }) {
+		await loadInstalled();
+		toast(t('mc.ct.updated', { n: r.installed.length }));
 	}
 	async function remove(item: ContentItem, forced = false) {
 		try {
@@ -228,8 +244,10 @@
 						<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} {#if can.admin}<a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a>{:else}{t('mc.ct.cfAskAdmin')}{/if}</div>
 					{:else if src && !src.available}
 						<div class="note" role="status">{t('mc.ct.sourceSoon', { name: src.name })}</div>
+					{:else if searchLimited}
+						<RateLimitNote left={searchWait.left} total={searchWait.total} onretry={() => ((searchLimited = false), retryTick++)} />
 					{:else if searchError}
-						<EmptyState tone="error" title={t('mc.ct.searchError')} body={searchError}><button class="btn" onclick={() => (query = query + '')}>{t('common.retry')}</button></EmptyState>
+						<EmptyState tone="error" title={t('mc.ct.searchError')} body={searchError}><button class="btn" onclick={() => retryTick++}>{t('common.retry')}</button></EmptyState>
 					{:else if searching && !hits.length}
 						<div class="grid">{#each [1, 2, 3, 4] as i (i)}<div class="skeleton" style="height:150px"></div>{/each}</div>
 					{:else if !shown.length}
@@ -315,6 +333,8 @@
 		{/if}
 	</div>
 {/if}
+
+<McContentUpdate {inst} ids={upPlan.ids} bind:open={upPlan.open} onapplied={updated} />
 
 <ConfirmDialog
 	bind:open={force.open}
