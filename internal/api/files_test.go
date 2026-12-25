@@ -211,9 +211,11 @@ func TestViewersNeverSeeSecrets(t *testing.T) {
 	base := "/api/instances/" + id
 	adm.want(200, "PUT", base+"/files/content", body(m{"path": "config/rcon.txt", "content": "clave=supersecreto"}))
 	view := h.member(adm, "mira", store.RoleViewer)
-	r := view.want(200, "GET", base+"/files/content?path=config/rcon.txt", "")
-	if strings.Contains(r.body, "supersecreto") || !strings.Contains(r.body, `"redacted":true`) || !strings.Contains(r.body, `"sha256":""`) {
-		t.Error(r.body)
+	// Los juegos y sus plugins guardan claves en archivos que no se pueden adivinar: un viewer no lee ninguno.
+	for _, path := range []string{"config/rcon.txt", "plugins/DiscordSRV/config.yml", "logs/latest.log"} {
+		if r := view.want(403, "GET", base+"/files/content?path="+path, ""); strings.Contains(r.body, "supersecreto") {
+			t.Errorf("%s: %s", path, r.body)
+		}
 	}
 	for _, path := range []string{"config/rcon.txt", "config", "."} {
 		view.want(403, "GET", base+"/files/download?path="+path, "")
@@ -223,6 +225,7 @@ func TestViewersNeverSeeSecrets(t *testing.T) {
 	}
 	adm.want(200, "PATCH", base, `{"variables":{"token":null}}`)
 	view.want(200, "GET", base+"/files/download?path=config/rcon.txt", "")
+	view.want(200, "GET", base+"/files/content?path=config/rcon.txt", "") // sin claves posibles, la lectura vuelve
 }
 
 func TestFetch(t *testing.T) {

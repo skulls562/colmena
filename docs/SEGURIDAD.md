@@ -69,8 +69,8 @@ Conviene tenerlo claro para no confiarse de más:
 - **Los mundos subidos son de desconocidos.** Se extraen aparte, sin enlaces, con topes de tamaño y de número de archivos, y no se colocan si no traen un `level.dat` válido. Eso no los hace inofensivos: un mundo puede llevar **bloques de comandos y paquetes de
   datos**, que dan órdenes dentro del juego (no en tu equipo). Solo un *admin* sube, sustituye o reinicia mundos, siempre con el servidor apagado y una copia antes; un *operator* puede bajarlos y poner paquetes de datos. Un mundo lleva dentro datos de quienes jugaron.
 - **La comprobación previa no llama a nadie** para saber tu dirección pública.
-- **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* las ve tapadas y no puede descargar
-  archivos de estas instancias; los archivos de configuración de los plugins sí los puede leer.
+- **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* no puede leer ni descargar
+  archivos de estas instancias (`403`): los plugins guardan sus claves en sus propios archivos (el token de un bot, la contraseña de una base de datos, el secreto de un proxy), y solo un *operator* los abre. Sí ve la lista de archivos.
 - **El asistente de IA está apagado hasta que un administrador lo enciende.** Con Ollama en tu equipo nada sale de él. Con un servicio de Internet le llegan, en cada pregunta: lo que escribes, el software y la versión, unos pocos ajustes, los nombres de tus
   plugins o mods, los avisos del doctor y hasta 40 líneas de avisos y errores de la consola. **No van** el chat, las órdenes de los jugadores, la lista de quién juega ni ningún archivo entero. Antes se tapan IP, carpetas, correos, identificadores, las claves de
   `server.properties` y todo lo que tiene forma de clave. Es un filtro por formas conocidas: **puede escaparse algo que un plugin escriba de una manera rara**, y los nombres de jugadores que salgan en un error no se tapan. Las órdenes con contraseña (`/login`, `/register`…) no se mandan.

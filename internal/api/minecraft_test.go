@@ -261,8 +261,7 @@ func TestViewersDoNotSeeMinecraftSecrets(t *testing.T) {
 		names = append(names, "Server.Properties")
 	}
 	for _, name := range names {
-		r := viewer.want(200, "GET", base+"/files/content?path="+name, "")
-		if strings.Contains(r.body, "supersecreta") || !strings.Contains(r.body, `"redacted":true`) || !strings.Contains(r.body, "max-players=20") {
+		if r := viewer.want(403, "GET", base+"/files/content?path="+name, ""); strings.Contains(r.body, "supersecreta") {
 			t.Errorf("%s: %s", name, r.body)
 		}
 	}

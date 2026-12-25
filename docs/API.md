@@ -80,7 +80,7 @@ aparece cuando el error es de un campo concreto.
 | `GET /api/instances/{id}/console` | viewer | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
 | `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator | `200` TrashEntry (va a la papelera) |
-| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer | `200` Text |
+| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer (operator si hay claves) | `200` Text |
 | `PUT /api/instances/{id}/files/content` | operator | `200` FileEntry |
 | `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | `200` archivo, o zip si es una carpeta |
 | `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator | `201` FileEntry[] |
@@ -398,8 +398,9 @@ salga de la instancia.
 ```json
 {"path": "config/a.txt", "content": "...", "sha256": "9f86d0...", "size": 4, "modified_at": "2026-12-23T20:00:00Z", "redacted": false}
 ```
-- A un `viewer` se le tapan los valores secretos de la instancia con `***`; entonces `redacted` es `true` y `sha256` va vacío.
-  De los `.properties` (y sus copias `.properties.bak`) se tapan además las claves. Si la instancia tiene algún secreto o es de Minecraft, un `viewer` no puede descargar (`403`). Si falta su plantilla, tampoco leer.
+- Si la instancia tiene algún secreto o es de Minecraft (los plugins guardan claves en sus propios archivos), un `viewer` no puede
+  leer ni descargar archivos (`403 forbidden`); solo un `operator`. Si falta su plantilla, tampoco. En una instancia sin claves posibles,
+  a un `viewer` se le tapan los valores secretos con `***`; entonces `redacted` es `true` y `sha256` va vacío.
 - Guardar: `PUT .../files/content` `{path, content, sha256?}`. Con el `sha256` que se leyó, falla con `409` si alguien lo
   cambió mientras tanto.
 

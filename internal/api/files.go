@@ -101,6 +101,11 @@ func isOperator(r *http.Request) bool { return currentUser(r).Role.AtLeast(store
 
 func (s *Server) readFile(w http.ResponseWriter, r *http.Request) error {
 	return s.use(r, false, func(inst *instance.Instance, f *files.Folder) error {
+		// Los plugins guardan claves (bots, bases de datos, secretos de proxy) en archivos que Colmena
+		// no conoce: tapar las de la plantilla no basta, igual que en la descarga.
+		if !isOperator(r) && inst.HasSecrets() {
+			return errSecretFiles
+		}
 		text, err := f.ReadText(r.URL.Query().Get("path"))
 		if err != nil {
 			return err
@@ -110,11 +115,8 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request) error {
 			Redacted bool `json:"redacted"`
 		}{Text: text}
 		if !isOperator(r) {
-			if inst.Orphan() {
-				return errSecretFiles
-			}
-			// Los juegos escriben sus claves en archivos de configuración. La huella también se
-			// quita: con ella se podría adivinar una clave corta.
+			// Una instancia con claves ya se negó arriba; esto es la red de seguridad. La huella
+			// también se quita: con ella se podría adivinar una clave corta.
 			out.Content = inst.Redact(text.Content)
 			if strings.Contains(strings.ToLower(text.Path), ".properties") || f.Same(text.Path, props.FileName) {
 				out.Content = props.HideSecrets(out.Content)
