@@ -72,6 +72,8 @@ type Proposal struct {
 	Value string `json:"value,omitempty"`
 	// Content es de instalar y quitar.
 	Content *ContentRef `json:"content,omitempty"`
+	// Risks son los identificadores de los riesgos de confirmación enseñados en la propuesta.
+	Risks []string `json:"risks,omitempty"`
 
 	Danger    bool   `json:"danger"`
 	AdminOnly bool   `json:"admin_only"`
@@ -392,11 +394,15 @@ func (c *checker) version(ctx context.Context, x suggestion) *Proposal {
 	if !slices.ContainsFunc(all.Versions, func(v versions.Version) bool { return v.ID == next && v.Stable }) {
 		return c.reject("El modelo propuso Minecraft %s, que no tiene una versión estable para tu servidor, y se descartó.", next)
 	}
+	var risks []string
 	warning := "Haz una copia antes: el mundo se convierte y ya no se puede volver atrás."
+	if c.x.HasWorld {
+		risks = []string{"world_upgrade"}
+	}
 	if len(c.x.Items) > 0 {
 		warning += " Después habrá que actualizar tus plugins o mods, y alguno puede no tener todavía versión para " + next + "."
 	}
-	return &Proposal{Title: "Pasar a Minecraft " + next, Command: VersionCommand(c.x.MCVersion, next), Value: next, Danger: true, AdminOnly: true, Warning: warning}
+	return &Proposal{Title: "Pasar a Minecraft " + next, Command: VersionCommand(c.x.MCVersion, next), Value: next, Risks: risks, Danger: true, AdminOnly: true, Warning: warning}
 }
 
 // VersionCommand es el efecto exacto de cambiar de versión.

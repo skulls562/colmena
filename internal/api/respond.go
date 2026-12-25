@@ -93,6 +93,11 @@ func toAPIError(err error) *apiError {
 }
 
 func (s *Server) writeError(w http.ResponseWriter, err error) {
+	var re *risksError
+	if errors.As(err, &re) {
+		s.writeJSON(w, re.Status, map[string]any{"error": re})
+		return
+	}
 	e := toAPIError(err)
 	if e == errInternal && !errors.Is(err, errInternal) {
 		s.Log.Error("error interno", "error", err)

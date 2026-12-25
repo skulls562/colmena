@@ -224,6 +224,8 @@ type applyView struct {
 	Output  []string          `json:"output"`
 	// Change es lo que hizo una instalación.
 	Change *changeView `json:"change,omitempty"`
+	// Task es la tarea en segundo plano que arrancó, si la propuesta continúa al responder.
+	Task *task.Task `json:"task,omitempty"`
 }
 
 func (s *Server) dismissProposal(w http.ResponseWriter, r *http.Request) error {
@@ -328,7 +330,7 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, inst *instance
 			return err
 		})
 	case assistant.KindVersion:
-		return s.upgradeMinecraft(r, inst, now, p)
+		return s.upgradeMinecraft(r, inst, now, p, view)
 	}
 	return fault.Conflict("esa propuesta es de una versión anterior de Colmena")
 }
@@ -349,7 +351,7 @@ func (s *Server) applyAction(r *http.Request, inst *instance.Instance, p assista
 }
 
 // upgradeMinecraft sube la versión, si la propuesta sigue valiendo para la que hay.
-func (s *Server) upgradeMinecraft(r *http.Request, inst *instance.Instance, now server.Situation, p assistant.Proposal) error {
+func (s *Server) upgradeMinecraft(r *http.Request, inst *instance.Instance, now server.Situation, p assistant.Proposal, view *applyView) error {
 	current := now.Version
 	if err := s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
 		current = server.VersionOf(folder.Root(), now.Version)
@@ -360,7 +362,12 @@ func (s *Server) upgradeMinecraft(r *http.Request, inst *instance.Instance, now 
 	if assistant.VersionCommand(current, p.Value) != p.Command {
 		return fault.Conflict("la versión del servidor cambió desde que se propuso esto; vuelve a preguntar")
 	}
-	return s.upgradeSafely(r, inst, p.Value)
+	t, err := s.upgradeSafely(r, inst, p.Value, p.Risks)
+	if err != nil {
+		return err
+	}
+	view.Task = &t
+	return nil
 }
 
 // ---- guía para armar un servidor ----

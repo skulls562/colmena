@@ -16,7 +16,9 @@ import (
 
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/assistant"
+	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 )
@@ -293,10 +295,145 @@ func TestAssistantUpgradesMinecraft(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	oper.apply(403, base, m.Proposals[0], m.Proposals[0].Command)
-	adm.apply(200, base, m.Proposals[0], m.Proposals[0].Command)
+	h.api.upkeep.updates.Settle = 50 * time.Millisecond
+	r := adm.apply(200, base, m.Proposals[0], m.Proposals[0].Command)
+	var out struct {
+		Message assistant.Message `json:"message"`
+		Task    *task.Task        `json:"task"`
+	}
+	r.into(t, &out)
+	if out.Task == nil || out.Task.ID == "" || out.Task.Kind != updates.TaskKind {
+		t.Fatalf("debía devolver la tarea creada: %s", r.body)
+	}
+	if done := adm.finished(id, out.Task.ID); done.Status != task.Done {
+		t.Fatalf("la tarea no terminó bien: %+v", done)
+	}
 	adm.until(id, func(v instance.View) bool { return v.Variables["mc_version"] == next && ready(v) })
 	if data, err := os.ReadFile(h.instanceFile(id, "colmena.lock.json")); err != nil || !strings.Contains(string(data), `"26.3"`) {
 		t.Errorf("%s %v", data, err)
+	}
+}
+
+func TestAssistantUpgradeDoesNotAutoAcceptUnseenRisks(t *testing.T) {
+	h := setup(t, "")
+	h.api.upkeep.updates.Settle = 50 * time.Millisecond
+	adm := h.admin()
+	o := newOracle(t)
+	adm.withAI(o)
+	h.plantJava(25)
+	h.publishPaper()
+	const url, builds, next = "https://fill-data.papermc.io/v1/objects/y/paper.jar", "https://fill.papermc.io/v3/projects/paper/versions/26.2/builds", "26.3"
+	h.mc.Set(url, []byte("otro jar"))
+	sum := sha256.Sum256([]byte("otro jar"))
+	h.mc.Set(builds, []byte(fmt.Sprintf(`[{"id":1,"channel":"STABLE","downloads":{"server:default":{"url":%q,"checksums":{"sha256":%q}}}}]`, url, hex.EncodeToString(sum[:]))))
+
+	// Plugin que solo sirve para 26.2 (no tiene versión para 26.3).
+	jar := pluginJar(t, "Viejo")
+	jarURL := "https://cdn.modrinth.com/data/viejov1.jar"
+	h.mc.Set(jarURL, jar)
+	ver := fmt.Sprintf(`{"id":"viejov1","project_id":"viejo","version_number":"1.0","version_type":"release","date_published":"2026-01-01T00:00:00Z","loaders":["paper"],"game_versions":["26.2"],"files":[{"hashes":{"sha512":%q},"url":%q,"filename":"Viejo-1.0.jar","primary":true,"size":%d}],"dependencies":[]}`, sha512Of(jar), jarURL, len(jar))
+	h.mc.Set(modrinthAPI+"projects", []byte(`[{"id":"viejo","slug":"viejo","title":"Viejo","server_side":"required","client_side":"unsupported"}]`))
+	h.mc.Set(modrinthAPI+"project/viejo/version", []byte(`[`+ver+`]`))
+	h.mc.Set(modrinthAPI+"version_files/update", []byte(`{}`))
+	h.mc.Set(modrinthAPI+"version_files", []byte(`{}`))
+
+	new262 := func() (string, string) {
+		t.Helper()
+		var made instance.View
+		adm.want(201, "POST", "/api/instances", strings.Replace(h.paper(), "26.3", "26.2", 1)).into(t, &made)
+		adm.until(made.ID, func(v instance.View) bool { return v.Install.Status == instance.InstallReady })
+		return made.ID, "/api/instances/" + made.ID
+	}
+	riskIDs := func(r reply) []string {
+		t.Helper()
+		var body struct {
+			Error struct {
+				Code  string         `json:"code"`
+				Field string         `json:"field"`
+				Risks []updates.Risk `json:"risks"`
+			} `json:"error"`
+		}
+		r.into(t, &body)
+		if body.Error.Code != "risks_not_accepted" || body.Error.Field != "accept" {
+			t.Fatalf("esperaba 409 risks_not_accepted: %s", r.body)
+		}
+		var ids []string
+		for _, risk := range body.Error.Risks {
+			ids = append(ids, risk.ID)
+		}
+		return ids
+	}
+
+	// 1) Con mundo y plugin sin versión nueva: world_upgrade sí se vio, content_without_version no.
+	id1, base1 := new262()
+	h.plant(id1, map[string]string{"world/level.dat": levelDat("26.2")})
+	adm.want(201, "POST", base1+"/content", `{"source":"modrinth","content_id":"viejo"}`)
+	o.say("Sube", suggest("version", "", next, ""))
+	m1 := adm.ask(base1, "actualiza Minecraft")
+	if len(m1.Proposals) != 1 {
+		t.Fatalf("%+v", m1)
+	}
+	r1 := adm.apply(409, base1, m1.Proposals[0], m1.Proposals[0].Command)
+	ids1 := riskIDs(r1)
+	if len(ids1) != 1 || ids1[0] != "content_without_version" {
+		t.Fatalf("solo debía faltar content_without_version, vino %v (%s)", ids1, r1.body)
+	}
+	if data, err := os.ReadFile(h.instanceFile(id1, "colmena.lock.json")); err != nil || !strings.Contains(string(data), `"26.2"`) {
+		t.Errorf("no debía actualizarse: %s %v", data, err)
+	}
+
+	// 2) Servidor procedente de un modpack: modpack_drift no se auto-acepta.
+	id2, base2 := new262()
+	inst2, err := h.api.Manager.Get(id2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := content.SetPack(inst2.Dir(), &content.Pack{Name: "MiPack", Version: "1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	o.say("Sube", suggest("version", "", next, ""))
+	m2 := adm.ask(base2, "actualiza Minecraft")
+	if len(m2.Proposals) != 1 {
+		t.Fatalf("%+v", m2)
+	}
+	r2 := adm.apply(409, base2, m2.Proposals[0], m2.Proposals[0].Command)
+	ids2 := riskIDs(r2)
+	if len(ids2) != 1 || ids2[0] != "modpack_drift" {
+		t.Fatalf("debía faltar modpack_drift, vino %v (%s)", ids2, r2.body)
+	}
+
+	// 3) Mundo creado después de la propuesta: world_upgrade no se vio y no se auto-acepta.
+	id3, base3 := new262()
+	o.say("Sube", suggest("version", "", next, ""))
+	m3 := adm.ask(base3, "actualiza Minecraft")
+	if len(m3.Proposals) != 1 {
+		t.Fatalf("%+v", m3)
+	}
+	h.plant(id3, map[string]string{"world/level.dat": levelDat("26.2")})
+	r3 := adm.apply(409, base3, m3.Proposals[0], m3.Proposals[0].Command)
+	ids3 := riskIDs(r3)
+	if len(ids3) != 1 || ids3[0] != "world_upgrade" {
+		t.Fatalf("debía faltar world_upgrade, vino %v (%s)", ids3, r3.body)
+	}
+
+	// 4) Mundo ya presente al proponer y sin otros riesgos: world_upgrade sí estaba en la propuesta y arranca la tarea.
+	id4, base4 := new262()
+	h.plant(id4, map[string]string{"world/level.dat": levelDat("26.2")})
+	o.say("Sube", suggest("version", "", next, ""))
+	m4 := adm.ask(base4, "actualiza Minecraft")
+	if len(m4.Proposals) != 1 {
+		t.Fatalf("%+v", m4)
+	}
+	r4 := adm.apply(200, base4, m4.Proposals[0], m4.Proposals[0].Command)
+	var out4 struct {
+		Task *task.Task `json:"task"`
+	}
+	r4.into(t, &out4)
+	if out4.Task == nil || out4.Task.Kind != updates.TaskKind {
+		t.Fatalf("debía devolver la tarea creada: %s", r4.body)
+	}
+	if done := adm.finished(id4, out4.Task.ID); done.Status != task.Done {
+		t.Fatalf("la tarea falló: %+v", done)
 	}
 }
 

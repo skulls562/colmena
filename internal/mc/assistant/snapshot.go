@@ -41,7 +41,9 @@ type Snapshot struct {
 	OfflineMode         bool
 	Props               props.File
 	// HasProps indica que se pudieron leer los ajustes.
-	HasProps  bool
+	HasProps bool
+	// HasWorld indica que el servidor ya tiene un mundo creado.
+	HasWorld  bool
 	Items     []content.Item
 	Incidents []doctor.Incident
 	Lines     []string
@@ -76,6 +78,7 @@ func (s *Service) snapshot(ctx context.Context, id string) (Snapshot, error) {
 			}
 		}
 	}
+	x.HasWorld = server.HasWorld(inst.Dir())
 	dirs := []string{inst.Dir()}
 	if home, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, home)

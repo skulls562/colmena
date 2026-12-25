@@ -1032,7 +1032,7 @@ funciona igual sin él. El modelo solo escribe texto y **propuestas de un catál
 | `DELETE /api/instances/{id}/minecraft/assistant/conversation` | operator | `204` |
 | `POST /api/instances/{id}/minecraft/assistant/messages` | operator | `200` `{messages:[pregunta, respuesta]}` |
 | `POST /api/instances/{id}/minecraft/assistant/cancel` | operator | `200` `{canceled}` |
-| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (admin en las de `admin_only`) | `200` `{message, output:[línea], change?}` |
+| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (admin en las de `admin_only`) | `200` `{message, output:[línea], change?, task?}` |
 | `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss` | operator | `204` |
 | `POST /api/instances/{id}/minecraft/incidents/{incident}/explain?refresh=` | operator | `200` Explanation |
 | `GET /api/minecraft/assistant/guide` | viewer | `200` `{questions:[Step], ai_ready}` |
@@ -1057,7 +1057,7 @@ respuesta, 300 s, 500 000 tokens al día; `daily_tokens:0` quita el tope del dí
 - **`text`, `detail`, `reply`, `why` y `questions` los escribe un modelo: enséñalos como texto plano**, sin interpretar HTML ni Markdown con enlaces o imágenes. Colmena quita los enlaces a sitios que no conoce. `notices` dice lo que descartó o le pareció sospechoso: enséñalo siempre.
 
 ### Propuestas
-`Proposal` = `{id, kind, title, detail, command, state:"open"|"applied"|"dismissed", action?, params?, key?, value?, content?, danger, admin_only, warning?, available, why_not?}`.
+`Proposal` = `{id, kind, title, detail, command, state:"open"|"applied"|"dismissed", action?, params?, key?, value?, content?, risks?, danger, admin_only, warning?, available, why_not?}`.
 
 | `kind` | Qué hace | Ejemplo de `command` |
 |---|---|---|
@@ -1281,6 +1281,6 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | `POST /api/instances/{id}/minecraft/performance/install` | operator | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `POST /api/instances/{id}/minecraft/performance/profile` | operator | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
 
-Errores específicos (`409`): `risks_not_accepted` (faltan IDs en `accept`), `plan_changed` (la receta cambió desde la vista previa, requiere volver a confirmar con `confirm`) y `upload_notice` (falta `accept_upload: true` para subir el perfil). Al arrancar, Colmena recupera operaciones de `staging` y `updates` que un corte dejó a medias.
+Errores específicos (`409`): `risks_not_accepted` (faltan IDs en `accept`; incluye `risks` en el objeto `error`), `plan_changed` (la receta cambió desde la vista previa, requiere volver a confirmar con `confirm`) y `upload_notice` (falta `accept_upload: true` para subir el perfil). Al arrancar, Colmena recupera operaciones de `staging` y `updates` que un corte dejó a medias.
 
 Auditoría: `minecraft.update.start`, `minecraft.update.revert_start`, `minecraft.staging.start` y `minecraft.staging.discard`.

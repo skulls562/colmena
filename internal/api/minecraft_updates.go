@@ -15,6 +15,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
 )
 
 // upkeep son las piezas que cambian un servidor de Minecraft con marcha atrás.
@@ -53,12 +54,22 @@ func (s *Server) Recover(ctx context.Context) (resume func()) {
 	return s.upkeep.updates.Recover(ctx)
 }
 
+type risksError struct {
+	apiError
+	Risks []updates.Risk `json:"risks"`
+}
+
+func (e *risksError) Unwrap() error { return &e.apiError }
+
 // upkeepError da su código a lo que la interfaz trata de una forma especial.
 func upkeepError(err error) error {
 	var missing *updates.NotAccepted
 	switch {
 	case errors.As(err, &missing):
-		return &apiError{http.StatusConflict, "risks_not_accepted", missing.Error(), "accept"}
+		return &risksError{
+			apiError: apiError{Status: http.StatusConflict, Code: "risks_not_accepted", Message: missing.Error(), Field: "accept"},
+			Risks:    missing.Risks,
+		}
 	case errors.Is(err, recipes.ErrChanged):
 		return &apiError{http.StatusConflict, "plan_changed", fault.Text(err), "confirm"}
 	case errors.Is(err, perf.ErrNotice):
@@ -400,23 +411,21 @@ func (s *Server) startProfile(w http.ResponseWriter, r *http.Request) error {
 // ---- lo que usan otras partes ----
 
 // upgradeSafely sube la versión de Minecraft como cualquier otra actualización, con copia y marcha atrás sola.
-// La llama el asistente cuando alguien aplica su propuesta, que ya enseñó el cambio y pidió confirmarlo.
-func (s *Server) upgradeSafely(r *http.Request, inst *instance.Instance, mc string) error {
+// Solo acepta los riesgos que ya se enseñaron en la propuesta; si faltan otros de confirmación, devuelve 409 con ellos.
+func (s *Server) upgradeSafely(r *http.Request, inst *instance.Instance, mc string, accept []string) (task.Task, error) {
 	if inst.Online() {
-		return fault.Conflict("apaga el servidor antes de cambiar su versión")
+		return task.Task{}, fault.Conflict("apaga el servidor antes de cambiar su versión")
 	}
 	plan, err := s.upkeep.updates.Plan(r.Context(), inst, updates.Request{Kind: updates.Server, MCVersion: mc})
 	if err != nil {
-		return upkeepError(err)
+		return task.Task{}, upkeepError(err)
 	}
-	o := updates.RunOptions{User: currentUser(r).Username, AutoRevert: true}
-	for _, risk := range plan.Risks {
-		if risk.Level == updates.Confirm {
-			o.Accept = append(o.Accept, risk.ID)
-		}
+	o := updates.RunOptions{User: currentUser(r).Username, AutoRevert: true, Accept: accept}
+	_, t, err := s.upkeep.updates.Run(r.Context(), inst, plan, o)
+	if err != nil {
+		return task.Task{}, upkeepError(err)
 	}
-	_, _, err = s.upkeep.updates.Run(r.Context(), inst, plan, o)
-	return upkeepError(err)
+	return t, nil
 }
 
 // withOutdated añade a una revisión lo que tiene versión nueva, si se pide.

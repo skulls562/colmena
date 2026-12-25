@@ -62,8 +62,13 @@ func TestProposalsComeFromTheClosedCatalog(t *testing.T) {
 	r.game.phase("stopped")
 	r.releases.list["paper"] = []string{"26.4", "26.3"}
 	r.brain.say(proposals("Sube", other("version", "", "26.4"), other("version", "", "26.4")))
-	if m = r.ask("quiero actualizar a la versión nueva"); len(m.Proposals) != 1 || m.Proposals[0].Command != VersionCommand("26.3", "26.4") || !m.Proposals[0].Danger || !m.Proposals[0].AdminOnly || !strings.Contains(m.Proposals[0].Warning, "plugins") {
+	if m = r.ask("quiero actualizar a la versión nueva"); len(m.Proposals) != 1 || m.Proposals[0].Command != VersionCommand("26.3", "26.4") || !m.Proposals[0].Danger || !m.Proposals[0].AdminOnly || !strings.Contains(m.Proposals[0].Warning, "plugins") || len(m.Proposals[0].Risks) != 0 {
 		t.Errorf("repetida solo sale una vez: %+v", m.Proposals)
+	}
+	r.write("world/level.dat", "x")
+	r.brain.say(proposals("Sube", other("version", "", "26.4")))
+	if m = r.ask("actualiza Minecraft"); len(m.Proposals) != 1 || len(m.Proposals[0].Risks) != 1 || m.Proposals[0].Risks[0] != "world_upgrade" {
+		t.Errorf("con mundo debe llevar world_upgrade: %+v", m.Proposals)
 	}
 }
 
