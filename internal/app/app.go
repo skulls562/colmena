@@ -416,7 +416,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	}
 	guard := gate.New(gate.Options{Store: c.store, Log: log})
 	m, err := instance.NewManager(ctx, instance.Options{
-		Doors: api.Doors(guard),
+		Doors: api.Doors(guard), Sleepers: api.Sleepers(guard),
 		Store: c.store, Catalog: catalog, Isolator: iso, Installer: installer, Log: log,
 		DataDir: c.dir, Exe: exe, ReservedPorts: []int{port},
 	})

@@ -10,6 +10,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Encender cuando alguien intenta entrar, apagado por defecto.** En «Red y túnel», con el servidor apagado Colmena atiende su puerto, se ve como «dormido» y lo enciende cuando intenta entrar alguien aprobado en la portería o, sin ella, de la lista blanca u operador (un desconocido o un ping no encienden nada; como mucho 3 encendidos seguidos y luego uno cada 2 minutos). No enciende durante una copia o una actualización. También lo apaga tras los minutos sin jugadores que elijas (15; 0, nunca). Vale además si lo apagaste a mano. **Sin probar aún con un Minecraft real.**
 - **Si se cae, se ve arriba.** La explicación en llano y el botón *Arreglar* salen en lo alto del *Resumen* cuando el servidor se ha caído.
 - **Crear un servidor con pocas preguntas.** Cuántos van a jugar, con mods, plugins o normal, supervivencia o creativo y quién puede entrar; Colmena elige software, versión, memoria y ajustes. Lo demás queda aparte, en *Opciones avanzadas*.
 - **¿Correrá este modpack?** Antes de instalarlo, Colmena dice si correrá bien, justo o no en tu equipo y por qué, comparando la memoria que se le estima (según sus mods) y el disco que pide con lo que hay libre.

@@ -1200,6 +1200,7 @@ Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet
 |---|---|---|
 | `GET /api/instances/{id}/access` | viewer | → **Access** |
 | `PUT /api/instances/{id}/access` | admin | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
+| `PUT /api/instances/{id}/access/wake` | admin | `{"on": bool, "idle_minutes"?: 0..1440}` → **Access**, con `wake: {"on", "idle_minutes"}`. Encender cuando alguien intenta entrar; 15 min sin jugadores apagan por defecto, 0 no apaga |
 | `GET /api/instances/{id}/access/requests` | viewer | → `{"requests": [Request]}`, la última primero |
 | `POST /api/instances/{id}/access/requests/{request}/approve` | operator | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
 | `POST /api/instances/{id}/access/requests/{request}/reject` | operator | igual |
@@ -1268,7 +1269,7 @@ devuelve nunca. Emparejar puede tardar hasta 30 segundos.
 **Aviso en vivo.** Cuando llega una solicitud nueva, el WebSocket de la consola de la instancia manda
 `{"type": "access", "access": {"request": "p4v8n1c6zt", "name": "Ana", "invited": true, "pending": 2}}` (sin la dirección). Los reintentos no avisan.
 
-Auditoría: `access.mode`, `access.approve`, `access.reject`, `access.revoke`, `access.forgive`, `access.invite`, `tunnel.pair`, `tunnel.pause`, `tunnel.unpair` y `tunnel.publish`. Los códigos no se anotan.
+Auditoría: `access.mode`, `access.wake`, `access.approve`, `access.reject`, `access.revoke`, `access.forgive`, `access.invite`, `tunnel.pair`, `tunnel.pause`, `tunnel.unpair` y `tunnel.publish`. Los códigos no se anotan.
 
 ## Mundos, comprobación previa, reinicio con aviso e invitaciones (M7a)
 

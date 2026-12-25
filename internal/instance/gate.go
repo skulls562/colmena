@@ -33,6 +33,8 @@ type Door struct {
 	// RealIP indica que el juego exige una cabecera PROXY con la dirección real de cada jugador. Solo con Gated:
 	// así nadie de la red llega a su puerto a inventarla.
 	RealIP bool
+	// Dir es la carpeta de la instancia.
+	Dir string
 }
 
 // launchContext son los valores para encender: detrás de la portería, el juego recibe su puerto
@@ -56,7 +58,7 @@ func (i *Instance) openDoor(command install.Command) (release func(), err error)
 	case i.m.opts.Doors == nil:
 		return nil, errors.New("esta instancia usa la portería y este Colmena no la tiene")
 	}
-	d := Door{Instance: i.id, Gated: i.cfg.Gate.On, Public: i.cfg.Ports[port.Key], Host: command.Listen, RealIP: command.RealIP}
+	d := Door{Instance: i.id, Gated: i.cfg.Gate.On, Public: i.cfg.Ports[port.Key], Host: command.Listen, RealIP: command.RealIP, Dir: i.dir}
 	d.Backend = d.Public
 	if d.Gated {
 		if d.Backend = i.cfg.Gate.Port; !portFree(d.Backend) {
@@ -145,6 +147,7 @@ func (m *Manager) saveGate(ctx context.Context, i *Instance, next Gate) error {
 		return err
 	}
 	i.cfg, i.updatedAt = cfg, now
+	i.resleep()
 	return nil
 }
 

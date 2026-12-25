@@ -54,6 +54,9 @@ type Options struct {
 	// release lo cierra al apagarse. Se le llama con la instancia bloqueada: no puede llamar al
 	// Manager ni esperar a nadie. Sin él, una instancia con portería no se enciende.
 	Doors func(Door) (release func(), err error)
+	// Sleepers atiende el puerto de una instancia apagada que se enciende al entrar, con las mismas
+	// reglas que Doors. Sin él no se puede elegir.
+	Sleepers func(Door, Waker) (release func(), err error)
 	// AfterFunc programa los reintentos; nil usa time.AfterFunc. Se le llama con la instancia
 	// bloqueada: no puede ejecutar la función en ese momento.
 	AfterFunc func(time.Duration, func()) Timer
@@ -134,6 +137,10 @@ func (m *Manager) Boot() {
 			if err := i.start(true); err != nil {
 				m.log.Warn("arranque automático fallido", "instance", i.id, "error", err)
 			}
+		default:
+			i.mu.Lock()
+			i.resleep()
+			i.mu.Unlock()
 		}
 	}
 }
@@ -427,6 +434,7 @@ func (m *Manager) update(ctx context.Context, i *Instance, in Input) error {
 	}
 	i.cfg, i.updatedAt = cfg, now
 	i.setTemplate(t, true)
+	i.resleep()
 	return nil
 }
 
@@ -462,6 +470,7 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("borrar la instancia: %w", err)
 	}
 	i.deleted = true
+	i.unsleep()
 	delete(m.instances, id)
 	i.hub.Close()
 	m.notify(Event{Instance: id, Kind: EventDeleted})
@@ -605,6 +614,9 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	m.closing.Store(true)
 	m.cancel()
 	for _, i := range m.all() {
+		i.mu.Lock()
+		i.unsleep()
+		i.mu.Unlock()
 		_ = i.requestStop(false) // un conflicto solo significa que ya estaba apagada
 	}
 	done := make(chan struct{})

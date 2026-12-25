@@ -87,7 +87,7 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 		return nil, nil, conflict("%s", broken)
 	}
 	base.Variables, base.Tags = maps.Clone(base.Variables), slices.Clone(base.Tags)
-	base.Autostart, base.Gate, base.Restart.Enabled = false, Gate{}, false
+	base.Autostart, base.Gate, base.Wake, base.Restart.Enabled = false, Gate{}, Wake{}, false
 	base.Install = Install{Status: InstallFailed, Error: halfCopied}
 	ports, err := m.sparePorts(t, base.Ports, in.Ports)
 	if err != nil {

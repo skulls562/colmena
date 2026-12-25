@@ -263,6 +263,7 @@ var routes = []route{
 	{"PUT", "/api/settings/minecraft/curseforge", admin, (*Server).putCurseForge},
 	{"GET", "/api/instances/{id}/access", viewer, (*Server).getAccess},
 	{"PUT", "/api/instances/{id}/access", admin, (*Server).putAccess},
+	{"PUT", "/api/instances/{id}/access/wake", admin, (*Server).putWake},
 	{"GET", "/api/instances/{id}/access/requests", viewer, (*Server).accessRequests},
 	{"POST", "/api/instances/{id}/access/requests/{request}/approve", operator, (*Server).approveAccess},
 	{"POST", "/api/instances/{id}/access/requests/{request}/reject", operator, (*Server).rejectAccess},

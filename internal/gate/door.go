@@ -39,6 +39,7 @@ type door struct {
 	s        *Service
 	ctx      context.Context
 	listener net.Listener
+	waker    Waker // solo si el servidor está apagado y se enciende al intentar entrar
 	lists    atomic.Pointer[lists]
 	// loading hace que una lectura vieja de las listas no se publique después de una nueva.
 	loading sync.Mutex
@@ -227,6 +228,10 @@ func (d *door) status(conn net.Conn, from netip.AddrPort, ip string, hello mcwir
 		mcwire.AnswerStatus(conn, d.s.opts.Timeout, labelPrivate, motdPrivate)
 		return
 	}
+	if d.waker != nil {
+		mcwire.AnswerStatus(conn, d.s.opts.Timeout, labelDormant, motdDormant)
+		return
+	}
 	back, err := d.dial()
 	if err != nil {
 		mcwire.AnswerStatus(conn, d.s.opts.Timeout, labelWait, motdWait)
@@ -245,11 +250,19 @@ func (d *door) login(conn net.Conn, from netip.AddrPort, ip, via string, hello m
 	if err != nil {
 		return
 	}
+	if d.waker != nil && !d.Gated {
+		d.wake(conn, name, ip)
+		return
+	}
 	if !d.allows(name, ip) {
 		// Primero la respuesta, igual para todos; lo que se anota después no se nota desde fuera.
 		mcwire.Refuse(conn, byeStranger)
 		d.ask(name, ip, via, hello.Host)
 		mcwire.Linger(conn)
+		return
+	}
+	if d.waker != nil {
+		d.wake(conn, name, ip)
 		return
 	}
 	p := &player{name: name, ip: ip, via: via, since: time.Now(), conn: conn}

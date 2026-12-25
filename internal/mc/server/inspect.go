@@ -44,6 +44,8 @@ type Situation struct {
 	Dir string
 	// Online indica que el juego está en marcha.
 	Online bool
+	// Asleep indica que está apagado y Colmena atiende su puerto.
+	Asleep bool
 	// Software, Version y EULA son lo elegido en la instancia; lo instalado puede ser otra cosa.
 	Software, Version string
 	EULA              bool
@@ -409,7 +411,7 @@ func PortFree(port int) bool {
 func checkPort(s Situation) Check {
 	const id = "port"
 	port := strconv.Itoa(s.Port)
-	if s.Online {
+	if s.Online || s.Asleep {
 		return Check{id, OK, "Puerto " + port, "Lo está usando este servidor.", ""}
 	}
 	if !PortFree(s.Port) {

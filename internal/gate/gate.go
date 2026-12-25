@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/time/rate"
+
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -90,6 +92,8 @@ type Door struct {
 	// RealIP indica que el juego exige una cabecera PROXY con la dirección real de cada jugador. Solo con Gated:
 	// así nadie de la red llega a su puerto a inventarla.
 	RealIP bool
+	// Dir es la carpeta de la instancia.
+	Dir string
 }
 
 // Service lleva las porterías de todas las instancias encendidas.
@@ -98,8 +102,10 @@ type Service struct {
 	// visits son las conexiones en marcha: Shutdown las espera para que anoten su final.
 	visits sync.WaitGroup
 
-	mu     sync.Mutex
-	doors  map[string]*door
+	mu    sync.Mutex
+	doors map[string]*door
+	// wakes frena cuántas veces se puede despertar cada servidor.
+	wakes  map[string]*rate.Limiter
 	notify func(Event)
 }
 
@@ -114,7 +120,7 @@ func New(o Options) *Service {
 	if o.Sweep == 0 {
 		o.Sweep = 5 * time.Second
 	}
-	return &Service{opts: o, doors: map[string]*door{}}
+	return &Service{opts: o, doors: map[string]*door{}, wakes: map[string]*rate.Limiter{}}
 }
 
 // Notify registra a quién avisar de las solicitudes nuevas.
@@ -127,21 +133,29 @@ func (s *Service) Notify(fn func(Event)) {
 // Open abre el paso a un servidor que se está encendiendo. release lo cierra y corta a quien esté
 // dentro; el puerto público queda libre al volver. No espera a nada más, porque quien llama tiene
 // la instancia bloqueada.
-func (s *Service) Open(d Door) (release func(), err error) {
+func (s *Service) Open(d Door) (release func(), err error) { return s.open(d, nil) }
+
+// open abre el paso; con waker, el de un servidor apagado, y el puerto es siempre de la portería.
+func (s *Service) open(d Door, waker Waker) (release func(), err error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	dr := newDoor(ctx, s, d)
+	dr.waker = waker
 	if d.Gated {
 		if err := dr.reload(ctx); err != nil {
 			cancel()
 			return nil, fmt.Errorf("leer quién puede entrar: %w", err)
 		}
+	}
+	if d.Gated || waker != nil {
 		dr.listener, err = net.Listen("tcp", net.JoinHostPort(cmp.Or(d.Host, s.opts.ListenHost), strconv.Itoa(d.Public)))
 		if err != nil {
 			cancel()
 			return nil, fmt.Errorf("la portería no pudo abrir el puerto %d: %w", d.Public, err)
 		}
 		go dr.accept()
-		go dr.sweep(ctx)
+		if d.Gated {
+			go dr.sweep(ctx)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

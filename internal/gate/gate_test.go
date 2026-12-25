@@ -697,3 +697,48 @@ func TestManyAtOnce(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+type sleepy struct {
+	mu    sync.Mutex
+	busy  bool
+	woken int
+}
+
+func (s *sleepy) Listed(name string) bool { return name == "Ana" }
+func (s *sleepy) Ready() bool             { s.mu.Lock(); defer s.mu.Unlock(); return !s.busy }
+func (s *sleepy) Wake()                   { s.mu.Lock(); defer s.mu.Unlock(); s.woken++ }
+func (s *sleepy) count() int              { s.mu.Lock(); defer s.mu.Unlock(); return s.woken }
+
+func TestOnlyKnownPlayersWakeASleepingServer(t *testing.T) {
+	for _, gated := range []bool{false, true} {
+		r := build(t, gated, nil)
+		r.release()
+		if gated {
+			r.approve("Ana", local)
+		}
+		w := &sleepy{}
+		release, err := r.s.Sleep(r.door, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+
+		if motd, err := r.client.Ping(); err != nil || motd != motdDormant || w.count() != 0 {
+			t.Fatalf("un ping no enciende nada: %q %v %d", motd, err, w.count())
+		}
+		r.join("Desconocido")
+		time.Sleep(100 * time.Millisecond)
+		if w.count() != 0 {
+			t.Fatalf("gated=%v: un desconocido encendió el servidor", gated)
+		}
+		r.join("Ana")
+		eventually(t, "se enciende", func() bool { return w.count() == 1 })
+		for range wakeBurst + 2 {
+			r.join("Ana")
+		}
+		time.Sleep(200 * time.Millisecond)
+		if w.count() != wakeBurst {
+			t.Errorf("gated=%v: el límite de frecuencia no frenó: %d", gated, w.count())
+		}
+	}
+}

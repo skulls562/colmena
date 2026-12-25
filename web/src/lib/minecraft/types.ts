@@ -620,8 +620,14 @@ export interface McAccess {
 	/** Dirección por Tailscale y la de Playit pegada a mano; vacías si no hay. */
 	tailscale?: string;
 	playit?: string;
+	/** Encender cuando alguien intenta entrar; `idle_minutes` 0 es no apagar nunca. */
+	wake?: McWake;
 	/** Avisos para enseñar tal cual. */
 	warnings: string[];
+}
+export interface McWake {
+	on: boolean;
+	idle_minutes: number;
 }
 export interface AccessRequest {
 	id: string;
@@ -1048,6 +1054,8 @@ export interface MinecraftBackend {
 	/** Sin `realIp`, la IP real se queda como estaba. */
 	mcAccessMode(id: string, mode: McAccessMode, realIp?: boolean): Promise<McAccess>;
 	mcPlayit(id: string, address: string): Promise<McAccess>;
+	/** Sin `idleMinutes` se queda el que había, o el de siempre. */
+	mcWake(id: string, on: boolean, idleMinutes?: number): Promise<McAccess>;
 	mcAccessRequests(id: string): Promise<AccessRequest[]>;
 	/** Devuelve la lista de solicitudes que quedan. */
 	mcAccessDecide(id: string, request: string, allow: boolean): Promise<AccessRequest[]>;

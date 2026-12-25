@@ -39,9 +39,10 @@ type Instance struct {
 	lastError string
 	warnings  []string
 
-	run     *run  // proceso en marcha, nil si no hay
-	attempt int   // reintentos automáticos seguidos
-	retry   Timer // reintento programado, nil si no hay
+	run     *run   // proceso en marcha, nil si no hay
+	attempt int    // reintentos automáticos seguidos
+	retry   Timer  // reintento programado, nil si no hay
+	sleep   func() // suelta el puerto que atiende Colmena mientras está apagada; nil si no
 
 	writers   int    // operaciones que están tocando sus archivos
 	exclusive string // por qué nadie más puede tocarla (una restauración), vacío si nada

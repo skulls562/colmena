@@ -19,6 +19,7 @@
 	let confirmOpen = $state(false);
 	let restarting = $state(false);
 	let savingIp = $state(false);
+	let savingWake = $state(false);
 
 	const running = $derived(inst.state === 'running');
 	const modeName = (m: McAccessMode) => t(`mc.net.mode.${m}` as MessageKey);
@@ -57,6 +58,18 @@
 			toast(errorMessage(e), 'error');
 		} finally {
 			savingIp = false;
+		}
+	}
+	async function setWake(on: boolean, idle?: number, undo?: () => void) {
+		savingWake = true;
+		try {
+			onaccess(await api.mcWake(inst.id, on, idle));
+			toast(t('mc.net.wakeSaved'));
+		} catch (e) {
+			undo?.();
+			toast(errorMessage(e), 'error');
+		} finally {
+			savingWake = false;
 		}
 	}
 	async function restart() {
@@ -101,6 +114,23 @@
 			</label>
 		</div>
 	{/if}
+
+	<div class="realip">
+		<div>
+			<p id="n-wake">{t('mc.net.wake')}</p>
+			<p class="hint" id="n-wake-d">{t('mc.net.wakeHelp')}</p>
+		</div>
+		<label class="check">
+			<input type="checkbox" role="switch" checked={access.wake?.on} disabled={!can.admin || savingWake} aria-labelledby="n-wake" aria-describedby="n-wake-d" onchange={(e) => { const box = e.currentTarget; setWake(box.checked, undefined, () => (box.checked = !box.checked)); }} />
+			<span>{access.wake?.on ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
+		</label>
+		{#if access.wake?.on}
+			<label class="check">
+				<span>{t('mc.net.wakeIdle')}</span>
+				<input type="number" class="idle" min="0" max="1440" value={access.wake.idle_minutes} disabled={!can.admin || savingWake} onchange={(e) => { const box = e.currentTarget; setWake(true, Math.floor(Number(box.value) || 0), () => (box.value = String(access.wake?.idle_minutes))); }} />
+			</label>
+		{/if}
+	</div>
 
 	<dl class="stats">
 		<div><dt>{t('mc.net.stat.inside')}</dt><dd class="mono">{access.inside}</dd></div>
@@ -210,6 +240,9 @@
 	}
 	.realip p {
 		margin: 0;
+	}
+	.idle {
+		width: 6em;
 	}
 	.stats {
 		display: flex;

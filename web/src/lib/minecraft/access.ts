@@ -34,6 +34,7 @@ export function normalizeAccess(v: unknown): McAccess {
 		inside: Math.max(0, asNum(o.inside)),
 		invites: Array.isArray(o.invites) ? (o.invites as McAccess['invites']) : [],
 		tunnel: normalizePublished(o.tunnel),
+		wake: { on: (o.wake as McAccess['wake'])?.on === true, idle_minutes: Math.max(0, asNum((o.wake as McAccess['wake'])?.idle_minutes, 15)) },
 		warnings: Array.isArray(o.warnings) ? o.warnings.filter((w): w is string => typeof w === 'string' && w !== '') : []
 	};
 }

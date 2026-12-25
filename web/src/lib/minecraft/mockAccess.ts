@@ -23,6 +23,7 @@ interface AccessState {
 	invites: { id: string; label: string; expires_at: string }[];
 	tunnelOn: boolean;
 	tunnelName: string;
+	wake?: { on: boolean; idle_minutes: number };
 }
 const states = new Map<string, AccessState>();
 const tunnel: { paired: boolean; paused: boolean; since: string | null } = { paired: false, paused: false, since: null };
@@ -117,6 +118,7 @@ function accessView(inst: any, s: AccessState, offline: boolean): McAccess {
 		offline_mode: offline,
 		real_ip: s.realIp,
 		real_ip_supported: takesRealIp(inst),
+		wake: s.wake ?? { on: false, idle_minutes: 15 },
 		port: Number(inst.ports?.[0]?.port ?? 25565),
 		pending: s.requests.length,
 		allowed: s.allowed.length,
@@ -227,6 +229,11 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 	}
 
 	if (rest === '' && method === 'GET') return c.json(200, view());
+	if (rest === 'wake' && method === 'PUT') {
+		if (!admin) return forbid('un administrador');
+		s.wake = { on: body?.on === true, idle_minutes: body?.idle_minutes ?? s.wake?.idle_minutes ?? 15 };
+		return c.json(200, view());
+	}
 	if (rest === '' && method === 'PUT') {
 		if (!admin) return forbid('un administrador');
 		if (inst.install?.status && inst.install.status !== 'ready') return c.fail(409, 'conflict', 'el servidor se está instalando: espera a que termine');

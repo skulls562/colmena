@@ -90,6 +90,7 @@ func (s *Server) minecraft(r *http.Request) (*instance.Instance, server.Situatio
 		return nil, server.Situation{}, err
 	}
 	now := server.Describe(inst.Dir(), inst.Online(), params, inst.View().Limits)
+	now.Asleep = inst.Asleep()
 	elected := inst.Gate()
 	now.Gated, now.RealIP = elected.On, elected.RealIP
 	if active, running := inst.ActiveGate(); running && active.On {

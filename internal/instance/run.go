@@ -1,6 +1,7 @@
 package instance
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"math"
@@ -40,6 +41,7 @@ type run struct {
 	players       []string
 	reported      *int // jugadores según el propio juego, si lo dice
 	playersMax    int
+	emptySince    time.Time // desde cuándo no hay nadie, para apagar por inactividad
 	metrics       *console.Metrics
 	question      *question // pregunta callada en marcha (ver Ask), nil si no hay
 }
@@ -75,6 +77,7 @@ func (i *Instance) startLocked(manual bool) error {
 
 // launch lanza el proceso. Llamar con mu y sin proceso en marcha.
 func (i *Instance) launch() error {
+	i.unsleep() // el puerto tiene que quedar libre
 	i.lastError, i.exitCode, i.warnings = "", nil, nil
 	i.setState(StateStarting)
 	r, err := i.spawn()
@@ -110,6 +113,16 @@ func (i *Instance) spawn() (*run, error) {
 	spec, command, err := i.launchSpec(ctx, start)
 	if err != nil {
 		return nil, err
+	}
+	if command.Listen != i.cfg.Listen {
+		cfg := i.cfg
+		cfg.Listen = command.Listen
+		saving, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		if err := i.m.save(saving, i.id, cfg, i.createdAt, i.updatedAt); err != nil {
+			return nil, err
+		}
+		i.cfg = cfg
 	}
 	release, err := i.openDoor(command)
 	if err != nil {
@@ -248,6 +261,7 @@ func (i *Instance) publishMetrics(r *run, cpu float64, ramMB int) console.Metric
 		m.Players = *r.reported
 	}
 	r.metrics = &m
+	i.stopIfEmpty(r, m.Players, time.Now())
 	i.hub.PublishMetrics(&m)
 	return m
 }
@@ -328,6 +342,7 @@ func (i *Instance) onExit(r *run, code int) {
 		return
 	}
 	i.m.notify(Event{Instance: i.id, Kind: EventStopped})
+	i.resleep()
 }
 
 // ready marca que el juego ya acepta jugadores. Llamar con mu.
@@ -393,6 +408,7 @@ func (i *Instance) requestStopLocked(restart bool) error {
 	if r == nil {
 		if i.cancelRetry() {
 			i.setState(StateStopped)
+			i.resleep()
 			return nil
 		}
 		return conflict("la instancia ya está apagada")
@@ -449,6 +465,7 @@ func (i *Instance) kill() error {
 	if r == nil {
 		if i.cancelRetry() {
 			i.setState(StateStopped)
+			i.resleep()
 			return nil
 		}
 		return conflict("la instancia ya está apagada")

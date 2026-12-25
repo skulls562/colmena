@@ -66,6 +66,10 @@ type Config struct {
 	Install  Install `json:"install"`
 	// Gate es la portería, si la tiene.
 	Gate Gate `json:"gate,omitzero"`
+	// Wake es «encender cuando alguien intenta entrar».
+	Wake Wake `json:"wake,omitzero"`
+	// Listen es la dirección para los jugadores del último encendido; vacía, todas.
+	Listen string `json:"listen,omitempty"`
 }
 
 // Gate es la portería de una instancia: con ella, el puerto de los jugadores lo abre Colmena y el

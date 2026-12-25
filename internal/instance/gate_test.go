@@ -135,7 +135,7 @@ func TestGateMovesTheGameToAnotherPort(t *testing.T) {
 	if job := mc.last(); job.Loopback || job.Params["port"] != strconv.Itoa(port) {
 		t.Errorf("sin portería nada cambia: %+v", job)
 	}
-	if d, open := dm.state(); d != (Door{Instance: id, Public: port, Backend: port}) || open != 1 {
+	if d, open := dm.state(); d != (Door{Instance: id, Public: port, Backend: port, Dir: f.folder(id)}) || open != 1 {
 		t.Errorf("%+v %d", d, open)
 	}
 	// Con la instancia en marcha se guarda, pero vale al reiniciar.
@@ -158,7 +158,7 @@ func TestGateMovesTheGameToAnotherPort(t *testing.T) {
 	if job := mc.last(); !job.Loopback || job.Params["port"] != strconv.Itoa(g.Port) {
 		t.Errorf("%+v", job)
 	}
-	if d, _ := dm.state(); d != (Door{Instance: id, Gated: true, Public: port, Backend: g.Port}) {
+	if d, _ := dm.state(); d != (Door{Instance: id, Gated: true, Public: port, Backend: g.Port, Dir: f.folder(id)}) {
 		t.Errorf("%+v", d)
 	}
 	if v := f.view(id); v.Ports[0].Port != port {
@@ -306,4 +306,48 @@ func TestFreeGatePort(t *testing.T) {
 	if got <= gateBase+5 || slices.ContainsFunc(used, func(u portUse) bool { return u.port == got }) {
 		t.Error(got)
 	}
+}
+
+func TestWakeSleepsAndStopsWhenEmpty(t *testing.T) {
+	f := setup(t)
+	f.opts.Installer.Register(template.MinecraftServer, &fakeMinecraft{exe: f.opts.Exe})
+	f.opts.Doors = (&doorman{}).do
+	var mu sync.Mutex
+	var waker Waker
+	f.opts.Sleepers = func(_ Door, w Waker) (func(), error) {
+		mu.Lock()
+		defer mu.Unlock()
+		waker = w
+		return func() {}, nil
+	}
+	f.opts.SampleEvery, f.opts.Second = 10*time.Millisecond, time.Millisecond
+	id := f.minecraft()
+	i, _ := f.Get(id)
+	if i.Asleep() {
+		t.Fatal("la opción viene apagada")
+	}
+	if err := f.SetWake(ctx, id, Wake{On: true, IdleMinutes: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if !i.Asleep() {
+		t.Fatal("apagada y con la opción, tiene que escuchar")
+	}
+	release, err := i.Seize("copiando")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waker.Ready() {
+		t.Error("no se despierta con una copia en curso")
+	}
+	release()
+	waker.Wake()
+	i.mu.Lock()
+	i.ready() // el juego falso no dice la línea de «listo» de Minecraft
+	i.mu.Unlock()
+	f.until(id, "apagada por vacía y escuchando otra vez", func(v View) bool { return v.State == StateStopped && i.Asleep() })
+}
+
+func (f *fixture) folder(id string) string {
+	i, _ := f.Get(id)
+	return i.Dir()
 }

@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +19,7 @@ import (
 	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/gate"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/push"
@@ -49,6 +52,33 @@ type AccessPieces struct {
 // Doors es lo que necesita el Manager para abrir el paso a los jugadores.
 func Doors(g *gate.Service) func(instance.Door) (func(), error) {
 	return func(d instance.Door) (func(), error) { return g.Open(gate.Door(d)) }
+}
+
+// Sleepers es lo que necesita el Manager para escuchar por los servidores apagados.
+func Sleepers(g *gate.Service) func(instance.Door, instance.Waker) (func(), error) {
+	return func(d instance.Door, w instance.Waker) (func(), error) {
+		return g.Sleep(gate.Door(d), listedWaker{w, d.Dir})
+	}
+}
+
+// listedWaker añade quién está en la lista blanca o es operador del juego, y no vetado.
+type listedWaker struct {
+	instance.Waker
+	dir string
+}
+
+func (w listedWaker) Listed(name string) bool {
+	root, err := os.OpenRoot(w.dir)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	lists := players.ReadLists(root)
+	is := func(other string) bool { return strings.EqualFold(other, name) }
+	if slices.ContainsFunc(lists.Banned, func(b players.Ban) bool { return is(b.Name) }) {
+		return false
+	}
+	return slices.ContainsFunc(lists.Whitelist, is) || slices.ContainsFunc(lists.Ops, func(o players.Op) bool { return is(o.Name) })
 }
 
 // NewAccess une la portería con las instancias y los avisos, y prepara el túnel. El Manager tiene que
@@ -102,6 +132,8 @@ type accessView struct {
 	// y el administrador pegó aquí. Vacías si no hay.
 	Tailscale string `json:"tailscale"`
 	Playit    string `json:"playit"`
+	// Wake es «encender cuando alguien intenta entrar».
+	Wake instance.Wake `json:"wake"`
 	// Warnings es lo que conviene saber de esta combinación, para enseñarlo tal cual.
 	Warnings []string `json:"warnings"`
 }
@@ -121,7 +153,7 @@ func (s *Server) viewAccess(r *http.Request) (accessView, error) {
 		return accessView{}, err
 	}
 	ctx, id := r.Context(), inst.ID()
-	v := accessView{Mode: modeOpen, Port: now.Port, Inside: s.Access.Gate.Inside(id), Invites: []inviteView{}, Warnings: []string{}}
+	v := accessView{Wake: inst.Wake(), Mode: modeOpen, Port: now.Port, Inside: s.Access.Gate.Inside(id), Invites: []inviteView{}, Warnings: []string{}}
 	err = s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
 		mc, file, err := server.Properties(folder.Root(), now.Version)
 		if err != nil {
@@ -243,6 +275,42 @@ func (s *Server) putAccess(w http.ResponseWriter, r *http.Request) error {
 		err = s.Manager.SetRealIP(r.Context(), inst.ID(), realIP)
 	}
 	s.audited(r, "access.mode", inst.ID(), detail, err)
+	if err != nil {
+		return err
+	}
+	return s.getAccess(w, r)
+}
+
+// putWake elige si el servidor se enciende cuando alguien intenta entrar. Sin idle_minutes, al
+// encender la opción se usan los de siempre.
+func (s *Server) putWake(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		On          *bool `json:"on"`
+		IdleMinutes *int  `json:"idle_minutes"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.On == nil {
+		return badRequest("on", "falta decir si se enciende o no")
+	}
+	inst, _, err := s.minecraft(r)
+	if err != nil {
+		return err
+	}
+	next := instance.Wake{On: *in.On, IdleMinutes: instance.DefaultIdleMinutes}
+	if old := inst.Wake(); old.On {
+		next.IdleMinutes = old.IdleMinutes
+	}
+	if in.IdleMinutes != nil {
+		next.IdleMinutes = *in.IdleMinutes
+	}
+	err = s.Manager.SetWake(r.Context(), inst.ID(), next)
+	detail := "apagado"
+	if next.On {
+		detail = fmt.Sprintf("encendido, apaga tras %d min", next.IdleMinutes)
+	}
+	s.audited(r, "access.wake", inst.ID(), detail, err)
 	if err != nil {
 		return err
 	}
