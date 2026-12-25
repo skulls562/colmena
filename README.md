@@ -6,9 +6,9 @@ Gestor de servidores de juegos, **100 % gratuito y de código abierto** (MIT). U
 experimental): crea servidores, mira su consola en vivo, gestiona sus archivos, haz copias de seguridad y prográmalas, todo
 desde una interfaz web. Su primer juego es **Minecraft Java**.
 
-> **Estado: beta (v0.1.0-beta.1).** Ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos,
+> **Estado: beta (v0.1.0-beta.2).** Ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos,
 > pero sigue siendo una beta: pasó una revisión de seguridad completa y se ha probado a mano en Windows y en un Ubuntu de casa,
-> y **todavía no con jugadores reales por internet ni en un VPS**. Mira la tabla de abajo y no lo pongas a cargo de un servidor
+> con un jugador real en la red de casa, y **todavía no por internet ni en un VPS**. Mira la tabla de abajo y no lo pongas a cargo de un servidor
 > importante sin copias de seguridad.
 
 ![Biblioteca de instancias](docs/img/biblioteca.png)
@@ -29,12 +29,12 @@ desde una interfaz web. Su primer juego es **Minecraft Java**.
 | Instancias, consola en vivo, archivos con papelera | Funciona |
 | Copias de seguridad (crear, comprobar, restaurar) y tareas programadas | Funciona |
 | Cuentas con roles, verificación en dos pasos (2FA/TOTP), auditoría | Funciona |
-| **Minecraft Java**: Vanilla, Paper y similares, Fabric, Forge, NeoForge; plugins, mods y modpacks (Modrinth, Hangar, CurseForge con tu clave) | Funciona en pruebas locales |
-| Doctor de errores, jugadores y acciones del servidor, portería (aprobar quién entra) | Funciona en pruebas locales |
+| **Minecraft Java**: Vanilla, Paper y similares, Fabric, Forge, NeoForge; plugins, mods y modpacks (Modrinth, Hangar, CurseForge con tu clave) | Funciona; Paper y un modpack Forge de CurseForge probados en Ubuntu, con un jugador real en la red de casa |
+| Doctor de errores, jugadores y acciones del servidor, portería (aprobar quién entra) | Funciona; portería probada en Ubuntu desde otro equipo |
 | Mundos (subir, bajar, reiniciar por dimensión), reinicio con aviso, actualizaciones seguras con vuelta atrás, copia de pruebas, recetas, TPS y rendimiento (spark) | Funciona en pruebas locales y a mano |
 | Interfaz en **español e inglés**; app instalable en el móvil (PWA, vista «Hoy»; en iPhone requiere HTTPS) | Funciona; **sin probar en un iPhone real** |
-| Asistente de IA (opcional, apagado de fábrica) | Funciona con un modelo falso en pruebas; sin probar en uso real prolongado |
-| Abrir el servidor a amigos por internet (IP pública + portería, Playit.gg, Tailscale/ZeroTier) | **Sin probar con jugadores reales** |
+| Asistente de IA (opcional, apagado de fábrica) | Funciona; probado con un Ollama local, sin uso real prolongado |
+| Abrir el servidor a amigos por internet (IP pública + portería, Playit.gg, Tailscale/ZeroTier) | **Sin probar por internet** |
 | Relay propio (`colmena-relay`, avanzado y opcional) | Escrito y probado con pruebas; **sin probar en un VPS** |
 | Bedrock, mapa en vivo, avisos por Discord, exportar un servidor | **Llegan después** |
 | Windows y Linux | Compilan y pasan las pruebas |

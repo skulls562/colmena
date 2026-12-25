@@ -6,9 +6,9 @@ A **100% free, open-source** (MIT) game server manager. One program for Windows 
 servers, watch their live console, manage their files, make and schedule backups, all from a web interface. Its first game is
 **Minecraft Java**. The documentation is written in Spanish for now; this page is the English summary.
 
-> **Status: alpha (v0.1.0-alpha).** Meant to be tried and commented on, not to run an important server. It works end to end with
-> the built-in demo server and with Minecraft Java in automated tests and by hand on a single machine, but it has **not been
-> tested with real players or on a VPS**. See the table below.
+> **Status: beta (v0.1.0-beta.2).** Usable for your own Minecraft Java servers, but still a beta: keep backups. It has been tried
+> by hand on Windows and on a home Ubuntu box, with one real player on the home network, but **not over the internet or on a
+> VPS**. See the table below.
 
 ![Instances library](docs/img/biblioteca.png)
 
@@ -20,17 +20,17 @@ servers, watch their live console, manage their files, make and schedule backups
 - **CurseForge only with your own key**, which is free. Colmena ships none (see [below](#getting-your-curseforge-key)). Modrinth and
   Hangar need nothing.
 
-## What works and what does not (alpha)
+## What works and what does not (beta)
 
 | Area | Status |
 |---|---|
 | Instances, live console, files with a trash | Works |
 | Backups (create, verify, restore) and scheduled tasks | Works |
 | Accounts with roles, two-step verification (TOTP), audit log | Works |
-| **Minecraft Java**: Vanilla, Paper and friends, Fabric, Forge, NeoForge; plugins, mods and modpacks (Modrinth, Hangar, CurseForge with your key) | Works in local tests |
-| Error doctor, players and server actions, gate (approve who gets in) | Works in local tests |
-| AI assistant (optional, off by default) | Works against a fake model in tests; not tried long-term in real use |
-| Opening your server to friends over the internet (public IP + gate, Playit.gg, Tailscale/ZeroTier) | **Not tested with real players** |
+| **Minecraft Java**: Vanilla, Paper and friends, Fabric, Forge, NeoForge; plugins, mods and modpacks (Modrinth, Hangar, CurseForge with your key) | Works; Paper and a CurseForge Forge modpack tried on Ubuntu with a real player on the home network |
+| Error doctor, players and server actions, gate (approve who gets in) | Works; gate tried on Ubuntu from another machine |
+| AI assistant (optional, off by default) | Works; tried with a local Ollama, not long-term |
+| Opening your server to friends over the internet (public IP + gate, Playit.gg, Tailscale/ZeroTier) | **Not tested over the internet** |
 | Own relay (`colmena-relay`, advanced and optional) | Written and unit-tested; **not tested on a VPS** |
 | Bedrock, live map, Discord notices, export a server | **Coming later** |
 | Windows and Linux | Build and pass the tests |

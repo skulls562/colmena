@@ -5,7 +5,13 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 [versionado semántico](https://semver.org/lang/es/). Mientras la versión sea `0.x`, cualquier cosa puede cambiar entre
 versiones.
 
-Al publicar una versión, la sección `## [Sin publicar]
+Al publicar una versión, la sección `## [Sin publicar]` se renombra con su número y fecha.
+
+## [Sin publicar]
+
+## [0.1.0-beta.2] - 2026-12-25
+
+Probada en un Ubuntu de casa: instalación del `.deb`, servidor Paper, consola, copias con restauración, portería, asistente con Ollama local y un modpack Forge de CurseForge al que entró un jugador real desde la misma red. **Sigue sin probarse por internet, en un VPS ni en un iPhone.**
 
 ### Corregido
 - **Modpacks: solo lo del servidor.** Los mods que son solo de cliente ya no se instalan ni se piden a mano; antes podían tumbar el servidor («invalid dist DEDICATED_SERVER»). Uno que otro necesita en el servidor sí se conserva. La vista previa los separa (cliente y servidor, solo servidor, solo cliente, sin dato) y la revisión guarda la lista de lo que se dejó fuera y por qué.
