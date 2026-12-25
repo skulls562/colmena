@@ -18,10 +18,6 @@ describe('plural', () => {
 		expect(t('mc.ct.found', { n: 12 })).toBe('12 resultados');
 		expect(t('common.close')).toBe('Cerrar');
 	});
-	it('en inglés cae al español si falta la forma, sin dejar «1 cosas»', () => {
-		setLocale('en');
-		expect(t('mc.ov.someWarn', { n: 1 })).toBe('1 cosa para revisar');
-	});
 	it('ninguna frase con {n} contado en plural queda en plural cuando n es 1', () => {
 		const countable = /^\{n\} (cosas|jugadores|resultados|elegidos|archivos|copias|entradas|actualizaciones|instalados|actualizados|intentos|cambios|mods|comprobaciones|detenidas)\b/;
 		for (const [k, v] of Object.entries(es)) {

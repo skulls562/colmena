@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { clock, cronToDraft, DAY_NAMES, describeCron, draftError, draftToCron, type CronDraft, type CronMode } from '#lib/cron.ts';
+	import { clock, cronToDraft, dayLetter, dayName, describeCron, draftError, draftToCron, type CronDraft, type CronMode } from '#lib/cron.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { nextRuns } from '#lib/weekGrid.ts';
@@ -9,7 +9,6 @@
 	const MODES: CronMode[] = ['daily', 'weekly', 'monthly', 'hours', 'minutes', 'custom'];
 	// Orden de lunes a domingo; el valor es el número de día de cron (0 = domingo).
 	const WEEK = [1, 2, 3, 4, 5, 6, 0];
-	const DAY_LETTERS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 	const expr = $derived(draftToCron(draft));
 	const err = $derived(draftError(draft));
 	const upcoming = $derived(err ? [] : nextRuns(expr, tz, now, 3));
@@ -78,7 +77,7 @@
 				<span class="label" id="cr-days-l">{t('cron.days')}</span>
 				<div class="days" role="group" aria-labelledby="cr-days-l">
 					{#each WEEK as d (d)}
-						<button type="button" class="btn sm day" class:on={draft.days.includes(d)} aria-pressed={draft.days.includes(d)} aria-label={DAY_NAMES[d]} onclick={() => toggleDay(d)}>{DAY_LETTERS[d]}</button>
+						<button type="button" class="btn sm day" class:on={draft.days.includes(d)} aria-pressed={draft.days.includes(d)} aria-label={dayName(d)} onclick={() => toggleDay(d)}>{dayLetter(d)}</button>
 					{/each}
 				</div>
 			</div>

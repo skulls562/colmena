@@ -1,3 +1,4 @@
+import { t, type MessageKey } from './i18n';
 /**
  * Expresiones cron de 5 campos (minuto hora día-del-mes mes día-de-la-semana), con las mismas reglas que el servidor
  * (internal/schedule/cron.go): números, `*`, listas, rangos y pasos; 0 y 7 son domingo; si se restringen a la vez el día
@@ -143,8 +144,9 @@ export function draftError(d: CronDraft): 'invalid' | 'days' | null {
 	return isValidCron(draftToCron(d)) ? null : 'invalid';
 }
 
-/* ---------- Descripción en español ---------- */
-export const DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+/* ---------- Descripción (en el idioma de la interfaz) ---------- */
+export const dayName = (i: number): string => t(`cron.day.${i}` as MessageKey);
+export const dayLetter = (i: number): string => t(`cron.letter.${i}` as MessageKey);
 const p2 = (n: number) => String(n).padStart(2, '0');
 export const clock = (h: number, m: number) => `${p2(h)}:${p2(m)}`;
 
@@ -152,29 +154,30 @@ function listDays(days: number[]): string {
 	const d = [...new Set(days)].sort((a, b) => a - b);
 	const order = [1, 2, 3, 4, 5, 6, 0];
 	const key = order.filter((x) => d.includes(x)).join();
-	if (key === '1,2,3,4,5') return 'de lunes a viernes';
-	if (key === '6,0') return 'los fines de semana';
-	if (d.length === 7) return 'todos los días';
-	const names = order.filter((x) => d.includes(x)).map((x) => (DAY_NAMES[x].endsWith('s') ? DAY_NAMES[x] : `${DAY_NAMES[x]}s`));
-	return names.length > 1 ? `los ${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : `los ${names[0]}`;
+	if (key === '1,2,3,4,5') return t('cron.days.weekdays');
+	if (key === '6,0') return t('cron.days.weekend');
+	if (d.length === 7) return t('cron.days.all');
+	const names = order.filter((x) => d.includes(x)).map((x) => t(`cron.dayPl.${x}` as MessageKey));
+	return t('cron.days.list', { names: names.length > 1 ? `${names.slice(0, -1).join(', ')}${t('cron.days.and')}${names[names.length - 1]}` : names[0] });
 }
 
 export function describeCron(expr: string): string {
 	const d = cronToDraft(expr);
+	const time = clock(d.hour, d.minute);
 	switch (d.mode) {
 		case 'minutes':
-			return d.every === 1 ? 'Cada minuto' : `Cada ${d.every} minutos`;
+			return d.every === 1 ? t('cron.everyMinute') : t('cron.everyMinutes', { n: d.every });
 		case 'hours':
-			return `${d.every === 1 ? 'Cada hora' : `Cada ${d.every} horas`}, en el minuto ${d.minute}`;
+			return d.every === 1 ? t('cron.descHour', { m: d.minute }) : t('cron.descHours', { n: d.every, m: d.minute });
 		case 'daily':
-			return `Todos los días a las ${clock(d.hour, d.minute)}`;
+			return t('cron.daily', { time });
 		case 'weekly': {
 			const s = listDays(d.days);
-			return `${s.charAt(0).toUpperCase()}${s.slice(1)} a las ${clock(d.hour, d.minute)}`;
+			return t('cron.weekly', { days: `${s.charAt(0).toUpperCase()}${s.slice(1)}`, time });
 		}
 		case 'monthly':
-			return `El día ${d.dom} de cada mes a las ${clock(d.hour, d.minute)}`;
+			return t('cron.monthly', { day: d.dom, time });
 		default:
-			return `Según la expresión «${expr.trim()}»`;
+			return t('cron.custom', { expr: expr.trim() });
 	}
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DAY_NAMES, clock } from '#lib/cron.ts';
+	import { clock, dayName } from '#lib/cron.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import type { Schedule } from '#lib/types.ts';
 	import { buildGrid, layoutMarks, weekOf } from '#lib/weekGrid.ts';
@@ -26,7 +26,7 @@
 		// Arranca mostrando las próximas horas, no la madrugada vacía.
 		if (scroller) scroller.scrollTop = Math.max(0, nowTop - ROW * 2.5);
 	});
-	const dayLabel = (i: number) => DAY_NAMES[(i + 1) % 7].slice(0, 3);
+	const dayLabel = (i: number) => dayName((i + 1) % 7).slice(0, 3);
 	const dayNum = (i: number) => week.days[i].day;
 </script>
 
@@ -56,7 +56,7 @@
 									class:on={selected === m.scheduleId}
 									style="top:{(m.minute / 1440) * 24 * ROW}px;left:{(m.lane / m.lanes) * 100}%;width:calc({100 / m.lanes}% - 2px)"
 									title="{clock(Math.floor(m.minute / 60), m.minute % 60)} · {nameOf(m.scheduleId)}"
-									aria-label={t('sched.markLabel', { name: nameOf(m.scheduleId), day: DAY_NAMES[(d.index + 1) % 7], time: clock(Math.floor(m.minute / 60), m.minute % 60) })}
+									aria-label={t('sched.markLabel', { name: nameOf(m.scheduleId), day: dayName((d.index + 1) % 7), time: clock(Math.floor(m.minute / 60), m.minute % 60) })}
 									onclick={() => onselect(m.scheduleId)}
 								>
 									<span class="mt mono">{clock(Math.floor(m.minute / 60), m.minute % 60)}</span>

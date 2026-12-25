@@ -1,4 +1,5 @@
 import { ApiError } from '../errors';
+import { localizeActions } from './actionsText.en';
 import { t } from '../i18n';
 import { fromApiInstance } from '../model';
 import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
@@ -108,7 +109,7 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcPlayers: (id) => request('GET', `${inst(id)}/players`),
 		mcActions: async (id) => {
 			const r = await request<{ actions?: never[]; prefs?: { order?: string[]; pinned?: string[]; hidden?: string[] } }>('GET', `${inst(id)}/actions`);
-			return { actions: arr(r, 'actions'), prefs: { order: r?.prefs?.order ?? [], pinned: r?.prefs?.pinned ?? [], hidden: r?.prefs?.hidden ?? [] } };
+			return { actions: localizeActions(arr(r, 'actions')), prefs: { order: r?.prefs?.order ?? [], pinned: r?.prefs?.pinned ?? [], hidden: r?.prefs?.hidden ?? [] } };
 		},
 		mcActionPreview: (id, b) => request('POST', `${inst(id)}/actions/preview`, b),
 		mcRunAction: async (id, b) => {

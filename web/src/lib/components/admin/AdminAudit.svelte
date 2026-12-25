@@ -2,7 +2,7 @@
 	import { api } from '#lib/api.ts';
 	import { actionGroups, auditUsers, filterAudit } from '#lib/audit.ts';
 	import { formatDateTime } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { intlLocale, t } from '#lib/i18n/index.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { AuditEntry } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
@@ -33,7 +33,7 @@
 
 	const shown = $derived(filterAudit(list ?? [], { query, user, action, failedOnly }));
 	const filtered = $derived(!!query || !!user || !!action || failedOnly);
-	const fmt = (ts: number) => new Date(ts).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	const fmt = (ts: number) => new Date(ts).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 	void formatDateTime;
 	function clear() {
 		query = '';

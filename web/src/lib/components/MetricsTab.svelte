@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { intlLocale, t } from '#lib/i18n/index.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance, MetricsRange, MetricsSeries } from '#lib/types.ts';
 	import EmptyState from './EmptyState.svelte';
@@ -32,7 +32,7 @@
 	});
 
 	// Siempre con día y hora: en 24 h el principio y el final caerían a la misma hora del reloj.
-	const fmtTime = (ts: number) => new Date(ts).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+	const fmtTime = (ts: number) => new Date(ts).toLocaleString(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 	const cpu = $derived((data?.points ?? []).map((p) => ({ t: p.ts, v: p.cpu })));
 	const ram = $derived((data?.points ?? []).map((p) => ({ t: p.ts, v: p.ram_mb })));
 	const players = $derived((data?.points ?? []).filter((p) => p.players !== undefined).map((p) => ({ t: p.ts, v: p.players ?? 0 })));

@@ -4,14 +4,69 @@ import en from './en';
 export type MessageKey = keyof typeof es;
 type Dict = Partial<Record<MessageKey, string>>;
 
+export const LOCALES = ['es', 'en'] as const;
+export type Locale = (typeof LOCALES)[number];
+export const LOCALE_STORAGE_KEY = 'colmena.lang';
+
 const dicts: Record<string, Dict> = { es, en };
-let locale = 'es';
+let locale: Locale = 'es';
+
+const isLocale = (l: unknown): l is Locale => (LOCALES as readonly unknown[]).includes(l);
 
 export function setLocale(l: string) {
-	if (dicts[l]) locale = l;
+	if (!isLocale(l)) return;
+	locale = l;
+	if (typeof document !== 'undefined') document.documentElement.lang = l;
 }
-export function getLocale() {
+export function getLocale(): Locale {
 	return locale;
+}
+
+/** Idioma para `Intl` y `toLocaleString`: el mismo que el de la interfaz. */
+export const intlLocale = (): string => locale;
+
+/** Idioma del navegador (`navigator.language`) reducido a uno de los nuestros; si no lo tenemos, español. */
+export function detectLocale(languages: readonly string[] | undefined): Locale {
+	for (const raw of languages ?? []) {
+		const base = raw.toLowerCase().split('-')[0];
+		if (isLocale(base)) return base;
+	}
+	return 'es';
+}
+
+/**
+ * Arranque: usa el idioma guardado; en la primera visita mira `navigator.language`, lo guarda y no envía nada fuera.
+ * Sin `localStorage` (pruebas, modo privado estricto) deja el español.
+ */
+export function initLocale(): Locale {
+	if (typeof localStorage === 'undefined') return locale;
+	let chosen: string | null = null;
+	try {
+		chosen = localStorage.getItem(LOCALE_STORAGE_KEY);
+	} catch {
+		/* almacenamiento bloqueado: se usa el idioma del navegador sin guardarlo */
+	}
+	if (!isLocale(chosen)) {
+		chosen = detectLocale(typeof navigator === 'undefined' ? undefined : [...(navigator.languages ?? []), navigator.language]);
+		try {
+			localStorage.setItem(LOCALE_STORAGE_KEY, chosen);
+		} catch {
+			/* sin guardar */
+		}
+	}
+	setLocale(chosen);
+	return locale;
+}
+
+/** Cambio explícito del usuario: se guarda y la interfaz se recarga para que todo el texto cambie a la vez. */
+export function chooseLocale(l: Locale, reload: () => void = () => location.reload()) {
+	try {
+		localStorage.setItem(LOCALE_STORAGE_KEY, l);
+	} catch {
+		/* sin guardar: vale para esta visita */
+	}
+	setLocale(l);
+	reload();
 }
 
 /**

@@ -1,3 +1,4 @@
+import { getLocale, t, type MessageKey } from '../i18n';
 import type { McProperties, McSettingDef } from './types';
 import { compareMc, isMcVersion } from './version';
 
@@ -29,7 +30,21 @@ export interface PropDef {
 	default: string;
 }
 
-const d = (x: PropDef): PropDef => x;
+type PropSpec = Omit<PropDef, 'label' | 'help'> & { label: string; help: string };
+/** Los textos se resuelven al leerlos (no al cargar el módulo): el idioma se fija al arrancar la app. */
+const d = (x: PropSpec): PropDef => {
+	const label = `prop.${x.key}.label` as MessageKey;
+	const help = `prop.${x.key}.help` as MessageKey;
+	return {
+		...x,
+		get label() {
+			return t(label) === label ? x.label : t(label);
+		},
+		get help() {
+			return x.help === '' ? '' : t(help) === help ? x.help : t(help);
+		}
+	};
+};
 export const CATALOG: readonly PropDef[] = [
 	d({ key: 'motd', type: 'string', label: 'Mensaje de bienvenida', help: 'Lo que se ve en la lista de servidores del juego.', group: 'game', simple: true, restart: false, maxLength: 59, default: 'A Minecraft Server' }),
 	d({ key: 'max-players', type: 'int', label: 'Jugadores máximos', help: 'Cuántos pueden estar conectados a la vez.', group: 'players', simple: true, restart: false, min: 1, max: 500, default: '20' }),
@@ -82,13 +97,15 @@ export const defOf = (key: string): PropDef | undefined => BY_KEY.get(key);
  */
 export function defsFor(settings: readonly McSettingDef[] | undefined, mc?: string): PropDef[] {
 	if (settings?.length) {
+		const en = getLocale() === 'en';
 		return settings.map((x) => {
 			const base = BY_KEY.get(x.key);
 			return {
 				key: x.key,
 				type: x.type,
-				label: x.label || base?.label || x.key,
-				help: x.description || base?.help || '',
+				// En inglés manda nuestra traducción del catálogo; el servidor solo manda español.
+				label: (en && base?.label) || x.label || base?.label || x.key,
+				help: (en && base?.help) || x.description || base?.help || '',
 				group: base?.group ?? 'other',
 				simple: x.group === 'simple',
 				restart: base?.restart ?? true,
@@ -113,7 +130,7 @@ export function defFor(key: string, value: string, defs?: readonly PropDef[]): P
 			key,
 			type: 'string',
 			label: key,
-			help: 'Ajuste que no está en el catálogo; se guarda tal cual.',
+			help: t('prop.unknown.help'),
 			group: 'other',
 			simple: false,
 			restart: true,
