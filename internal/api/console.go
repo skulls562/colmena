@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/skulls562/colmena/internal/console"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -40,6 +42,9 @@ type consoleSession struct {
 	r    *http.Request
 	conn *websocket.Conn
 	inst *instance.Instance
+	// operator dice si quien mira es operador o más: a los demás no se les enseñan las direcciones
+	// de los jugadores. Lo renuevan las comprobaciones de sesión, porque el rol puede cambiar.
+	operator atomic.Bool
 
 	// Límite de comandos; solo lo toca la goroutine que lee.
 	windowStart time.Time
@@ -60,6 +65,7 @@ func (s *Server) console(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	c := &consoleSession{s: s, r: r, conn: conn, inst: inst}
+	c.operator.Store(isOperator(r))
 	end := c.serve(ctx)
 	// Se cierra antes de cancelar ctx: cancelar una lectura corta la conexión en seco y
 	// el navegador no llegaría a saber el motivo.
@@ -94,9 +100,11 @@ func (c *consoleSession) serve(ctx context.Context) closing {
 		case end := <-reader:
 			return end
 		case <-check.C:
-			if _, err := c.s.authorize(c.r, viewer); err != nil {
+			user, err := c.s.authorize(c.r, viewer)
+			if err != nil {
 				return closing{closeSession, "la sesión terminó"}
 			}
+			c.operator.Store(user.Role.AtLeast(store.RoleOperator))
 			if err := c.ping(ctx); err != nil {
 				return closing{websocket.StatusGoingAway, ""}
 			}
@@ -121,6 +129,12 @@ func (c *consoleSession) ping(ctx context.Context) error {
 }
 
 func (c *consoleSession) write(ctx context.Context, v any) error {
+	if e, ok := v.(console.Event); ok && e.Line != nil && !c.operator.Load() {
+		line := *e.Line // la línea es compartida con los demás: se cambia una copia
+		line.Text = doctor.HideAddresses(line.Text)
+		e.Line = &line
+		v = e
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -140,6 +154,7 @@ func (c *consoleSession) read(ctx context.Context) closing {
 		if err != nil {
 			return closing{closeSession, "la sesión terminó"}
 		}
+		c.operator.Store(user.Role.AtLeast(store.RoleOperator))
 		if err := c.handle(user, kind, data); err != nil {
 			e := toAPIError(err)
 			if c.write(ctx, errorMessage{"error", e.Code, e.Message}) != nil {

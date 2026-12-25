@@ -93,7 +93,7 @@ Conviene tenerlo claro para no confiarse de más:
   partida sin cifrar. Usa uno tuyo ([RELAY.md](RELAY.md)).
 - **La conexión con el relay** es TLS 1.3 con su clave fijada desde el emparejamiento. El código sirve una vez y vence; la credencial se guarda cifrada en Colmena y como huella en el relay.
 - **Las invitaciones** no aprueban a nadie: solo marcan la solicitud.
-- **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas. Se guardan 90 días como máximo.
+- **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas, también en la consola (en vivo y en el historial) y en los archivos de texto que pueda leer. Se guardan 90 días como máximo.
 
 ## La carpeta de datos
 

@@ -226,6 +226,15 @@ func TestViewersNeverSeeSecrets(t *testing.T) {
 	adm.want(200, "PATCH", base, `{"variables":{"token":null}}`)
 	view.want(200, "GET", base+"/files/download?path=config/rcon.txt", "")
 	view.want(200, "GET", base+"/files/content?path=config/rcon.txt", "") // sin claves posibles, la lectura vuelve
+	// ... pero sin las direcciones de los jugadores, que un viewer no ve.
+	const joined = "Ana[/203.0.113.7:51234] logged in"
+	adm.want(200, "PUT", base+"/files/content", body(m{"path": "logs/latest.log", "content": joined}))
+	if r := view.want(200, "GET", base+"/files/content?path=logs/latest.log", ""); strings.Contains(r.body, "203.0.113.7") || !strings.Contains(r.body, "[ip]") {
+		t.Error(r.body)
+	}
+	if r := adm.want(200, "GET", base+"/files/content?path=logs/latest.log", ""); !strings.Contains(r.body, "203.0.113.7") {
+		t.Error(r.body)
+	}
 }
 
 func TestFetch(t *testing.T) {

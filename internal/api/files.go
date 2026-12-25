@@ -15,6 +15,7 @@ import (
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/netguard"
 	"github.com/skulls562/colmena/internal/store"
@@ -117,7 +118,7 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request) error {
 		if !isOperator(r) {
 			// Una instancia con claves ya se negó arriba; esto es la red de seguridad. La huella
 			// también se quita: con ella se podría adivinar una clave corta.
-			out.Content = inst.Redact(text.Content)
+			out.Content = doctor.HideAddresses(inst.Redact(text.Content)) // las IP de los jugadores tampoco
 			if strings.Contains(strings.ToLower(text.Path), ".properties") || f.Same(text.Path, props.FileName) {
 				out.Content = props.HideSecrets(out.Content)
 			}
