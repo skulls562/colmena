@@ -1,4 +1,4 @@
-import type { AccessEvent, MinecraftBackend } from './minecraft/types';
+import type { AccessEvent, McRestartOp, MinecraftBackend } from './minecraft/types';
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
 export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill';
@@ -139,7 +139,8 @@ export type ServerMessage =
 	| { type: 'metrics'; cpu: number; ram_mb: number; ram_max_mb: number; players: number; players_max: number }
 	| { type: 'error'; code: string; message: string }
 	| { type: 'task'; task: Task }
-	| { type: 'access'; access: AccessEvent };
+	| { type: 'access'; access: AccessEvent }
+	| { type: 'restart'; restart: McRestartOp };
 
 export interface TotpInfo {
 	enabled: boolean;

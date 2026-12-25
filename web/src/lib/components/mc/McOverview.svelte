@@ -12,6 +12,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
+	import { isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McOverview, McPreflightItem } from '#lib/minecraft/types.ts';
@@ -20,6 +21,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import QrCode from '../QrCode.svelte';
 	import IncidentsPanel from './IncidentsPanel.svelte';
+	import McInviteCard from './McInviteCard.svelte';
 
 	let {
 		inst,
@@ -42,6 +44,12 @@
 	let error = $state<string | null>(null);
 	let rechecking = $state(false);
 	let backingUp = $state(false);
+	let inviteOpen = $state(false);
+	let cancelingRestart = $state(false);
+
+	const op = $derived(restartState.byId[inst.id] ?? null);
+	const opActive = $derived(isRestartActive(op));
+	const opCancelable = $derived(isRestartCancelable(op));
 
 	async function load() {
 		try {
@@ -50,6 +58,22 @@
 			error = null;
 		} catch (e) {
 			error = errorMessage(e);
+		}
+		api
+			.mcRestartGet(inst.id)
+			.then((r) => setRestartOp(inst.id, r.operation))
+			.catch(() => {});
+	}
+	async function cancelOp() {
+		cancelingRestart = true;
+		try {
+			const r = await api.mcRestartCancel(inst.id);
+			setRestartOp(inst.id, r.operation);
+			toast(t('mc.rs.canceled'));
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		} finally {
+			cancelingRestart = false;
 		}
 	}
 	onMount(() => {
@@ -135,6 +159,23 @@
 				</div>
 			</section>
 
+			{#if op && opActive}
+				<section class="wait" role="status" aria-label={t('mc.rs.titleRestart')}>
+					<ArrowClockwise size={20} />
+					<p>
+						{t('mc.rs.banner', {
+							phase: t(`mc.rs.phase.${op.phase}` as MessageKey),
+							action: op.action === 'stop' ? t('mc.rs.actStop') : t('mc.rs.actRestart')
+						})}
+						{#if op.until} · <span class="dim">{t('mc.rs.until', { when: relativeTime(op.until) })}</span>{/if}
+						{#if op.players > 0} · <span class="dim">{t('mc.rs.players', { n: op.players })}</span>{/if}
+					</p>
+					{#if opCancelable && can.operate}
+						<button class="btn sm" disabled={cancelingRestart} onclick={cancelOp}>{t('mc.rs.cancel')}</button>
+					{/if}
+				</section>
+			{/if}
+
 			{#if waiting > 0}
 				<section class="wait" role="status" aria-label={t('mc.net.reqH')}>
 					<UserPlus size={20} />
@@ -149,7 +190,10 @@
 					{#if ov}
 						<p class="mono code">{ov.address.java}</p>
 						<p class="hint">{t('mc.ov.addressHelp')}</p>
-						<button class="btn sm" onclick={() => copy(ov!.address.java)}><Copy size={16} />{t('mc.ov.copy')}</button>
+				<div class="addrbtns">
+					<button class="btn sm" onclick={() => copy(ov!.address.java)}><Copy size={16} />{t('mc.ov.copy')}</button>
+					<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
+				</div>
 					{:else}
 						<div class="skeleton" style="height:28px;width:220px"></div>
 					{/if}
@@ -236,6 +280,7 @@
 			</section>
 		</aside>
 	</div>
+	<McInviteCard bind:open={inviteOpen} {inst} />
 {/if}
 
 <style>
@@ -322,6 +367,15 @@
 	}
 	.addrtxt .btn {
 		margin-top: 10px;
+	}
+	.addrbtns {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+		margin-top: 10px;
+	}
+	.addrbtns .btn {
+		margin-top: 0;
 	}
 	.qr {
 		display: grid;

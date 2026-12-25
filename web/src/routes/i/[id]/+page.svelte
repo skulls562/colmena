@@ -15,6 +15,7 @@
 	import FilesTab from '#lib/components/FilesTab.svelte';
 	import InstanceNotices from '#lib/components/InstanceNotices.svelte';
 	import McInstance from '#lib/components/mc/McInstance.svelte';
+	import McRestartDialog from '#lib/components/mc/McRestartDialog.svelte';
 	import MetricsTab from '#lib/components/MetricsTab.svelte';
 	import PlayersTab from '#lib/components/PlayersTab.svelte';
 	import SchedulerTab from '#lib/components/SchedulerTab.svelte';
@@ -48,6 +49,7 @@
 	let missing = $state(false);
 	let loadError = $state<string | null>(null);
 	let confirm = $state<{ action: InstanceAction; open: boolean }>({ action: 'kill', open: false });
+	let mcRestart = $state<{ action: 'restart' | 'stop'; open: boolean }>({ action: 'restart', open: false });
 	let busy = $state<InstanceAction | null>(null);
 
 	// Una sola vigilancia de tareas por instancia: Archivos y Copias comparten el avance que llega por el WebSocket.
@@ -103,6 +105,10 @@
 	}
 	function ask(action: InstanceAction) {
 		if (!inst) return;
+		if (inst.template === MC_TEMPLATE && inst.state === 'running' && (action === 'stop' || action === 'restart')) {
+			mcRestart = { action, open: true };
+			return;
+		}
 		// Parar y reiniciar solo piden confirmación si hay gente conectada; forzar, siempre.
 		if (action === 'kill' || ((action === 'stop' || action === 'restart') && inst.players > 0)) confirm = { action, open: true };
 		else act(action);
@@ -116,6 +122,7 @@
 
 {#if inst && inst.template === MC_TEMPLATE}
 	<McInstance {inst} {watcher} {restoringNow} {a} {busy} {act} {ask} />
+	<McRestartDialog bind:open={mcRestart.open} {inst} action={mcRestart.action} onimmediate={(x) => act(x)} />
 	<ConfirmDialog
 		bind:open={confirm.open}
 		title={t(`confirm.${confirm.action}.title` as MessageKey)}

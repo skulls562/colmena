@@ -641,13 +641,288 @@ export interface AccessEvent {
 	pending: number;
 }
 
-/* ---------- Mundos (propuesta) ---------- */
+/* ---------- Mundos, reinicio con aviso e invitación (M7a; contrato firme: docs/API.md) ---------- */
+export interface McWorldDimension {
+	id: string;
+	size_bytes: number;
+}
+export interface McDatapack {
+	file: string;
+	folder: boolean;
+	description: string;
+	format: number;
+	size_bytes: number;
+	enabled?: boolean;
+	problem?: string;
+}
 export interface McWorld {
 	name: string;
-	size_bytes: number;
-	seed?: string;
 	active: boolean;
+	exists?: boolean;
+	size_bytes: number;
+	modified_at?: string | null;
+	seed?: string;
+	mc_version?: string;
+	folders?: string[];
+	dimensions?: McWorldDimension[];
 	datapacks: string[];
+	packs?: McDatapack[];
+}
+export interface McWorldsView {
+	worlds: McWorld[];
+	next_seed: string;
+}
+export interface McChangedWorlds extends McWorldsView {
+	backup: string;
+	notes: string[];
+}
+export interface McWorldResetBody {
+	name: string;
+	dimension?: string;
+	seed?: string;
+	drop_datapacks?: boolean;
+}
+export interface McDatapackAdded {
+	datapack: McDatapack;
+	restart_required: boolean;
+}
+export interface McWorldUploadHandle<T = McChangedWorlds> {
+	promise: Promise<T>;
+	abort(): void;
+}
+
+export type McRestartAction = 'restart' | 'stop' | 'update';
+export type McRestartMode = 'countdown' | 'when_empty';
+export type McRestartPhase = 'waiting' | 'countdown' | 'stopping' | 'updating' | 'starting' | 'done' | 'failed' | 'canceled';
+export interface McRestartOptions {
+	action?: McRestartAction;
+	mode?: McRestartMode;
+	seconds?: number;
+	always_count?: boolean;
+	max_wait_s?: number;
+	on_timeout?: 'force' | 'cancel';
+}
+export interface McRestartOp {
+	action: McRestartAction;
+	mode: McRestartMode;
+	phase: McRestartPhase;
+	until: string | null;
+	players: number;
+	error: string;
+	user: string;
+	started_at: string;
+	finished_at: string | null;
+}
+
+export interface McInviteCardCode {
+	id: string;
+	label: string;
+	expires_at: string;
+	code: string;
+}
+export interface McInviteCard {
+	name: string;
+	edition: string;
+	software: string;
+	mc_version: string;
+	address: string;
+	scope: 'internet' | 'local' | string;
+	local_address: string;
+	mode: McAccessMode | string;
+	offline_mode: boolean;
+	mods?: string;
+	invite: McInviteCardCode | null;
+	steps: string[];
+	text: string;
+	warnings: string[];
+}
+
+/* ---------- Actualizaciones seguras, staging, recetas y rendimiento (M7b; docs/API.md) ---------- */
+export type McUpdateKind = 'content' | 'server' | 'modpack' | 'recipe' | 'promote';
+export type McUpdateStatus = 'running' | 'done' | 'failed' | 'reverting' | 'reverted';
+export type McRiskLevel = 'info' | 'confirm' | 'blocked';
+export interface McUpdateChange {
+	action: 'update' | 'add' | 'remove' | string;
+	name: string;
+	from?: string;
+	to?: string;
+	detail?: string;
+}
+export interface McUpdateRisk {
+	id: string;
+	level: McRiskLevel;
+	title: string;
+	detail: string;
+	items: string[];
+}
+export interface McUpdatePreview {
+	kind: McUpdateKind;
+	title: string;
+	changes: McUpdateChange[];
+	risks: McUpdateRisk[];
+	notes: string[];
+	blocked: boolean;
+	token?: string;
+}
+export interface McUpdateCheck {
+	ok: boolean;
+	ready: boolean;
+	seconds: number;
+	incidents: { id: string; rule: string; title: string; detail: string; hint?: string }[];
+	findings: AuditFinding[];
+	error: string;
+}
+export interface McUpdateEntry {
+	id: string;
+	kind: McUpdateKind;
+	title: string;
+	status: McUpdateStatus;
+	phase: string;
+	auto_revert: boolean;
+	changes: McUpdateChange[];
+	accepted: string[];
+	backup_id: string;
+	check: McUpdateCheck | null;
+	error: string;
+	user: string;
+	created_at: string;
+	finished_at: string | null;
+	reverted_at: string | null;
+	reverted_by: string;
+	revert_check: McUpdateCheck | null;
+	before: { variables: Record<string, unknown> | null; software: string; mc_version: string; build: string; online: boolean };
+	changed: boolean;
+	task: string;
+	revertible: boolean;
+	revert_note: string;
+}
+export interface McUpdatesView {
+	current: { software: string; mc_version: string; build: string } | null;
+	updates: McUpdateEntry[];
+}
+export interface McUpdateHow {
+	dry_run?: boolean;
+	auto_revert?: boolean;
+	accept?: string[];
+}
+export interface McUpdateRequest extends McUpdateHow {
+	kind: McUpdateKind;
+	ids?: string[];
+	mc_version?: string;
+	loader_version?: string;
+	remove_incompatible?: boolean;
+	token?: string;
+	source?: string;
+	id?: string;
+	version_id?: string;
+}
+export interface McUpdateStarted {
+	update: McUpdateEntry;
+	task: { id: string };
+}
+
+export interface McStagingCopy {
+	id: string;
+	name: string;
+	state: 'creating' | 'ready' | 'failed';
+	error: string;
+	online: boolean;
+	port: number;
+	network: boolean;
+	software: string;
+	mc_version: string;
+	build: string;
+	warnings: string[];
+	user: string;
+	created_at: string;
+	promoted_at: string | null;
+}
+export interface McStagingView {
+	copies: McStagingCopy[];
+	copy_of: string | null;
+	max: number;
+}
+export interface McStagingCreateBody {
+	name: string;
+	port?: number;
+	network?: boolean;
+}
+
+export interface McRecipeItem {
+	source: string;
+	id: string;
+	name: string;
+	why: string;
+	optional: boolean;
+}
+export interface McRecipe {
+	id: string;
+	version: number;
+	name: string;
+	summary: string;
+	kind: ContentKind;
+	software: string[];
+	items: McRecipeItem[];
+	notes: string[];
+}
+export interface McRecipeLine {
+	source: string;
+	id: string;
+	name: string;
+	status: 'install' | 'dependency' | 'installed' | 'left_out' | 'skipped' | string;
+	version: string;
+	version_id: string;
+	why: string;
+	reason: string;
+	optional: boolean;
+	url: string;
+	size: number;
+}
+export interface McRecipePreview {
+	recipe: McRecipe;
+	items: McRecipeLine[];
+	warnings: string[];
+	risks: McUpdateRisk[];
+	confirm: string;
+}
+export interface McRecipeApplyBody {
+	items?: string[];
+	confirm: string;
+	auto_revert?: boolean;
+	accept?: string[];
+}
+
+export interface McPerfReport {
+	id: string;
+	source: 'spark' | 'colmena' | string;
+	at: string;
+	seconds: number;
+	user: string;
+	tps?: { last_5s: number; last_10s: number; last_1m: number; last_5m: number; last_15m: number } | null;
+	ticks?: { min: number; median: number; p95: number; max: number } | null;
+	cpu?: { process_10s: number; process_1m: number; system_10s: number; system_1m: number } | null;
+	memory?: { used_mb: number; max_mb: number; percent: number } | null;
+	players: number;
+	state: 'ok' | 'warn' | 'bad' | string;
+	title: string;
+	advice: string[];
+	incidents: string[];
+	file: string;
+	link: string;
+}
+export interface McPerformanceView {
+	spark: 'bundled' | 'installed' | 'missing' | 'unavailable' | string;
+	note: string;
+	online: boolean;
+	tps: number | null;
+	mspt: number | null;
+	reports: McPerfReport[];
+	upload_notice: string;
+}
+export interface McProfileRequest {
+	seconds?: number;
+	share?: boolean;
+	accept_upload?: boolean;
 }
 
 /** Cuerpo de `POST /api/minecraft/modpacks/install` (el resto es como `POST /api/instances`). */
@@ -721,6 +996,33 @@ export interface MinecraftBackend {
 	mcTunnelPair(code: string): Promise<McTunnel>;
 	mcTunnelPause(paused: boolean): Promise<McTunnel>;
 	mcTunnelUnpair(): Promise<void>;
-	mcWorlds(id: string): Promise<McWorld[]>;
-	mcWorldReset(id: string, name: string): Promise<void>;
+	mcWorlds(id: string): Promise<McWorldsView>;
+	mcWorldReset(id: string, b: McWorldResetBody): Promise<McChangedWorlds>;
+	mcWorldSeed(id: string, seed: string): Promise<{ next_seed: string }>;
+	mcWorldUpload(id: string, file: File, opts: { name?: string; replace?: boolean; activate?: boolean }, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<McChangedWorlds>;
+	mcWorldDownload(id: string, world: string): void;
+	mcDatapackAdd(id: string, world: string, file: File, replace: boolean, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<McDatapackAdded>;
+	mcDatapackRemove(id: string, world: string, pack: string): Promise<void>;
+	mcRestartGet(id: string): Promise<{ operation: McRestartOp | null }>;
+	mcRestartStart(id: string, opts: McRestartOptions): Promise<{ operation: McRestartOp }>;
+	mcRestartCancel(id: string): Promise<{ operation: McRestartOp }>;
+	mcInviteGet(id: string): Promise<McInviteCard>;
+	mcInviteCreate(id: string, b: { label?: string; hours?: number }): Promise<McInviteCard>;
+	mcUpdates(id: string): Promise<McUpdatesView>;
+	mcUpdatePreview(id: string, b: McUpdateRequest): Promise<McUpdatePreview>;
+	mcUpdateStart(id: string, b: McUpdateRequest): Promise<McUpdateStarted>;
+	mcUpdateGet(id: string, update: string): Promise<McUpdateEntry>;
+	mcUpdateRevert(id: string, update: string): Promise<{ id: string }>;
+	mcStagingList(id: string): Promise<McStagingView>;
+	mcStagingCreate(id: string, b: McStagingCreateBody): Promise<{ copy: McStagingCopy; task: { id: string } }>;
+	mcStagingPromotePreview(id: string, copy: string, b: { world?: boolean }): Promise<McUpdatePreview>;
+	mcStagingPromote(id: string, copy: string, b: { world?: boolean } & McUpdateHow): Promise<McUpdateStarted>;
+	mcStagingDiscard(id: string, copy: string): Promise<void>;
+	mcRecipes(software?: string): Promise<McRecipe[]>;
+	mcRecipePreview(id: string, recipe: string, items?: string[]): Promise<McRecipePreview>;
+	mcRecipeApply(id: string, recipe: string, b: McRecipeApplyBody): Promise<McUpdateStarted>;
+	mcPerformance(id: string): Promise<McPerformanceView>;
+	mcPerformanceInstallPreview(id: string): Promise<McUpdatePreview>;
+	mcPerformanceInstall(id: string, b?: McUpdateHow): Promise<McUpdateStarted>;
+	mcPerformanceProfile(id: string, b: McProfileRequest): Promise<{ id: string }>;
 }

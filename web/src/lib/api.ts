@@ -76,6 +76,36 @@ function toApiError(status: number, statusText: string, data: unknown, retryAfte
 	return new ApiError(status, message, e?.code ?? '', e?.field ?? '', data, retryAfter);
 }
 
+/** Envío multipart genérico con progreso real (devuelve el JSON tal cual). */
+export function xhrUploadJson<T>(url: string, file: File, onProgress: (p: UploadProgress) => void): { promise: Promise<T>; abort(): void } {
+	const xhr = new XMLHttpRequest();
+	const promise = new Promise<T>((resolve, reject) => {
+		xhr.open('POST', url);
+		xhr.withCredentials = true;
+		xhr.setRequestHeader('Accept', 'application/json');
+		xhr.upload.onprogress = (e) => onProgress({ loaded: e.loaded, total: e.lengthComputable ? e.total : 0 });
+		xhr.onerror = () => reject(new ApiError(0, 'network'));
+		xhr.onabort = () => reject(new ApiError(0, 'abort', 'aborted'));
+		xhr.onload = () => {
+			let data: unknown;
+			try {
+				data = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+			} catch {
+				data = undefined;
+			}
+			if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+			else {
+				if (xhr.status === 401) onUnauthorized?.();
+				reject(toApiError(xhr.status, xhr.statusText, data));
+			}
+		};
+		const form = new FormData();
+		form.append('file', file, file.name);
+		xhr.send(form);
+	});
+	return { promise, abort: () => xhr.abort() };
+}
+
 /** Envío con progreso real: `fetch` aún no informa de los bytes subidos, así que se usa XMLHttpRequest. */
 export function xhrUpload(url: string, files: File[], onProgress: (p: UploadProgress) => void): UploadHandle {
 	const xhr = new XMLHttpRequest();
@@ -155,7 +185,11 @@ export function createHttpBackend(
 	const q = (path: string) => `path=${enc(path)}`;
 	const list = <R>(map: (r: never) => R) => (data: unknown) => (Array.isArray(data) ? data : []).map((r) => map(r as never));
 	return {
-		...createMinecraftClient(request),
+		...createMinecraftClient(
+			request,
+			<T>(u: string, file: File, onProgress: (p: UploadProgress) => void) => xhrUploadJson<T>(base + u, file, onProgress),
+			(u: string) => downloadFn(base + u)
+		),
 		health: () => request('GET', '/api/health'),
 		setup: async (c: Credentials) => fromApiUser(await request('POST', '/api/setup', c, true)),
 		login: async (c: Credentials) => fromApiUser(await request('POST', '/api/login', c, true)),
@@ -298,17 +332,43 @@ function backend(): Promise<Backend> {
 	return backendPromise;
 }
 
-type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download'>;
+type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcWorldDownload'>;
 function lazy<K extends AsyncKeys>(key: K): Backend[K] {
 	return ((...args: unknown[]) => backend().then((b) => (b[key] as (...a: unknown[]) => unknown)(...args))) as unknown as Backend[K];
 }
 
 // Cada método asíncrono del cliente HTTP se expone tal cual; el servidor simulado se carga solo con VITE_MOCK=1.
-const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download'].includes(k)) as AsyncKeys[];
+const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcWorldDownload'].includes(k)) as AsyncKeys[];
 const lazyMethods = Object.fromEntries(ASYNC_KEYS.map((k) => [k, lazy(k)])) as Pick<Backend, AsyncKeys>;
+
+function lazyRawUpload<T>(run: (b: Backend) => { promise: Promise<T>; abort(): void }): { promise: Promise<T>; abort(): void } {
+	let handle: { promise: Promise<T>; abort(): void } | null = null;
+	let aborted = false;
+	const promise = backend().then((b) => {
+		if (aborted) throw new ApiError(0, 'abort', 'aborted');
+		handle = run(b);
+		return handle.promise;
+	});
+	return {
+		promise,
+		abort() {
+			aborted = true;
+			handle?.abort();
+		}
+	};
+}
 
 export const api: Backend = {
 	...lazyMethods,
+	mcWorldUpload(id, file, opts, onProgress) {
+		return lazyRawUpload((b) => b.mcWorldUpload(id, file, opts, onProgress));
+	},
+	mcDatapackAdd(id, world, file, replace, onProgress) {
+		return lazyRawUpload((b) => b.mcDatapackAdd(id, world, file, replace, onProgress));
+	},
+	mcWorldDownload(id, world) {
+		backend().then((b) => b.mcWorldDownload(id, world));
+	},
 	openConsole(id, handlers) {
 		let inner: ConsoleConnection | null = null;
 		let closed = false;

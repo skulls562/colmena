@@ -55,6 +55,24 @@ export function parseServerMessage(data: string, now: () => number = Date.now): 
 			if (!a || typeof a !== 'object' || typeof a.request !== 'string') return null;
 			return { type: 'access', access: { request: a.request, name: typeof a.name === 'string' ? a.name : '', invited: a.invited === true, pending: Math.max(0, Math.floor(num(a.pending))) } };
 		}
+		case 'restart': {
+			const r = o.restart as Record<string, unknown> | null | undefined;
+			if (!r || typeof r !== 'object' || typeof r.phase !== 'string') return null;
+			return {
+				type: 'restart',
+				restart: {
+					action: (typeof r.action === 'string' ? r.action : 'restart') as 'restart' | 'stop' | 'update',
+					mode: (typeof r.mode === 'string' ? r.mode : 'countdown') as 'countdown' | 'when_empty',
+					phase: r.phase as 'waiting' | 'countdown' | 'stopping' | 'updating' | 'starting' | 'done' | 'failed' | 'canceled',
+					until: typeof r.until === 'string' ? r.until : null,
+					players: Math.max(0, Math.floor(num(r.players))),
+					error: typeof r.error === 'string' ? r.error : '',
+					user: typeof r.user === 'string' ? r.user : '',
+					started_at: typeof r.started_at === 'string' ? r.started_at : '',
+					finished_at: typeof r.finished_at === 'string' ? r.finished_at : null
+				}
+			};
+		}
 		default:
 			return null;
 	}

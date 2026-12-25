@@ -4,9 +4,34 @@ import { fromApiInstance } from '../model';
 import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
 import { cleanText, normalizeDraft, normalizeExplanation, normalizeMessages, normalizeUsage } from './assistant';
 import type { Instance } from '../types';
-import type { AssistantApplied, AssistantConversation, ContentInstallResult, ContentItem, ContentList, McAutoRestart, McInvite, MinecraftBackend, PlanGuide } from './types';
+import type {
+	AssistantApplied,
+	AssistantConversation,
+	ContentInstallResult,
+	ContentItem,
+	ContentList,
+	McAutoRestart,
+	McChangedWorlds,
+	McDatapackAdded,
+	McInvite,
+	McInviteCard,
+	McPerformanceView,
+	McRecipe,
+	McRecipePreview,
+	McRestartOp,
+	McStagingView,
+	McUpdateEntry,
+	McUpdatePreview,
+	McUpdatesView,
+	McWorld,
+	McWorldUploadHandle,
+	McWorldsView,
+	MinecraftBackend,
+	PlanGuide
+} from './types';
 
 type Request = <T>(method: string, path: string, body?: unknown, quiet401?: boolean, signal?: AbortSignal) => Promise<T>;
+type RawUploadFn = <T>(url: string, file: File, onProgress: (p: { loaded: number; total: number }) => void) => McWorldUploadHandle<T>;
 
 const enc = encodeURIComponent;
 const inst = (id: string) => `/api/instances/${enc(id)}/minecraft`;
@@ -21,13 +46,24 @@ const asChange = (v: unknown): ContentInstallResult => {
 	return { installed: arr<ContentItem>(v, 'installed'), warnings: o.warnings, optional: o.optional, restart_required: o.restart_required };
 };
 const arr = <T>(v: unknown, key: string): T[] => (Array.isArray(v) ? (v as T[]) : Array.isArray((v as Record<string, unknown> | undefined)?.[key]) ? ((v as Record<string, T[]>)[key]) : []);
+const asWorlds = (v: unknown): McWorldsView => {
+	const o = (v ?? {}) as Partial<McWorldsView>;
+	return { worlds: arr<McWorld>(v, 'worlds'), next_seed: typeof o.next_seed === 'string' ? o.next_seed : '' };
+};
+const asChangedWorlds = (v: unknown): McChangedWorlds => {
+	const o = (v ?? {}) as Partial<McChangedWorlds>;
+	return { ...asWorlds(v), backup: typeof o.backup === 'string' ? o.backup : '', notes: Array.isArray(o.notes) ? o.notes : [] };
+};
+const noUpload = (): never => {
+	throw new ApiError(0, 'upload unavailable', 'unavailable');
+};
 
 /**
  * Cliente HTTP de Minecraft. Los endpoints de M1 son firmes (software, versiones, overview, properties, preflight);
  * el resto es la propuesta de docs/MINECRAFT-UI.md. Las formas de respuesta se leen con tolerancia (lista suelta o dentro de
  * un objeto) para que un ajuste menor del backend no rompa la pantalla.
  */
-export function createMinecraftClient(request: Request): MinecraftBackend {
+export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn, downloadUrl?: (url: string) => void): MinecraftBackend {
 	return {
 		mcSoftware: async () => arr(await request('GET', '/api/minecraft/software'), 'software'),
 		mcVersions: async (software) => {
@@ -147,7 +183,62 @@ export function createMinecraftClient(request: Request): MinecraftBackend {
 		mcTunnelPair: async (code) => normalizeTunnel(await request('POST', '/api/tunnel', { code })),
 		mcTunnelPause: async (paused) => normalizeTunnel(await request('PUT', '/api/tunnel', { paused })),
 		mcTunnelUnpair: () => request<void>('DELETE', '/api/tunnel'),
-		mcWorlds: async (id) => arr(await request('GET', `${inst(id)}/worlds`), 'worlds'),
-		mcWorldReset: (id, name) => request<void>('POST', `${inst(id)}/worlds/reset`, { name })
+		mcWorlds: async (id) => asWorlds(await request('GET', `${inst(id)}/worlds`)),
+		mcWorldReset: async (id, b) => asChangedWorlds(await request('POST', `${inst(id)}/worlds/reset`, b)),
+		mcWorldSeed: async (id, seed) => {
+			const r = await request<{ next_seed?: string }>('PUT', `${inst(id)}/worlds/seed`, { seed });
+			return { next_seed: typeof r?.next_seed === 'string' ? r.next_seed : seed };
+		},
+		mcWorldUpload: (id, file, opts, onProgress) => {
+			const q = new URLSearchParams();
+			if (opts.name) q.set('name', opts.name);
+			if (opts.replace) q.set('replace', 'true');
+			if (opts.activate !== undefined) q.set('activate', String(opts.activate));
+			const qs = q.toString();
+			const url = `${inst(id)}/worlds/upload${qs ? `?${qs}` : ''}`;
+			if (!uploadRaw) return { promise: Promise.reject(noUpload()), abort: () => {} };
+			const h = uploadRaw<unknown>(url, file, onProgress);
+			return { promise: h.promise.then(asChangedWorlds), abort: () => h.abort() };
+		},
+		mcWorldDownload: (id, world) => {
+			downloadUrl?.(`${inst(id)}/worlds/${enc(world)}/download`);
+		},
+		mcDatapackAdd: (id, world, file, replace, onProgress) => {
+			const url = `${inst(id)}/worlds/${enc(world)}/datapacks${replace ? '?replace=true' : ''}`;
+			if (!uploadRaw) return { promise: Promise.reject(noUpload()), abort: () => {} };
+			return uploadRaw<McDatapackAdded>(url, file, onProgress);
+		},
+		mcDatapackRemove: (id, world, pack) => request<void>('DELETE', `${inst(id)}/worlds/${enc(world)}/datapacks/${enc(pack)}`),
+		mcRestartGet: async (id) => {
+			const r = await request<{ operation?: McRestartOp | null }>('GET', `${inst(id)}/restart`);
+			return { operation: r?.operation ?? null };
+		},
+		mcRestartStart: (id, opts) => request<{ operation: McRestartOp }>('POST', `${inst(id)}/restart`, opts),
+		mcRestartCancel: (id) => request<{ operation: McRestartOp }>('DELETE', `${inst(id)}/restart`),
+		mcInviteGet: (id) => request<McInviteCard>('GET', `${inst(id)}/invite`),
+		mcInviteCreate: (id, b) => request<McInviteCard>('POST', `${inst(id)}/invite`, b),
+		mcUpdates: async (id) => {
+			const r = await request<Partial<McUpdatesView>>('GET', `${inst(id)}/updates`);
+			return { current: r?.current ?? null, updates: arr(r, 'updates') };
+		},
+		mcUpdatePreview: (id, b) => request<McUpdatePreview>('POST', `${inst(id)}/updates`, { ...b, dry_run: true }),
+		mcUpdateStart: (id, b) => request('POST', `${inst(id)}/updates`, { ...b, dry_run: false }),
+		mcUpdateGet: (id, update) => request<McUpdateEntry>('GET', `${inst(id)}/updates/${enc(update)}`),
+		mcUpdateRevert: (id, update) => request<{ id: string }>('POST', `${inst(id)}/updates/${enc(update)}/revert`),
+		mcStagingList: async (id) => {
+			const r = await request<Partial<McStagingView>>('GET', `${inst(id)}/staging`);
+			return { copies: arr(r, 'copies'), copy_of: r?.copy_of ?? null, max: typeof r?.max === 'number' ? r.max : 2 };
+		},
+		mcStagingCreate: (id, b) => request('POST', `${inst(id)}/staging`, b),
+		mcStagingPromotePreview: (id, copy, b) => request<McUpdatePreview>('POST', `${inst(id)}/staging/${enc(copy)}/promote`, { ...b, dry_run: true }),
+		mcStagingPromote: (id, copy, b) => request('POST', `${inst(id)}/staging/${enc(copy)}/promote`, { ...b, dry_run: false }),
+		mcStagingDiscard: (id, copy) => request<void>('DELETE', `${inst(id)}/staging/${enc(copy)}`),
+		mcRecipes: async (software) => arr<McRecipe>(await request('GET', `/api/minecraft/recipes${software ? `?software=${enc(software)}` : ''}`), 'recipes'),
+		mcRecipePreview: (id, recipe, items) => request<McRecipePreview>('POST', `${inst(id)}/recipes/${enc(recipe)}/preview`, items ? { items } : {}),
+		mcRecipeApply: (id, recipe, b) => request('POST', `${inst(id)}/recipes/${enc(recipe)}/apply`, b),
+		mcPerformance: (id) => request<McPerformanceView>('GET', `${inst(id)}/performance`),
+		mcPerformanceInstallPreview: (id) => request<McUpdatePreview>('POST', `${inst(id)}/performance/install`, { dry_run: true }),
+		mcPerformanceInstall: (id, b = {}) => request('POST', `${inst(id)}/performance/install`, { ...b, dry_run: false }),
+		mcPerformanceProfile: (id, b) => request<{ id: string }>('POST', `${inst(id)}/performance/profile`, b)
 	};
 }

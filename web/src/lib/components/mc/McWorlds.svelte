@@ -1,28 +1,62 @@
 <script lang="ts">
 	import Copy from 'phosphor-svelte/lib/Copy';
+	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
+	import Trash from 'phosphor-svelte/lib/Trash';
+	import UploadSimple from 'phosphor-svelte/lib/UploadSimple';
 	import { onMount } from 'svelte';
-	import { api } from '#lib/api.ts';
+	import { api, ApiError } from '#lib/api.ts';
 	import { formatBytes } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
-	import type { McWorld } from '#lib/minecraft/types.ts';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import type { McChangedWorlds, McDatapack, McWorld, McWorldUploadHandle } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
+	import Dialog from '../Dialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 	let worlds = $state<McWorld[] | null>(null);
+	let nextSeed = $state('');
+	let seedDraft = $state('');
+	let savingSeed = $state(false);
 	let fallback = $state(false);
 	let error = $state<string | null>(null);
-	let reset = $state({ open: false });
+	let lastNotes = $state<string[]>([]);
+	let lastBackup = $state('');
+
+	let reset = $state<{ open: boolean; world: string; seed: string; dropPacks: boolean }>({ open: false, world: '', seed: '', dropPacks: false });
+	let dimReset = $state<{ open: boolean; world: string; dim: string }>({ open: false, world: '', dim: '' });
+	let dpRemove = $state<{ open: boolean; world: string; pack: string }>({ open: false, world: '', pack: '' });
+
+	let uploadActivate = $state(true);
+	let uploadReplace = $state(false);
+	let uploadPct = $state<number | null>(null);
+	let uploadHandle = $state<McWorldUploadHandle<McChangedWorlds> | null>(null);
+	let uploadPending = $state<{ world: string; file: File } | null>(null);
+	let replaceDialog = $state(false);
+
+	let dpPct = $state<number | null>(null);
+	let dpPending = $state<{ world: string; file: File } | null>(null);
+	let dpReplaceDialog = $state(false);
+
+	let worldFileInput: HTMLInputElement | undefined = $state();
+	let dpFileInput: HTMLInputElement | undefined = $state();
+	let dpTargetWorld = $state('');
+	let uploadTargetWorld = $state('');
+
+	function applyView(v: { worlds: McWorld[]; next_seed: string }) {
+		worlds = v.worlds;
+		nextSeed = v.next_seed;
+		seedDraft = v.next_seed;
+	}
 
 	async function load() {
 		try {
-			worlds = await api.mcWorlds(inst.id);
+			applyView(await api.mcWorlds(inst.id));
 			fallback = false;
+			error = null;
 		} catch (e) {
-			// Sin ese endpoint en el servidor, se enseña el mundo del resumen y las acciones quedan «Próximamente».
 			const status = (e as { status?: number }).status;
 			if (status === 404 || status === 501) {
 				try {
@@ -37,6 +71,13 @@
 	}
 	onMount(load);
 
+	function handleChanged(r: McChangedWorlds, msg: string) {
+		applyView(r);
+		lastBackup = r.backup;
+		lastNotes = r.notes;
+		toast(msg);
+	}
+
 	async function copy(text: string) {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -45,17 +86,138 @@
 			toast(t('console.copyFail'), 'error');
 		}
 	}
-	async function doReset(name: string) {
+
+	async function saveSeed(e: SubmitEvent) {
+		e.preventDefault();
+		if (savingSeed) return;
+		savingSeed = true;
 		try {
-			await api.mcWorldReset(inst.id, name);
-			toast(t('mc.wd.resetDone'));
+			const r = await api.mcWorldSeed(inst.id, seedDraft.trim());
+			nextSeed = r.next_seed;
+			seedDraft = r.next_seed;
+			toast(t('mc.wd.nextSeedSaved'));
+		} catch (err) {
+			toast(errorMessage(err), 'error');
+		} finally {
+			savingSeed = false;
+		}
+	}
+
+	async function doReset() {
+		try {
+			const r = await api.mcWorldReset(inst.id, {
+				name: reset.world,
+				...(reset.seed.trim() ? { seed: reset.seed.trim() } : {}),
+				...(reset.dropPacks ? { drop_datapacks: true } : {})
+			});
+			handleChanged(r, t('mc.wd.resetDone'));
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
+
+	async function doDimReset() {
+		try {
+			const r = await api.mcWorldReset(inst.id, { name: dimReset.world, dimension: dimReset.dim });
+			handleChanged(r, t('mc.wd.resetDone'));
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
+
+	function pickWorldFile(worldName: string) {
+		uploadTargetWorld = worldName;
+		worldFileInput?.click();
+	}
+
+	async function startWorldUpload(file: File, replace: boolean, name?: string) {
+		uploadPct = 0;
+		const h = api.mcWorldUpload(
+			inst.id,
+			file,
+			{ ...(name ? { name } : {}), replace, activate: uploadActivate },
+			(p) => (uploadPct = p.total ? Math.round((p.loaded / p.total) * 100) : 0)
+		);
+		uploadHandle = h;
+		try {
+			const r = await h.promise;
+			handleChanged(r, t('mc.wd.uploadDone'));
+		} catch (e) {
+			if (e instanceof ApiError && e.code === 'aborted') return;
+			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
+				uploadPending = { world: name ?? '', file };
+				replaceDialog = true;
+				return;
+			}
+			toast(errorMessage(e), 'error');
+		} finally {
+			uploadHandle = null;
+			uploadPct = null;
+		}
+	}
+
+	function onWorldFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		startWorldUpload(file, uploadReplace, uploadTargetWorld || undefined);
+	}
+
+	function pickDatapack(worldName: string) {
+		dpTargetWorld = worldName;
+		dpFileInput?.click();
+	}
+
+	async function startDatapackUpload(world: string, file: File, replace: boolean) {
+		dpPct = 0;
+		try {
+			const r = await api.mcDatapackAdd(inst.id, world, file, replace, (p) => (dpPct = p.total ? Math.round((p.loaded / p.total) * 100) : 0)).promise;
+			toast(r.restart_required ? t('mc.wd.dpAddedRestart') : t('mc.wd.dpAdded'));
+			await load();
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
+				dpPending = { world, file };
+				dpReplaceDialog = true;
+				return;
+			}
+			toast(errorMessage(e), 'error');
+		} finally {
+			dpPct = null;
+		}
+	}
+
+	function onDpFile(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !dpTargetWorld) return;
+		startDatapackUpload(dpTargetWorld, file, false);
+	}
+
+	async function doRemovePack() {
+		try {
+			await api.mcDatapackRemove(inst.id, dpRemove.world, dpRemove.pack);
+			toast(t('mc.wd.dpRemoved'));
 			await load();
 		} catch (e) {
 			toast(errorMessage(e), 'error');
 		}
 	}
+
+	const dimLabel = (id: string) =>
+		id === 'overworld' || id === 'nether' || id === 'end' ? t(`mc.wd.dim.${id}` as MessageKey) : id;
+	const packsOf = (w: McWorld): McDatapack[] => w.packs ?? [];
 	const stopped = $derived(inst.state === 'stopped' || inst.state === 'crashed');
+	let resetTyped = $state('');
+	const resetOk = $derived(reset.world !== '' && resetTyped.trim() === reset.world);
+	$effect(() => {
+		if (reset.open) resetTyped = '';
+	});
 </script>
+
+<input bind:this={worldFileInput} type="file" accept=".zip,.tar.gz,.tgz,.tar.zst" hidden onchange={onWorldFile} />
+<input bind:this={dpFileInput} type="file" accept=".zip" hidden onchange={onDpFile} />
 
 {#if error}
 	<EmptyState tone="error" title={t('mc.wd.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
@@ -64,54 +226,222 @@
 {:else}
 	<div class="wd">
 		{#if fallback}<ComingSoon title={t('mc.wd.soonTitle')} body={t('mc.wd.soonBody')} />{/if}
+
+		{#if lastBackup || lastNotes.length}
+			<div class="note">
+				{#if lastBackup}<p class="mono">{t('mc.wd.backupNote', { id: lastBackup })}</p>{/if}
+				{#each lastNotes as n, i (i)}<p>{n}</p>{/each}
+			</div>
+		{/if}
+
+		{#if !fallback}
+			<form class="seedbox" onsubmit={saveSeed}>
+				<div class="field">
+					<label for="next-seed">{t('mc.wd.nextSeed')}</label>
+					<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.operate} />
+					<p class="hint">{t('mc.wd.nextSeedHelp')}</p>
+				</div>
+				<button class="btn sm" type="submit" disabled={!can.operate || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
+			</form>
+		{/if}
+
 		{#each worlds as w (w.name)}
 			<section class="world">
 				<div class="whead">
 					<div>
 						<h3>{w.name}</h3>
-						<p class="muted small">{w.active ? t('mc.wd.active') : ''} · <span class="mono">{formatBytes(w.size_bytes)}</span></p>
+						<p class="muted small">
+							{w.active ? t('mc.wd.active') : t('mc.wd.saved')}
+							{#if w.exists === false} · {t('mc.wd.notCreated')}{/if}
+							· <span class="mono">{formatBytes(w.size_bytes)}</span>
+						</p>
 					</div>
 				</div>
 				<dl>
+					{#if w.mc_version}
+						<div><dt>{t('mc.wd.mcVersion')}</dt><dd class="mono">{w.mc_version}</dd></div>
+					{/if}
 					<div>
 						<dt>{t('mc.ov.seed')}</dt>
 						<dd class="mono">{w.seed ?? '-'}{#if w.seed} <button class="btn sm icon ghost" aria-label={t('mc.ov.copySeed')} onclick={() => copy(w.seed!)}><Copy size={14} /></button>{/if}</dd>
 					</div>
-					<div>
-						<dt>{t('mc.wd.datapacks')}</dt>
-						<dd>{#if w.datapacks.length}{w.datapacks.join(', ')}{:else}<span class="dim">{fallback ? t('mc.wd.unknown') : t('mc.wd.noDatapacks')}</span>{/if}</dd>
-					</div>
 				</dl>
+
+				{#if w.dimensions?.length}
+					<div class="subsec">
+						<h4>{t('mc.wd.dimensions')}</h4>
+						<ul class="list">
+							{#each w.dimensions as d (d.id)}
+								<li>
+									<span>{dimLabel(d.id)}</span>
+									<span class="right">
+										<span class="mono dim small">{formatBytes(d.size_bytes)}</span>
+										{#if d.id !== 'overworld'}
+											<button
+												class="btn sm ghost danger-txt"
+												disabled={fallback || !stopped || !can.admin}
+												onclick={() => (dimReset = { open: true, world: w.name, dim: d.id })}
+											>{t('mc.wd.dimReset')}</button>
+										{/if}
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+
+				<div class="subsec">
+					<div class="subhead">
+						<h4>{t('mc.wd.datapacks')}</h4>
+						<button class="btn sm" disabled={fallback || !can.operate || dpPct !== null} onclick={() => pickDatapack(w.name)}>
+							<UploadSimple size={15} />{dpPct !== null ? `${dpPct}%` : t('mc.wd.addPackPick')}
+						</button>
+					</div>
+					{#if packsOf(w).length}
+						<ul class="list">
+							{#each packsOf(w) as p (p.file)}
+								<li>
+									<div class="dpinfo">
+										<strong class="mono">{p.file}</strong>
+										{#if p.description}<span class="hint">{p.description}</span>{/if}
+										{#if p.problem}<span class="warnt">{p.problem}</span>{/if}
+									</div>
+									<span class="right">
+										{#if p.enabled !== undefined}
+											<span class="dim small">{p.enabled ? t('mc.wd.dpEnabled') : t('mc.wd.dpDisabled')}</span>
+										{/if}
+										<span class="mono dim small">{formatBytes(p.size_bytes)}</span>
+										<button
+											class="btn sm icon ghost danger-txt"
+											aria-label={t('mc.wd.dpRemove')}
+											disabled={fallback || !can.operate}
+											onclick={() => (dpRemove = { open: true, world: w.name, pack: p.file })}
+										><Trash size={15} /></button>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					{:else if w.datapacks.length}
+						<p class="small muted">{w.datapacks.join(', ')}</p>
+					{:else}
+						<p class="small dim">{fallback ? t('mc.wd.unknown') : t('mc.wd.noDatapacks')}</p>
+					{/if}
+				</div>
+
 				<div class="acts">
 					<div class="act">
-						<div><strong>{t('mc.wd.upload')}</strong><p class="hint">{t('mc.wd.uploadHelp')}</p></div>
-						<button class="btn sm" disabled aria-describedby="soon-up">{t('mc.wd.soon')}</button><span id="soon-up" class="sr-only">{t('mc.wd.soonBody')}</span>
+						<div class="actinfo">
+							<strong>{t('mc.wd.upload')}</strong>
+							<p class="hint">{t('mc.wd.uploadHelp')}</p>
+							{#if !fallback}
+								<div class="opts">
+									<label class="check"><input type="checkbox" bind:checked={uploadActivate} /><span>{t('mc.wd.uploadActivate')}</span></label>
+									<label class="check"><input type="checkbox" bind:checked={uploadReplace} /><span>{t('mc.wd.uploadReplace')}</span></label>
+								</div>
+							{/if}
+							{#if uploadPct !== null}
+								<div class="upprog">
+									<div class="progress"><i style="width:{uploadPct}%"></i></div>
+									<span class="mono small">{uploadPct}%</span>
+									<button class="btn sm ghost" onclick={() => uploadHandle?.abort()}>{t('mc.wd.uploadCancel')}</button>
+								</div>
+							{/if}
+						</div>
+						<button class="btn sm" disabled={fallback || !stopped || !can.admin || uploadPct !== null} onclick={() => pickWorldFile(w.active ? '' : w.name)}>
+							<UploadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.uploadPick')}
+						</button>
 					</div>
+
 					<div class="act">
-						<div><strong>{t('mc.wd.addPack')}</strong><p class="hint">{t('mc.wd.addPackHelp')}</p></div>
-						<button class="btn sm" disabled aria-describedby="soon-dp">{t('mc.wd.soon')}</button><span id="soon-dp" class="sr-only">{t('mc.wd.soonBody')}</span>
+						<div><strong>{t('mc.wd.download')}</strong><p class="hint">{t('mc.wd.downloadHelp')}</p></div>
+						<button class="btn sm" disabled={fallback || !stopped || !can.operate || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
+							<DownloadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.downloadBtn')}
+						</button>
 					</div>
+
 					<div class="act danger">
 						<div>
 							<strong>{t('mc.wd.reset')}</strong>
 							<p class="hint">{t('mc.wd.resetHelp')}</p>
 							{#if !stopped && !fallback}<p class="warnt">{t('mc.wd.stopFirst')}</p>{/if}
 						</div>
-						<button class="btn sm danger" disabled={fallback || !stopped || !can.admin} onclick={() => (reset = { open: true })}>{fallback ? t('mc.wd.soon') : t('mc.wd.resetBtn')}</button>
+						<button class="btn sm danger" disabled={fallback || !stopped || !can.admin} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
+							{fallback ? t('mc.wd.soon') : t('mc.wd.resetBtn')}
+						</button>
 					</div>
 				</div>
-				<ConfirmDialog
-					bind:open={reset.open}
-					title={t('mc.wd.resetTitle', { name: w.name })}
-					body={t('mc.wd.resetBody')}
-					confirmLabel={t('mc.wd.resetBtn')}
-					requireText={w.name}
-					onconfirm={() => doReset(w.name)}
-				/>
 			</section>
 		{/each}
 	</div>
 {/if}
+
+<Dialog bind:open={reset.open} label={t('mc.wd.resetTitle', { name: reset.world })}>
+	<form
+		class="dlg"
+		onsubmit={async (e) => {
+			e.preventDefault();
+			if (!resetOk) return;
+			reset.open = false;
+			await doReset();
+		}}
+	>
+		<h2>{t('mc.wd.resetTitle', { name: reset.world })}</h2>
+		<p class="muted">{t('mc.wd.resetBody')}</p>
+		<div class="field">
+			<label for="reset-seed">{t('mc.wd.resetSeed')}</label>
+			<input id="reset-seed" class="input mono" bind:value={reset.seed} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" />
+		</div>
+		<label class="check"><input type="checkbox" bind:checked={reset.dropPacks} /><span>{t('mc.wd.resetDropPacks')}</span></label>
+		<div class="field">
+			<label for="reset-confirm">{t('confirm.type', { name: reset.world })}</label>
+			<input id="reset-confirm" class="input mono" bind:value={resetTyped} autocomplete="off" spellcheck="false" />
+		</div>
+		<div class="drow">
+			<button type="button" class="btn" onclick={() => (reset.open = false)}>{t('common.cancel')}</button>
+			<button type="submit" class="btn danger solid" disabled={!resetOk}>{t('mc.wd.resetBtn')}</button>
+		</div>
+	</form>
+</Dialog>
+
+<ConfirmDialog
+	bind:open={dimReset.open}
+	title={t('mc.wd.dimResetTitle', { dim: dimLabel(dimReset.dim), name: dimReset.world })}
+	body={t('mc.wd.dimResetBody')}
+	confirmLabel={t('mc.wd.dimReset')}
+	onconfirm={doDimReset}
+/>
+
+<ConfirmDialog
+	bind:open={dpRemove.open}
+	title={t('mc.wd.dpRemoveTitle', { name: dpRemove.pack })}
+	body={t('mc.wd.dpRemoveBody')}
+	confirmLabel={t('mc.wd.dpRemove')}
+	onconfirm={doRemovePack}
+/>
+
+<ConfirmDialog
+	bind:open={replaceDialog}
+	title={t('mc.wd.upload')}
+	body={t('mc.wd.uploadReplaceConfirm')}
+	confirmLabel={t('mc.wd.uploadPick')}
+	onconfirm={() => {
+		const p = uploadPending;
+		uploadPending = null;
+		if (p) startWorldUpload(p.file, true, p.world || undefined);
+	}}
+/>
+
+<ConfirmDialog
+	bind:open={dpReplaceDialog}
+	title={t('mc.wd.addPack')}
+	body={t('mc.wd.dpReplace')}
+	confirmLabel={t('mc.wd.addPackPick')}
+	onconfirm={() => {
+		const p = dpPending;
+		dpPending = null;
+		if (p) startDatapackUpload(p.world, p.file, true);
+	}}
+/>
 
 <style>
 	.wd {
@@ -119,12 +449,31 @@
 		gap: 20px;
 		max-width: 760px;
 	}
+	.seedbox {
+		display: flex;
+		gap: 12px;
+		align-items: flex-end;
+		flex-wrap: wrap;
+		padding: 14px 16px;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--well);
+	}
+	.seedbox .field {
+		flex: 1 1 260px;
+	}
 	.world {
 		display: grid;
-		gap: 12px;
+		gap: 14px;
 	}
 	h3 {
 		font-size: 18px;
+	}
+	h4 {
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--muted);
+		margin: 0;
 	}
 	.small {
 		font-size: 13px;
@@ -151,6 +500,54 @@
 		text-align: right;
 		overflow-wrap: anywhere;
 	}
+	.subsec {
+		display: grid;
+		gap: 8px;
+	}
+	.subhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+	}
+	.list {
+		display: grid;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--well);
+		overflow: hidden;
+	}
+	.list li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 14px;
+		border-bottom: 1px solid var(--rule);
+		font-size: 14px;
+	}
+	.list li:last-child {
+		border-bottom: 0;
+	}
+	.dpinfo {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.dpinfo strong {
+		font-weight: 500;
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
+	.right {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		flex: none;
+	}
+	.danger-txt {
+		color: var(--bad-text);
+	}
 	.acts {
 		display: grid;
 		border: 1px solid var(--rule);
@@ -165,9 +562,28 @@
 		gap: 16px;
 		padding: 14px 16px;
 		border-bottom: 1px solid var(--rule);
+		flex-wrap: wrap;
 	}
 	.act:last-child {
 		border-bottom: 0;
+	}
+	.actinfo {
+		display: grid;
+		gap: 6px;
+		flex: 1 1 280px;
+	}
+	.opts {
+		display: flex;
+		gap: 16px;
+		flex-wrap: wrap;
+	}
+	.upprog {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.upprog .progress {
+		flex: 1;
 	}
 	.act strong {
 		font-weight: 500;
@@ -180,5 +596,16 @@
 		font-size: 13px;
 		color: var(--warn-text);
 		margin-top: 2px;
+	}
+	.dlg {
+		display: grid;
+		gap: 14px;
+		padding: 22px;
+	}
+	.drow {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-top: 4px;
 	}
 </style>
