@@ -36,9 +36,10 @@ type Descriptor struct {
 	Loaders []string
 	// ID es como lo conoce su cargador, y Name, el nombre para personas.
 	ID, Name, Version string
-	ClientOnly        bool
-	// Depends son los ID que necesita.
-	Depends []string
+	// ClientOnly y ServerOnly indican que solo se usa en ese lado.
+	ClientOnly, ServerOnly bool
+	// Depends son los ID que necesita, sin los que solo pide en el cliente, que van en ClientDepends.
+	Depends, ClientDepends []string
 	// Provides son otros ID que también cubre.
 	Provides []string
 	// API es la versión mínima de Minecraft de un plugin.
@@ -333,7 +334,7 @@ func fabricMod(j *Jar, data []byte, _ string) {
 	v := parseJSON(data)
 	j.add(Descriptor{
 		Loaders: []string{"fabric"}, ID: text(v["id"]), Name: text(v["name"]), Version: text(v["version"]),
-		ClientOnly: text(v["environment"]) == "client", Depends: names(v["depends"]), Provides: names(v["provides"]),
+		ClientOnly: text(v["environment"]) == "client", ServerOnly: text(v["environment"]) == "server", Depends: names(v["depends"]), Provides: names(v["provides"]),
 	})
 }
 
@@ -377,7 +378,11 @@ func tomlMod(j *Jar, data []byte, loaders []string) {
 				d.ClientOnly = true // solo pide el juego en el cliente
 			}
 			mandatory, _ := t.values["mandatory"].(bool)
-			if (mandatory || text(t.values["type"]) == "required") && side != "CLIENT" && len(d.Depends) < maxList {
+			switch {
+			case !mandatory && text(t.values["type"]) != "required":
+			case side == "CLIENT" && len(d.ClientDepends) < maxList:
+				d.ClientDepends = append(d.ClientDepends, id)
+			case side != "CLIENT" && len(d.Depends) < maxList:
 				d.Depends = append(d.Depends, id)
 			}
 		}

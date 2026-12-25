@@ -248,48 +248,58 @@ type Named struct {
 // describe anota unos jar que no vienen de una tienda. Pregunta a las que reconocen archivos por
 // su huella: así lo descargado a mano también se podrá actualizar. Si no contestan, no importa.
 func (s *Service) describe(ctx context.Context, root *os.Root, t Target, list []Named) ([]Entry, error) {
-	entries, sum := make([]Entry, len(list)), make([]sums, len(list))
-	hashes := make([]string, len(list))
+	entries, hashes := make([]Entry, len(list)), make([]string, len(list))
 	for i, x := range list {
-		var err error
-		if sum[i], err = hashFile(root, x.Now); err != nil {
+		sum, err := hashFile(root, x.Now)
+		if err != nil {
 			return nil, files.Explain(err)
 		}
-		hashes[i] = sum[i].sha512
+		hashes[i] = sum.sha512
 		entries[i] = localEntry(x.File, x.Jar, t)
-		entries[i].Size, entries[i].SHA512, entries[i].SHA1 = sum[i].size, sum[i].sha512, sum[i].sha1
+		entries[i].Size, entries[i].SHA512, entries[i].SHA1 = sum.size, sum.sha512, sum.sha1
 	}
 	ctx, cancel := context.WithTimeout(ctx, identifyTimeout)
 	defer cancel()
+	s.identify(ctx, t, entries, hashes, func(i int) Jar { return list[i].Jar })
+	return entries, nil
+}
+
+// identify completa las anotaciones de los archivos que alguna tienda reconoce por su huella. Las
+// huellas son todas del mismo tipo; una vacía se salta. Devuelve false si alguna tienda no contestó.
+func (s *Service) identify(ctx context.Context, t Target, entries []Entry, hashes []string, jar func(int) Jar) bool {
+	answered := true
+	asked := slices.DeleteFunc(slices.Clone(hashes), func(h string) bool { return h == "" })
 	for _, src := range s.sources {
 		known, ok := src.(Identifier)
 		if !ok {
 			continue
 		}
-		found, err := known.Identify(ctx, hashes)
+		found, err := known.Identify(ctx, asked)
 		if err != nil || len(found) == 0 {
+			answered = answered && err == nil
 			continue
 		}
 		projects, err := s.projects(ctx, src, found)
 		if err != nil {
+			answered = false
 			continue
 		}
-		for i := range entries {
+		for i, old := range entries {
 			v, ok := found[hashes[i]]
 			x, named := projects[v.ProjectID]
-			if !ok || !named || entries[i].Source != Local {
+			if !ok || !named || old.Source != Local {
 				continue
 			}
 			if v.Side.Server != "" {
 				x.Side = v.Side
 			}
 			v.Dependencies = name(v.Dependencies, projects)
-			e := entryFor(src.Info().ID, t, x, v, sum[i]).declare(list[i].Jar, t)
-			e.File, e.Requested = list[i].File, true
+			e := entryFor(src.Info().ID, t, x, v, sums{old.SHA512, old.SHA1, old.Size}).declare(jar(i), t)
+			e.File, e.Requested = old.File, true
 			entries[i] = e
 		}
 	}
-	return entries, nil
+	return answered
 }
 
 // projects busca las fichas de unas versiones y de lo que necesitan.

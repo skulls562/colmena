@@ -82,6 +82,19 @@ type Pack struct {
 	InstalledAt time.Time `json:"installed_at"`
 	// Manual son los archivos que su autor no deja descargar a un programa.
 	Manual []ManualFile `json:"manual,omitempty"`
+	// LeftOut son los mods que traía y no se instalaron por ser solo para el cliente.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+}
+
+// LeftOut es un mod de un modpack que no se instaló en el servidor.
+type LeftOut struct {
+	Name string `json:"name"`
+	File string `json:"file"`
+	// Why es en qué se basó: WhyPack, WhyStore, WhyFile o WhyKnown.
+	Why string `json:"why"`
+	// Source e ID lo identifican en su tienda, si se sabe cuál es.
+	Source string `json:"source,omitempty"`
+	ID     string `json:"id,omitempty"`
 }
 
 // ManualFile es algo que el usuario tiene que descargar y subir.
@@ -145,6 +158,10 @@ func ReadPack(root *os.Root) (*Pack, error) {
 		return nil, err
 	}
 	p.Name, p.Version = tidy(p.Name), tidy(p.Version)
+	p.LeftOut = p.LeftOut[:min(len(p.LeftOut), maxEntries)]
+	for i, x := range p.LeftOut { // el juego puede escribir este archivo
+		p.LeftOut[i] = LeftOut{tidy(x.Name), tidy(x.File), tidy(x.Why), tidy(x.Source), tidy(x.ID)}
+	}
 	return &p, nil
 }
 

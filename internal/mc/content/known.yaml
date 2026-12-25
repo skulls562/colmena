@@ -11,6 +11,7 @@
 #   until     hasta esta versión de Minecraft, incluida
 #   severity  warn (conviene) o bad (rompe)
 #   remove    true si lo que se propone es quitarlo
+#   client    true si es solo para el cliente: además, un modpack no lo instala
 schema: 1
 issues:
   # https://docs.papermc.io/paper/profiling/ : Paper lleva spark dentro desde 1.21 y no usa el del plugin.
@@ -125,6 +126,7 @@ issues:
     names: [OptiFine, OptiFabric, OptiForge]
     severity: bad
     remove: true
+    client: true
     title: "«{name}» es solo para el cliente"
     detail: "Cambia los gráficos del juego, que en un servidor no existen, y puede impedir que arranque."
     fix: "Quítalo; tus jugadores lo instalan en su juego."

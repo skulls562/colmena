@@ -52,8 +52,11 @@ type parsed struct {
 	files                      []download
 	hosts                      []string
 	manual                     []content.ManualFile
-	clientOnly                 int
-	folders                    []string // carpetas del zip que se copian encima, en orden; "" es la raíz
+	mods                       []content.PackMod // los que trae, también los que no se instalan, cada uno en su grupo
+	hints                      []content.PackMod // en un paquete para servidores, los del pack normal
+	fromServerPack             bool              // es el paquete para servidores que publica el autor del modpack
+	jars                       int64             // lo que ocupan los mods que van dentro del zip
+	folders                    []string          // carpetas del zip que se copian encima, en orden; "" es la raíz
 	scripts                    []Script
 	ignored                    []string
 	warnings                   []string
@@ -140,13 +143,21 @@ func list(ctx context.Context, root *os.Root, name string) (listing, error) {
 	return l, err
 }
 
-// parse lee un pack. files se queda sin resolver en los de CurseForge: refs son sus números.
-func parse(ctx context.Context, root *os.Root, name string) (p parsed, refs []int, err error) {
+// parse lee un pack. files se queda sin resolver en los de CurseForge: refs son sus números. forServer
+// indica que es el paquete para servidores de un autor: si trae los mods, un índice que quede dentro
+// no cuenta.
+func parse(ctx context.Context, root *os.Root, name string, forServer bool) (p parsed, refs []int, err error) {
 	l, err := list(ctx, root, name)
 	if err != nil {
 		return parsed{}, nil, err
 	}
+	ready := false
+	if forServer {
+		p, err = parseFiles(l)
+		ready = err == nil
+	}
 	switch {
+	case ready:
 	case l.indexes[modrinthIndex] != nil:
 		p, err = parseModrinth(l.indexes[modrinthIndex])
 	case l.indexes[curseManifest] != nil && json.Valid(l.indexes[curseManifest]) && strings.Contains(string(l.indexes[curseManifest]), "minecraftModpack"):
@@ -191,6 +202,9 @@ func (p *parsed) survey(ctx context.Context, root *os.Root, name string) error {
 			return nil
 		}
 		what := classify(target)
+		if what == keep && content.IsMod(target) {
+			p.jars += e.Size
+		}
 		head := make([]byte, 2)
 		n := 0
 		if what == keep && path.Ext(target) == "" { // un guion no siempre lleva extensión
@@ -252,6 +266,7 @@ type modrinthPack struct {
 			SHA512 string `json:"sha512"`
 		} `json:"hashes"`
 		Env *struct {
+			Client string `json:"client"`
 			Server string `json:"server"`
 		} `json:"env"`
 		Downloads []string `json:"downloads"`
@@ -305,8 +320,19 @@ func parseModrinth(data []byte) (parsed, error) {
 		if err != nil {
 			return parsed{}, invalid("«%s» se descarga de un sitio que no se permite", tidy(name))
 		}
-		if f.Env != nil && f.Env.Server == string(content.SupportUnsupported) {
-			p.clientOnly++
+		m := content.PackMod{File: name, Sum: f.Hashes.SHA512, Why: content.WhyPack}
+		if f.Env != nil {
+			m.Side = content.Side{Client: support(f.Env.Client), Server: support(f.Env.Server)}
+		}
+		clientOnly := m.Side.Server == content.SupportUnsupported
+		if clientOnly {
+			m.Group = content.ClientSide
+		}
+		if clientOnly || content.IsMod(name) {
+			p.mods = append(p.mods, m)
+		}
+		// Un mod de cliente se apunta por si resulta que otro lo necesita; lo demás del cliente, no.
+		if clientOnly && (!content.IsMod(name) || f.Size <= 0 || f.Size > maxDownload) {
 			continue
 		}
 		if f.Size <= 0 || f.Size > maxDownload { // con esto se mira si cabe en el disco
@@ -315,6 +341,14 @@ func parseModrinth(data []byte) (parsed, error) {
 		p.files = append(p.files, download{name, address, "sha512", f.Hashes.SHA512, f.Size})
 	}
 	return p, p.checkFiles()
+}
+
+func support(s string) content.Support {
+	switch x := content.Support(s); x {
+	case content.SupportRequired, content.SupportOptional, content.SupportUnsupported:
+		return x
+	}
+	return ""
 }
 
 // pickURL elige la primera dirección. Todas tienen que ser de sitios permitidos.

@@ -90,6 +90,23 @@ func (w *web) Fetch(_ context.Context, root *os.Root, f install.File) error {
 type store struct {
 	id       string
 	versions []content.Version
+	// known y projects son los archivos que reconoce por su huella; con down no contesta.
+	known    map[string]content.Version
+	projects []content.Project
+	down     bool
+}
+
+func (s *store) Identify(_ context.Context, sums []string) (map[string]content.Version, error) {
+	if s.down {
+		return nil, errors.New("sin red")
+	}
+	out := map[string]content.Version{}
+	for _, sum := range sums {
+		if v, ok := s.known[sum]; ok {
+			out[sum] = v
+		}
+	}
+	return out, nil
 }
 
 func (s *store) Info() content.Info {
@@ -99,7 +116,9 @@ func (s *store) Hosts() []string { return []string{"cdn.modrinth.com"} }
 func (s *store) Search(context.Context, content.Query) (content.Results, error) {
 	return content.Results{}, nil
 }
-func (s *store) Projects(context.Context, []string) ([]content.Project, error) { return nil, nil }
+func (s *store) Projects(context.Context, []string) ([]content.Project, error) {
+	return s.projects, nil
+}
 func (s *store) Versions(context.Context, string, content.Target) ([]content.Version, error) {
 	return s.versions, nil
 }

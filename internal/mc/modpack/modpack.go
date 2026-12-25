@@ -22,7 +22,6 @@ import (
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
-	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/curseforge"
 	"github.com/skulls562/colmena/internal/mc/versions"
@@ -87,6 +86,10 @@ type Preview struct {
 	Size  int64
 	// ClientOnly es cuántos se saltan por ser solo para el cliente.
 	ClientOnly int
+	// Mods son los que trae, cada uno en su grupo; los de content.ClientSide no se instalan.
+	Mods []content.PackMod
+	// ServerPack indica que se usa el paquete para servidores que publica su autor.
+	ServerPack bool
 	Scripts    []Script
 	// Ignored son los archivos que no se instalan porque solo los decide el dueño del servidor.
 	Ignored  []string
@@ -100,12 +103,20 @@ type Preview struct {
 func (s *stored) preview(token string) Preview {
 	p := Preview{
 		Token: token, Format: s.format, Name: s.name, Version: s.version, Software: s.software, MCVersion: s.mc, Loader: s.loader,
-		Files: len(s.files), Size: s.extracted, ClientOnly: s.clientOnly, Scripts: append([]Script{}, s.scripts...),
-		Ignored: append([]string{}, s.ignored...), Manual: append([]content.ManualFile{}, s.manual...), Warnings: append([]string{}, s.warnings...),
+		Size: s.extracted, Mods: append([]content.PackMod{}, s.mods...), ServerPack: s.fromServerPack, Scripts: append([]Script{}, s.scripts...),
+		Ignored: append([]string{}, s.ignored...), Manual: s.byHand(), Warnings: append([]string{}, s.warnings...),
 		Seal: s.seal(),
 	}
 	for _, f := range s.files {
-		p.Size += f.size
+		if !s.leaves(f.path) {
+			p.Files++
+			p.Size += f.size
+		}
+	}
+	for _, m := range s.mods {
+		if m.Group == content.ClientSide {
+			p.ClientOnly++
+		}
 	}
 	return p
 }
@@ -114,9 +125,12 @@ func (s *stored) preview(token string) Preview {
 func (s *stored) seal() string {
 	h := sha256.New()
 	put := func(parts ...any) { fmt.Fprintln(h, len(parts), fmt.Sprint(parts...)) }
-	put(s.format, s.name, s.version, s.software, s.mc, s.loader, s.source, s.project, s.versionID, s.extracted, s.clientOnly)
+	put(s.format, s.name, s.version, s.software, s.mc, s.loader, s.source, s.project, s.versionID, s.extracted, s.fromServerPack)
 	for _, f := range s.files {
 		put("file", f.path, f.url, f.algorithm, f.sum, f.size)
+	}
+	for _, m := range s.mods {
+		put("mod", m.File, m.Group)
 	}
 	for _, m := range s.manual {
 		put("manual", m.Name, m.File, m.URL, m.SHA1)
@@ -171,7 +185,9 @@ func (s *Service) Receive(ctx context.Context, r io.Reader) (Preview, error) {
 		if n > MaxPack {
 			return parsed{}, fault.TooLarge("el modpack supera el máximo de %d MB", MaxPack>>20)
 		}
-		return parsed{source: content.Local}, nil
+		p, err := s.read(ctx, root, name, false)
+		p.source = content.Local
+		return p, err
 	})
 }
 
@@ -198,8 +214,12 @@ func (s *Service) Fetch(ctx context.Context, source, id, version string) (Previe
 		return Preview{}, content.ManualNeeded("el modpack", v.Manual)
 	}
 	return s.store(ctx, func(root *os.Root, name string) (parsed, error) {
-		err := content.FetchFrom(ctx, s.Fetcher, root, src.Hosts(), install.File{URL: v.File.URL, Algorithm: v.File.Algorithm, Sum: v.File.Sum, Dest: name, Max: MaxPack})
-		return parsed{source: source, project: v.ProjectID, versionID: v.ID}, err
+		p, err := s.download(ctx, root, src, v, name, false)
+		if err == nil && v.ServerPack != "" {
+			err = s.preferServerPack(ctx, root, src, v, name, &p)
+		}
+		p.source, p.project, p.versionID = source, v.ProjectID, v.ID
+		return p, err
 	})
 }
 
@@ -222,7 +242,7 @@ func pickVersion(ctx context.Context, src content.Source, id, version string) (c
 	return v, nil
 }
 
-// store guarda un pack con save, lo lee y lo deja listo para instalarse.
+// store guarda y lee un pack con save, separa sus mods y lo deja listo para instalarse.
 func (s *Service) store(ctx context.Context, save func(root *os.Root, name string) (parsed, error)) (Preview, error) {
 	s.expire()
 	if err := files.Room(s.Dir, 1, files.MinFree); err != nil {
@@ -235,15 +255,13 @@ func (s *Service) store(ctx context.Context, save func(root *os.Root, name strin
 	defer root.Close()
 	token := task.NewID() + task.NewID()
 	name := token + suffix
-	origin, err := save(root, name)
-	var p parsed
+	p, err := save(root, name)
 	if err == nil {
-		p, err = s.read(ctx, root, name)
+		err = s.sort(ctx, root, name, &p)
 	}
 	if err != nil {
 		return Preview{}, errors.Join(err, root.RemoveAll(name))
 	}
-	p.source, p.project, p.versionID = origin.source, origin.project, origin.versionID
 	if p.name == "" {
 		p.name = "Modpack"
 	}
@@ -254,8 +272,8 @@ func (s *Service) store(ctx context.Context, save func(root *os.Root, name strin
 	return x.preview(token), nil
 }
 
-func (s *Service) read(ctx context.Context, root *os.Root, name string) (parsed, error) {
-	p, refs, err := parse(ctx, root, name)
+func (s *Service) read(ctx context.Context, root *os.Root, name string, forServer bool) (parsed, error) {
+	p, refs, err := parse(ctx, root, name, forServer)
 	if err != nil {
 		return parsed{}, files.Explain(err)
 	}
@@ -277,16 +295,19 @@ func (s *Service) lookUp(ctx context.Context, p *parsed, refs []int) error {
 	others := 0
 	for _, x := range found {
 		v := x.Version
-		switch {
-		case x.Project.Kind != content.Mod:
+		if x.Project.Kind != content.Mod {
 			others++ // texturas, sombreados… son del cliente
-		case v.Side.Server == content.SupportUnsupported:
-			p.clientOnly++
-		case v.Manual != "":
-			p.manual = append(p.manual, content.ManualFile{Name: tidy(x.Project.Name), File: tidy(v.File.Name), URL: v.Manual, SHA1: v.File.Sum})
-		default:
-			p.files = append(p.files, download{content.ModPath(x.Project, v), v.File.URL, v.File.Algorithm, v.File.Sum, min(max(v.File.Size, 0), maxDownload)})
+			continue
 		}
+		m := content.PackMod{Name: x.Project.Name, File: content.ModPath(x.Project, v), Sum: v.File.Sum, Side: v.Side, Why: content.WhyStore,
+			Source: curseforge.ID, ID: x.Project.ID, Dependencies: v.Dependencies}
+		if v.Manual != "" {
+			manual := content.ManualFile{Name: tidy(x.Project.Name), File: tidy(v.File.Name), URL: v.Manual, SHA1: v.File.Sum}
+			p.manual, m.File = append(p.manual, manual), manualPath(manual)
+		} else {
+			p.files = append(p.files, download{m.File, v.File.URL, v.File.Algorithm, v.File.Sum, min(max(v.File.Size, 0), maxDownload)})
+		}
+		p.mods = append(p.mods, m)
 	}
 	p.hosts = s.CurseForge.Hosts()
 	if missing := len(slices.Compact(slices.Sorted(slices.Values(refs)))) - len(found); missing > 0 {
@@ -344,6 +365,8 @@ type Plan struct {
 	mu sync.Mutex
 	// hidden son los guiones que llegaron disfrazados de otra cosa; no se instalan.
 	hidden []string
+	// got son los archivos ya descargados.
+	got map[string]bool
 }
 
 // Prepare reserva un pack para instalarlo.
@@ -355,7 +378,7 @@ func (s *Service) Prepare(token string, c Choice) (*Plan, error) {
 	if !ok {
 		return nil, fault.NotFound("ese modpack ya no está preparado; vuelve a elegirlo")
 	}
-	p := &Plan{Software: x.software, MCVersion: x.mc, Loader: x.loader, Name: x.name, s: s, token: token, pack: x.parsed}
+	p := &Plan{Software: x.software, MCVersion: x.mc, Loader: x.loader, Name: x.name, s: s, token: token, pack: x.parsed, got: map[string]bool{}}
 	if p.Software == "" {
 		p.Software, p.MCVersion, p.Loader = c.Software, c.MCVersion, c.Loader
 		if sw, ok := versions.Find(p.Software); !ok || sw.Kind != versions.KindMods {

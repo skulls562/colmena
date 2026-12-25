@@ -277,8 +277,10 @@ func dependents(x Item, items []Item, t Target) []string {
 		needs := slices.ContainsFunc(o.Dependencies, func(d Dependency) bool {
 			return d.Kind == Required && x.covers(o.Source, d.ID, d.Name)
 		})
-		if d, ok := o.jar.For(t); ok && !needs {
-			needs = slices.ContainsFunc(d.Depends, func(id string) bool { return x.covers("", "", id) })
+		if d, ok := o.jar.For(t); ok {
+			covered := func(id string) bool { return x.covers("", "", id) }
+			// La tienda no dice en qué lado hace falta; el jar, sí.
+			needs = needs && !slices.ContainsFunc(d.ClientDepends, covered) || slices.ContainsFunc(d.Depends, covered)
 		}
 		if needs {
 			out = append(out, "«"+o.Name+"»")

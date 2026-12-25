@@ -266,8 +266,16 @@ func (f modFile) view(m mod) content.Version {
 	if m.kind() == content.Mod && len(v.Loaders) == 0 {
 		v.Loaders = []string{versions.Forge} // los antiguos no lo dicen: solo había uno
 	}
-	if client && !server {
+	switch {
+	case client && server:
+		v.Side = content.Side{Client: content.SupportOptional, Server: content.SupportOptional}
+	case client:
 		v.Side = content.Side{Client: content.SupportRequired, Server: content.SupportUnsupported}
+	case server:
+		v.Side = content.Side{Client: content.SupportUnsupported, Server: content.SupportRequired}
+	}
+	if f.ServerPackID > 0 && !f.ServerPack {
+		v.ServerPack = strconv.Itoa(f.ServerPackID)
 	}
 	slices.SortFunc(v.MCVersions, versions.Compare)
 	v.File = content.File{Name: f.FileName, URL: f.URL, Size: f.Length}

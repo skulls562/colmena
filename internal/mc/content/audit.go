@@ -46,10 +46,12 @@ type auditor struct {
 	// ids y names son lo instalado, para no recorrerlo entero por cada dependencia.
 	ids   map[string]bool
 	names map[string]bool
+	// left son los mods de cliente que el modpack dejó fuera, como tienda/id.
+	left map[string]bool
 }
 
 func newAuditor(t Target, items []Item) *auditor {
-	a := &auditor{t: t, items: items, list: []Finding{}, ids: map[string]bool{}, names: map[string]bool{}}
+	a := &auditor{t: t, items: items, list: []Finding{}, ids: map[string]bool{}, names: map[string]bool{}, left: map[string]bool{}}
 	for _, i := range items {
 		if i.Missing {
 			continue
@@ -86,7 +88,17 @@ func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	pack, err := ReadPack(root)
+	if err != nil {
+		return nil, fault.Conflict("%v", err)
+	}
 	a := newAuditor(t, items)
+	if pack != nil {
+		a.manual(pack.Manual)
+		for _, x := range pack.LeftOut {
+			a.left[x.Source+"/"+x.ID] = true
+		}
+	}
 	for _, i := range items {
 		if !i.Managed || i.Missing {
 			continue
@@ -112,13 +124,6 @@ func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
 	}
 	if err := a.misplaced(func(dir string) (int, error) { list, err := jarFiles(root, dir); return len(list), err }); err != nil {
 		return nil, files.Explain(err)
-	}
-	pack, err := ReadPack(root)
-	if err != nil {
-		return nil, fault.Conflict("%v", err)
-	}
-	if pack != nil {
-		a.manual(pack.Manual)
 	}
 	slices.SortStableFunc(a.list, func(x, y Finding) int { return cmp.Compare(rank(x.Severity), rank(y.Severity)) })
 	return a.list, nil
@@ -262,12 +267,13 @@ func (a *auditor) dependencies() {
 		if i.Missing || i.Side.Server == SupportUnsupported {
 			continue
 		}
+		own, _ := i.jar.For(a.t)
 		for _, d := range i.Dependencies {
-			if d.Kind == Required && !a.has(i.Source, d.ID, d.Name) {
+			clientSide := a.left[i.Source+"/"+d.ID] || named(own.ClientDepends, d.Name)
+			if d.Kind == Required && !clientSide && !a.has(i.Source, d.ID, d.Name) {
 				miss(d.Name, i, &Fix{ActionInstall, i.Source, d.ID}, true)
 			}
 		}
-		own, _ := i.jar.For(a.t)
 		for _, id := range own.Depends {
 			if !slices.Contains(builtin, strings.ToLower(id)) && !a.has("", "", id) && !named(i.jar.Bundled, id) && !named(own.Provides, id) {
 				if fabricAPIPart(a.t, id) { // son muchos trozos de lo mismo, y sin ellos el servidor no arranca

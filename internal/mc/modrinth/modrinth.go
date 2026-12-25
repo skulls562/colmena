@@ -374,11 +374,17 @@ func (s *Source) Identify(ctx context.Context, sums []string) (map[string]conten
 	return s.byHash(ctx, "version_files", sums, versionTTL, map[string]any{})
 }
 
+// sha1Length es lo que mide una huella SHA-1 escrita en hexadecimal.
+const sha1Length = 40
+
 func (s *Source) byHash(ctx context.Context, path string, sums []string, ttl time.Duration, body map[string]any) (map[string]content.Version, error) {
 	out := map[string]content.Version{}
 	sums = slices.Sorted(slices.Values(sums)) // así la consulta es siempre la misma y vale la guardada
 	for group := range slices.Chunk(sums, batch) {
 		body["hashes"], body["algorithm"] = group, "sha512"
+		if len(group[0]) == sha1Length {
+			body["algorithm"] = "sha1"
+		}
 		found, err := post[map[string]version](ctx, s, path, body, ttl)
 		if err != nil {
 			return nil, err

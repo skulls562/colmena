@@ -76,7 +76,7 @@ func TestReading(t *testing.T) {
 		t.Fatalf("sin paquetes de servidor ni archivos retirados: %+v, %v", list, err)
 	}
 	v := list[0]
-	if !target.Fits(v) || v.Channel != content.Beta || v.File.Algorithm != "sha1" || v.File.Sum != "abcdef0123456789abcdef0123456789abcdef01" || v.Manual != "" || v.Side.Server != "" {
+	if !target.Fits(v) || v.Channel != content.Beta || v.File.Algorithm != "sha1" || v.File.Sum != "abcdef0123456789abcdef0123456789abcdef01" || v.Manual != "" || v.Side != (content.Side{Client: content.SupportOptional, Server: content.SupportOptional}) {
 		t.Errorf("%+v", v)
 	}
 	want := []content.Dependency{{ID: "1", Kind: content.Required}, {ID: "2", Kind: content.Optional}, {ID: "3", Kind: content.Incompatible}}
@@ -129,6 +129,10 @@ func TestDistributionIsRespected(t *testing.T) {
 		if v.Side.Server != content.SupportUnsupported || !slices.Equal(v.Loaders, []string{"forge"}) || v.Channel != content.Alpha {
 			t.Errorf("%s: %+v", name, v)
 		}
+	}
+	f.GameVersions, f.ServerPackID = []string{"1.20.1", "Server"}, 8
+	if v := f.view(mod{ClassID: classModpack}); v.Side.Client != content.SupportUnsupported || v.Side.Server != content.SupportRequired || v.ServerPack != "8" {
+		t.Errorf("%+v", v)
 	}
 	if v := f.view(mod{ClassID: classPlugin}); !slices.Equal(v.Loaders, []string{"bukkit"}) {
 		t.Errorf("%+v", v)

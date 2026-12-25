@@ -26,6 +26,7 @@ type issue struct {
 	Until    string   `yaml:"until"`
 	Severity string   `yaml:"severity"`
 	Remove   bool     `yaml:"remove"`
+	Client   bool     `yaml:"client"`
 	Title    string   `yaml:"title"`
 	Detail   string   `yaml:"detail"`
 	Fix      string   `yaml:"fix"`
@@ -46,6 +47,12 @@ var knownIssues = sync.OnceValues(func() ([]issue, error) {
 func (x issue) applies(t Target) bool {
 	return x.Kind == t.Kind && (len(x.Software) == 0 || slices.Contains(x.Software, t.Software)) &&
 		(x.Since == "" || versions.Compare(t.MCVersion, x.Since) >= 0) && (x.Until == "" || versions.Compare(t.MCVersion, x.Until) <= 0)
+}
+
+// knownClient indica si se sabe que un mod es solo para el cliente.
+func knownClient(t Target, e Entry) (bool, error) {
+	list, err := knownIssues()
+	return slices.ContainsFunc(list, func(x issue) bool { return x.Client && x.applies(t) && e.covers("", "", x.Names...) }), err
 }
 
 // named busca entre lo instalado uno con alguno de esos nombres.

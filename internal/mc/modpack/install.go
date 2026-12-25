@@ -31,11 +31,21 @@ type Outcome struct {
 	Installed      int
 	SkippedScripts []string
 	Manual         []content.ManualFile
+	// LeftOut son los que no se instalaron por ser solo para el cliente.
+	LeftOut []content.LeftOut
+	// Unsure indica que alguna tienda no contestó y pudo colarse alguno de cliente.
+	Unsure bool
 }
 
 // Summary lo cuenta en una frase.
 func (o Outcome) Summary() string {
 	text := fmt.Sprintf("%s %s: %d mods instalados.", o.Name, o.Version, o.Installed)
+	if n := len(o.LeftOut); n > 0 {
+		text += fmt.Sprintf(" Se dejaron fuera %d que son solo para el cliente; la lista está en la revisión.", n)
+	}
+	if o.Unsure {
+		text += " No se pudo preguntar a la tienda de qué lado es cada mod: mira la revisión antes de encenderlo."
+	}
 	if n := len(o.SkippedScripts); n > 0 {
 		text += fmt.Sprintf(" No se instalaron %d programas o guiones que traía.", n)
 	}
@@ -76,10 +86,14 @@ func (p *Plan) Install(ctx context.Context, place content.Place, prog *task.Prog
 		return Outcome{}, err
 	}
 	defer clean()
-	if err := p.fetch(ctx, root, tmp, prog); err != nil {
+	if err := p.fetch(ctx, root, tmp, prog, func(f download) bool { return p.wants(f.path) && !p.pack.leaves(f.path) }); err != nil {
 		return Outcome{}, err
 	}
 	if err := p.extract(ctx, root, tmp, prog); err != nil {
+		return Outcome{}, err
+	}
+	unsure, err := p.separate(ctx, root, tmp, t, prog)
+	if err != nil {
 		return Outcome{}, err
 	}
 	prog.Step("Colocando los archivos", 0)
@@ -94,14 +108,19 @@ func (p *Plan) Install(ctx context.Context, place content.Place, prog *task.Prog
 	prog.Step("Reconociendo los mods", 0)
 	pack := content.Pack{
 		Source: p.pack.source, ID: p.pack.project, VersionID: p.pack.versionID, Name: p.pack.name, Version: p.pack.version,
-		InstalledBy: tidy(place.User), InstalledAt: time.Now().UTC().Truncate(time.Second), Manual: p.pack.manual,
+		InstalledBy: tidy(place.User), InstalledAt: time.Now().UTC().Truncate(time.Second), Manual: p.pack.byHand(),
+	}
+	for _, m := range p.pack.mods {
+		if m.Group == content.ClientSide {
+			pack.LeftOut = append(pack.LeftOut, m.LeftOut())
+		}
 	}
 	entries, err := p.s.Content.Adopt(ctx, root, t, place.User, pack)
 	if err != nil {
 		return Outcome{}, err
 	}
 	p.done = true
-	out := Outcome{Name: p.pack.name, Version: p.pack.version, Installed: len(entries), Manual: p.pack.manual}
+	out := Outcome{Name: p.pack.name, Version: p.pack.version, Installed: len(entries), Manual: pack.Manual, LeftOut: pack.LeftOut, Unsure: unsure}
 	out.SkippedScripts = append(out.SkippedScripts, p.hidden...)
 	for _, x := range p.pack.scripts {
 		if !slices.Contains(p.keep, x.Path) {
@@ -122,12 +141,15 @@ func (p *Plan) wants(name string) bool {
 	return classify(name) == keep
 }
 
-// fetch descarga los archivos del pack a tmp/files.
-func (p *Plan) fetch(ctx context.Context, root *os.Root, tmp string, prog *task.Progress) error {
+// downloaded es dónde queda el archivo i del pack al descargarlo.
+func downloaded(tmp string, i int) string { return path.Join(tmp, "files", strconv.Itoa(i)) }
+
+// fetch descarga los archivos del pack que diga pick.
+func (p *Plan) fetch(ctx context.Context, root *os.Root, tmp string, prog *task.Progress, pick func(download) bool) error {
 	var list []int
 	var total int64
 	for i, f := range p.pack.files {
-		if p.wants(f.path) {
+		if pick(f) {
 			list, total = append(list, i), total+f.size
 		}
 	}
@@ -135,17 +157,18 @@ func (p *Plan) fetch(ctx context.Context, root *os.Root, tmp string, prog *task.
 	return content.Each(ctx, len(list), func(ctx context.Context, n int) error {
 		f := p.pack.files[list[n]]
 		err := content.FetchFrom(ctx, p.s.Fetcher, root, p.pack.hosts, install.File{
-			URL: f.url, Algorithm: f.algorithm, Sum: f.sum, Dest: path.Join(tmp, "files", strconv.Itoa(list[n])), Max: cmp.Or(f.size, maxDownload),
+			URL: f.url, Algorithm: f.algorithm, Sum: f.sum, Dest: downloaded(tmp, list[n]), Max: cmp.Or(f.size, maxDownload),
 		})
 		if err != nil {
 			return err
 		}
-		disguised, err := startsLikeScript(root, path.Join(tmp, "files", strconv.Itoa(list[n])))
+		disguised, err := startsLikeScript(root, downloaded(tmp, list[n]))
 		if err != nil {
 			return files.Explain(err)
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
+		p.got[f.path] = true
 		if disguised {
 			p.hidden = append(p.hidden, f.path)
 		}
@@ -214,11 +237,11 @@ func saveSettings(root *os.Root, dir string, folder int, r io.Reader) error {
 
 const maxSettings = 256 << 10
 
-// settle coloca lo descargado y, encima, las carpetas del pack en su orden.
+// settle coloca lo descargado y, encima, las carpetas del pack en su orden, sin los mods de cliente.
 func (p *Plan) settle(ctx context.Context, root *os.Root, tmp string) error {
 	for i, f := range p.pack.files {
-		if p.wants(f.path) {
-			if err := put(root, path.Join(tmp, "files", strconv.Itoa(i)), f.path); err != nil {
+		if p.wants(f.path) && !p.pack.leaves(f.path) {
+			if err := put(root, downloaded(tmp, i), f.path); err != nil {
 				return err
 			}
 		}
@@ -229,7 +252,11 @@ func (p *Plan) settle(ctx context.Context, root *os.Root, tmp string) error {
 			if !info.Mode().IsRegular() {
 				return nil
 			}
-			return put(root, name, strings.TrimPrefix(name, base+"/"))
+			target := strings.TrimPrefix(name, base+"/")
+			if p.pack.leaves(target) {
+				return nil
+			}
+			return put(root, name, target)
 		})
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

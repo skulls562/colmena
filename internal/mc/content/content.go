@@ -114,6 +114,8 @@ type Version struct {
 	File     File
 	// Manual es la página donde descargarla a mano, si su autor no deja que lo haga un programa.
 	Manual string
+	// ServerPack es la versión con el paquete para servidores de un modpack, si su autor publica uno.
+	ServerPack string
 }
 
 // File es la descarga de una versión con la huella que publica su tienda.
@@ -181,7 +183,8 @@ type Updater interface {
 	Latest(ctx context.Context, sums []string, t Target, channels []Channel) (map[string]Version, error)
 }
 
-// Identifier es una Source que reconoce un archivo por su huella SHA-512.
+// Identifier es una Source que reconoce un archivo por su huella SHA-512 o SHA-1; todas las de una
+// consulta son del mismo tipo.
 type Identifier interface {
 	Identify(ctx context.Context, sums []string) (map[string]Version, error)
 }

@@ -61,6 +61,7 @@ func (j Jar) weight() int {
 	for _, d := range j.Descriptors {
 		count(d.ID, d.Name, d.Version, d.API)
 		count(d.Depends...)
+		count(d.ClientDepends...)
 		count(d.Provides...)
 	}
 	count(j.Bundled...)
@@ -249,6 +250,9 @@ func (e Entry) declare(j Jar, t Target) Entry {
 		e.Declares = append([]string{d.ID}, d.Provides[:min(len(d.Provides), maxVersion)]...)
 		if d.ClientOnly {
 			e.Side.Server = SupportUnsupported
+		}
+		if d.ServerOnly {
+			e.Side.Client = SupportUnsupported
 		}
 	}
 	return e

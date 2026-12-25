@@ -94,8 +94,10 @@ func (c *clever) Identify(_ context.Context, sums []string) (map[string]Version,
 	out := map[string]Version{}
 	for _, list := range c.versions {
 		for _, v := range list {
-			if slices.Contains(sums, v.File.Sum) {
-				out[v.File.Sum] = v
+			for _, sum := range []string{v.File.Sum, sum1(c.files[v.File.URL])} {
+				if slices.Contains(sums, sum) {
+					out[sum] = v
+				}
 			}
 		}
 	}
