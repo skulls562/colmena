@@ -5,6 +5,7 @@ package mapa
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
@@ -19,6 +20,7 @@ import (
 	"math/bits"
 	"os"
 	"path"
+	"slices"
 
 	"github.com/skulls562/colmena/internal/archive"
 )
@@ -32,8 +34,12 @@ const (
 	// maxChunk y maxTotal son lo más que se descomprime, de un trozo y en todo el mapa.
 	maxChunk = 8 << 20
 	maxTotal = 768 << 20
-	// minCover es la parte del mapa que tiene que estar explorada para que valga la pena.
-	minCover = Width * Height / 50
+	// minCover es lo menos que se enseña, un trozo; por debajo de lowCover la ventana del punto de
+	// aparición se da por vacía y se busca dónde está el terreno.
+	minCover = 16 * 16
+	lowCover = Width * Height / 4
+	// maxRegions acota los archivos que se miran para buscar el terreno.
+	maxRegions = 64
 	// spanUntil es la última DataVersion (20w16a) con índices a caballo entre dos long.
 	spanUntil = 2529
 	maxWater  = 24
@@ -60,23 +66,24 @@ func Render(ctx context.Context, root *os.Root, world string) (out []byte, err e
 			out, err = nil, fmt.Errorf("mundo dañado: %v", p)
 		}
 	}()
-	c := &canvas{img: image.NewRGBA(image.Rect(0, 0, Width, Height)), height: make([]int16, Width*Height), depth: make([]uint8, Width*Height)}
+	c := &canvas{}
 	sx, sz := c.spawn(root, world)
-	c.x0, c.z0 = sx-Width/2, sz-Height/2
-	var dir string
-	for _, d := range []string{path.Join(world, "region"), path.Join(world, "dimensions/minecraft/overworld/region")} {
-		if plainDir(root, d) {
-			dir = d
-			break
-		}
-	}
+	dir, regions := regionDir(root, world)
 	if dir == "" {
 		return nil, ErrEmpty
 	}
-	for rz := c.z0 >> 9; rz <= (c.z0+Height-1)>>9; rz++ {
-		for rx := c.x0 >> 9; rx <= (c.x0+Width-1)>>9; rx++ {
-			if err := c.region(ctx, root, path.Join(dir, fmt.Sprintf("r.%d.%d.mca", rx, rz)), rx, rz); err != nil {
+	if err := c.draw(ctx, root, dir, sx, sz); err != nil {
+		return nil, err
+	}
+	// El terreno puede estar lejos del punto de aparición (o este no haberse podido leer).
+	if c.done < lowCover {
+		if x, z, ok := middle(root, dir, regions, sx, sz); ok {
+			other := &canvas{total: c.total}
+			if err := other.draw(ctx, root, dir, x, z); err != nil {
 				return nil, err
+			}
+			if other.done > c.done {
+				c = other
 			}
 		}
 	}
@@ -90,6 +97,90 @@ func Render(ctx context.Context, root *os.Root, world string) (out []byte, err e
 	}
 	return b.Bytes(), nil
 }
+
+// draw pinta la ventana centrada en el bloque (x, z).
+func (c *canvas) draw(ctx context.Context, root *os.Root, dir string, x, z int) error {
+	c.img = image.NewRGBA(image.Rect(0, 0, Width, Height))
+	c.height, c.depth = make([]int16, Width*Height), make([]uint8, Width*Height)
+	c.x0, c.z0 = x-Width/2, z-Height/2
+	for rz := c.z0 >> 9; rz <= (c.z0+Height-1)>>9; rz++ {
+		for rx := c.x0 >> 9; rx <= (c.x0+Width-1)>>9; rx++ {
+			if err := c.region(ctx, root, path.Join(dir, fmt.Sprintf("r.%d.%d.mca", rx, rz)), rx, rz); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type regionPos struct{ x, z int }
+
+// regionDir es la carpeta del mundo normal que tiene archivos region, y cuáles. Según la versión es una
+// u otra, y la que no se usa puede haber quedado vacía.
+func regionDir(root *os.Root, world string) (string, []regionPos) {
+	for _, dir := range []string{path.Join(world, "dimensions/minecraft/overworld/region"), path.Join(world, "region")} {
+		if !plainDir(root, dir) {
+			continue
+		}
+		items, err := archive.ReadDir(root, dir)
+		if err != nil {
+			continue
+		}
+		var out []regionPos
+		for _, item := range items {
+			var p regionPos
+			_, err := fmt.Sscanf(item.Name(), "r.%d.%d.mca", &p.x, &p.z)
+			if err == nil && item.Mode().IsRegular() && item.Name() == fmt.Sprintf("r.%d.%d.mca", p.x, p.z) &&
+				max(p.x, -p.x, p.z, -p.z) < 60_000 {
+				out = append(out, p)
+			}
+		}
+		if len(out) > 0 {
+			return dir, out
+		}
+	}
+	return "", nil
+}
+
+// middle es el bloque central (la mediana) de los trozos que existen en las regiones más cercanas a (x, z).
+func middle(root *os.Root, dir string, regions []regionPos, x, z int) (int, int, bool) {
+	far := func(p regionPos) int { return max(abs(p.x*512+256-x), abs(p.z*512+256-z)) }
+	slices.SortFunc(regions, func(a, b regionPos) int { return cmp.Compare(far(a), far(b)) })
+	var xs, zs, anyX, anyZ []int
+	for _, p := range regions[:min(len(regions), maxRegions)] {
+		f, _, err := open(root, path.Join(dir, fmt.Sprintf("r.%d.%d.mca", p.x, p.z)))
+		if err != nil {
+			continue
+		}
+		var table [sectorSize]byte
+		_, err = f.ReadAt(table[:], 0)
+		f.Close()
+		if err != nil {
+			continue
+		}
+		for i := range 1024 {
+			// Un trozo a medio generar, sin bloques, ocupa un solo sector.
+			if size := table[4*i+3]; size > 0 {
+				cx, cz := p.x*32+i%32, p.z*32+i/32
+				anyX, anyZ = append(anyX, cx), append(anyZ, cz)
+				if size > 1 {
+					xs, zs = append(xs, cx), append(zs, cz)
+				}
+			}
+		}
+	}
+	if len(xs) == 0 {
+		xs, zs = anyX, anyZ
+	}
+	if len(xs) == 0 {
+		return 0, 0, false
+	}
+	slices.Sort(xs)
+	slices.Sort(zs)
+	return xs[len(xs)/2]*16 + 8, zs[len(zs)/2]*16 + 8, true
+}
+
+func abs(n int) int { return max(n, -n) }
 
 // plainDir indica que es una carpeta y que ningún tramo de la ruta es un enlace.
 func plainDir(root *os.Root, name string) bool {
@@ -132,10 +223,18 @@ func (c *canvas) spawn(root *os.Root, world string) (int, int) {
 	x, okx := data["SpawnX"].(int64)
 	z, okz := data["SpawnZ"].(int64)
 	if !okx || !okz { // desde la 1.21.9 va en Data/spawn/pos
-		s, _ := data["spawn"].(compound)
-		if pos, _ := s["pos"].(ints); len(pos) == 12 {
-			x = int64(int32(binary.BigEndian.Uint32(pos)))     //nolint:gosec // con signo
-			z = int64(int32(binary.BigEndian.Uint32(pos[8:]))) //nolint:gosec // con signo
+		sp, _ := data["spawn"].(compound)
+		switch pos := sp["pos"].(type) {
+		case ints:
+			if len(pos) == 12 {
+				x = int64(int32(binary.BigEndian.Uint32(pos)))     //nolint:gosec // con signo
+				z = int64(int32(binary.BigEndian.Uint32(pos[8:]))) //nolint:gosec // con signo
+			}
+		case []any:
+			if len(pos) == 3 {
+				x, _ = pos[0].(int64)
+				z, _ = pos[2].(int64)
+			}
 		}
 	}
 	const edge = 30_000_000

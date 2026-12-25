@@ -22,6 +22,8 @@ const (
 	stampFile = files.Private + "/mapa.txt"
 	maxImage  = 2 << 20
 	timeout   = 30 * time.Second
+	// drawing cambia cuando cambia el dibujo: así se rehacen los mapas guardados con el anterior.
+	drawing = "2"
 )
 
 // Service guarda los mapas y los rehace en segundo plano, de uno en uno.
@@ -67,15 +69,17 @@ func (s *Service) Get(q Request) ([]byte, time.Time, error) {
 	if !q.Backup.IsZero() {
 		backup = q.Backup.UnixMilli()
 	}
-	// El sello son tres líneas: mundo, fecha de level.dat y fecha de la copia.
-	stamp := fmt.Sprintf("%s\n%d\n%d", q.World, level.ModTime().UnixMilli(), backup)
+	// El sello son cuatro líneas: mundo, fecha de level.dat, fecha de la copia y versión del dibujo.
+	stamp := fmt.Sprintf("%s\n%d\n%d\n%s", q.World, level.ModTime().UnixMilli(), backup, drawing)
 	old, _, _ := read(root, stampFile, 4096)
 	parts := strings.Split(string(old), "\n")
-	same := len(parts) == 3 && parts[0] == q.World
+	same := len(parts) >= 3 && parts[0] == q.World
 
 	stale := string(old) != stamp
 	if q.Online {
-		stale = backup != 0 && (!same || parts[2] != fmt.Sprint(backup))
+		// Los sellos de un dibujo anterior se rehacen aunque el servidor esté en marcha.
+		outdated := same && (len(parts) != 4 || parts[3] != drawing)
+		stale = outdated || backup != 0 && (!same || parts[2] != fmt.Sprint(backup))
 	}
 	if stale {
 		s.render(q, stamp)

@@ -100,3 +100,32 @@ func TestRenderHostile(t *testing.T) {
 		root.Close()
 	}
 }
+
+// Un mundo de 26.x recién creado: la carpeta region antigua está vacía y el terreno cae lejos del punto
+// de aparición (o este no se sabe leer).
+func TestRenderFarFromSpawn(t *testing.T) {
+	dir := world(t, flatChunk("minecraft:sand"))
+	modern := filepath.Join(dir, "world", "dimensions", "minecraft", "overworld", "region")
+	if err := os.MkdirAll(modern, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "world", "region", "r.0.0.mca"), filepath.Join(modern, "r.-1.-2.mca")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	data, err := Render(context.Background(), root, "world")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, g, b, _ := img.At(Width/2, Height/2).RGBA(); r>>8 < 200 || g>>8 < 180 || b>>8 > 180 {
+		t.Fatalf("el centro no es el terreno: %d %d %d", r>>8, g>>8, b>>8)
+	}
+}
