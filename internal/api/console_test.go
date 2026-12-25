@@ -125,6 +125,32 @@ func TestConsole(t *testing.T) {
 	}
 }
 
+// Las direcciones de los jugadores no son para quien solo mira: ni en vivo ni en el historial.
+func TestConsoleHidesAddressesFromViewers(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
+	adm.state(id, instance.StateRunning)
+	view := h.member(adm, "mira", store.RoleViewer)
+	op := h.member(adm, "opera", store.RoleOperator)
+	const ip = "203.0.113.7"
+	viewLive, opLive := view.socket(id), op.socket(id)
+	opLive.command("say Ana[/" + ip + ":51234] logged in")
+	if m := opLive.next("operador", text("logged in")); !strings.Contains(m.Text, ip) {
+		t.Errorf("un operador necesita ver la dirección: %q", m.Text)
+	}
+	if m := viewLive.next("en vivo", text("logged in")); strings.Contains(m.Text, ip) || !strings.Contains(m.Text, "[ip]") {
+		t.Errorf("un viewer ve la dirección en vivo: %q", m.Text)
+	}
+	if m := view.socket(id).next("historial", text("logged in")); strings.Contains(m.Text, ip) || !strings.Contains(m.Text, "[ip]") {
+		t.Errorf("un viewer ve la dirección en el historial: %q", m.Text)
+	}
+	if m := op.socket(id).next("historial", text("logged in")); !strings.Contains(m.Text, ip) {
+		t.Errorf("el historial de un operador la lleva: %q", m.Text)
+	}
+}
+
 func TestConsoleRolesAndSessions(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()

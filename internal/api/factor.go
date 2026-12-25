@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/skulls562/colmena/internal/auth"
@@ -175,12 +176,21 @@ func (s *Server) getSecurity(w http.ResponseWriter, _ *http.Request) error {
 }
 
 func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
-	var in securitySettings
+	var in struct {
+		securitySettings
+		adminProof
+	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
 	if in.TOTPRequiredRoles == nil {
 		return badRequest("totp_required_roles", "es obligatorio (usa [] para no exigirla)")
+	}
+	// Exigirla a más roles solo suma protección; dejar de exigirla a alguno es lo que abre la puerta.
+	if slices.ContainsFunc(s.Auth.RequiredRoles(), func(role store.Role) bool { return !slices.Contains(in.TOTPRequiredRoles, role) }) {
+		if err := s.confirmActor(r, in.adminProof, "settings.security", ""); err != nil {
+			return err
+		}
 	}
 	if err := s.Auth.SetRequiredRoles(r.Context(), currentUser(r), in.TOTPRequiredRoles); err != nil {
 		return err

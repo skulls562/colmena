@@ -214,7 +214,9 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Role == store.RoleAdmin { // un administrador nuevo da el mismo poder que quien lo crea
+	// Un administrador nuevo da el mismo poder que quien lo crea; un operador también: puede
+	// ejecutar programas en el equipo con el usuario de Colmena (ver docs/SEGURIDAD.md).
+	if in.Role.AtLeast(store.RoleOperator) {
 		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
 			return err
 		}
@@ -264,9 +266,16 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
+	var in adminProof
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
 	id := r.PathValue("id")
 	u, err := s.Store.UserByID(r.Context(), id)
 	if err != nil {
+		return err
+	}
+	if err := s.confirmActor(r, in, "user.delete", u.Username); err != nil {
 		return err
 	}
 	if err := s.Store.DeleteUser(r.Context(), id); err != nil {

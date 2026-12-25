@@ -17,7 +17,8 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 - **Fechas**: RFC 3339 en UTC en los recursos; `ts` en milisegundos Unix (entero) en consola y métricas.
 - **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, archivos, copias) < `admin` (crear, editar, borrar,
   usuarios, tareas programadas, restaurar). Quien puede cambiar los archivos de una instancia puede cambiar los programas
-  que ejecuta: da el rol `operator` solo a gente de confianza.
+  que ejecuta, y con eso puede ejecutar cualquier programa en el equipo con el usuario de Colmena y hacerse administrador:
+  da el rol `operator` solo a gente de plena confianza. Los roles son **globales**: un `operator` lo es de todas las instancias.
 - **`sesión`**: basta con haber entrado, aunque falte activar la verificación en dos pasos que exige el rol.
 
 ### Errores
@@ -79,7 +80,7 @@ aparece cuando el error es de un campo concreto.
 | `GET /api/instances/{id}/console` | viewer | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
 | `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator | `200` TrashEntry (va a la papelera) |
-| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer | `200` Text |
+| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer (operator si hay claves) | `200` Text |
 | `PUT /api/instances/{id}/files/content` | operator | `200` FileEntry |
 | `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | `200` archivo, o zip si es una carpeta |
 | `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator | `201` FileEntry[] |
@@ -122,11 +123,11 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/webhooks` | admin | `201` Webhook |
 | `DELETE /api/webhooks/{webhook}` | admin | `204` |
 | `GET /api/settings/security` | admin | `200` Security |
-| `PUT /api/settings/security` | admin | `200` Security |
+| `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista, pide la prueba de identidad, ver *User*) |
 | `GET /api/users` | admin | `200` User[] |
 | `POST /api/users` | admin | `201` User |
 | `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
-| `DELETE /api/users/{id}` | admin | `204` |
+| `DELETE /api/users/{id}` | admin | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `DELETE /api/users/{id}/totp` | admin | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
 | `GET /api/audit?limit=100` | admin | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
 
@@ -181,6 +182,7 @@ Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada l
 ```json
 {"totp_required_roles": ["admin"]}
 ```
+Para quitar roles de la lista: `{"totp_required_roles": [], "admin_password": "...", "admin_code": "123456"}`.
 Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
 (`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
 
@@ -208,9 +210,11 @@ Para que una sesión robada no baste para dejarse una puerta abierta, estas acci
 administrador que las hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de la aplicación o de
 recuperación):
 
-- `POST /api/users`: solo si `role` es `admin` (crear `operator` o `viewer` no la pide).
+- `POST /api/users`: si `role` es `admin` u `operator` (crear un `viewer` no la pide).
 - `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar) o `password`.
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
+- `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
+- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`); los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir roles no la pide.
 
 La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción (el `password` de `POST`/`PATCH` es el de la
 cuenta afectada, no el tuyo). `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con
@@ -397,8 +401,9 @@ salga de la instancia.
 ```json
 {"path": "config/a.txt", "content": "...", "sha256": "9f86d0...", "size": 4, "modified_at": "2026-12-23T20:00:00Z", "redacted": false}
 ```
-- A un `viewer` se le tapan los valores secretos de la instancia con `***`; entonces `redacted` es `true` y `sha256` va vacío.
-  De los `.properties` (y sus copias `.properties.bak`) se tapan además las claves. Si la instancia tiene algún secreto o es de Minecraft, un `viewer` no puede descargar (`403`). Si falta su plantilla, tampoco leer.
+- Si la instancia tiene algún secreto o es de Minecraft (los plugins guardan claves en sus propios archivos), un `viewer` no puede
+  leer ni descargar archivos (`403 forbidden`); solo un `operator`. Si falta su plantilla, tampoco. En una instancia sin claves posibles,
+  a un `viewer` se le tapan los valores secretos con `***`; entonces `redacted` es `true` y `sha256` va vacío.
 - Guardar: `PUT .../files/content` `{path, content, sha256?}`. Con el `sha256` que se leyó, falla con `409` si alguien lo
   cambió mientras tanto.
 
