@@ -1,14 +1,18 @@
+<!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { parseStagingPort } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
+	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McStagingCopy, McStagingView, McUpdatePreview } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
-	import type { Instance } from '#lib/types.ts';
+	import type { Instance, Task } from '#lib/types.ts';
 	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
+	import McTaskLive from './McTaskLive.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 
@@ -28,6 +32,36 @@
 	let autoRevert = $state(true);
 	let promoting = $state(false);
 	let discarding = $state<{ open: boolean; copy: McStagingCopy | null }>({ open: false, copy: null });
+	let asking = $state(false);
+	let askSeq = 0;
+	let active = $state<Task[]>([]);
+	/** La actualización que lanzó la última promoción: al acabar la tarea se lee su ficha para decir cómo terminó. */
+	let promotedUpdate = '';
+
+	const follower = createFollower({
+		list: () => api.listTasks(inst.id),
+		onActive: (a) => (active = a),
+		onFinished: (task) => finished(task)
+	});
+	onDestroy(follower.stop);
+
+	async function finished(task: Task) {
+		await load();
+		if (promotedUpdate) {
+			const id = promotedUpdate;
+			promotedUpdate = '';
+			try {
+				const o = finalOutcome(await api.mcUpdateGet(inst.id, id));
+				if (o) toast(t(`mc.up.out.${o}` as MessageKey), o === 'failed' || o === 'auto_reverted' ? 'error' : 'info');
+				return;
+			} catch {
+				// Sin la ficha, vale el resultado de la tarea.
+			}
+		}
+		if (task.status === 'failed') toast(task.error || t('mc.up.out.failed'), 'error');
+	}
+
+	const portCheck = $derived(parseStagingPort(port));
 
 	const full = $derived(view ? view.copies.length >= view.max : false);
 	const blocked = $derived(!!preview?.risks.some((r) => r.level === 'blocked'));
@@ -37,6 +71,7 @@
 	async function load() {
 		try {
 			view = await api.mcStagingList(inst.id);
+			if (view.copies.some((c) => c.state === 'creating')) follower.poke();
 			if (!name) name = `${inst.name} (pruebas)`;
 			soon = false;
 			error = null;
@@ -49,17 +84,17 @@
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
-		if (creating || full || !name.trim()) return;
+		if (creating || full || !name.trim() || !portCheck.ok) return;
 		creating = true;
 		try {
-			const p = Number(port);
 			await api.mcStagingCreate(inst.id, {
 				name: name.trim(),
-				...(Number.isInteger(p) && p > 0 ? { port: p } : {}),
+				...(portCheck.port ? { port: portCheck.port } : {}),
 				network
 			});
 			toast(t('mc.st.created'));
 			port = '';
+			follower.poke();
 			await load();
 		} catch (err) {
 			toast(errorMessage(err), 'error');
@@ -68,28 +103,45 @@
 		}
 	}
 
+	/** Pide la vista previa de promover. La copia no se da por elegida hasta que llega la respuesta, y si falla no queda nada a medias. */
 	async function askPromote(c: McStagingCopy) {
-		promoteCopy = c;
+		const mine = ++askSeq;
+		const same = promoteCopy?.id === c.id; // cambiar «incluir el mundo» refresca la misma copia sin que se cierre el panel
+		if (!same) {
+			promoteCopy = null;
+			preview = null;
+		}
 		accepted = {};
+		asking = true;
 		try {
-			preview = await api.mcStagingPromotePreview(inst.id, c.id, { world: includeWorld });
+			const p = await api.mcStagingPromotePreview(inst.id, c.id, { world: includeWorld });
+			if (mine !== askSeq) return;
+			promoteCopy = c;
+			preview = p;
 		} catch (err) {
+			if (mine !== askSeq) return;
+			promoteCopy = null;
+			preview = null;
 			toast(errorMessage(err), 'error');
+		} finally {
+			if (mine === askSeq) asking = false;
 		}
 	}
 
 	async function doPromote() {
-		if (!promoteCopy || !preview || promoting || blocked || !allAccepted) return;
+		if (!promoteCopy || !preview || promoting || asking || blocked || !allAccepted) return;
 		promoting = true;
 		try {
-			await api.mcStagingPromote(inst.id, promoteCopy.id, {
+			const started = await api.mcStagingPromote(inst.id, promoteCopy.id, {
 				world: includeWorld,
 				auto_revert: autoRevert,
 				accept: confirmRisks.map((r) => r.id)
 			});
+			promotedUpdate = started.update?.id ?? '';
 			toast(t('mc.st.promoted'));
 			promoteCopy = null;
 			preview = null;
+			follower.poke();
 			await load();
 		} catch (err) {
 			toast(errorMessage(err), 'error');
@@ -105,6 +157,7 @@
 			await api.mcStagingDiscard(inst.id, c.id);
 			toast(t('mc.st.discarded'));
 			if (promoteCopy?.id === c.id) {
+				askSeq++;
 				promoteCopy = null;
 				preview = null;
 			}
@@ -131,6 +184,8 @@
 		<p class="hint">{t('mc.st.lead')}</p>
 		{#if !can.admin}<p class="note">{t('mc.st.adminOnly')}</p>{/if}
 
+		<McTaskLive tasks={active} />
+
 		<form class="card box" onsubmit={create}>
 			<h3>{t('mc.st.newTitle', { used: view.copies.length, max: view.max })}</h3>
 			<div class="frow">
@@ -140,20 +195,35 @@
 				</div>
 				<div class="field sm">
 					<label for="st-port">{t('mc.st.port')}</label>
-					<input id="st-port" class="input mono" type="number" min="1024" max="65535" bind:value={port} placeholder="auto" disabled={!can.admin || full} />
+					<input
+						id="st-port"
+						class="input mono"
+						type="number"
+						min="1024"
+						max="65535"
+						bind:value={port}
+						placeholder={t('mc.st.portAuto')}
+						aria-invalid={!portCheck.ok}
+						aria-describedby={portCheck.ok ? undefined : 'st-port-err'}
+						disabled={!can.admin || full}
+					/>
+					{#if !portCheck.ok}<p id="st-port-err" class="err small">{t('mc.st.portBad')}</p>{/if}
 				</div>
 			</div>
 			<label class="check"><input type="checkbox" bind:checked={network} disabled={!can.admin || full} /><span>{t('mc.st.network')}</span></label>
+			<div aria-live="polite">{#if network}<p class="note warn">{t('mc.st.networkWarn')}</p>{/if}</div>
 			<div class="rfoot">
-				<button class="btn primary sm" type="submit" disabled={!can.admin || full || creating || !name.trim()}>{t('mc.st.create')}</button>
+				<button class="btn primary sm" type="submit" disabled={!can.admin || full || creating || !name.trim() || !portCheck.ok}>{t('mc.st.create')}</button>
 			</div>
 		</form>
 
+		{#if asking && !preview}<div class="skeleton" style="height:96px" role="status" aria-label={t('common.loading')}></div>{/if}
+
 		{#if promoteCopy && preview}
-			<section class="card box">
+			<section class="card box" aria-live="polite" aria-label={preview.title}>
 				<div class="phead">
 					<h3>{preview.title}</h3>
-					<button class="btn sm ghost" onclick={() => { promoteCopy = null; preview = null; }}>{t('mc.rec.closePreview')}</button>
+					<button class="btn sm tall ghost" onclick={() => { askSeq++; promoteCopy = null; preview = null; }}>{t('mc.rec.closePreview')}</button>
 				</div>
 				<label class="check"><input type="checkbox" bind:checked={includeWorld} onchange={() => askPromote(promoteCopy!)} /><span>{t('mc.st.promoteWorld')}</span></label>
 				{#each preview.risks as risk (risk.id)}
@@ -167,7 +237,7 @@
 				{/each}
 				<label class="check"><input type="checkbox" bind:checked={autoRevert} /><span>{t('mc.up.autoRevert')}</span></label>
 				<div class="rfoot">
-					<button class="btn primary sm" disabled={promoting || blocked || !allAccepted} onclick={doPromote}>{t('mc.st.promoteGo')}</button>
+					<button class="btn primary sm" disabled={promoting || asking || blocked || !allAccepted} onclick={doPromote}>{t('mc.st.promoteGo')}</button>
 				</div>
 			</section>
 		{/if}
@@ -187,10 +257,10 @@
 						<div class="acts">
 							<a class="btn sm ghost" href="/i/{c.id}">{t('mc.st.open')}</a>
 							{#if c.state === 'ready' && can.admin}
-								<button class="btn sm" onclick={() => { includeWorld = false; askPromote(c); }}>{t('mc.st.promote')}</button>
+								<button class="btn sm tall" disabled={asking} onclick={() => { includeWorld = false; askPromote(c); }}>{t('mc.st.promote')}</button>
 							{/if}
 							{#if can.admin}
-								<button class="btn sm danger" onclick={() => (discarding = { open: true, copy: c })}>{t('mc.st.discard')}</button>
+								<button class="btn sm tall danger" onclick={() => (discarding = { open: true, copy: c })}>{t('mc.st.discard')}</button>
 							{/if}
 						</div>
 					</li>

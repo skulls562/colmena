@@ -263,6 +263,10 @@ ul {
 		min-height: 44px;
 	}
 }
+/* Acciones que no se pueden deshacer (revertir, descartar, reiniciar mundo, promover): objetivo de 44 px también con ratón. */
+.btn.sm.tall {
+	min-height: 44px;
+}
 .btn.icon {
 	width: var(--ctl-h);
 	padding: 0;
