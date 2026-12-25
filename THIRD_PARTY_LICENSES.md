@@ -44,20 +44,32 @@ modificara, esos archivos modificados tendrían que publicarse bajo la MPL-2.0.
 | svelte y @sveltejs/kit (código que acompaña a la interfaz) | 5.63 / 3.7 | MIT |
 | phosphor-svelte (iconos «Phosphor») | 3.1.1 | MIT |
 | qrcode-generator | 2.0.4 | MIT |
-| @fontsource-variable/geist (tipografía Geist) | 5.3.1 | SIL OFL 1.1 |
+| @fontsource/jersey-15 (tipografía Jersey 15) | 6.0.0 | SIL OFL 1.1 |
+| @fontsource-variable/figtree (tipografía Figtree) | 6.0.0 | SIL OFL 1.1 |
 | @fontsource-variable/geist-mono (tipografía Geist Mono) | 5.3.1 | SIL OFL 1.1 |
 
 Las demás dependencias de `web/` (Vite, Vitest, TypeScript, svelte-check, axe-core, jsqr…) son **solo de desarrollo y pruebas**:
 no se distribuyen. Sus licencias son MIT, Apache-2.0, ISC, BSD-3-Clause y MPL-2.0 (axe-core y lightningcss, sin modificar). No hay
 GPL ni AGPL en ningún árbol de dependencias.
 
-## Fuentes e iconos
+## Fuentes, iconos y gráficos
 
-- **Geist y Geist Mono** (Vercel): SIL Open Font License 1.1, a través de Fontsource.
+- **Jersey 15** (títulos y botones): SIL Open Font License 1.1, a través de Fontsource (`@fontsource/jersey-15`).
+- **Figtree** (texto de la interfaz): SIL Open Font License 1.1, a través de Fontsource (`@fontsource-variable/figtree`).
+- **Geist Mono** (Vercel; datos, registros y direcciones): SIL Open Font License 1.1, a través de Fontsource (`@fontsource-variable/geist-mono`).
 - **Young Serif** (The Young Serif Project Authors, <https://github.com/noirblancrouge/YoungSerif>): SIL Open Font License 1.1. Las letras
   del logotipo salen de esta fuente convertida a contornos y modificada; **no se distribuye ningún archivo de la fuente**. El texto
   de la licencia está en [assets/brand/OFL-YoungSerif.txt](assets/brand/OFL-YoungSerif.txt).
 - **Iconos de la interfaz:** Phosphor Icons, MIT, a través de `phosphor-svelte`.
+- **Gráficos de bloques y paisaje (`web/static/arte/`):** CC0 1.0 (dominio público), de **Kenney Vleugels** (Kenney, <https://kenney.nl>);
+  no se usa ninguna textura, logotipo ni arte de Mojang, Minecraft ni otras marcas. Detalle de archivos en
+  [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md):
+  - Bloques isométricos (`cesped`, `diamante`, `oro`, `lava`, `esmeralda`, `ladrillo`, `tronco`, `hielo`, `piedra`, `rubi`.png): paquete
+    «Isometric Blocks» (<https://opengameart.org/content/isometric-blocks>), licencia en
+    [web/static/arte/LICENSE-kenney.txt](web/static/arte/LICENSE-kenney.txt).
+  - Paisaje de cabecera (`paisaje.webp`, recorte de `Sample_3D.png` sin el logotipo de Kenney): paquete «Voxel Pack»
+    (<https://opengameart.org/content/voxel-pack>), licencia en
+    [web/static/arte/LICENSE-kenney-voxel.txt](web/static/arte/LICENSE-kenney-voxel.txt).
 - **Marca «Paja»** (logotipo y símbolo de Colmena, `assets/brand/`): original del proyecto, MIT.
 
 ## No se incluye ni se redistribuye
