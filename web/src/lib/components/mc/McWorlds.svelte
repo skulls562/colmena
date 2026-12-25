@@ -135,6 +135,15 @@
 	}
 
 	async function startWorldUpload(file: File, replace: boolean, name?: string) {
+		// El servidor avisa con un 409 que nombra el mundo, pero si responde antes de leer un archivo grande el navegador solo ve un corte de red:
+		// con el mundo de destino ya conocido se pide la confirmación antes de enviar nada, con el mismo texto.
+		const target = replace || fallback ? undefined : worlds?.find((w) => (name ? w.name === name : w.active) && w.exists !== false);
+		if (target) {
+			uploadPending = { world: name ?? '', file };
+			replaceMsg = t('mc.wd.willReplace', { name: target.name });
+			replaceDialog = true;
+			return;
+		}
 		uploadPct = 0;
 		const h = api.mcWorldUpload(
 			inst.id,
@@ -428,7 +437,7 @@
 	bind:open={replaceDialog}
 	title={t('mc.wd.uploadReplaceTitle')}
 	body={replaceMsg ? t('mc.wd.uploadReplaceNamed', { msg: replaceMsg }) : t('mc.wd.uploadReplaceConfirm')}
-	confirmLabel={t('mc.wd.uploadPick')}
+	confirmLabel={t('mc.wd.replaceGo')}
 	onconfirm={() => {
 		const p = uploadPending;
 		uploadPending = null;

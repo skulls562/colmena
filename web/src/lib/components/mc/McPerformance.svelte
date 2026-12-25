@@ -81,9 +81,11 @@
 	}
 
 	// Al abrir se sigue lo que haya en marcha (una instalación o una medida); al cerrar se deja de preguntar.
+	// `inst` se renueva con cada métrica: se mira solo su id para que el seguimiento no se reinicie a mitad de una medida.
+	const instId = $derived(inst.id);
 	$effect(() => {
 		if (!open) return;
-		const id = inst.id;
+		const id = instId;
 		untrack(() => {
 			sparkPreview = null;
 			freshReport = '';

@@ -48,6 +48,13 @@ describe('mundos: el reemplazo siempre pasa por la confirmación del 409', () =>
 		expect(s).toContain("replaceMsg = e.message");
 		expect(s).toContain("t('mc.wd.uploadReplaceNamed', { msg: replaceMsg })");
 	});
+	it('si el mundo de destino ya existe se pide la confirmación antes de enviar el archivo (un 409 tardío llega al navegador como corte de red)', () => {
+		const s = src('McWorlds.svelte');
+		const fn = s.slice(s.indexOf('async function startWorldUpload'), s.indexOf('function onWorldFile'));
+		expect(fn.indexOf("t('mc.wd.willReplace'")).toBeGreaterThan(-1);
+		expect(fn.indexOf("t('mc.wd.willReplace'")).toBeLessThan(fn.indexOf('api.mcWorldUpload'));
+		expect(es['mc.wd.willReplace']).toContain('{name}');
+	});
 });
 
 describe('spark', () => {

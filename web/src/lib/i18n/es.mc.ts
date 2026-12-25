@@ -287,6 +287,8 @@ const mc = {
 	'mc.wd.uploadReplaceConfirm': 'Ese mundo ya existe y se va a sustituir por el archivo que subes. Antes se hace una copia de seguridad, pero lo que haya jugado en él se pierde.',
 	'mc.wd.uploadReplaceNamed': '{msg} Se hace una copia de seguridad antes; lo que haya en ese mundo se pierde.',
 	'mc.wd.uploadReplaceTitle': 'Reemplazar un mundo',
+	'mc.wd.replaceGo': 'Reemplazar el mundo',
+	'mc.wd.willReplace': 'Ya hay un mundo «{name}»; confirma que quieres sustituirlo.',
 	'mc.wd.download': 'Descargar mundo',
 	'mc.wd.downloadHelp': 'Baja un archivo .zip del mundo entero (requiere servidor apagado).',
 	'mc.wd.downloadBtn': 'Descargar .zip',
