@@ -17,6 +17,10 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Servicio de Linux más cerrado:** sin acceso a dispositivos (`PrivateDevices`), sin ver los procesos de otros usuarios (`ProtectProc`) y solo con las familias de red que usa (`RestrictAddressFamilies`).
 - **Relay:** unas pocas direcciones ajenas ya no pueden llenar una cuenta ni impedir que tu Colmena se reconecte. El 30 % de los cupos se reserva a direcciones que ya jugaron o desde las que ya entró una Colmena; quien entra por primera vez dispone de 28 de los 40.
 - **Las direcciones de los avisos (webhooks) se guardan cifradas.** Las que ya tenías se cifran solas la primera vez que arranca esta versión, y el archivo de la base de datos se reescribe para que no queden restos (con una base grande puede tardar unos segundos). Una versión anterior de Colmena no sabrá leerlas.
+- **«Abrir Colmena» (Windows) comprueba quién escucha en el puerto** antes de abrir el navegador: si no es un Colmena de tu cuenta, lo dice y no lo abre, porque podría ser una página que imite la entrada.
+
+### Corregido
+- **«Abrir Colmena» y `Abrir-Colmena.cmd` no hacían nada** con Windows PowerShell 5.1: el script no encontraba su propia carpeta.
 
 ## [0.1.0-beta.2] - 2026-12-25
 

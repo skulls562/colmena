@@ -2,7 +2,8 @@
 # Es lo que ejecuta el acceso directo «Abrir Colmena» y el Abrir-Colmena.cmd de la versión portable.
 [CmdletBinding()]
 param(
-    [string]$Exe = (Join-Path $PSScriptRoot 'colmena.exe'),
+    # colmena.exe; vacío usa el que está junto a este script.
+    [string]$Exe = '',
     # Carpeta de datos; vacío usa la habitual (%LOCALAPPDATA%\Colmena). La versión portable pasa la suya.
     [string]$Datos = '',
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
@@ -14,6 +15,33 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $url = "http://127.0.0.1:$Puerto"
+# Aquí y no como valor por defecto: con -File, en param() Windows PowerShell 5.1 aún no sabe $PSScriptRoot.
+if (-not $Exe) { $Exe = Join-Path $PSScriptRoot 'colmena.exe' }
+
+# Lo que escucha donde llega el navegador y no es un Colmena de esta misma cuenta. Cualquier otra cuenta del
+# equipo puede ocupar antes el puerto e imitar la página de entrada para quedarse la contraseña. De un proceso
+# ajeno, Windows no dice el dueño: sin respuesta, no es de fiar.
+function Get-Ajeno([switch]$DebeHaber) {
+    $yo = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $oyentes = Get-NetTCPConnection -State Listen -LocalPort $Puerto -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalAddress -in '127.0.0.1', '0.0.0.0', '::' }
+    if ($DebeHaber -and -not $oyentes) { return 'no se sabe cuál' }
+    foreach ($id in $oyentes.OwningProcess | Select-Object -Unique) {
+        $proceso = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        if (-not $proceso) { return "proceso $id" }
+        $sid = (Invoke-CimMethod -InputObject $proceso -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid
+        if ($sid -ne $yo -or $proceso.Name -notlike 'colmena*.exe') { return "$($proceso.Name), proceso $id" }
+    }
+}
+
+function Assert-Propio([switch]$DebeHaber) {
+    $ajeno = Get-Ajeno -DebeHaber:$DebeHaber
+    if (-not $ajeno) { return }
+    Show-Error ("En el puerto $Puerto escucha un programa que no es tu Colmena ($ajeno). No se abre: podría ser una página " +
+        "falsa que imite la entrada para quedarse tu contraseña.`n`nSi es el Colmena de otra cuenta de este equipo, o lo abriste " +
+        "como administrador, entra tú en $url.")
+    exit 1
+}
 
 function Test-Colmena {
     try { (Invoke-WebRequest -Uri "$url/api/health" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
@@ -24,6 +52,7 @@ function Show-Error([string]$texto) {
     [void][System.Windows.Forms.MessageBox]::Show($texto, 'Colmena', 'OK', 'Error')
 }
 
+Assert-Propio
 if (-not (Test-Colmena)) {
     if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) { Show-Error "No se encuentra colmena.exe en:`n$Exe"; exit 1 }
     if (-not $Escucha) { $Escucha = "127.0.0.1:$Puerto" }
@@ -40,4 +69,5 @@ if (-not (Test-Colmena)) {
         exit 1
     }
 }
+Assert-Propio -DebeHaber # otra vez: pudo ocuparlo otro mientras arrancaba
 if (-not $SinNavegador) { Start-Process $url }
