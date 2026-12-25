@@ -23,6 +23,7 @@
 		emptyDraft,
 		EULA_URL,
 		filterVersions,
+		fitRam,
 		freePort,
 		firstInvalidStep,
 		hasErrors,
@@ -46,6 +47,8 @@
 	import type { Instance, Task } from '#lib/types.ts';
 
 	let step = $state<CreateStep>('kind');
+	/** El modo fácil pregunta lo justo y decide lo demás; las opciones avanzadas enseñan todos los pasos y campos. */
+	let advanced = $state(false);
 	let d = $state<CreateDraft>(emptyDraft());
 	let software = $state<McSoftware[]>([]);
 	let versions = $state<McVersion[]>([]);
@@ -106,7 +109,8 @@
 	const usedPorts = () => new Set(instances.list.flatMap((i) => i.ports.map((p) => p.port)));
 	const ctx = $derived({ usedPorts: usedPorts(), versions });
 	const errors = $derived(validateStep(step, d, ctx));
-	const idx = $derived(CREATE_STEPS.indexOf(step));
+	const steps = $derived(CREATE_STEPS.filter((s) => advanced || (s !== 'network' && (s !== 'software' || d.kind === 'modpack'))));
+	const idx = $derived(steps.indexOf(step));
 	const options = $derived(softwareForKind(software, d.kind));
 	const sw = $derived(software.find((s) => s.id === d.software));
 	const visible = $derived(filterVersions(versions, versionQuery));
@@ -128,6 +132,23 @@
 		versions = [];
 		showErrors = false;
 		if (!ramTouched) d.ram_mb = recommendedRam(k, d.max_players);
+		if (!advanced && k !== 'modpack') pickDefaultSoftware();
+	}
+	/** En modo fácil: el primer software estable del tipo (Vanilla, Paper o Fabric) y su versión estable más nueva. */
+	async function pickDefaultSoftware() {
+		const first = softwareForKind(software, d.kind).find((s) => !s.experimental);
+		if (first) await pickSoftware(first.id);
+	}
+	const autoRam = () => fitRam(d.kind, d.max_players, software.find((s) => s.id === d.software)?.recommended_ram_mb);
+	/** Las tres respuestas sencillas a «¿quién va a entrar?», en términos de red y acceso. */
+	const WHO = [
+		{ id: 'house', network: 'lan', access: 'open' },
+		{ id: 'friends', network: 'home', access: 'whitelist' },
+		{ id: 'approve', network: 'home', access: 'gate' }
+	] as const;
+	function pickWho(w: (typeof WHO)[number]) {
+		d.network = w.network;
+		pickAccess(w.access);
 	}
 	/** El plan aprobado rellena el asistente de creación (servidor, versión, memoria, jugadores, ajustes) y salta a «Recursos»: nombre, puerto y EULA los sigue decidiendo la persona. */
 	function usePlan() {
@@ -135,6 +156,7 @@
 		const sw = software.find((s) => s.id === planDraft!.software);
 		const kind = sw?.kind ?? 'plugins';
 		plan = { draft: planDraft, picked: [...planPicked] };
+		advanced = true;
 		d = wizardFromPlan(d, planDraft, kind);
 		ramTouched = true;
 		versions = [];
@@ -151,6 +173,7 @@
 		planPicked = [];
 		d = { ...d, kind: null, software: '', version: '', modpack: '' };
 		ramTouched = false;
+		advanced = false;
 		step = 'kind';
 	}
 	async function pickSoftware(id: string) {
@@ -160,10 +183,13 @@
 		loadingVersions = true;
 		try {
 			const r = await api.mcVersions(id);
+			// Si mientras tanto se eligió otro, esta respuesta ya no vale.
+			if (d.software !== id) return;
 			versions = r.versions;
 			offline = r.offline;
 			const first = latestStable(r.versions);
 			if (first) d.version = first.id;
+			if (!ramTouched) d.ram_mb = autoRam();
 		} catch (err) {
 			versionsError = errorMessage(err);
 		} finally {
@@ -223,7 +249,7 @@
 	}
 	function setPlayers(n: number) {
 		d.max_players = n;
-		if (!ramTouched && d.kind) d.ram_mb = recommendedRam(d.kind, n);
+		if (!ramTouched && d.kind) d.ram_mb = autoRam();
 	}
 
 	/** Lee el paquete elegido (sin instalar nada): trae su software, su versión, la memoria que pide y los guiones que lleva. */
@@ -276,10 +302,22 @@
 
 	async function next() {
 		showErrors = true;
+		// Un fallo en un campo que el modo fácil no enseña abre las opciones avanzadas para que se vea.
+		if (step === 'resources' && Object.keys(errors).some((k) => k !== 'name')) advanced = true;
 		if (hasErrors(errors)) return;
+		if (step === 'kind' && !advanced && d.kind !== 'modpack' && !d.version) {
+			await pickDefaultSoftware();
+			// Sin versión que proponer (sin conexión, sin lista): se elige a mano.
+			if (!d.version) {
+				advanced = true;
+				showErrors = false;
+				step = 'software';
+				return;
+			}
+		}
 		if (step === 'software' && d.kind === 'modpack' && !(await loadPreview())) return;
 		showErrors = false;
-		step = CREATE_STEPS[Math.min(idx + 1, CREATE_STEPS.length - 1)];
+		step = steps[Math.min(idx + 1, steps.length - 1)];
 		// Al llegar a «Recursos» ya se conocen los puertos ocupados: se sugiere uno libre si no lo tocó.
 		if (step === 'resources' && !portTouched) proposePort();
 	}
@@ -297,13 +335,14 @@
 			helperOpen = true;
 			return;
 		}
-		step = CREATE_STEPS[Math.max(idx - 1, 0)];
+		step = steps[Math.max(idx - 1, 0)];
 	}
 
 	async function create() {
 		if (creating) return;
 		const bad = firstInvalidStep(d, ctx);
 		if (bad) {
+			if (!steps.includes(bad) || bad === 'resources') advanced = true;
 			step = bad;
 			showErrors = true;
 			return;
@@ -431,6 +470,13 @@
 	{/if}
 {/snippet}
 
+{#snippet modeSwitch()}
+	<div class="adv" class:on={advanced}>
+		<span><strong>{t(advanced ? 'mc.cr.adv.on' : 'mc.cr.adv.title')}</strong><span class="muted small">{t(advanced ? 'mc.cr.adv.onHelp' : 'mc.cr.adv.help')}</span></span>
+		<button type="button" class="btn sm" aria-pressed={advanced} disabled={!!plan} onclick={() => (advanced = !advanced)}>{t(advanced ? 'mc.cr.adv.off' : 'mc.cr.adv.show')}</button>
+	</div>
+{/snippet}
+
 <svelte:head><title>{t('mc.cr.title')} · Colmena</title></svelte:head>
 
 <div class="page">
@@ -445,9 +491,9 @@
 		<!-- Refero 0dd5675a-c17b-452d-a66c-a161ad111e2a – Laravel Cloud «Ship your first application» (patrón): pasos numerados en orden, con
 		     marca de hecho en los pasados y el actual destacado; un solo formulario a la vez. -->
 		<ol class="steps" aria-label={t('wizard.steps')}>
-			{#each CREATE_STEPS as s, i (s)}
+			{#each steps as s, i (s)}
 				<li aria-current={!created && step === s ? 'step' : undefined} class:done={created || i < idx}>
-					<span class="num mono">{#if created || i < idx}<Check size={12} weight="bold" />{:else}{i + 1}{/if}</span><span class="lbl">{t(`mc.cr.step.${s}` as MessageKey)}</span>
+					<span class="num mono">{#if created || i < idx}<Check size={12} weight="bold" />{:else}{i + 1}{/if}</span><span class="lbl">{t((s === 'resources' && !advanced ? 'mc.cr.step.name' : `mc.cr.step.${s}`) as MessageKey)}</span>
 				</li>
 			{/each}
 		</ol>
@@ -501,6 +547,35 @@
 						{/each}
 					</div>
 					{#if e('kind')}<p class="err" id="kind-e" role="alert">{e('kind')}</p>{/if}
+					{#if !advanced}
+						<div class="field">
+							<label for="q-players">{t('mc.cr.q.players')}</label>
+							<select id="q-players" class="input" value={d.max_players} onchange={(ev) => setPlayers(Number(ev.currentTarget.value))}>
+								{#each [5, 10, 20, 40, 80] as n (n)}<option value={n}>{t('mc.cr.q.playersN', { n })}</option>{/each}
+							</select>
+						</div>
+						<h3 class="sub" id="q-mode">{t('mc.cr.q.mode')}</h3>
+						<div class="list" role="radiogroup" aria-labelledby="q-mode">
+							{#each ['survival', 'creative'] as const as m (m)}
+								<label class="opt" class:on={d.gamemode === m}>
+									<input type="radio" class="sr-only" name="q-gamemode" checked={d.gamemode === m} onchange={() => (d.gamemode = m)} />
+									<span class="otxt"><strong>{t(`mc.mode.${m}`)}</strong><span class="muted small">{t(`mc.cr.q.mode.${m}`)}</span></span>
+								</label>
+							{/each}
+						</div>
+						<h3 class="sub" id="q-who">{t('mc.cr.q.who')}</h3>
+						<div class="list" role="radiogroup" aria-labelledby="q-who">
+							{#each WHO as w (w.id)}
+								{@const on = d.network === w.network && d.access === w.access}
+								<label class="opt" class:on>
+									<input type="radio" class="sr-only" name="q-who" checked={on} onchange={() => pickWho(w)} />
+									<span class="otxt"><strong>{t(`mc.cr.q.who.${w.id}`)}</strong><span class="muted small">{t(`mc.cr.q.who.${w.id}.help`)}</span></span>
+								</label>
+							{/each}
+						</div>
+						{#if d.access === 'whitelist'}<p class="note warn" role="status">{t('mc.cr.accessWhitelistWarn')}</p>{/if}
+					{/if}
+					{@render modeSwitch()}
 				{:else if step === 'software' && d.kind === 'modpack'}
 					<h2>{t('mc.cr.packTitle')}</h2>
 					<p class="muted lead">{t('mc.cr.packLead')}</p>
@@ -585,7 +660,7 @@
 						{#if e('version')}<p class="err" role="alert">{e('version')}</p>{/if}
 					{/if}
 				{:else if step === 'resources'}
-					<h2>{t('mc.cr.resTitle')}</h2>
+					<h2>{advanced ? t('mc.cr.resTitle') : t('mc.cr.nameTitle')}</h2>
 					{#if d.kind === 'modpack'}{@render verdict()}{/if}
 					<form class="form" onsubmit={(ev) => { ev.preventDefault(); next(); }} novalidate>
 						<div class="field">
@@ -593,6 +668,7 @@
 							<input id="c-name" class="input" bind:value={d.name} maxlength="60" placeholder={t('wizard.namePh')} aria-invalid={e('name') ? 'true' : undefined} aria-describedby="c-name-h" autocomplete="off" />
 							<p class={e('name') ? 'err' : 'hint'} id="c-name-h">{e('name') || t('settings.nameHelp')}</p>
 						</div>
+						{#if advanced}
 						<div class="field">
 							<label for="c-ram">{t('settings.ram')} <span class="mono">{formatMb(d.ram_mb)}</span></label>
 							<input id="c-ram" class="range" type="range" min={MIN_RAM_MB} max={Math.min(MAX_RAM_MB, 16384)} step="512" value={d.ram_mb} aria-valuetext={formatMb(d.ram_mb)} oninput={(ev) => { ramTouched = true; d.ram_mb = Number(ev.currentTarget.value); }} />
@@ -632,7 +708,9 @@
 									<p class="hint">{t('mc.cr.jvmHelp')}</p></div>
 							</div>
 						</details>
+						{/if}
 					</form>
+					{@render modeSwitch()}
 				{:else if step === 'eula'}
 					<h2>{t('mc.cr.eulaTitle')}</h2>
 					<p class="lead">{t('mc.cr.eulaLead')}</p>
@@ -722,7 +800,7 @@
 					<div class="nav">
 						<button class="btn" disabled={idx === 0} onclick={back}>{t('wizard.back')}</button>
 						{#if step !== 'review'}
-							<button class="btn primary" onclick={next} disabled={previewing}>{previewing ? t('mc.cr.packReadingBtn') : t('wizard.next')}</button>
+							<button class="btn primary" onclick={next} disabled={previewing || loadingVersions}>{previewing ? t('mc.cr.packReadingBtn') : t('wizard.next')}</button>
 						{:else}
 							<button class="btn primary" disabled={creating} onclick={create}>{creating ? t('wizard.creatingBtn') : t('mc.cr.create')}</button>
 						{/if}
@@ -994,6 +1072,26 @@
 	}
 	.fit p {
 		margin: 4px 0 0;
+	}
+	.adv {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: wrap;
+		margin-top: 8px;
+		padding: 12px 16px;
+		border: 1px dashed var(--edge);
+		border-radius: var(--r-tile);
+		font-size: 14px;
+	}
+	.adv.on {
+		border-color: var(--accent);
+	}
+	.adv > span {
+		display: grid;
+		gap: 2px;
+		flex: 1 1 220px;
 	}
 	.packinfo {
 		display: grid;
