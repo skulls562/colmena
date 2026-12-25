@@ -72,6 +72,8 @@
 
 	{#if session.user?.warning}<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. --><p class="warn-line" role="status" lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
 
+	{#if session.user?.modify_inherited_users?.length}<p class="warn-line" role="status">{t('lib.modifyInherited', { names: session.user.modify_inherited_users.join(', ') })} <a href="/admin?seccion=usuarios">{t('lib.modifyInheritedLink')}</a></p>{/if}
+
 	{#if instances.loaded && instances.list.length}
 		<div class="status" role="group" aria-label={t('lib.statusLine')}>
 			{#each stats as s (s.key)}

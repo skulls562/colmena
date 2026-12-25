@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -182,38 +183,64 @@ func (s *Service) Setup(ctx context.Context, username, password string) (store.U
 	return u, s.store.CreateFirstUser(ctx, u)
 }
 
-// CreateUser añade una cuenta.
-func (s *Service) CreateUser(ctx context.Context, username, password string, role store.Role) (store.User, error) {
+// errModifyRole: un administrador siempre puede y un lector nunca; dejar elegirlo haría creer otra cosa.
+var errModifyRole = &InputError{"can_modify", "el permiso de instalar y cambiar archivos solo se elige para un operador"}
+
+// CreateUser añade una cuenta. modify deja a un operador instalar contenido y cambiar archivos.
+func (s *Service) CreateUser(ctx context.Context, username, password string, role store.Role, modify bool) (store.User, error) {
+	if modify && role.Valid() && role != store.RoleOperator {
+		return store.User{}, errModifyRole
+	}
 	u, err := s.newUser(ctx, username, password, role)
 	if err != nil {
 		return store.User{}, err
 	}
+	u.Modify = modify
 	return u, s.store.CreateUser(ctx, u)
 }
 
-// UpdateUser cambia el rol, la contraseña o ambos. nil deja lo que hay.
-func (s *Service) UpdateUser(ctx context.Context, id string, role *store.Role, password *string) (store.User, error) {
+// Change es lo que cambia de una cuenta. nil deja lo que hay.
+type Change struct {
+	Role     *store.Role
+	Password *string
+	// Modify es el permiso de instalar contenido y cambiar archivos; solo para operadores.
+	Modify *bool
+}
+
+// UpdateUser cambia una cuenta.
+func (s *Service) UpdateUser(ctx context.Context, id string, c Change) (store.User, error) {
 	u, err := s.store.UserByID(ctx, id)
 	if err != nil {
 		return store.User{}, err
 	}
-	if role != nil {
-		if !role.Valid() {
-			return store.User{}, &InputError{"role", "el rol debe ser admin, operator o viewer"}
-		}
-		u.Role = *role
+	if c.Role != nil && !c.Role.Valid() {
+		return store.User{}, &InputError{"role", "el rol debe ser admin, operator o viewer"}
 	}
-	var hash *string
-	if password != nil {
-		if err := checkPassword(u.Username, *password); err != nil {
+	if role := cmp.Or(deref(c.Role), u.Role); c.Modify != nil && role != store.RoleOperator {
+		return store.User{}, errModifyRole
+	}
+	next := store.UserChange{Role: c.Role, Modify: c.Modify}
+	if c.Password != nil {
+		if err := checkPassword(u.Username, *c.Password); err != nil {
 			return store.User{}, err
 		}
-		if u.PasswordHash, err = s.hash(ctx, *password); err != nil {
+		hash, err := s.hash(ctx, *c.Password)
+		if err != nil {
 			return store.User{}, err
 		}
-		hash = &u.PasswordHash
+		next.PasswordHash = &hash
 	}
-	return u, s.store.UpdateUser(ctx, id, role, hash)
+	if err := s.store.UpdateUser(ctx, id, next); err != nil {
+		return store.User{}, err
+	}
+	return s.store.UserByID(ctx, id)
+}
+
+func deref(r *store.Role) store.Role {
+	if r == nil {
+		return ""
+	}
+	return *r
 }
 
 // checkHash compara una contraseña con su huella, con turno.

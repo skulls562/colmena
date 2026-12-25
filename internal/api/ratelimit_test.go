@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/skulls562/colmena/internal/store"
 )
 
 func TestPerUserLimitSlidingWindow(t *testing.T) {
@@ -42,7 +40,7 @@ func TestSourceRateLimit(t *testing.T) {
 	h.api.sources.max = 3
 	adm := h.admin()
 	id := adm.minecraft()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.editor(adm, "opera")
 	search := "/api/minecraft/content/search?q=main"
 
 	for range 3 {

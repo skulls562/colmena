@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -275,6 +276,15 @@ func (h *harness) member(admin *client, name string, role store.Role) *client {
 	return c
 }
 
+// editor crea un operador con el permiso de instalar y cambiar archivos, y entra con él.
+func (h *harness) editor(admin *client, name string) *client {
+	h.t.Helper()
+	admin.want(201, "POST", "/api/users", body(m{"username": name, "password": password, "role": "operator", "can_modify": true, "admin_password": password}))
+	c := &client{h: h}
+	c.want(200, "POST", "/api/login", creds(name, password))
+	return c
+}
+
 func (c *client) instance() string {
 	c.h.t.Helper()
 	var v instance.View
@@ -309,7 +319,7 @@ func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := map[access]string{public: "público", anySession: "sesión", viewer: "viewer", operator: "operator", admin: "admin"}
+	names := map[access]string{public: "público", anySession: "sesión", viewer: "viewer", operator: "operator", editor: "operator con permiso", admin: "admin"}
 	for _, r := range routes {
 		found := false
 		for line := range strings.Lines(string(doc)) {
@@ -334,27 +344,130 @@ func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
 func TestEveryRouteEnforcesItsRole(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	clients := map[store.Role]*client{
-		"": {h: h}, store.RoleViewer: h.member(adm, "mira", store.RoleViewer), store.RoleOperator: h.member(adm, "opera", store.RoleOperator),
+	people := []struct {
+		name  string
+		c     *client
+		reach access
+	}{
+		{"nadie", &client{h: h}, public}, {"viewer", h.member(adm, "mira", store.RoleViewer), viewer},
+		{"operator", h.member(adm, "opera", store.RoleOperator), operator}, {"operator con permiso", h.editor(adm, "edita"), editor},
 	}
 	for _, rt := range routes {
 		if rt.access == public || rt.access == anySession {
 			continue
 		}
 		path := strings.Replace(rt.path, "{id}", "noexiste00", 1)
-		for role, c := range clients {
-			r := c.do(rt.method, path, "")
+		for _, p := range people {
+			r := p.c.do(rt.method, path, "")
 			switch {
-			case role == "" && r.status != 401:
+			case p.reach == public && r.status != 401:
 				t.Errorf("%s %s sin sesión = %d", rt.method, path, r.status)
-			case role != "" && !role.AtLeast(requiredRole[rt.access]) && (r.status != 403 || r.code() != "forbidden"):
-				t.Errorf("%s %s como %s = %d %s", rt.method, path, role, r.status, r.body)
-			case role != "" && role.AtLeast(requiredRole[rt.access]) && (r.status == 403 || r.status == 401):
-				t.Errorf("%s %s como %s debía permitirse: %d", rt.method, path, role, r.status)
+			case p.reach != public && p.reach < rt.access && (r.status != 403 || r.code() != "forbidden"):
+				t.Errorf("%s %s como %s = %d %s", rt.method, path, p.name, r.status, r.body)
+			case p.reach >= rt.access && (r.status == 403 || r.status == 401):
+				t.Errorf("%s %s como %s debía permitirse: %d", rt.method, path, p.name, r.status)
 			}
 		}
 	}
 	(&client{h: h}).want(401, "POST", "/api/logout", "")
+}
+
+// operatorWrites es lo que puede cambiar un operador sin el permiso de archivos. Nada de esto introduce ni
+// cambia código que se ejecute: una ruta nueva entra aquí solo si se comprobó.
+var operatorWrites = []string{
+	"POST /api/instances/{id}/start", "POST /api/instances/{id}/stop", "POST /api/instances/{id}/restart", "POST /api/instances/{id}/kill",
+	"POST /api/instances/{id}/tasks/{task}/cancel",
+	"POST /api/instances/{id}/backups", "PATCH /api/instances/{id}/backups/{backup}", "POST /api/instances/{id}/backups/{backup}/verify",
+	"POST /api/instances/{id}/schedules/{schedule}/run", // solo adelanta lo que programó un administrador
+	"PUT /api/instances/{id}/minecraft/properties", "PUT /api/instances/{id}/minecraft/worlds/seed",
+	"POST /api/instances/{id}/minecraft/restart", "DELETE /api/instances/{id}/minecraft/restart", // con «update», solo un administrador
+	"POST /api/instances/{id}/minecraft/invite", "POST /api/instances/{id}/minecraft/performance/profile",
+	"POST /api/instances/{id}/minecraft/actions/run", "PUT /api/instances/{id}/minecraft/actions/preferences",
+	"POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss", "POST /api/instances/{id}/minecraft/incidents/{incident}/explain",
+	"DELETE /api/instances/{id}/minecraft/assistant/conversation", "POST /api/instances/{id}/minecraft/assistant/messages",
+	"POST /api/instances/{id}/minecraft/assistant/cancel", "POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss",
+	"POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply", // instalar y quitar se comprueban al aplicar
+	"POST /api/instances/{id}/access/requests/{request}/approve", "POST /api/instances/{id}/access/requests/{request}/reject",
+	"DELETE /api/instances/{id}/access/allowed/{name}", "DELETE /api/instances/{id}/access/denied/{name}", "POST /api/instances/{id}/access/invites",
+}
+
+func TestOperatorsWithoutThePermissionCannotChangeCode(t *testing.T) {
+	var got []string
+	for _, rt := range routes {
+		if rt.access != public && rt.access != anySession && rt.access < editor && rt.method != "GET" {
+			got = append(got, rt.method+" "+rt.path)
+		}
+	}
+	// Dos consultas que usan POST por llevar cuerpo.
+	want := append([]string{"POST /api/instances/{id}/minecraft/preflight", "POST /api/instances/{id}/minecraft/actions/preview"}, operatorWrites...)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("rutas que cambian algo sin el permiso de archivos:\n%s\nse esperaban:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestModifyPermissionOverTheAPI(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	op := h.member(adm, "opera", store.RoleOperator)
+	file := "/api/instances/" + id + "/files/content"
+	write := body(m{"path": "a.txt", "content": "x"})
+	if r := op.want(403, "PUT", file, write); !strings.Contains(r.body, "administrador") || r.code() != "forbidden" {
+		t.Errorf("debe decir a quién pedirlo: %s", r.body)
+	}
+	op.want(200, "GET", "/api/instances/"+id+"/files?path=.", "")
+	var me, target userView
+	op.want(200, "GET", "/api/me", "").into(t, &me)
+	if me.CanModify || me.ModifyInherited {
+		t.Errorf("%+v", me)
+	}
+	one := "/api/users/" + me.ID
+	for _, wrong := range []m{{"can_modify": true}, {"can_modify": true, "admin_password": "mala mala mala"}} {
+		if r := adm.want(400, "PATCH", one, body(wrong)); !strings.Contains(r.body, `"field":"admin_password"`) {
+			t.Errorf("%v: %s", wrong, r.body)
+		}
+	}
+	op.want(403, "PATCH", one, body(m{"can_modify": true, "admin_password": password}))
+	op.want(403, "PUT", file, write)
+	adm.want(200, "PATCH", one, body(m{"can_modify": true, "admin_password": password})).into(t, &target)
+	if !target.CanModify {
+		t.Errorf("%+v", target)
+	}
+	op.want(200, "PUT", file, write) // con la misma sesión
+	adm.want(200, "PATCH", one, body(m{"can_modify": false, "admin_password": password}))
+	op.want(403, "PUT", file, write)
+	if r := adm.want(400, "POST", "/api/users", body(m{"username": "mira", "password": password, "role": "viewer", "can_modify": true, "admin_password": password})); !strings.Contains(r.body, `"field":"can_modify"`) {
+		t.Error(r.body)
+	}
+	if audit := adm.want(200, "GET", "/api/audit", "").body; !strings.Contains(audit, "con permiso para instalar y cambiar archivos") || !strings.Contains(audit, "sin permiso para instalar y cambiar archivos") {
+		t.Error(audit)
+	}
+}
+
+// Mientras quede algún operador con el permiso heredado de una versión anterior, los administradores lo saben.
+func TestInheritedPermissionIsAnnounced(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	if r := adm.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "modify_inherited_users") {
+		t.Errorf("nadie lo heredó: %s", r.body)
+	}
+	if err := h.api.Store.CreateUser(ctx, store.User{ID: "viejo", Username: "viejo", PasswordHash: auth.Hash(password, auth.Params{MemoryKB: 64, Time: 1, Threads: 1}), Role: store.RoleOperator, Modify: true, ModifyInherited: true, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if r := adm.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"modify_inherited_users":["viejo"]`) {
+		t.Error(r.body)
+	}
+	old := &client{h: h}
+	if r := old.want(200, "POST", "/api/login", creds("viejo", password)); strings.Contains(r.body, "modify_inherited_users") || !strings.Contains(r.body, `"can_modify":true`) {
+		t.Error(r.body)
+	}
+	adm.want(200, "PATCH", "/api/users/viejo", body(m{"can_modify": true, "admin_password": password}))
+	if r := adm.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "modify_inherited_users") {
+		t.Errorf("ya se revisó: %s", r.body)
+	}
+	old.want(200, "GET", "/api/instances", "") // confirmar no le echa
 }
 
 func TestSetupLoginLogout(t *testing.T) {

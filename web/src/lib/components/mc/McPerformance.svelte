@@ -172,7 +172,7 @@
 				</div>
 			</div>
 
-			{#if perf.spark === 'missing' && can.operate}
+			{#if perf.spark === 'missing' && can.modify}
 				{#if sparkPreview}
 					<div class="note warn" aria-live="polite">
 						<strong>{sparkPreview.title}</strong>

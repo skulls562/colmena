@@ -30,7 +30,9 @@ func (e *apiError) Error() string { return e.Message }
 
 var (
 	errForbidden = &apiError{http.StatusForbidden, "forbidden", "tu rol no permite hacer esto", ""}
-	errInternal  = &apiError{http.StatusInternalServerError, "internal", "algo falló en el servidor; revisa su registro", ""}
+	// errNoModify mantiene el código forbidden: es otro permiso que falta, no otro tipo de fallo.
+	errNoModify = &apiError{http.StatusForbidden, "forbidden", "tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»", ""}
+	errInternal = &apiError{http.StatusInternalServerError, "internal", "algo falló en el servidor; revisa su registro", ""}
 )
 
 var sha256Pattern = regexp.MustCompile(`^[A-Fa-f0-9]{64}$`)

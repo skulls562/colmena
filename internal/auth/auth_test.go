@@ -77,7 +77,7 @@ func TestAccountValidation(t *testing.T) {
 		{"unnombrelargo", "UnNombreLargo", "admin", "password"}, {"admin", password, "root", "role"}, {"admin", password, "", "role"},
 	}
 	for _, c := range cases {
-		_, err := s.CreateUser(ctx, c.user, c.pass, store.Role(c.role))
+		_, err := s.CreateUser(ctx, c.user, c.pass, store.Role(c.role), false)
 		var ie *InputError
 		if !errors.As(err, &ie) || ie.Field != c.field {
 			t.Errorf("%+v: %v", c, err)
@@ -194,16 +194,16 @@ func TestLimiterMemoryIsBounded(t *testing.T) {
 func TestUpdateUser(t *testing.T) {
 	s, _ := service(t)
 	admin, _ := s.Setup(ctx, "admin", password)
-	u, err := s.CreateUser(ctx, "ana", password, store.RoleViewer)
+	u, err := s.CreateUser(ctx, "ana", password, store.RoleViewer, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, "ANA", password, store.RoleViewer); !errors.Is(err, store.ErrDuplicate) {
+	if _, err := s.CreateUser(ctx, "ANA", password, store.RoleViewer, false); !errors.Is(err, store.ErrDuplicate) {
 		t.Errorf("duplicado: %v", err)
 	}
 	cookie, _ := s.OpenSession(ctx, u)
 	role, pass, bad := store.RoleOperator, "otra clave larga", store.Role("x")
-	if got, err := s.UpdateUser(ctx, u.ID, &role, &pass); err != nil || got.Role != role {
+	if got, err := s.UpdateUser(ctx, u.ID, Change{Role: &role, Password: &pass}); err != nil || got.Role != role {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if _, err := s.Authenticate(ctx, cookie); !errors.Is(err, ErrNoSession) {
@@ -214,14 +214,73 @@ func TestUpdateUser(t *testing.T) {
 	}
 	short := "x"
 	for _, err := range []error{
-		second(s.UpdateUser(ctx, u.ID, &bad, nil)), second(s.UpdateUser(ctx, u.ID, nil, &short)), second(s.UpdateUser(ctx, "nadie", nil, nil)),
-		second(s.UpdateUser(ctx, admin.ID, &role, nil)),
+		second(s.UpdateUser(ctx, u.ID, Change{Role: &bad})), second(s.UpdateUser(ctx, u.ID, Change{Password: &short})), second(s.UpdateUser(ctx, "nadie", Change{})),
+		second(s.UpdateUser(ctx, admin.ID, Change{Role: &role})),
 	} {
 		if err == nil {
 			t.Error("debía fallar")
 		}
 	}
 }
+
+// El permiso de cambiar archivos solo se elige para operadores, y no sobrevive a un cambio de rol.
+func TestModifyPermission(t *testing.T) {
+	s, _ := service(t)
+	admin, _ := s.Setup(ctx, "admin", password)
+	if !admin.CanModify() {
+		t.Error("un administrador siempre puede")
+	}
+	yes, no, viewer, operator, boss := true, false, store.RoleViewer, store.RoleOperator, store.RoleAdmin
+	for _, role := range []store.Role{viewer, boss} {
+		var ie *InputError
+		if _, err := s.CreateUser(ctx, "nadie", password, role, true); !errors.As(err, &ie) || ie.Field != "can_modify" {
+			t.Errorf("%s con el permiso: %v", role, err)
+		}
+	}
+	u, err := s.CreateUser(ctx, "ana", password, operator, false)
+	if err != nil || u.CanModify() {
+		t.Fatalf("un operador nuevo empieza sin él: %+v, %v", u, err)
+	}
+	steps := []struct {
+		name   string
+		change Change
+		want   bool
+		bad    bool
+	}{
+		{"darlo", Change{Modify: &yes}, true, false},
+		{"mismo rol", Change{Role: &operator}, true, false},
+		{"a lector", Change{Role: &viewer}, false, false},
+		{"lector con él", Change{Modify: &yes}, false, true},
+		{"lector sin él", Change{Modify: &no}, false, true},
+		{"vuelve a operador sin decirlo", Change{Role: &operator}, false, false},
+		{"a administrador", Change{Role: &boss}, true, false},
+		{"administrador sin él", Change{Modify: &no}, true, true},
+		{"vuelve de administrador", Change{Role: &operator}, false, false},
+		{"operador con él, a la vez", Change{Role: &operator, Modify: &yes}, true, false},
+		{"quitarlo", Change{Modify: &no}, false, false},
+	}
+	for _, st := range steps {
+		got, err := s.UpdateUser(ctx, u.ID, st.change)
+		var ie *InputError
+		if st.bad != (errors.As(err, &ie) && ie.Field == "can_modify") || (!st.bad && err != nil) {
+			t.Errorf("%s: %v", st.name, err)
+		}
+		saved, err := s.store.UserByID(ctx, u.ID)
+		if err != nil || saved.CanModify() != st.want || (!st.bad && got.CanModify() != st.want) {
+			t.Errorf("%s: guardado %+v, devuelto %+v, %v", st.name, saved, got, err)
+		}
+	}
+	// Darlo o quitarlo vale desde la petición siguiente, sin echar a nadie de su sesión.
+	cookie, _ := s.OpenSession(ctx, second1(s.store.UserByID(ctx, u.ID)))
+	if _, err := s.UpdateUser(ctx, u.ID, Change{Modify: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if who, err := s.Authenticate(ctx, cookie); err != nil || !who.CanModify() {
+		t.Errorf("%+v, %v", who, err)
+	}
+}
+
+func second1(u store.User, _ error) store.User { return u }
 
 func second(_ store.User, err error) error { return err }
 

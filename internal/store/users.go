@@ -31,24 +31,32 @@ type User struct {
 	PasswordHash string
 	Role         Role
 	CreatedAt    time.Time
+	// Modify deja a un operador instalar contenido y cambiar archivos, que es ejecutar programas en el
+	// equipo. Para saber si alguien puede, CanModify.
+	Modify bool
+	// ModifyInherited marca a los operadores que lo tienen por venir de una versión que no lo separaba.
+	ModifyInherited bool
 }
 
-const userColumns = "id, username, password_hash, role, created_at"
+// CanModify indica si la cuenta puede instalar contenido y cambiar archivos de las instancias.
+func (u User) CanModify() bool { return u.Role == RoleAdmin || (u.Role == RoleOperator && u.Modify) }
+
+const userColumns = "id, username, password_hash, role, created_at, can_modify, modify_inherited"
 
 type scanner interface{ Scan(...any) error }
 
 func scanUser(row scanner) (User, error) {
 	var u User
 	var created int64
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created, &u.Modify, &u.ModifyInherited)
 	u.CreatedAt = toTime(created)
 	return u, mapError(err)
 }
 
-const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?)"
+const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?)"
 
 func (u User) values() []any {
-	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli()}
+	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli(), u.Modify, u.ModifyInherited}
 }
 
 // HasUsers indica si ya se hizo la configuración inicial.
@@ -107,17 +115,31 @@ func (s *Store) Users(ctx context.Context) ([]User, error) {
 	return users, rows.Err()
 }
 
-// UpdateUser cambia el rol, la contraseña o ambos (nil no se toca) y cierra las sesiones
-// de esa cuenta.
-func (s *Store) UpdateUser(ctx context.Context, id string, role *Role, passwordHash *string) error {
+// UserChange es lo que cambia de una cuenta; nil no se toca.
+type UserChange struct {
+	Role         *Role
+	PasswordHash *string
+	Modify       *bool
+}
+
+// UpdateUser cambia una cuenta. Con otro rol u otra contraseña cierra sus sesiones; con otro rol, además, se
+// pierde el permiso de cambiar archivos si no se dice nada de él.
+func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if role != nil && *role != RoleAdmin {
+		if c.Role != nil && *c.Role != RoleAdmin {
 			if err := keepAnAdmin(ctx, tx, id); err != nil {
 				return err
 			}
 		}
-		if err := needRow(tx.ExecContext(ctx, "UPDATE users SET role = coalesce(?, role), password_hash = coalesce(?, password_hash) WHERE id = ?", role, passwordHash, id)); err != nil {
+		if err := needRow(tx.ExecContext(ctx, `UPDATE users SET
+			role = coalesce(?1, role), password_hash = coalesce(?2, password_hash),
+			can_modify = CASE WHEN ?3 IS NOT NULL THEN ?3 WHEN coalesce(?1, role) <> role THEN 0 ELSE can_modify END,
+			modify_inherited = CASE WHEN ?3 IS NOT NULL OR coalesce(?1, role) <> role THEN 0 ELSE modify_inherited END
+			WHERE id = ?4`, c.Role, c.PasswordHash, c.Modify, id)); err != nil {
 			return err
+		}
+		if c.Role == nil && c.PasswordHash == nil {
+			return nil // el permiso se mira en cada petición
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ?", id)
 		return err
@@ -169,9 +191,9 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, u User, now
 func (s *Store) SessionByToken(ctx context.Context, tokenHash string) (Session, error) {
 	se := Session{TokenHash: tokenHash}
 	var userCreated, created, seen int64
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.role, u.created_at, s.created_at, s.last_seen
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.role, u.created_at, u.can_modify, u.modify_inherited, s.created_at, s.last_seen
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash).
-		Scan(&se.User.ID, &se.User.Username, &se.User.PasswordHash, &se.User.Role, &userCreated, &created, &seen)
+		Scan(&se.User.ID, &se.User.Username, &se.User.PasswordHash, &se.User.Role, &userCreated, &se.User.Modify, &se.User.ModifyInherited, &created, &seen)
 	se.User.CreatedAt, se.CreatedAt, se.LastSeen = toTime(userCreated), toTime(created), toTime(seen)
 	return se, mapError(err)
 }

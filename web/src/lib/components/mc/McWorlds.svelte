@@ -308,7 +308,7 @@
 				<div class="subsec">
 					<div class="subhead">
 						<h4>{t('mc.wd.datapacks')}</h4>
-						<button class="btn sm" disabled={fallback || !can.operate || dpPct !== null} onclick={() => pickDatapack(w.name)}>
+						<button class="btn sm" disabled={fallback || !can.modify || dpPct !== null} title={can.operate && !can.modify ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
 							<UploadSimple size={15} />{dpPct !== null ? `${dpPct}%` : t('mc.wd.addPackPick')}
 						</button>
 					</div>
@@ -329,7 +329,7 @@
 										<button
 											class="btn sm tall icon ghost danger-txt"
 											aria-label={t('mc.wd.dpRemove')}
-											disabled={fallback || !can.operate}
+											disabled={fallback || !can.modify}
 											onclick={() => (dpRemove = { open: true, world: w.name, pack: p.file })}
 										><Trash size={15} /></button>
 									</span>

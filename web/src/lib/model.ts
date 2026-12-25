@@ -105,7 +105,10 @@ export function fromApiUser(r: Raw): User {
 		role: toRole(r.role),
 		created_at: str(r.created_at),
 		totp: { enabled: !!r.totp?.enabled, required: !!r.totp?.required, recovery_codes_left: num(r.totp?.recovery_codes_left) },
-		warning: str(r.warning)
+		can_modify: !!r.can_modify,
+		can_modify_inherited: !!r.can_modify_inherited,
+		warning: str(r.warning),
+		modify_inherited_users: arr<unknown>(r.modify_inherited_users).map((n) => str(n))
 	};
 }
 

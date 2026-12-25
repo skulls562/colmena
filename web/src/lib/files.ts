@@ -1,6 +1,6 @@
 import { t } from './i18n/index';
 import { baseName, extension, join } from './paths';
-import { deny, allow, need, hasRole, type Perm } from './perms';
+import { deny, allow, need, needModify, hasRole, type Perm } from './perms';
 import type { FileEntry, Role } from './types';
 
 /** El servidor rechaza abrir más de 2 MiB (413); a partir de 256 KiB avisamos antes de cargar. */
@@ -63,8 +63,8 @@ export interface FilePerms {
 	/** `allow_private` al descargar desde una URL solo lo puede usar un administrador. */
 	fetchPrivate: Perm;
 }
-export function filePerms(role: Role | undefined, hasSecrets: boolean): FilePerms {
-	const write = need(role, 'operator');
+export function filePerms(role: Role | undefined, hasSecrets: boolean, canModify: boolean): FilePerms {
+	const write = needModify(role, canModify);
 	// Un viewer no puede descargar si la instancia guarda claves: los archivos podrían contenerlas.
 	const download = hasSecrets && !hasRole(role, 'operator') ? deny(t('files.secretsNoDownload')) : allow;
 	return {

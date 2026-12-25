@@ -143,7 +143,7 @@
 				{#if blocked}<p class="err">{t('mc.rec.blocked')}</p>{/if}
 
 				<div class="pvacts">
-					<button class="btn primary" disabled={!can.operate || applying || blocked || !allAccepted} onclick={apply}>
+					<button class="btn primary" disabled={!can.modify || applying || blocked || !allAccepted} onclick={apply}>
 						{applying ? t('mc.rec.applying') : t('mc.rec.apply')}
 					</button>
 				</div>
@@ -174,7 +174,7 @@
 					</ul>
 					{#each r.notes as n, i (i)}<p class="hint">{n}</p>{/each}
 					<div class="rfoot">
-						<button class="btn sm" disabled={!can.operate || previewing !== null} onclick={() => openPreview(r)}>
+						<button class="btn sm" disabled={!can.modify || previewing !== null} onclick={() => openPreview(r)}>
 							{previewing === r.id ? t('mc.rec.previewing') : t('mc.rec.preview')}
 						</button>
 					</div>

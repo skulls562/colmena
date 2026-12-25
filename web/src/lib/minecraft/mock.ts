@@ -3,7 +3,7 @@
  * Está aparte de mock.ts para no engordarlo; solo se carga con la maqueta.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { Ctx } from '../mockExtra';
+import { NO_MODIFY, type Ctx } from '../mockExtra';
 import { auditContent } from './compat';
 import { ActionError, availability, catalogEntry, CATALOG as ACTIONS, describe, prepare } from './catalog';
 import { handleAccess } from './mockAccess';
@@ -239,6 +239,7 @@ export function handleMinecraft(c: Ctx): Response | null {
 		if (rest === '' && method === 'GET') return c.json(200, { items: s.content, undo: null, offline: false, left_out: inst.mockLeftOut ?? [] });
 		if (rest === 'audit' && method === 'GET') return c.json(200, { findings: mockAudit(inst) });
 		if (!operate) return denied();
+		if (!c.user.can_modify) return c.fail(403, 'forbidden', NO_MODIFY);
 		if (rest === 'rollback' && method === 'POST') return c.fail(409, 'conflict', 'no hay nada que deshacer');
 		if (rest === '' && method === 'POST') {
 			const h = HITS.find((x) => x.id === body.content_id);

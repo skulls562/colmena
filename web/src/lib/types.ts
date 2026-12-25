@@ -154,8 +154,14 @@ export interface User {
 	role: Role;
 	created_at: string;
 	totp: TotpInfo;
+	/** ¿Puede instalar contenido y cambiar archivos? Un administrador siempre; un operador, si se lo permiten. */
+	can_modify: boolean;
+	/** Lo conserva de una versión anterior y ningún administrador lo ha revisado. */
+	can_modify_inherited: boolean;
 	/** Problema de este equipo que debe ver un administrador; solo en la cuenta propia. */
 	warning?: string;
+	/** Operadores con el permiso sin revisar; solo en la cuenta propia de un administrador. */
+	modify_inherited_users?: string[];
 }
 
 export interface Credentials {
@@ -208,10 +214,13 @@ export interface CreateUserBody extends Partial<AdminProof> {
 	username: string;
 	password: string;
 	role: Role;
+	/** Solo para operadores. */
+	can_modify?: boolean;
 }
 export interface PatchUserBody extends Partial<AdminProof> {
 	role?: Role;
 	password?: string;
+	can_modify?: boolean;
 }
 
 /* ---------- Archivos y tareas ---------- */

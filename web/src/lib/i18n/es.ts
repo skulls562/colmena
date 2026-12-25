@@ -3,6 +3,7 @@ import misc from './es.misc';
 import pwa from './es.pwa';
 import seal from './es.seal';
 import packs from './es.packs';
+import guard from './es.guard';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -741,13 +742,13 @@ const es = {
 	'admin.onlyTitle': 'Solo para administradores',
 	'admin.onlyBody': 'Pídele a una persona administradora que te dé ese rol.',
 	'admin.errorTitle': 'No se pudo cargar',
-	'admin.usersLead': 'Quién entra y qué puede hacer. Lectura mira; operador además enciende, apaga, usa la consola, los archivos y las copias; administrador gestiona todo.',
+	'admin.usersLead': 'Quién entra y qué puede hacer. Lectura mira; operador además enciende, apaga y usa la consola, los jugadores y las copias (y, si se lo permites, instala y cambia archivos); administrador gestiona todo.',
 	'admin.newUser': 'Nuevo usuario',
 	'admin.newUserLead': 'Dale una contraseña temporal y pídele que la cambie en «Mi cuenta».',
 	'admin.createUser': 'Crear usuario',
 	'admin.tempPassword': 'Contraseña temporal',
 	'admin.role': 'Rol',
-	'admin.roleHelp': 'Un operador puede ejecutar cualquier programa en este equipo con tu usuario (subiendo un plugin) y por tanto equivale a un administrador. Los roles son globales: valen para todas las instancias.',
+	'admin.roleHelp': 'Los roles son globales: valen para todas las instancias.',
 	'admin.roleOf': 'Rol de {name}',
 	'admin.roleSet': '{name} ahora es {role}.',
 	'admin.created': 'Creado',
@@ -834,6 +835,7 @@ const es = {
 	...pwa,
 	...seal,
 	...packs,
+	...guard,
 	...misc
 } as const;
 

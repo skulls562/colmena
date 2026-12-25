@@ -158,7 +158,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if err != nil {
 		return "", err
 	}
-	if u, err = c.auth.UpdateUser(ctx, u.ID, nil, &password); err != nil {
+	if u, err = c.auth.UpdateUser(ctx, u.ID, auth.Change{Password: &password}); err != nil {
 		return "", err
 	}
 	if dropFactor {

@@ -18,7 +18,7 @@ func TestBackupsFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id
-	op, view := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 	op.want(200, "PUT", base+"/files/content", body(m{"path": "mundo/a.txt", "content": "original"}))
 	op.want(202, "POST", base+"/start", "")
 	op.state(id, instance.StateRunning)
@@ -87,7 +87,7 @@ func TestSchedulesFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id + "/schedules"
-	op, view := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 	if r := view.want(200, "GET", "/api/templates", ""); !strings.Contains(r.body, `"commands":[{"key":"say"`) || !strings.Contains(r.body, `"player_join"`) || !strings.Contains(r.body, `"saves_before_backup":true`) {
 		t.Error(r.body)
 	}

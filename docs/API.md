@@ -16,10 +16,12 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 - **Cuerpos**: `Content-Type: application/json`, máximo 64 KiB (salvo donde se indique), campos desconocidos rechazados.
   Las órdenes `POST` sin datos no necesitan cuerpo; donde se documenta uno, manda al menos `{}`.
 - **Fechas**: RFC 3339 en UTC en los recursos; `ts` en milisegundos Unix (entero) en consola y métricas.
-- **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, archivos, copias) < `admin` (crear, editar, borrar,
-  usuarios, tareas programadas, restaurar). Quien puede cambiar los archivos de una instancia puede cambiar los programas
-  que ejecuta, y con eso puede ejecutar cualquier programa en el equipo con el usuario de Colmena y hacerse administrador:
-  da el rol `operator` solo a gente de plena confianza. Los roles son **globales**: un `operator` lo es de todas las instancias.
+- **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, jugadores, copias) < `admin` (crear, editar, borrar,
+  usuarios, tareas programadas, restaurar). Los roles son **globales**: un `operator` lo es de todas las instancias.
+- **`operator con permiso`**: un `operator` con `can_modify`, o un `admin`. Hace falta para todo lo que instala, sube o cambia
+  archivos de una instancia. Quien puede hacerlo cambia los programas que ejecuta y, con eso, puede ejecutar cualquier programa en
+  el equipo con el usuario de Colmena y hacerse administrador: dalo solo a gente de plena confianza. Sin él, `403 forbidden` con
+  un mensaje que dice a quién pedirlo.
 - **`sesión`**: basta con haber entrado, aunque falte activar la verificación en dos pasos que exige el rol.
 
 ### Errores
@@ -80,19 +82,19 @@ aparece cuando el error es de un campo concreto.
 | `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
 | `GET /api/instances/{id}/console` | viewer | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
-| `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator | `200` TrashEntry (va a la papelera) |
+| `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator con permiso | `200` TrashEntry (va a la papelera) |
 | `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer (operator si hay claves) | `200` Text |
-| `PUT /api/instances/{id}/files/content` | operator | `200` FileEntry |
+| `PUT /api/instances/{id}/files/content` | operator con permiso | `200` FileEntry |
 | `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | `200` archivo, o zip si es una carpeta |
-| `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator | `201` FileEntry[] |
-| `POST /api/instances/{id}/files/mkdir` | operator | `201` FileEntry |
-| `POST /api/instances/{id}/files/move` | operator | `200` FileEntry |
-| `POST /api/instances/{id}/files/copy` | operator | `202` Task |
-| `POST /api/instances/{id}/files/compress` | operator | `202` Task |
-| `POST /api/instances/{id}/files/extract` | operator | `202` Task |
-| `POST /api/instances/{id}/files/fetch` | operator | `202` Task (descarga desde una URL) |
+| `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator con permiso | `201` FileEntry[] |
+| `POST /api/instances/{id}/files/mkdir` | operator con permiso | `201` FileEntry |
+| `POST /api/instances/{id}/files/move` | operator con permiso | `200` FileEntry |
+| `POST /api/instances/{id}/files/copy` | operator con permiso | `202` Task |
+| `POST /api/instances/{id}/files/compress` | operator con permiso | `202` Task |
+| `POST /api/instances/{id}/files/extract` | operator con permiso | `202` Task |
+| `POST /api/instances/{id}/files/fetch` | operator con permiso | `202` Task (descarga desde una URL) |
 | `GET /api/instances/{id}/trash` | viewer | `200` TrashEntry[] |
-| `POST /api/instances/{id}/trash/{item}/restore` | operator | `200` FileEntry |
+| `POST /api/instances/{id}/trash/{item}/restore` | operator con permiso | `200` FileEntry |
 | `DELETE /api/instances/{id}/trash` | admin | `202` Task (borra la papelera para siempre) |
 | `GET /api/instances/{id}/tasks` | viewer | `200` Task[] |
 | `GET /api/instances/{id}/tasks/{task}` | viewer | `200` Task |
@@ -198,14 +200,22 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
 
 ```json
 {"id": "u7k2m9x4qa", "username": "admin", "role": "admin", "created_at": "2026-12-23T20:00:00Z",
- "totp": {"enabled": true, "required": false, "recovery_codes_left": 10}}
+ "totp": {"enabled": true, "required": false, "recovery_codes_left": 10},
+ "can_modify": true, "can_modify_inherited": false}
 ```
+`can_modify` dice si puede instalar contenido y cambiar archivos: siempre en un `admin`, nunca en un `viewer` y a elegir en cada
+`operator`. `can_modify_inherited` marca a los operadores que ya existían cuando Colmena no separaba ese permiso: lo conservan
+hasta que un administrador lo fije con `PATCH /api/users/{id}` (`true` para dejarlo, `false` para quitarlo). Mientras quede alguno,
+la cuenta propia de un administrador trae `modify_inherited_users` con sus nombres.
+
 En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), un administrador recibe además `warning` si
 Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
 texto listo para mostrar. Sin problemas, no está.
 
-`POST /api/users` recibe `{username, password, role, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
-`{role?, password?, admin_password?, admin_code?}` (cierra las sesiones de ese usuario). La contraseña propia se cambia en
+`POST /api/users` recibe `{username, password, role, can_modify?, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
+`{role?, password?, can_modify?, admin_password?, admin_code?}` (con `role` o `password` cierra las sesiones de ese usuario;
+`can_modify` solo vale desde su siguiente petición). `can_modify` es para operadores: con otro rol, `400` con `field`
+`can_modify`. Un operador nuevo, o quien cambia de rol, empieza sin él si no se dice nada. La contraseña propia se cambia en
 `/api/me/password`, que pide la actual (`409` si no). No se puede borrar ni degradar al último administrador (`409`).
 
 #### Prueba de identidad de quien actúa
@@ -214,7 +224,7 @@ administrador que las hace** y, si su cuenta tiene verificación en dos pasos, u
 recuperación):
 
 - `POST /api/users`: si `role` es `admin` u `operator` (crear un `viewer` no la pide).
-- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar) o `password`.
+- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar), `password` o `can_modify` (darlo o quitarlo).
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
 - `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
 - `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`); los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir roles no la pide.
@@ -630,6 +640,8 @@ components:
         username: {type: string}
         role: {enum: [admin, operator, viewer]}
         created_at: {type: string, format: date-time}
+        can_modify: {type: boolean}
+        can_modify_inherited: {type: boolean}
     Limits:
       type: object
       properties: {ram_mb: {type: integer, minimum: 0}, cpu_percent: {type: integer, minimum: 0, maximum: 100}}
@@ -961,12 +973,12 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `POST /api/minecraft/modpacks/upload` | admin | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
 | `POST /api/minecraft/modpacks/install` | admin | Crea una instancia con el pack. `202` `{instance, task}` |
 | `GET /api/instances/{id}/content` | viewer | `{items: [ContentItem], undo, offline, left_out}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no. `left_out` son los mods del modpack que no se instalaron por ser solo de cliente: `[{name, file, why, source?, id?}]` |
-| `POST /api/instances/{id}/content` | operator | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
-| `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator | `204`. `409` si otro lo necesita, salvo `force=true` |
-| `POST /api/instances/{id}/content/upload?force=&replace=` | operator | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
-| `POST /api/instances/{id}/content/update` | operator | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
-| `POST /api/instances/{id}/content/update-all` | operator | `{dry_run?, confirm?}` → **ContentUpdate** |
-| `POST /api/instances/{id}/content/rollback` | operator | Deshace el último cambio. `{undone, items, undo}` |
+| `POST /api/instances/{id}/content` | operator con permiso | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
+| `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator con permiso | `204`. `409` si otro lo necesita, salvo `force=true` |
+| `POST /api/instances/{id}/content/upload?force=&replace=` | operator con permiso | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
+| `POST /api/instances/{id}/content/update` | operator con permiso | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
+| `POST /api/instances/{id}/content/update-all` | operator con permiso | `{dry_run?, confirm?}` → **ContentUpdate** |
+| `POST /api/instances/{id}/content/rollback` | operator con permiso | Deshace el último cambio. `{undone, items, undo}` |
 | `GET /api/instances/{id}/content/audit` | viewer | `{findings: [Finding]}`. No usa Internet |
 | `GET /api/settings/minecraft/curseforge` | admin | `{key_set}`. La clave nunca se devuelve |
 | `PUT /api/settings/minecraft/curseforge` | admin | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
@@ -1072,7 +1084,7 @@ funciona igual sin él. El modelo solo escribe texto y **propuestas de un catál
 | `DELETE /api/instances/{id}/minecraft/assistant/conversation` | operator | `204` |
 | `POST /api/instances/{id}/minecraft/assistant/messages` | operator | `200` `{messages:[pregunta, respuesta]}` |
 | `POST /api/instances/{id}/minecraft/assistant/cancel` | operator | `200` `{canceled}` |
-| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (admin en las de `admin_only`) | `200` `{message, output:[línea], change?, task?}` |
+| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (con permiso en `install` y `remove`; admin en las de `admin_only`) | `200` `{message, output:[línea], change?, task?}` |
 | `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss` | operator | `204` |
 | `POST /api/instances/{id}/minecraft/incidents/{incident}/explain?refresh=` | operator | `200` Explanation |
 | `GET /api/minecraft/assistant/guide` | viewer | `200` `{questions:[Step], ai_ready}` |
@@ -1224,8 +1236,8 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 | `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
 | `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
 | `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | → un zip con el mundo entero, que se puede volver a subir |
-| `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
-| `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
+| `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator con permiso | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
+| `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator con permiso | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
 | `GET /api/instances/{id}/minecraft/restart` | viewer | → `{"operation": Operation\|null}`: la que está en marcha o la última |
 | `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
 | `DELETE /api/instances/{id}/minecraft/restart` | operator | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
@@ -1310,7 +1322,7 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | Ruta | Rol | Cuerpo → respuesta |
 |---|---|---|
 | `GET /api/instances/{id}/minecraft/updates` | viewer | → `{"current", "updates"}` |
-| `POST /api/instances/{id}/minecraft/updates` | operator (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/updates` | operator con permiso (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | → `200` detalle de la actualización |
 | `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | → `202` tarea para deshacer la actualización |
 | `GET /api/instances/{id}/minecraft/staging` | viewer | → `{"copies", "copy_of", "max"}` |
@@ -1318,10 +1330,10 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | admin | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `DELETE /api/instances/{id}/minecraft/staging/{copy}` | admin | → `204` descarta y borra la copia de prueba |
 | `GET /api/minecraft/recipes?software=` | viewer | → `200` recetas filtrables por `software` |
-| `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
-| `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator con permiso | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator con permiso | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |
 | `GET /api/instances/{id}/minecraft/performance` | viewer | → `200` estado de rendimiento y spark |
-| `POST /api/instances/{id}/minecraft/performance/install` | operator | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/performance/install` | operator con permiso | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `POST /api/instances/{id}/minecraft/performance/profile` | operator | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
 
 La vista previa de las acciones con `dry_run` trae también `confirm`, el sello del plan. En `POST …/updates` con `kind` `content` o `modpack`, mandar ese `confirm` al aplicar

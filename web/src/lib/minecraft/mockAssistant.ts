@@ -9,7 +9,7 @@
  * Datos en memoria; no entran en la compilación normal.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { Ctx } from '../mockExtra';
+import { NO_MODIFY, type Ctx } from '../mockExtra';
 import { availability, catalogEntry, prepare } from './catalog';
 import { HITS, MODPACKS } from './mockData';
 import type { AssistantContent, AssistantMessage, AssistantProposal, AssistantSettings, McFix, PlanAnswers, PlanDraft, PlanItem } from './types';
@@ -222,6 +222,7 @@ export function handleInstanceAssistant(c: Ctx, inst: any, messages: AssistantMe
 			return c.json(204);
 		}
 		if (p.admin_only && c.user.role !== 'admin') return denied();
+		if ((p.kind === 'install' || p.kind === 'remove') && !c.user.can_modify) return c.fail(403, 'forbidden', NO_MODIFY);
 		if (!['action', 'setting', 'install', 'remove', 'version'].includes(p.kind) || (p.kind === 'action' && !catalogEntry(String(p.action)))) return c.fail(400, 'invalid_request', 'esa propuesta no es de las que Colmena sabe aplicar', 'proposal');
 		if (body.command !== p.command) return c.fail(409, 'command_mismatch', `el comando no coincide con la propuesta: «${p.command}»`, 'command');
 		if (!p.available) return c.fail(409, 'conflict', p.why_not ?? 'ahora no se puede');

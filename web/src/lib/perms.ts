@@ -19,5 +19,12 @@ export function need(role: Role | undefined, min: Role): Perm {
 	return hasRole(role, min) ? { ok: true, reason: '' } : { ok: false, reason: t('perm.need', { role: t(ROLE_KEY[min]) }) };
 }
 
+/** Instalar contenido y cambiar archivos: a un lector le falta el rol; a un operador, el permiso. */
+export function needModify(role: Role | undefined, canModify: boolean): Perm {
+	const operator = need(role, 'operator');
+	if (!operator.ok) return operator;
+	return canModify ? allow : deny(t('perm.needModify'));
+}
+
 export const allow: Perm = { ok: true, reason: '' };
 export const deny = (reason: string): Perm => ({ ok: false, reason });

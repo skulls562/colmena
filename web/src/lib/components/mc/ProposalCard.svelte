@@ -18,7 +18,7 @@
 
 	let busy = $state(false);
 	let confirm = $state(false);
-	const block = $derived(proposalBlock(p, { operate: can.operate, admin: can.admin }));
+	const block = $derived(proposalBlock(p, { operate: can.operate, modify: can.modify, admin: can.admin }));
 	const href = $derived(safeHref(p.content?.url));
 	/** Aviso fijo de Colmena (no del modelo) cuando el servidor no mandó uno: un plugin o mod es un programa; cambiar de versión reinstala. */
 	const warning = $derived(p.warning || (p.kind === 'install' ? t('mc.as.warnInstall') : p.kind === 'version' ? t('mc.as.warnVersion') : ''));
@@ -27,6 +27,8 @@
 	const reason = $derived(
 		block?.kind === 'viewer'
 			? t('mc.as.viewer')
+			: block?.kind === 'modify'
+				? t('perm.needModify')
 			: block?.kind === 'admin'
 				? t('mc.act.adminOnly')
 				: block?.kind === 'unavailable'

@@ -15,6 +15,10 @@ export const can = {
 	get operate() {
 		return session.user?.role === 'operator' || session.user?.role === 'admin';
 	},
+	/** Instalar contenido y cambiar archivos: un permiso aparte del rol de operador. */
+	get modify() {
+		return !!session.user?.can_modify;
+	},
 	get admin() {
 		return session.user?.role === 'admin';
 	}

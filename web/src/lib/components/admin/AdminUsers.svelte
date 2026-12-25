@@ -25,6 +25,7 @@
 
 	const ROLES: Role[] = ['viewer', 'operator', 'admin'];
 	const roleOptions = ROLES.map((r) => ({ value: r, label: t(ROLE_KEY[r]) }));
+	const inherited = $derived((list ?? []).filter((u) => u.can_modify_inherited));
 	const admins = $derived((list ?? []).filter((u) => u.role === 'admin').length);
 
 	async function load() {
@@ -51,6 +52,22 @@
 				await load();
 			},
 			cancel: () => (select.value = u.role)
+		});
+	}
+	/** Darlo es dejarle ejecutar programas en este equipo; confirmar uno heredado usa el mismo camino. */
+	function setModify(u: User, on: boolean, box?: HTMLInputElement) {
+		askProof({
+			title: t(on ? 'admin.modifyGiveTitle' : 'admin.modifyTakeTitle', { name: u.username }),
+			lead: t(on ? 'admin.modifyGiveLead' : 'admin.modifyTakeLead', { name: u.username }),
+			run: async (proof) => {
+				await api.patchUser(u.id, { can_modify: on, ...proof });
+				toast(t(on ? 'admin.modifyGiven' : 'admin.modifyTaken', { name: u.username }));
+				await load();
+				session.user = await api.me(); // el aviso de la portada sale de aquí
+			},
+			cancel: () => {
+				if (box) box.checked = u.can_modify;
+			}
 		});
 	}
 	function menu(u: User): MenuItem[] {
@@ -93,6 +110,7 @@
 {:else if !list}
 	<div class="skeleton" style="height:200px" aria-busy="true"></div>
 {:else}
+	{#if inherited.length}<p class="note warn" role="status" data-inherited-note>{t('admin.modifyInherited', { names: inherited.map((u) => u.username).join(', ') })}</p>{/if}
 	<div class="card">
 		<table class="tbl">
 			<caption class="sr-only">{t('admin.users')}</caption>
@@ -106,6 +124,12 @@
 							<select id="role-{u.id}" class="input role" value={u.role} disabled={u.role === 'admin' && admins <= 1} title={u.role === 'admin' && admins <= 1 ? t('admin.lastAdmin') : ''} onchange={(e) => setRole(u, e.currentTarget.value as Role, e.currentTarget)}>
 								{#each roleOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 							</select>
+							{#if u.role === 'operator'}
+								<label class="check modify"><input type="checkbox" checked={u.can_modify} aria-label={t('admin.modifyOf', { name: u.username })} onchange={(e) => setModify(u, e.currentTarget.checked, e.currentTarget)} />{t('admin.modify')}</label>
+								{#if u.can_modify_inherited}<span class="review">{t('admin.modifyReview')} <button class="btn sm ghost" onclick={() => setModify(u, true)}>{t('admin.modifyKeep')}</button></span>{/if}
+							{:else if u.role === 'admin'}
+								<span class="muted always">{t('admin.modifyAlways')}</span>
+							{/if}
 						</td>
 						<td class="tw">
 							{#if u.totp.enabled}<span>{t('admin.totpOn')}</span> <span class="muted">· {t('acct.codesLeft', { n: u.totp.recovery_codes_left })}</span>
@@ -128,7 +152,8 @@
 	fields={[
 		{ key: 'username', label: t('auth.username'), mono: true, autocomplete: 'off' },
 		{ key: 'password', label: t('admin.tempPassword'), type: 'password', autocomplete: 'new-password', hint: t('auth.pwHelp', { n: 10 }) },
-		{ key: 'role', label: t('admin.role'), type: 'select', value: 'viewer', options: roleOptions, hint: t('admin.roleHelp') }
+		{ key: 'role', label: t('admin.role'), type: 'select', value: 'viewer', options: roleOptions, hint: t('admin.roleHelp') },
+		{ key: 'can_modify', label: t('admin.modify'), type: 'checkbox', value: false, hint: t('admin.modifyHelp') }
 	]}
 	submitLabel={t('admin.createUser')}
 	validate={(v) => ({
@@ -136,7 +161,7 @@
 		...(String(v.password).length < 10 || String(v.password).length > 128 ? { password: t('auth.pwShort', { n: 10 }) } : {})
 	})}
 	onsubmit={async (v) => {
-		const body = { username: String(v.username).trim().toLowerCase(), password: String(v.password), role: v.role as Role };
+		const body = { username: String(v.username).trim().toLowerCase(), password: String(v.password), role: v.role as Role, ...(v.role === 'operator' && v.can_modify ? { can_modify: true } : {}) };
 		const created = async (admin?: AdminProof) => {
 			await api.createUser({ ...body, ...admin });
 			toast(t('admin.created2', { name: body.username }));
@@ -147,7 +172,7 @@
 		if (body.role !== 'viewer') {
 			await askProof({
 				title: t(body.role === 'admin' ? 'admin.createAdminTitle' : 'admin.createOperatorTitle'),
-				lead: t(body.role === 'admin' ? 'admin.createAdminLead' : 'admin.createOperatorLead', { name: body.username }),
+				lead: t(body.role === 'admin' ? 'admin.createAdminLead' : body.can_modify ? 'admin.modifyGiveLead' : 'admin.createOperatorLead', { name: body.username }),
 				label: t('admin.createUser'),
 				run: created
 			});
@@ -229,6 +254,19 @@
 		min-height: 36px;
 		width: auto;
 		min-width: 130px;
+	}
+	.modify {
+		font-size: 14px;
+		margin-top: 6px;
+	}
+	.review,
+	.always {
+		display: block;
+		font-size: 13px;
+		margin-top: 4px;
+	}
+	.review {
+		color: var(--warn-text);
 	}
 	.bad {
 		color: var(--bad-text);

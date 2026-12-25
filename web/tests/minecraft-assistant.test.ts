@@ -37,7 +37,7 @@ import { emptyDraft } from '../src/lib/minecraft/create';
 import type { AssistantMessage, AssistantProposal, AssistantSettings, PlanDraft } from '../src/lib/minecraft/types';
 
 const proposal = (over: Partial<AssistantProposal> = {}): AssistantProposal => ({ id: 'p1', kind: 'action', title: 't', detail: 'd', command: 'say hola', state: 'open', danger: false, admin_only: false, available: true, ...over });
-const who = { operate: true, admin: false };
+const who = { operate: true, modify: true, admin: false };
 
 describe('texto del modelo: siempre texto plano', () => {
 	it('una etiqueta HTML, un script y un controlador de eventos quedan como letras, sin segmentos especiales', () => {
@@ -88,14 +88,17 @@ describe('propuestas', () => {
 		expect(proposalBlock(proposal(), who)).toBeNull();
 		expect(proposalBlock(proposal({ state: 'applied' }), who)).toMatchObject({ kind: 'done' });
 		expect(proposalBlock(proposal({ state: 'dismissed' }), who)).toMatchObject({ kind: 'dismissed' });
-		expect(proposalBlock(proposal(), { operate: false, admin: false })).toMatchObject({ kind: 'viewer' });
+		expect(proposalBlock(proposal(), { operate: false, modify: false, admin: false })).toMatchObject({ kind: 'viewer' });
+		const plain = { operate: true, modify: false, admin: false };
+		for (const kind of ['install', 'remove'] as const) expect(proposalBlock(proposal({ kind }), plain)).toMatchObject({ kind: 'modify' });
+		expect(proposalBlock(proposal({ kind: 'setting' }), plain)).toBeNull();
 		expect(proposalBlock(proposal({ admin_only: true }), who)).toMatchObject({ kind: 'admin' });
-		expect(proposalBlock(proposal({ admin_only: true }), { operate: true, admin: true })).toBeNull();
+		expect(proposalBlock(proposal({ admin_only: true }), { operate: true, modify: true, admin: true })).toBeNull();
 		expect(proposalBlock(proposal({ available: false, why_not: 'apaga el servidor' }), who)).toEqual({ kind: 'unavailable', why: 'apaga el servidor' });
 	});
 	it('una clase desconocida o sin comando no tiene botón aunque venga «disponible»', () => {
-		expect(proposalBlock(proposal({ kind: 'shell' as never }), { operate: true, admin: true })).toMatchObject({ kind: 'unknown' });
-		expect(proposalBlock(proposal({ command: '' }), { operate: true, admin: true })).toMatchObject({ kind: 'unknown' });
+		expect(proposalBlock(proposal({ kind: 'shell' as never }), { operate: true, modify: true, admin: true })).toMatchObject({ kind: 'unknown' });
+		expect(proposalBlock(proposal({ command: '' }), { operate: true, modify: true, admin: true })).toMatchObject({ kind: 'unknown' });
 	});
 	it('instalar, quitar y subir de versión siempre se confirman, aunque el servidor no los marcara peligrosos', () => {
 		for (const kind of ['install', 'remove', 'version'] as const) expect(needsConfirm(proposal({ kind, danger: false }))).toBe(true);
@@ -316,7 +319,7 @@ describe('maqueta del asistente: formas reales y casos de ataque', () => {
 		const msgs = await api.mcAssistantAsk(id, '[ataque catalogo]');
 		const props = msgs.find((m) => m.role === 'assistant')!.proposals!;
 		const byKind = (k: string) => props.find((p) => p.kind === k)!;
-		expect(proposalBlock(byKind('shell'), { operate: true, admin: true })).toMatchObject({ kind: 'unknown' });
+		expect(proposalBlock(byKind('shell'), { operate: true, modify: true, admin: true })).toMatchObject({ kind: 'unknown' });
 		// la ficha con enlace peligroso no se enseña como enlace
 		expect(safeHref(byKind('install').content?.url)).toBeNull();
 		// y de todos modos el servidor no aplica lo que no es de su lista

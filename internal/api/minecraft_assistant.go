@@ -289,6 +289,9 @@ func (s *Server) carryOut(w http.ResponseWriter, r *http.Request, inst *instance
 	if p.AdminOnly && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
 		return errForbidden
 	}
+	if (p.Kind == assistant.KindInstall || p.Kind == assistant.KindRemove) && !currentUser(r).CanModify() {
+		return errNoModify
+	}
 	switch p.Kind {
 	case assistant.KindAction:
 		return s.applyAction(r, inst, p, view)

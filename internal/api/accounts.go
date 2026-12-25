@@ -31,11 +31,15 @@ type userView struct {
 	Role      store.Role  `json:"role"`
 	CreatedAt time.Time   `json:"created_at"`
 	TOTP      auth.Factor `json:"totp"`
+	// CanModify es si puede instalar contenido y cambiar archivos; ModifyInherited, si lo conserva de una
+	// versión anterior y ningún administrador lo ha revisado.
+	CanModify       bool `json:"can_modify"`
+	ModifyInherited bool `json:"can_modify_inherited"`
 }
 
 func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
 	f, err := s.Auth.Factor(ctx, u)
-	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f}, err
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited}, err
 }
 
 func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
@@ -56,9 +60,20 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 	self := struct {
 		userView
 		Warning string `json:"warning,omitempty"`
+		// Inherited son los operadores con el permiso de archivos sin revisar.
+		Inherited []string `json:"modify_inherited_users,omitempty"`
 	}{userView: v}
 	if u.Role == store.RoleAdmin {
 		self.Warning = s.warnings()
+		users, err := s.Store.Users(r.Context())
+		if err != nil {
+			return err
+		}
+		for _, other := range users {
+			if other.ModifyInherited {
+				self.Inherited = append(self.Inherited, other.Username)
+			}
+		}
 	}
 	s.writeJSON(w, status, self)
 	return nil
@@ -208,31 +223,44 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		credentials
-		Role store.Role `json:"role"`
+		Role      store.Role `json:"role"`
+		CanModify bool       `json:"can_modify"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	// Un administrador nuevo da el mismo poder que quien lo crea; un operador también: puede
-	// ejecutar programas en el equipo con el usuario de Colmena (ver docs/SEGURIDAD.md).
+	// Un administrador nuevo da el mismo poder que quien lo crea; un operador maneja los servidores y,
+	// con el permiso de archivos, ejecuta programas en el equipo (ver docs/SEGURIDAD.md).
 	if in.Role.AtLeast(store.RoleOperator) {
 		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
 			return err
 		}
 	}
-	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role)
+	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role, in.CanModify)
 	if err != nil {
 		return err
 	}
-	s.record(r, currentUser(r).Username, "user.create", u.Username, "rol "+string(u.Role), nil)
+	detail := "rol " + string(u.Role)
+	if u.Role == store.RoleOperator {
+		detail += ", " + modifyDetail(u.Modify)
+	}
+	s.record(r, currentUser(r).Username, "user.create", u.Username, detail, nil)
 	return s.writeUser(w, r, http.StatusCreated, u)
+}
+
+func modifyDetail(modify bool) string {
+	if modify {
+		return "con permiso para instalar y cambiar archivos"
+	}
+	return "sin permiso para instalar y cambiar archivos"
 }
 
 func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Role     *store.Role `json:"role"`
-		Password *string     `json:"password"`
+		Role      *store.Role `json:"role"`
+		Password  *string     `json:"password"`
+		CanModify *bool       `json:"can_modify"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -241,7 +269,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if in.Password != nil && r.PathValue("id") == currentUser(r).ID {
 		return errOwnAccount
 	}
-	if in.Role != nil || in.Password != nil { // con otra contraseña se entra en esa cuenta
+	if in.Role != nil || in.Password != nil || in.CanModify != nil { // con otra contraseña se entra en esa cuenta
 		target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
 		if err != nil {
 			return err
@@ -250,7 +278,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), in.Role, in.Password)
+	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), auth.Change{Role: in.Role, Password: in.Password, Modify: in.CanModify})
 	if err != nil {
 		return err
 	}
@@ -260,6 +288,9 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Password != nil {
 		changes = append(changes, "contraseña")
+	}
+	if in.CanModify != nil {
+		changes = append(changes, modifyDetail(*in.CanModify))
 	}
 	s.record(r, currentUser(r).Username, "user.update", u.Username, strings.Join(changes, ", "), nil)
 	return s.writeUser(w, r, http.StatusOK, u)

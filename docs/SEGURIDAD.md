@@ -39,9 +39,13 @@ Conviene tenerlo claro para no confiarse de más:
   compara la huella con la que Colmena enseñó al arrancar. Si aceptas sin mirar, alguien de tu red podría haberse puesto en medio. No
   sirve para firmar otros sitios aunque roben su clave. Lleva dentro el nombre y las direcciones de tu equipo, que ve quien se conecte.
 - **No te protege de un administrador malicioso.** Un administrador es de confianza: puede crear instancias. Un
-  operador, además de escribir en la consola de cada juego, puede ejecutar cualquier programa en este equipo (con el usuario de Colmena) y, con ello,
-  convertirse en administrador; es de confianza en todas las instancias. Si la consola de un juego permite ejecutar cosas en el sistema
-  (algunos juegos con plugins o RCON lo permiten), eso se ejecuta con los permisos del juego.
+  operador con el permiso **«Instalar contenido y cambiar archivos»** también: un plugin, un mod o un guion son programas, así que
+  puede ejecutar cualquiera en este equipo (con el usuario de Colmena) y, con ello, convertirse en administrador.
+- **Un operador sin ese permiso** enciende, apaga, usa la consola, gestiona jugadores y hace copias en todas las instancias, pero no
+  instala, sube ni cambia archivos, tampoco con el asistente. No es una barrera perfecta: si un plugin ya instalado deja descargar o
+  ejecutar cosas desde la consola del juego, podrá usarlo. El permiso empieza apagado en los operadores nuevos; los que venían de una
+  versión anterior lo conservan y Colmena lo recuerda a los administradores hasta que lo confirmen o lo quiten. Quitarlo no deshace lo
+  que ya instalaron.
 - **No te protege de una plantilla maliciosa que tú mismo instales.** Una plantilla decide qué programa se lanza. Las
   plantillas oficiales vienen dentro de Colmena; las de terceros (la carpeta `templates/` de tus datos) instálalas solo si
   confías en su autor, y lee su `start` y sus pasos de `install` antes.

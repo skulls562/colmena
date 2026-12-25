@@ -223,6 +223,7 @@
 			<button class="btn" class:on={view === 'audit'} role="tab" aria-selected={view === 'audit'} onclick={() => (view = 'audit')}>{t('mc.ct.audit')}{#if findings.length}<span class="mono n warn">{findings.length}</span>{/if}</button>
 		</div>
 		{#if running}<p class="note">{t('mc.ct.restartNote')}</p>{/if}
+		{#if can.operate && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
 
 		{#if view === 'store'}
 			<div class="store">
@@ -281,7 +282,7 @@
 										{#if have}
 											<span class="have">{t('mc.ct.installedBadge')}</span>
 										{:else}
-											<button class="btn sm primary" disabled={!c.ok || !can.operate || busy[h.id]} title={!c.ok ? reasonText(h) : undefined} onclick={() => install(h)}><Download size={16} />{busy[h.id] ? t('mc.ct.installing') : t('mc.ct.install')}</button>
+											<button class="btn sm primary" disabled={!c.ok || !can.modify || busy[h.id]} title={!c.ok ? reasonText(h) : undefined} onclick={() => install(h)}><Download size={16} />{busy[h.id] ? t('mc.ct.installing') : t('mc.ct.install')}</button>
 										{/if}
 									</div>
 								</li>
@@ -300,8 +301,8 @@
 			{:else}
 				<div class="ihead">
 					<p class="muted">{t('mc.ct.installedCount', { n: installed.length })}</p>
-					{#if undo}<button class="btn ghost" disabled={!can.operate || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: undo.names.join(', ') })}</button>{/if}
-					<button class="btn" disabled={!updatable.length || !can.operate || busy['*']} onclick={() => update([])}><ArrowUp size={16} />{updatable.length ? t('mc.ct.updateAll', { n: updatable.length }) : t('mc.ct.allCurrent')}</button>
+					{#if undo}<button class="btn ghost" disabled={!can.modify || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: undo.names.join(', ') })}</button>{/if}
+					<button class="btn" disabled={!updatable.length || !can.modify || busy['*']} onclick={() => update([])}><ArrowUp size={16} />{updatable.length ? t('mc.ct.updateAll', { n: updatable.length }) : t('mc.ct.allCurrent')}</button>
 				</div>
 				<ul class="rows">
 					{#each installed as i (i.id)}
@@ -311,8 +312,8 @@
 								<span class="dim small"><span class="mono">{i.version}</span> · {sideText(i)} · <span class="mono">{i.file}</span></span>
 							</div>
 							<div class="irt">
-								{#if i.update_to}<button class="btn sm" disabled={!can.operate || busy[i.id]} onclick={() => update([i.id])}><ArrowUp size={14} />{t('mc.ct.updateTo', { v: i.update_to })}</button>{/if}
-								<button class="btn sm ghost danger" disabled={!can.operate} onclick={() => (removing = { open: true, item: i })}>{t('mc.ct.remove')}</button>
+								{#if i.update_to}<button class="btn sm" disabled={!can.modify || busy[i.id]} onclick={() => update([i.id])}><ArrowUp size={14} />{t('mc.ct.updateTo', { v: i.update_to })}</button>{/if}
+								<button class="btn sm ghost danger" disabled={!can.modify} onclick={() => (removing = { open: true, item: i })}>{t('mc.ct.remove')}</button>
 							</div>
 						</li>
 					{/each}
@@ -330,7 +331,7 @@
 							<p class="muted">{f.detail}</p>
 							{#if f.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {f.fix}</p>{/if}
 							<p class="dim small mono">{f.items.join(' · ')}</p>
-							{#if f.action && can.operate}<button class="btn sm" disabled={busy[f.action.id]} onclick={() => fix(f)}>{t(`mc.ct.fix.${f.action.action}` as MessageKey)}</button>{/if}
+							{#if f.action && can.modify}<button class="btn sm" disabled={busy[f.action.id]} onclick={() => fix(f)}>{t(`mc.ct.fix.${f.action.action}` as MessageKey)}</button>{/if}
 						</li>
 					{/each}
 				</ul>

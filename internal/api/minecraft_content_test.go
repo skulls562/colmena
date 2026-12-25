@@ -101,7 +101,7 @@ func TestContentStore(t *testing.T) {
 	h.publishModrinth()
 	adm := h.admin()
 	id := adm.minecraft()
-	look, op := h.member(adm, "mira", store.RoleViewer), h.member(adm, "opera", store.RoleOperator)
+	look, op := h.member(adm, "mira", store.RoleViewer), h.editor(adm, "opera")
 
 	var sources []struct {
 		ID        string
@@ -240,7 +240,7 @@ func TestModpackCreatesInstance(t *testing.T) {
 	h.publishModrinth()
 	h.plantJava(25)
 	adm := h.admin()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.editor(adm, "opera")
 	if r := op.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil)); r.status != 403 {
 		t.Errorf("crear instancias es de administradores: %d", r.status)
 	}
@@ -421,7 +421,7 @@ func TestContentUpdatePlanSeal(t *testing.T) {
 	h.publishModrinth()
 	adm := h.admin()
 	id := adm.minecraft()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.editor(adm, "opera")
 	base := "/api/instances/" + id + "/content"
 
 	op.want(201, "POST", base, `{"source":"modrinth","content_id":"main"}`)

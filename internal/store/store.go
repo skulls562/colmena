@@ -196,6 +196,11 @@ CREATE TABLE minecraft_staging (
 	data TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Los operadores de antes ya podían cambiar archivos: lo conservan, marcado para que un administrador lo revise.
+ALTER TABLE users ADD COLUMN can_modify INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN modify_inherited INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET can_modify = 1, modify_inherited = 1 WHERE role = 'operator';
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

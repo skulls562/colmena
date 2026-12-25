@@ -66,7 +66,7 @@ func TestFilesFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id
-	op, view := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 
 	op.want(201, "POST", base+"/files/mkdir", `{"path":"mods"}`)
 	if r := op.upload(base+"/files/upload?path=mods", map[string]string{"a.jar": "contenido", "ñu.txt": "hola"}); r.status != 201 || !strings.Contains(r.body, `"mods/ñu.txt"`) {
@@ -264,7 +264,7 @@ func TestFetch(t *testing.T) {
 	defer srv.Close()
 	_, port, _ := strings.Cut(strings.TrimPrefix(srv.URL, "http://"), ":")
 
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.editor(adm, "opera")
 	for _, bad := range []string{srv.URL, "http://[::1]:" + port, "http://10.0.0.1/", "file:///etc/passwd", "ftp://a.example/x", "http://u:p@a.example/"} {
 		if r := op.want(400, "POST", path, body(m{"url": bad, "to": "x"})); !strings.Contains(r.body, `"field":"url"`) {
 			t.Errorf("%s: %s", bad, r.body)

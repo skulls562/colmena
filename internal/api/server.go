@@ -98,11 +98,12 @@ const (
 	anySession               // cualquier usuario con sesión, aunque le falte el segundo factor
 	viewer
 	operator
+	editor // un operador con permiso para instalar contenido y cambiar archivos (store.User.CanModify)
 	admin
 )
 
 var requiredRole = map[access]store.Role{
-	anySession: store.RoleViewer, viewer: store.RoleViewer, operator: store.RoleOperator, admin: store.RoleAdmin,
+	anySession: store.RoleViewer, viewer: store.RoleViewer, operator: store.RoleOperator, editor: store.RoleOperator, admin: store.RoleAdmin,
 }
 
 type route struct {
@@ -138,19 +139,19 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/metrics", viewer, (*Server).metrics},
 	{"GET", "/api/instances/{id}/console", viewer, (*Server).console},
 	{"GET", "/api/instances/{id}/files", viewer, (*Server).listFiles},
-	{"DELETE", "/api/instances/{id}/files", operator, (*Server).deleteFile},
+	{"DELETE", "/api/instances/{id}/files", editor, (*Server).deleteFile},
 	{"GET", "/api/instances/{id}/files/content", viewer, (*Server).readFile},
-	{"PUT", "/api/instances/{id}/files/content", operator, (*Server).writeFile},
+	{"PUT", "/api/instances/{id}/files/content", editor, (*Server).writeFile},
 	{"GET", "/api/instances/{id}/files/download", viewer, (*Server).downloadFile},
-	{"POST", "/api/instances/{id}/files/upload", operator, (*Server).uploadFiles},
-	{"POST", "/api/instances/{id}/files/mkdir", operator, (*Server).makeDir},
-	{"POST", "/api/instances/{id}/files/move", operator, (*Server).moveFile},
-	{"POST", "/api/instances/{id}/files/copy", operator, (*Server).copyFile},
-	{"POST", "/api/instances/{id}/files/compress", operator, (*Server).compressFiles},
-	{"POST", "/api/instances/{id}/files/extract", operator, (*Server).extractFile},
-	{"POST", "/api/instances/{id}/files/fetch", operator, (*Server).fetchFile},
+	{"POST", "/api/instances/{id}/files/upload", editor, (*Server).uploadFiles},
+	{"POST", "/api/instances/{id}/files/mkdir", editor, (*Server).makeDir},
+	{"POST", "/api/instances/{id}/files/move", editor, (*Server).moveFile},
+	{"POST", "/api/instances/{id}/files/copy", editor, (*Server).copyFile},
+	{"POST", "/api/instances/{id}/files/compress", editor, (*Server).compressFiles},
+	{"POST", "/api/instances/{id}/files/extract", editor, (*Server).extractFile},
+	{"POST", "/api/instances/{id}/files/fetch", editor, (*Server).fetchFile},
 	{"GET", "/api/instances/{id}/trash", viewer, (*Server).listTrash},
-	{"POST", "/api/instances/{id}/trash/{item}/restore", operator, (*Server).restoreTrash},
+	{"POST", "/api/instances/{id}/trash/{item}/restore", editor, (*Server).restoreTrash},
 	{"DELETE", "/api/instances/{id}/trash", admin, (*Server).emptyTrash},
 	{"GET", "/api/instances/{id}/tasks", viewer, (*Server).listTasks},
 	{"GET", "/api/instances/{id}/tasks/{task}", viewer, (*Server).getTask},
@@ -183,15 +184,15 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, (*Server).uploadWorld},
 	{"PUT", "/api/instances/{id}/minecraft/worlds/seed", operator, (*Server).putSeed},
 	{"GET", "/api/instances/{id}/minecraft/worlds/{world}/download", operator, (*Server).downloadWorld},
-	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", operator, (*Server).addDatapack},
-	{"DELETE", "/api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}", operator, (*Server).removeDatapack},
+	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", editor, (*Server).addDatapack},
+	{"DELETE", "/api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}", editor, (*Server).removeDatapack},
 	{"GET", "/api/instances/{id}/minecraft/restart", viewer, (*Server).getRestart},
 	{"POST", "/api/instances/{id}/minecraft/restart", operator, (*Server).beginRestart},
 	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, (*Server).cancelRestart},
 	{"GET", "/api/instances/{id}/minecraft/invite", viewer, (*Server).getInvite},
 	{"POST", "/api/instances/{id}/minecraft/invite", operator, (*Server).makeInvite},
 	{"GET", "/api/instances/{id}/minecraft/updates", viewer, (*Server).listUpdates},
-	{"POST", "/api/instances/{id}/minecraft/updates", operator, (*Server).startUpdate},
+	{"POST", "/api/instances/{id}/minecraft/updates", editor, (*Server).startUpdate},
 	{"GET", "/api/instances/{id}/minecraft/updates/{update}", viewer, (*Server).getUpdate},
 	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", admin, (*Server).revertUpdate},
 	{"GET", "/api/instances/{id}/minecraft/staging", viewer, (*Server).listStaging},
@@ -199,10 +200,10 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", admin, (*Server).promoteStaging},
 	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", admin, (*Server).discardStaging},
 	{"GET", "/api/minecraft/recipes", viewer, (*Server).listRecipes},
-	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", operator, (*Server).previewRecipe},
-	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", operator, (*Server).applyRecipe},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", editor, (*Server).previewRecipe},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", editor, (*Server).applyRecipe},
 	{"GET", "/api/instances/{id}/minecraft/performance", viewer, (*Server).getPerformance},
-	{"POST", "/api/instances/{id}/minecraft/performance/install", operator, (*Server).installSpark},
+	{"POST", "/api/instances/{id}/minecraft/performance/install", editor, (*Server).installSpark},
 	{"POST", "/api/instances/{id}/minecraft/performance/profile", operator, (*Server).startProfile},
 	{"GET", "/api/instances/{id}/minecraft/players", viewer, (*Server).minecraftPlayers},
 	{"GET", "/api/instances/{id}/minecraft/actions", viewer, (*Server).minecraftActions},
@@ -235,12 +236,12 @@ var routes = []route{
 	{"POST", "/api/minecraft/modpacks/upload", admin, (*Server).uploadModpack},
 	{"POST", "/api/minecraft/modpacks/install", admin, (*Server).installModpack},
 	{"GET", "/api/instances/{id}/content", viewer, (*Server).listContent},
-	{"POST", "/api/instances/{id}/content", operator, (*Server).installContent},
-	{"DELETE", "/api/instances/{id}/content/{content}", operator, (*Server).removeContent},
-	{"POST", "/api/instances/{id}/content/upload", operator, (*Server).uploadContent},
-	{"POST", "/api/instances/{id}/content/update", operator, (*Server).updateContent},
-	{"POST", "/api/instances/{id}/content/update-all", operator, (*Server).updateAllContent},
-	{"POST", "/api/instances/{id}/content/rollback", operator, (*Server).rollbackContent},
+	{"POST", "/api/instances/{id}/content", editor, (*Server).installContent},
+	{"DELETE", "/api/instances/{id}/content/{content}", editor, (*Server).removeContent},
+	{"POST", "/api/instances/{id}/content/upload", editor, (*Server).uploadContent},
+	{"POST", "/api/instances/{id}/content/update", editor, (*Server).updateContent},
+	{"POST", "/api/instances/{id}/content/update-all", editor, (*Server).updateAllContent},
+	{"POST", "/api/instances/{id}/content/rollback", editor, (*Server).rollbackContent},
 	{"GET", "/api/instances/{id}/content/audit", viewer, (*Server).auditContent},
 	{"GET", "/api/settings/minecraft/curseforge", admin, (*Server).getCurseForge},
 	{"PUT", "/api/settings/minecraft/curseforge", admin, (*Server).putCurseForge},
@@ -333,6 +334,9 @@ func (s *Server) authorize(r *http.Request, need access) (store.User, error) {
 	}
 	if !user.Role.AtLeast(requiredRole[need]) {
 		return store.User{}, errForbidden
+	}
+	if need == editor && !user.CanModify() {
+		return store.User{}, errNoModify
 	}
 	if need == anySession {
 		return user, nil

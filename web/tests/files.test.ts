@@ -30,17 +30,22 @@ describe('archivos', () => {
 		expect(textVerdict(f('d', { type: 'dir' }))).toBe('binary');
 	});
 	it('los permisos siguen el rol y las claves de la instancia', () => {
-		const viewer = filePerms('viewer', false);
+		const viewer = filePerms('viewer', false, false);
 		expect(viewer.write.ok).toBe(false);
 		expect(viewer.write.reason).toContain('Operador');
 		expect(viewer.download.ok).toBe(true);
-		expect(filePerms('viewer', true).download.ok).toBe(false);
-		expect(filePerms('operator', true).download.ok).toBe(true);
-		const op = filePerms('operator', false);
+		expect(filePerms('viewer', true, false).download.ok).toBe(false);
+		expect(filePerms('operator', true, false).download.ok).toBe(true);
+		const op = filePerms('operator', false, true);
 		expect(op.write.ok).toBe(true);
 		expect(op.emptyTrash.ok).toBe(false);
+		const plain = filePerms('operator', false, false);
+		expect(plain.write.ok).toBe(false);
+		expect(plain.fetch.ok).toBe(false);
+		expect(plain.write.reason).toContain('administrador');
+		expect(plain.read.ok && plain.download.ok).toBe(true);
 		expect(op.fetchPrivate.ok).toBe(false);
-		expect(filePerms('admin', false).emptyTrash.ok).toBe(true);
+		expect(filePerms('admin', false, true).emptyTrash.ok).toBe(true);
 	});
 	it('propone nombre de zip y detecta choques al subir', () => {
 		expect(suggestArchive('mods', ['sodium.jar'])).toBe('mods/sodium.zip');

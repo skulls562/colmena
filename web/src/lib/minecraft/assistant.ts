@@ -77,15 +77,16 @@ export function safeHref(raw: unknown): string | null {
 
 /* ---------- Propuestas ---------- */
 
-export type ProposalBlock = { kind: 'done' | 'dismissed' | 'viewer' | 'admin' | 'unavailable' | 'unknown'; why?: string } | null;
+export type ProposalBlock = { kind: 'done' | 'dismissed' | 'viewer' | 'modify' | 'admin' | 'unavailable' | 'unknown'; why?: string } | null;
 
 /** Por qué una propuesta no se puede aplicar ahora, o `null` si sí. El servidor vuelve a comprobarlo todo al aplicar. */
-export function proposalBlock(p: AssistantProposal, who: { operate: boolean; admin: boolean }): ProposalBlock {
+export function proposalBlock(p: AssistantProposal, who: { operate: boolean; modify: boolean; admin: boolean }): ProposalBlock {
 	// Una clase que no es de las cinco conocidas, o sin comando, no tiene botón: la interfaz no inventa cómo aplicarla.
 	if (!KINDS.has(p.kind) || !p.command) return { kind: 'unknown' };
 	if (p.state === 'applied') return { kind: 'done' };
 	if (p.state === 'dismissed') return { kind: 'dismissed' };
 	if (!who.operate) return { kind: 'viewer' };
+	if ((p.kind === 'install' || p.kind === 'remove') && !who.modify) return { kind: 'modify' };
 	if (p.admin_only && !who.admin) return { kind: 'admin' };
 	if (!p.available) return { kind: 'unavailable', why: oneLine(p.why_not, 300) };
 	return null;

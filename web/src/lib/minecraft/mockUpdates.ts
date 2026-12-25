@@ -7,7 +7,7 @@
  * - reiniciar con 7 s de aviso falla (`failed`): sirve para ver el aviso que no desaparece.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { startTask, tasksOf, type Ctx } from '../mockExtra';
+import { NO_MODIFY, startTask, tasksOf, type Ctx } from '../mockExtra';
 import { checkMockSeal, mockSeal } from './mockSeal';
 
 const iso = (t = Date.now()) => new Date(t).toISOString();
@@ -92,6 +92,7 @@ export function handleUpdates(c: Ctx, inst: any, rest: string): Response | null 
 	if (rest === 'updates' && method === 'GET') return c.json(200, { current: { software: 'paper', mc_version: String(inst.variables?.mc_version ?? '1.21.3'), build: '#190' }, updates: view(m, inst.id) });
 	if (rest === 'updates' && method === 'POST') {
 		if (!operate || (body.kind !== 'content' && !admin)) return c.fail(403, 'forbidden', 'tu rol no puede hacer este cambio');
+		if (!c.user.can_modify) return c.fail(403, 'forbidden', NO_MODIFY);
 		const risks = body.kind === 'content'
 			? [risk('plugins-stale', 'confirm', 'Un plugin cambia de versión mayor', 'CoreProtect pasa de 22.4 a 23.0: la base de datos se migra y no se puede volver sin la copia previa.', ['CoreProtect'])]
 			: [risk('world-newer', 'confirm', 'El mundo se abrirá con una versión más nueva', 'Después de abrirlo no se puede volver a una versión anterior sin restaurar la copia.'), ...(body.mc_version === '1.8' ? [risk('too-old', 'blocked', 'Esa versión ya no tiene soporte', 'Colmena no puede arrancar la 1.8.')] : [])];
@@ -159,6 +160,7 @@ export function handleUpdates(c: Ctx, inst: any, rest: string): Response | null 
 	}
 	if (rest === 'performance/install' && method === 'POST') {
 		if (!operate) return c.fail(403, 'forbidden', 'tu rol solo puede mirar');
+		if (!c.user.can_modify) return c.fail(403, 'forbidden', NO_MODIFY);
 		const risks = [risk('spark-plugin', 'confirm', 'Se instala un plugin nuevo', 'Spark se descarga de Modrinth y queda en la carpeta de plugins. Es de código abierto, pero es código que se ejecuta dentro de tu servidor.', ['spark 1.10'])];
 		if (body.dry_run) return c.json(200, preview('content', 'Instalar Spark', [{ action: 'add', name: 'spark', to: '1.10' }], risks, ['El servidor se apaga y se hace una copia completa antes.']));
 		const bad = checkRisks(c, body, risks);

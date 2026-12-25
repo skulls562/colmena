@@ -276,7 +276,8 @@ func TestUpkeepRoleMatrix(t *testing.T) {
 	h.publishFabric()
 	adm := h.admin()
 	viewer := h.member(adm, "usuario", store.RoleViewer)
-	oper := h.member(adm, "ana", store.RoleOperator)
+	oper := h.editor(adm, "ana")
+	plain := h.member(adm, "sinpermiso", store.RoleOperator)
 	anon := &client{h: h}
 
 	paperID := adm.minecraft()
@@ -324,6 +325,9 @@ func TestUpkeepRoleMatrix(t *testing.T) {
 		}
 		return last
 	}
+
+	plain.want(403, "POST", "/api/instances/"+paperID+"/content", `{"source":"modrinth","content_id":"main"}`)
+	plain.want(403, "POST", base+"/updates", `{"kind":"content","dry_run":true}`)
 
 	// ---- updates ----
 	check("updates.list", "GET", base+"/updates", "", 401, 200, 200, 200)

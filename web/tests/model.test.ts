@@ -51,6 +51,9 @@ describe('otros mapeos', () => {
 	it('usuario: conserva el aviso del equipo', () => {
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', warning: 'carpeta abierta' }).warning).toBe('carpeta abierta');
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).warning).toBe('');
+		// Un servidor que no diga nada del permiso no lo da.
+		expect(fromApiUser({ id: '1', username: 'a', role: 'operator' })).toMatchObject({ can_modify: false, can_modify_inherited: false, modify_inherited_users: [] });
+		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', can_modify: true, modify_inherited_users: ['ana'] })).toMatchObject({ can_modify: true, modify_inherited_users: ['ana'] });
 	});
 	it('plantilla: supported ausente cuenta como verdadero, false se respeta', () => {
 		expect(fromApiTemplate({ id: 't' }).supported).toBe(true);

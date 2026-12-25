@@ -87,7 +87,7 @@ func TestWorldReset(t *testing.T) {
 	if len(v.Worlds) != 1 || !v.Worlds[0].Active || !v.Worlds[0].Exists || v.Worlds[0].MCVersion != "26.3" || !slices.Equal(v.Worlds[0].Datapacks, []string{"p.zip"}) || v.Worlds[0].Packs[0].Problem == "" {
 		t.Fatalf("%+v", v)
 	}
-	opera, mira := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 	mira.want(200, "GET", base, "")
 	opera.want(403, "POST", base+"/reset", `{"name":"world"}`)
 	mira.want(403, "GET", base+"/world/download", "")
@@ -204,7 +204,7 @@ func TestSeedAndDatapacks(t *testing.T) {
 	adm := h.admin()
 	id := adm.minecraft()
 	base := "/api/instances/" + id + "/minecraft/worlds"
-	opera := h.member(adm, "opera", store.RoleOperator)
+	opera := h.editor(adm, "opera")
 	opera.want(200, "PUT", base+"/seed", `{"seed":"-5"}`)
 	opera.want(400, "PUT", base+"/seed", `{}`)
 	if r := opera.want(400, "PUT", base+"/seed", `{"seed":"a\u0000"}`); !strings.Contains(r.body, `"field":"seed"`) {
@@ -251,7 +251,7 @@ func TestSmartRestart(t *testing.T) {
 			t.Errorf("%s: %s", body, r.body)
 		}
 	}
-	opera, mira := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 	mira.want(403, "POST", path, `{}`)
 	opera.want(403, "POST", path, `{"action":"update"}`)
 

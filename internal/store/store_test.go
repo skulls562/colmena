@@ -94,10 +94,10 @@ func TestUsersAndLastAdmin(t *testing.T) {
 	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("borrar el último admin: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "1", ptr(RoleViewer), nil); !errors.Is(err, ErrLastAdmin) {
+	if err := s.UpdateUser(ctx, "1", UserChange{Role: ptr(RoleViewer)}); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("degradar el último admin: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "2", ptr(RoleAdmin), ptr("h2")); err != nil {
+	if err := s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleAdmin), PasswordHash: ptr("h2")}); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := s.UserByID(ctx, "2"); err != nil || u.Role != RoleAdmin || u.PasswordHash != "h2" {
@@ -109,7 +109,7 @@ func TestUsersAndLastAdmin(t *testing.T) {
 	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("borrar dos veces: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "9", ptr(RoleAdmin), nil); !errors.Is(err, ErrNotFound) {
+	if err := s.UpdateUser(ctx, "9", UserChange{Role: ptr(RoleAdmin)}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("editar uno inexistente: %v", err)
 	}
 	if _, err := s.UserByName(ctx, "u1' OR '1'='1"); !errors.Is(err, ErrNotFound) {
@@ -146,7 +146,7 @@ func TestSessionsFollowTheirUser(t *testing.T) {
 	if _, err := s.SessionByToken(ctx, "a"); !errors.Is(err, ErrNotFound) {
 		t.Error("la sesión cerrada sigue viva")
 	}
-	_ = s.UpdateUser(ctx, "2", ptr(RoleOperator), nil)
+	_ = s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleOperator)})
 	if _, err := s.SessionByToken(ctx, "b"); !errors.Is(err, ErrNotFound) {
 		t.Error("cambiar el rol debe cerrar las sesiones")
 	}

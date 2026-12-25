@@ -425,7 +425,7 @@ func (s *Service) ChangePassword(ctx context.Context, ip string, u store.User, c
 	if err := s.reauth(ctx, ip, u, current, code); err != nil {
 		return "", err
 	}
-	if u, err = s.UpdateUser(ctx, u.ID, nil, &next); err != nil {
+	if u, err = s.UpdateUser(ctx, u.ID, Change{Password: &next}); err != nil {
 		return "", err
 	}
 	return s.OpenSession(ctx, u)

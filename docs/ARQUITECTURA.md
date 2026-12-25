@@ -153,7 +153,7 @@ confina un juego hostil.
   anteriores, para que la huella cambie lo menos posible. Solo HTTP/1.1, por los WebSocket.
 - **Navegador:** cookie `HttpOnly` + `SameSite=Strict`, `Origin` obligatorio en lo que cambia algo, `Host` limitado
   (defensa contra DNS rebinding), CSP estricta y sin recursos externos.
-- **Cuentas:** tres roles (viewer < operator < admin) comprobados en cada ruta y en cada mensaje de consola; Argon2id;
+- **Cuentas:** tres roles (viewer < operator < admin) y un permiso aparte para que un operador cambie archivos, comprobados en cada ruta y en cada mensaje de consola; Argon2id;
   límites de intentos por usuario y dirección, y por cuenta para el segundo factor; los administradores pueden exigir la
   verificación en dos pasos a roles enteros; nunca se degrada ni borra al último administrador.
 - **Lo que se ejecuta** sale solo de la plantilla. Los valores del usuario rellenan huecos declarados, no pasan por un

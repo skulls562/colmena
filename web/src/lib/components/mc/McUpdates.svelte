@@ -161,7 +161,8 @@
 			<section class="card box">
 				<h3>{t('mc.up.contentTitle')}</h3>
 				<p class="hint">{t('mc.up.contentHelp')}</p>
-				<button class="btn sm" disabled={!can.operate || previewing} onclick={() => askPreview({ kind: 'content' })}>
+				{#if can.operate && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
+				<button class="btn sm" disabled={!can.modify || previewing} onclick={() => askPreview({ kind: 'content' })}>
 					{t('mc.up.previewBtn')}
 				</button>
 			</section>

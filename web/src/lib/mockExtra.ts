@@ -14,7 +14,7 @@ export interface Ctx {
 	/** La petición llevó cuerpo (la API exige JSON en `DELETE /api/users/{id}/totp`). */
 	hasBody?: boolean;
 	url: URL;
-	user: { username: string; role: string };
+	user: { username: string; role: string; can_modify?: boolean };
 	inst: (id: string) => any | undefined;
 	emit: (id: string, m: unknown) => void;
 	json: (status: number, body?: unknown) => Response;
@@ -25,6 +25,8 @@ const iso = (t = Date.now()) => new Date(t).toISOString();
 const RANK: Record<string, number> = { viewer: 0, operator: 1, admin: 2 };
 const rid = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 const OTP_CODE = '123456';
+/** El mismo mensaje que da el servidor cuando falta el permiso de archivos. */
+export const NO_MODIFY = 'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»';
 export const MOCK_SETUP_CODE = 'K7QM-2XPD-RT5A';
 export const MOCK_OTP_CODE = OTP_CODE;
 /** Contraseña de quien actúa en la maqueta cuando no se conoce (cuentas de ejemplo o tras recargar la página). */
@@ -34,14 +36,14 @@ export const MOCK_PROOF_FAILS = 5;
 export const MOCK_RETRY_S = 20;
 
 /* ---------- Usuarios ---------- */
-interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string }
+interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean }
 let users: MUser[] = [];
 export function ensureUsers(admin: string): MUser[] {
 	if (!admin) return users;
 	if (!users.some((u) => u.username === admin)) {
 		users = [
 			{ id: 'u7k2m9x4qa', username: admin, role: 'admin', created_at: iso(Date.now() - 9e8), totp: false, recovery: 0, password: '' },
-			{ id: 'u3d8f1h6nb', username: 'ana', role: 'operator', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '' },
+			{ id: 'u3d8f1h6nb', username: 'ana', role: 'operator', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '', modify: true, inherited: true },
 			{ id: 'u9c4v2j7rt', username: 'leo', role: 'viewer', created_at: iso(Date.now() - 2e8), totp: false, recovery: 0, password: '' }
 		];
 	}
@@ -54,6 +56,8 @@ let securityRoles: string[] = [];
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
+		can_modify: u.role === 'admin' || (u.role === 'operator' && !!u.modify), can_modify_inherited: !!u.inherited,
+		...(u.role === 'admin' && users.some((x) => x.inherited) ? { modify_inherited_users: users.filter((x) => x.inherited).map((x) => x.username) } : {}),
 		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery }
 	};
 }
@@ -304,6 +308,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	const { path, method, body, url, user } = c;
 	const rank = RANK[user.role] ?? 0;
 	const forbid = (min: string, what: string) => (rank < RANK[min] ? c.fail(403, 'forbidden', `tu rol no puede ${what}`) : null);
+	const forbidModify = (what: string) => forbid('operator', what) ?? (user.can_modify ? null : c.fail(403, 'forbidden', NO_MODIFY));
 	let m: RegExpExecArray | null;
 
 	/* cuenta */
@@ -363,8 +368,9 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		if (!/^[a-z0-9._-]{3,32}$/i.test(body.username ?? '')) return c.fail(400, 'invalid_request', 'el usuario debe tener entre 3 y 32 caracteres (letras, números, punto, guion y guion bajo)', 'username');
 		if (String(body.password ?? '').length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 		if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
+		if (body.can_modify && body.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');
 		if (findUser(body.username)) return c.fail(409, 'conflict', 'ese usuario ya existe', 'username');
-		const nu = { id: rid(), username: body.username.toLowerCase(), role: body.role, created_at: iso(), totp: false, recovery: 0, password: String(body.password) };
+		const nu = { id: rid(), username: body.username.toLowerCase(), role: body.role, created_at: iso(), totp: false, recovery: 0, password: String(body.password), modify: body.can_modify === true };
 		users.push(nu);
 		audit(user.username, 'user.create', nu.id, `${nu.username} (${nu.role})`);
 		return c.json(201, userView(nu));
@@ -386,14 +392,20 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 		if (method === 'PATCH') {
 			if (body.password !== undefined && u.username === user.username) return c.fail(409, 'conflict', 'para tu propia cuenta usa las opciones de «mi cuenta», que piden tu contraseña');
-			if (body.role !== undefined || body.password !== undefined) {
+			if (body.role !== undefined || body.password !== undefined || body.can_modify !== undefined) {
 				const denied = checkProof(c, findUser(user.username)!, u.username, 'user.update');
 				if (denied) return denied;
 			}
 			if (body.role !== undefined) {
 				if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
 				if (u.role === 'admin' && body.role !== 'admin' && admins.length === 1) return c.fail(409, 'conflict', 'no se puede degradar al último administrador', 'role');
+				if (u.role !== body.role) ((u.modify = false), (u.inherited = false));
 				u.role = body.role;
+			}
+			if (body.can_modify !== undefined) {
+				if (u.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');
+				u.modify = body.can_modify === true;
+				u.inherited = false;
 			}
 			if (body.password !== undefined && String(body.password).length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 			if (body.password !== undefined) u.password = String(body.password);
@@ -488,7 +500,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { path: qp, truncated: false, entries: kids(t, qp).map((k) => entry(k, t.get(k)!)) });
 	}
 	if (rest === 'files' && method === 'DELETE') {
-		const f = forbid('operator', 'borrar archivos') ?? locked();
+		const f = forbidModify('borrar archivos') ?? locked();
 		if (f) return f;
 		if (qp === '.' || !t.has(qp)) return c.fail(404, 'not_found', 'esa ruta no existe', 'path');
 		const tn = TRASH_NODES.get(id) ?? new Map<string, Node>();
@@ -514,7 +526,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			const content = viewer ? n.content.replace(SECRET_RE, '$1=***') : n.content;
 			return c.json(200, { path: qp, content, sha256: viewer ? '' : `sha-${n.modified}`, size: n.size, modified_at: iso(n.modified), redacted: viewer && content !== n.content });
 		}
-		const f = forbid('operator', 'cambiar archivos') ?? locked();
+		const f = forbidModify('cambiar archivos') ?? locked();
 		if (f) return f;
 		const p = normalize(String(body.path ?? ''));
 		const bad = need(p);
@@ -531,7 +543,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, {});
 	}
 	if (rest === 'files/mkdir' && method === 'POST') {
-		const f = forbid('operator', 'crear carpetas') ?? locked();
+		const f = forbidModify('crear carpetas') ?? locked();
 		if (f) return f;
 		const p = normalize(String(body.path ?? ''));
 		const bad = need(p);
@@ -541,7 +553,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(201, entry(p, t.get(p)!));
 	}
 	if (rest === 'files/move' && method === 'POST') {
-		const f = forbid('operator', 'mover archivos') ?? locked();
+		const f = forbidModify('mover archivos') ?? locked();
 		if (f) return f;
 		const from = normalize(body.from ?? '');
 		const to = normalize(body.to ?? '');
@@ -558,7 +570,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, entry(to, t.get(to)!));
 	}
 	if (rest === 'files/copy' && method === 'POST') {
-		const f = forbid('operator', 'copiar archivos') ?? locked();
+		const f = forbidModify('copiar archivos') ?? locked();
 		if (f) return f;
 		const from = normalize(body.from ?? '');
 		const to = normalize(body.to ?? '');
@@ -570,7 +582,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(202, startTask(c, id, 'file.copy', { total, steps: ['Copiando'], onDone: () => subtree(t, from).forEach((k) => t.set(to + k.slice(from.length), { ...t.get(k)! })) }));
 	}
 	if (rest === 'files/compress' && method === 'POST') {
-		const f = forbid('operator', 'comprimir archivos') ?? locked();
+		const f = forbidModify('comprimir archivos') ?? locked();
 		if (f) return f;
 		const to = normalize(body.to ?? '');
 		if (!/\.(zip|tar\.gz|tar\.zst)$/i.test(to)) return c.fail(400, 'invalid_request', 'el destino debe terminar en .zip, .tar.gz o .tar.zst', 'to');
@@ -580,7 +592,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(202, startTask(c, id, 'file.compress', { total, steps: ['Comprimiendo'], onDone: () => t.set(to, { type: 'file', size: Math.round(total / 3), modified: Date.now() }) }));
 	}
 	if (rest === 'files/extract' && method === 'POST') {
-		const f = forbid('operator', 'extraer archivos') ?? locked();
+		const f = forbidModify('extraer archivos') ?? locked();
 		if (f) return f;
 		const p = normalize(body.path ?? '');
 		if (!t.has(p)) return c.fail(404, 'not_found', 'ese archivo no existe', 'path');
@@ -589,7 +601,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(202, startTask(c, id, 'file.extract', { total: t.get(p)!.size * 3 || 9000, steps: ['Comprobando', 'Extrayendo'], onDone: () => t.set(`${to === '.' ? '' : `${to}/`}${baseName(p).replace(/\.[^.]+$/, '')}`.replace(/^\//, ''), { type: 'dir', size: 0, modified: Date.now() }) }));
 	}
 	if (rest === 'files/fetch' && method === 'POST') {
-		const f = forbid('operator', 'descargar desde una URL') ?? locked();
+		const f = forbidModify('descargar desde una URL') ?? locked();
 		if (f) return f;
 		if (body.allow_private && user.role !== 'admin') return c.fail(403, 'forbidden', 'solo un administrador puede usar direcciones de la red local', 'allow_private');
 		let u: URL;
@@ -615,7 +627,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(202, startTask(c, id, 'file.empty_trash', { total: 2048, steps: ['Borrando'], onDone: () => TRASH.set(id, []) }));
 	}
 	if ((m = /^trash\/([a-z0-9]+)\/restore$/.exec(rest)) && method === 'POST') {
-		const f = forbid('operator', 'restaurar de la papelera') ?? locked();
+		const f = forbidModify('restaurar de la papelera') ?? locked();
 		if (f) return f;
 		const item = (TRASH.get(id) ?? []).find((x) => x.id === m![1]);
 		if (!item) return c.fail(404, 'not_found', 'ese elemento ya no está en la papelera');

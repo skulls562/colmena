@@ -179,7 +179,7 @@ func TestAssistantChatAndApply(t *testing.T) {
 	adm.withAI(o)
 	id := adm.minecraft()
 	base := "/api/instances/" + id
-	oper, look := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	oper, look := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
 
 	look.want(403, "POST", base+"/minecraft/assistant/messages", `{"text":"hola"}`)
 	adm.want(400, "POST", base+"/minecraft/assistant/messages", `{"text":""}`)
@@ -223,6 +223,10 @@ func TestAssistantChatAndApply(t *testing.T) {
 	if v.Variables["ram_mb"] != float64(1024) {
 		t.Errorf("%+v", v.Variables)
 	}
+	plain := h.member(adm, "sinpermiso", store.RoleOperator)
+	if r := plain.apply(403, base, install, install.Command); r.code() != "forbidden" || !strings.Contains(r.body, "administrador") {
+		t.Errorf("%s", r.body)
+	}
 	oper.apply(200, base, install, install.Command).into(t, &done)
 	if done.Change == nil || len(done.Change.Installed) != 2 || done.Change.Installed[0].InstalledBy != "opera" {
 		t.Errorf("%+v", done.Change)
@@ -234,6 +238,7 @@ func TestAssistantChatAndApply(t *testing.T) {
 	if r := oper.apply(409, base, lib, lib.Command); !strings.Contains(r.body, "hace falta para") {
 		t.Errorf("quitar algo que otro necesita se niega como a mano: %s", r.body)
 	}
+	plain.apply(403, base, main, main.Command)
 	oper.apply(200, base, main, main.Command)
 	oper.want(204, "POST", base+"/minecraft/assistant/proposals/"+lib.ID+"/dismiss", "")
 	oper.want(409, "POST", base+"/minecraft/assistant/proposals/"+lib.ID+"/dismiss", "")
