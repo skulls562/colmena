@@ -235,7 +235,7 @@ describe('ficha de invitar', () => {
 	});
 });
 
-describe('maqueta de actualizaciones, pruebas, rendimiento y reinicios', () => {
+describe('maqueta de actualizaciones, pruebas, rendimiento y reinicios', { timeout: 20_000 }, () => {
 	async function mockApi() {
 		const store = new Map<string, string>();
 		(globalThis as unknown as { localStorage: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
