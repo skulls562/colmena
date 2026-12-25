@@ -1,9 +1,11 @@
 import { getLocale } from '../i18n';
+import { catalogEntry } from './catalog';
 import type { McActionDef } from './types';
 
 /**
- * El servidor de Go manda el catálogo de acciones en español. Con la interfaz en inglés se superpone esta traducción por id
- * de acción (y por clave de parámetro); lo que no esté aquí se deja tal como llegó. Los ids son los de `catalog.ts`.
+ * El servidor de Go manda el catálogo de acciones (`internal/mc/players/catalog.go` y `repairs.go`) en español.
+ * Con la interfaz en inglés se superpone esta traducción por id de acción (y por clave de parámetro/opción);
+ * lo que no esté aquí se deja tal como llegó. Nunca se usa para nada que vuelva a la API.
  */
 interface ActionText {
 	title: string;
@@ -71,8 +73,28 @@ export const ACTIONS_EN: Record<string, ActionText> = {
 	set_port: { title: 'Change the game port', description: 'Changes the port the game listens on. The server must be stopped.', params: { port: { label: 'Port' } } },
 	accept_eula: { title: 'Accept the Minecraft EULA', description: 'Confirms you have read and accept Mojang\'s terms of use.' },
 	view_distance: { title: 'Lower the view distance', description: 'Fewer chunks per player: the server runs lighter. Applies on restart.', params: { n: { label: 'Chunks' } } },
-	reinstall: { title: 'Reinstall the server', description: 'Downloads the server and its Java again (the world is not touched).' }
+	reinstall: { title: 'Reinstall the server', description: 'Downloads the server and its Java again (the world is not touched).' },
+
+	// Arreglos propuestos por la comprobación previa (`internal/mc/players/repairs.go`).
+	online_mode_on: {
+		title: 'Verify Minecraft accounts',
+		description: 'Only purchased, verified accounts can join. Applies on restart; anyone without one will no longer be able to join.'
+	},
+	whitelist_property_off: {
+		title: 'Turn off the allowlist',
+		description: 'Anyone who knows the address will be able to join.'
+	},
+	allow_proxies: {
+		title: 'Allow connections from the Gate',
+		description: 'With the Gate in front, every connection arrives from this machine. Applies on restart.'
+	},
+	drop_unread_settings: {
+		title: 'Remove settings that are no longer read',
+		description: 'Cleans up server.properties. Does not change anything in the game.'
+	}
 };
+
+const REPAIR_IDS = new Set(['online_mode_on', 'whitelist_property_off', 'allow_proxies', 'drop_unread_settings']);
 
 /** Textos que el servidor manda sueltos (cuándo se puede y por qué no), en español, por coincidencia exacta. */
 export const PHRASES_EN: Record<string, string> = {
@@ -98,7 +120,7 @@ export function localizeAction(a: McActionDef): McActionDef {
 		description: x?.description ?? a.description,
 		when: PHRASES_EN[a.when] ?? a.when,
 		...(a.why_not ? { why_not: PHRASES_EN[a.why_not] ?? a.why_not } : {}),
-		params: a.params.map((p) => {
+		params: (a.params ?? []).map((p) => {
 			const t = x?.params?.[p.key];
 			return t ? { ...p, label: t.label, ...(t.labels ? { labels: { ...p.labels, ...t.labels } } : {}) } : p;
 		})
@@ -106,3 +128,33 @@ export function localizeAction(a: McActionDef): McActionDef {
 }
 
 export const localizeActions = (list: McActionDef[]): McActionDef[] => (getLocale() === 'en' ? list.map(localizeAction) : list);
+
+/** Traduce una frase fija de disponibilidad (`when` o `why_not`) en inglés, con el texto de la API como respaldo. */
+export function localizePhrase(text: string): string {
+	if (!text || getLocale() !== 'en') return text;
+	return PHRASES_EN[text] ?? text;
+}
+
+/** Traduce un motivo cerrado de expulsión/veto para mostrarlo (nunca para enviarlo a la API). */
+export function localizeReason(reason: string): string {
+	if (!reason || getLocale() !== 'en') return reason;
+	return REASON.labels[reason as keyof typeof REASON.labels] ?? reason;
+}
+
+/** Traduce el título o la descripción de una acción (o arreglo de `repairs.go`) por id, con respaldo de la API. */
+export function tAction(id: string, field: 'title' | 'description', fallback: string): string {
+	if (!fallback || getLocale() !== 'en') return fallback;
+	return ACTIONS_EN[id]?.[field] ?? fallback;
+}
+
+/**
+ * Traduce el título de un arreglo propuesto (`McFix`) cuando corresponde al título estándar de una reparación
+ * o de una acción del catálogo, sin pisar títulos con datos propios (p. ej. «Subir la memoria a 6144 MB»).
+ */
+export function localizeFixTitle(actionId: string, fallback: string): string {
+	if (!fallback || getLocale() !== 'en') return fallback;
+	if (REPAIR_IDS.has(actionId)) return ACTIONS_EN[actionId]?.title ?? fallback;
+	const entry = catalogEntry(actionId);
+	if (entry && entry.title === fallback) return ACTIONS_EN[actionId]?.title ?? fallback;
+	return fallback;
+}

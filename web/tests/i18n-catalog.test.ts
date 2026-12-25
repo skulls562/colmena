@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { setLocale, tProp, tSoftware } from '../src/lib/i18n';
+import { setLocale, tProp, tRecipe, tRecipeNote, tRecipeWhy, tSoftware } from '../src/lib/i18n';
 import { PROPS_EN, SOFTWARE_EN } from '../src/lib/i18n/en.catalog';
+import { RECIPES_EN, RECIPE_DEP_WHY_EN } from '../src/lib/i18n/en.recipes';
 import { defsFor } from '../src/lib/minecraft/properties';
 import type { McSettingDef } from '../src/lib/minecraft/types';
 
@@ -103,6 +104,64 @@ describe('traducción de catálogos de la API (props y software)', () => {
 		for (const [id, desc] of Object.entries(SOFTWARE_EN)) {
 			expect(desc.trim(), id).not.toBe('');
 			expect(SPANISH_WORD.test(desc), id).toBe(false);
+		}
+	});
+});
+
+describe('traducción del catálogo de recetas', () => {
+	it('en español devuelve tal cual lo que manda la API', () => {
+		setLocale('es');
+		expect(tRecipe('supervivencia', 'name', 'Supervivencia con amigos')).toBe('Supervivencia con amigos');
+		expect(tRecipe('supervivencia', 'summary', 'Resumen de la API')).toBe('Resumen de la API');
+		expect(tRecipeWhy('supervivencia', 'Vebnzrzj', 'Motivo de la API')).toBe('Motivo de la API');
+		expect(tRecipeNote('supervivencia', 0, 'Nota de la API')).toBe('Nota de la API');
+	});
+
+	it('en inglés traduce name, summary, why y notes por identificador y usa la API como respaldo', () => {
+		setLocale('en');
+		expect(tRecipe('supervivencia', 'name', 'Supervivencia con amigos')).toBe('Survival with friends');
+		expect(tRecipe('administrar', 'summary', 'Resumen ES')).toMatch(/strangers can join/);
+		expect(tRecipeWhy('supervivencia', 'hXiIvTyT', 'Casas, warps')).toMatch(/Homes, warps/);
+		expect(tRecipeWhy('supervivencia', 'otro-dep', 'Lo necesita otro de la receta.')).toBe(RECIPE_DEP_WHY_EN);
+		expect(tRecipeNote('administrar', 0, 'Nota 0 ES')).toMatch(/No anti-cheat is perfect/);
+		expect(tRecipeNote('administrar', 1, 'Nota 1 ES')).toMatch(/Gate or the allowlist/);
+
+		// Respaldo de la API para desconocidos o vacíos.
+		expect(tRecipe('receta-nueva', 'name', 'Receta de la API')).toBe('Receta de la API');
+		expect(tRecipe('supervivencia', 'name', '')).toBe('');
+		expect(tRecipeWhy('supervivencia', 'id-nuevo', 'Motivo de la API')).toBe('Motivo de la API');
+		expect(tRecipeNote('administrar', 9, 'Nota extra de la API')).toBe('Nota extra de la API');
+		expect(tRecipeNote('fabric-rendimiento', 0, 'Nota nueva')).toBe('Nota nueva');
+	});
+
+	it('cubre las 8 recetas completas y sin palabras españolas evidentes', () => {
+		expect(Object.keys(RECIPES_EN).sort()).toEqual([
+			'administrar',
+			'creativo',
+			'fabric-comodidad',
+			'fabric-rendimiento',
+			'minijuegos',
+			'neoforge-rendimiento',
+			'otras-versiones',
+			'supervivencia'
+		]);
+
+		for (const [id, r] of Object.entries(RECIPES_EN)) {
+			expect(r.name.trim(), `${id}.name`).not.toBe('');
+			expect(SPANISH_WORD.test(r.name), `${id}.name`).toBe(false);
+			expect(r.summary.trim(), `${id}.summary`).not.toBe('');
+			expect(SPANISH_WORD.test(r.summary), `${id}.summary`).toBe(false);
+			expect(Object.keys(r.why).length, `${id}.why`).toBeGreaterThan(0);
+			for (const [itemId, why] of Object.entries(r.why)) {
+				expect(why.trim(), `${id}.${itemId}`).not.toBe('');
+				expect(SPANISH_WORD.test(why), `${id}.${itemId}`).toBe(false);
+				expect(/[áéíóúñ¿¡]/i.test(why), `${id}.${itemId}`).toBe(false);
+			}
+			for (const [i, note] of (r.notes ?? []).entries()) {
+				expect(note.trim(), `${id}.notes[${i}]`).not.toBe('');
+				expect(SPANISH_WORD.test(note), `${id}.notes[${i}]`).toBe(false);
+				expect(/[áéíóúñ¿¡]/i.test(note), `${id}.notes[${i}]`).toBe(false);
+			}
 		}
 	});
 });

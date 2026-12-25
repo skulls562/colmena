@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tRecipe, tRecipeNote, tRecipeWhy, type MessageKey } from '#lib/i18n/index.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McRecipe, McRecipePreview } from '#lib/minecraft/types.ts';
@@ -133,11 +133,12 @@
 		<McTaskLive tasks={active} />
 
 		{#if preview}
-			<section class="card pv" aria-label={preview.recipe.name}>
+			{@const pvName = tRecipe(preview.recipe.id, 'name', preview.recipe.name)}
+			<section class="card pv" aria-label={pvName}>
 				<div class="pvhead">
 					<div>
-						<h3>{preview.recipe.name}</h3>
-						<p class="hint">{preview.recipe.summary}</p>
+						<h3>{pvName}</h3>
+						<p class="hint">{tRecipe(preview.recipe.id, 'summary', preview.recipe.summary)}</p>
 					</div>
 					<button class="btn sm ghost" onclick={() => (preview = null)}>{t('mc.rec.closePreview')}</button>
 				</div>
@@ -148,7 +149,7 @@
 							<div>
 								<strong>{it.name}</strong>
 								{#if it.version}<span class="mono dim small"> {it.version}</span>{/if}
-								{#if it.why}<p class="hint">{it.why}</p>{/if}
+								{#if it.why}<p class="hint">{tRecipeWhy(preview.recipe.id, it.id, it.why)}</p>{/if}
 								{#if it.reason}<p class="warnt">{it.reason}</p>{/if}
 							</div>
 							<span class="right">
@@ -187,25 +188,25 @@
 			{#each recipes as r (r.id)}
 				<article class="card rc">
 					<div class="rhead">
-						<h3>{r.name}</h3>
+						<h3>{tRecipe(r.id, 'name', r.name)}</h3>
 						<span class="mono dim small">v{r.version}</span>
 					</div>
-					<p class="muted small">{r.summary}</p>
+					<p class="muted small">{tRecipe(r.id, 'summary', r.summary)}</p>
 					<ul class="items">
 						{#each r.items as it (it.id)}
 							<li>
 								{#if it.optional}
 									<label class="check">
 										<input type="checkbox" bind:checked={chosen[r.id][it.id]} />
-										<span><strong>{it.name}</strong> <span class="dim">({t('mc.rec.optional')})</span> — {it.why}</span>
+										<span><strong>{it.name}</strong> <span class="dim">({t('mc.rec.optional')})</span> — {tRecipeWhy(r.id, it.id, it.why)}</span>
 									</label>
 								{:else}
-									<span><strong>{it.name}</strong> — <span class="muted">{it.why}</span></span>
+									<span><strong>{it.name}</strong> — <span class="muted">{tRecipeWhy(r.id, it.id, it.why)}</span></span>
 								{/if}
 							</li>
 						{/each}
 					</ul>
-					{#each r.notes as n, i (i)}<p class="hint">{n}</p>{/each}
+					{#each r.notes as n, i (i)}<p class="hint">{tRecipeNote(r.id, i, n)}</p>{/each}
 					<div class="rfoot">
 						<button class="btn sm" disabled={!can.modify || previewing !== null} onclick={() => openPreview(r)}>
 							{previewing === r.id ? t('mc.rec.previewing') : t('mc.rec.preview')}

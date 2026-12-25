@@ -1,8 +1,10 @@
 import es from './es';
 import en from './en';
 import { PROPS_EN, SOFTWARE_EN, type PropCatalogField } from './en.catalog';
+import { RECIPES_EN, RECIPE_DEP_WHY_EN, type RecipeCatalogField } from './en.recipes';
 
 export type { PropCatalogField, PropCatalogText } from './en.catalog';
+export type { RecipeCatalogField, RecipeCatalogText } from './en.recipes';
 
 export type MessageKey = keyof typeof es;
 type Dict = Partial<Record<MessageKey, string>>;
@@ -99,4 +101,34 @@ export function tProp(key: string, field: PropCatalogField, fallback: string): s
 export function tSoftware(id: string, fallback: string): string {
 	if (!fallback || locale !== 'en') return fallback;
 	return SOFTWARE_EN[id] ?? fallback;
+}
+
+/**
+ * Traduce el nombre o el resumen de una receta por `Recipe.ID`.
+ * En español, si el valor llega vacío o si no hay traducción, devuelve tal cual lo que mandó la API.
+ */
+export function tRecipe(id: string, field: RecipeCatalogField, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return RECIPES_EN[id]?.[field] ?? fallback;
+}
+
+/**
+ * Traduce el motivo (`why`) de un elemento de una receta por `Recipe.ID` e `Item.ID`.
+ * En español, si el valor llega vacío o si no hay traducción, devuelve tal cual lo que mandó la API.
+ */
+export function tRecipeWhy(recipeId: string, itemId: string, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	const hit = RECIPES_EN[recipeId]?.why[itemId];
+	if (hit) return hit;
+	if (fallback === 'Lo necesita otro de la receta.') return RECIPE_DEP_WHY_EN;
+	return fallback;
+}
+
+/**
+ * Traduce una nota de una receta por `Recipe.ID` y posición.
+ * En español, si el valor llega vacío o si no hay traducción, devuelve tal cual lo que mandó la API.
+ */
+export function tRecipeNote(recipeId: string, index: number, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return RECIPES_EN[recipeId]?.notes?.[index] ?? fallback;
 }

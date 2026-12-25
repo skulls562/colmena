@@ -1,5 +1,5 @@
 import { ApiError } from '../errors';
-import { localizeActions } from './actionsText.en';
+import { localizeActions, localizePhrase } from './actionsText.en';
 import { t } from '../i18n';
 import { fromApiInstance } from '../model';
 import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
@@ -12,6 +12,7 @@ import type {
 	ContentUpdatePlan,
 	ContentItem,
 	ContentList,
+	McActionPreview,
 	McAutoRestart,
 	McChangedWorlds,
 	McDatapackAdded,
@@ -124,7 +125,10 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 			const r = await request<{ actions?: never[]; prefs?: { order?: string[]; pinned?: string[]; hidden?: string[] } }>('GET', `${inst(id)}/actions`);
 			return { actions: localizeActions(arr(r, 'actions')), prefs: { order: r?.prefs?.order ?? [], pinned: r?.prefs?.pinned ?? [], hidden: r?.prefs?.hidden ?? [] } };
 		},
-		mcActionPreview: (id, b) => request('POST', `${inst(id)}/actions/preview`, b),
+		mcActionPreview: async (id, b) => {
+			const pv = await request<McActionPreview>('POST', `${inst(id)}/actions/preview`, b);
+			return pv?.why_not ? { ...pv, why_not: localizePhrase(pv.why_not) } : pv;
+		},
 		mcRunAction: async (id, b) => {
 			const r = await request<{ command?: string; output?: unknown }>('POST', `${inst(id)}/actions/run`, b);
 			return { command: r?.command ?? b.command, output: Array.isArray(r?.output) ? (r.output as string[]) : [] };

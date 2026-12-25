@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { localizeFixTitle, localizePhrase } from '#lib/minecraft/actionsText.en.ts';
 	import { fixBlock } from '#lib/minecraft/doctor.ts';
 	import { oneLine } from '#lib/minecraft/assistant.ts';
 	import { runAction } from '#lib/minecraft/runflow.svelte.ts';
@@ -28,12 +29,12 @@
 		if (b.kind === 'viewer') return t('mc.act.viewer');
 		if (b.kind === 'admin') return t('mc.act.adminOnly');
 		if (b.kind === 'needs') return t('mc.inc.needs', { what: b.keys.map(need).join(', ') });
-		return b.why || t('mc.action.notNow');
+		return (b.why ? localizePhrase(b.why) : '') || t('mc.action.notNow');
 	}
 	async function apply(f: McFix) {
 		applying = f.action;
 		try {
-			if (await runAction(inst.id, f.action, f.params ?? {}, oneLine(f.title, 120))) onchange();
+			if (await runAction(inst.id, f.action, f.params ?? {}, oneLine(localizeFixTitle(f.action, f.title), 120))) onchange();
 		} finally {
 			applying = null;
 		}
@@ -45,7 +46,7 @@
 		{@const why = blockText(f)}
 		<li>
 			<div class="ftxt">
-				<strong>{f.title}</strong>
+				<strong>{localizeFixTitle(f.action, f.title)}</strong>
 				{#if f.detail}<span class="muted">{f.detail}</span>{/if}
 				{#if f.command}<code class="mono">{f.command}</code>{/if}
 				{#if f.warning}<span class="warnt">{f.warning}</span>{/if}

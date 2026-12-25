@@ -3,6 +3,7 @@
 	import { relativeTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { isBedrockName, isValidName, layout, playerActions, playerState } from '#lib/minecraft/actions.ts';
+	import { localizeReason } from '#lib/minecraft/actionsText.en.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McActionDef, McPlayers } from '#lib/minecraft/types.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -53,7 +54,7 @@
 
 		{#if !valid}<p class="note bad" role="alert">{t('mc.sheet.badName')}</p>{/if}
 		{#if isBedrockName(name)}<p class="note">{t('mc.sheet.bedrock')}</p>{/if}
-		{#if ban}<p class="note warn">{t('mc.sheet.banInfo', { reason: ban.reason || t('mc.sheet.noReason'), when: ban.at ? relativeTime(ban.at) : '-' })}</p>{/if}
+		{#if ban}<p class="note warn">{t('mc.sheet.banInfo', { reason: ban.reason ? localizeReason(ban.reason) : t('mc.sheet.noReason'), when: ban.at ? relativeTime(ban.at) : '-' })}</p>{/if}
 		{#if data.offline_mode}<p class="note warn">{t('mc.pl.offlineMode')}</p>{/if}
 
 		<section aria-labelledby="sheet-v">

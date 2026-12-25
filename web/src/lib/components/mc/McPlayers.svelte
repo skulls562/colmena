@@ -4,6 +4,7 @@
 	import { relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { isReason, isValidName, normalizeName, REASONS } from '#lib/minecraft/actions.ts';
+	import { localizeReason } from '#lib/minecraft/actionsText.en.ts';
 	import { runAction } from '#lib/minecraft/runflow.svelte.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McPlayers } from '#lib/minecraft/types.ts';
@@ -195,7 +196,7 @@
 						<label for="pl-reason">{t('mc.pl.reason')}</label>
 						<select id="pl-reason" class="input" bind:value={reason}>
 							<option value="">{t('mc.param.noReason')}</option>
-							{#each REASONS as r (r)}<option value={r}>{r}</option>{/each}
+							{#each REASONS as r (r)}<option value={r}>{localizeReason(r)}</option>{/each}
 						</select>
 					</div>
 					<button class="btn" type="submit" disabled={!canAct}>{t('mc.pl.addBtn')}</button>
@@ -210,7 +211,7 @@
 						<li class="row">
 							<div class="who">
 								<button class="link" onclick={() => open(n)} aria-label={t('mc.pl.sheetFor', { name: n })}><strong>{n}</strong></button>
-								{#if view === 'banned' && ban}<span class="dim small">{ban.reason || t('mc.sheet.noReason')}{ban.at ? ` · ${relativeTime(ban.at)}` : ''}</span>{/if}
+								{#if view === 'banned' && ban}<span class="dim small">{ban.reason ? localizeReason(ban.reason) : t('mc.sheet.noReason')}{ban.at ? ` · ${relativeTime(ban.at)}` : ''}</span>{/if}
 								{#if view === 'ops'}<span class="dim small">{t('mc.sheet.opLevel', { n: data.op_levels.find((o) => o.name === n)?.level ?? 4 })}</span>{/if}
 							</div>
 							<button class="btn sm" disabled={!canAct || !isValidName(n)} onclick={() => go(removal[view as 'ops' | 'whitelist' | 'banned'], { player: n }, t(removeLabel[view as 'ops' | 'whitelist' | 'banned']))}>{t(removeLabel[view as 'ops' | 'whitelist' | 'banned'])}</button>
