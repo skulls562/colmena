@@ -44,7 +44,8 @@
 		{#if requireText}
 			<div class="field">
 				<label for="confirm-text">{t('confirm.type', { name: requireText })}</label>
-				<input id="confirm-text" class="input mono" bind:value={typed} autocomplete="off" spellcheck="false" />
+				<!-- svelte-ignore a11y_autofocus -->
+				<input id="confirm-text" class="input mono" bind:value={typed} autocomplete="off" spellcheck="false" autofocus />
 			</div>
 		{/if}
 		<div class="row">

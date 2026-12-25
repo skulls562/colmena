@@ -1,9 +1,12 @@
+<!-- Refero 96a95e41-7c23-4cf7-85fd-2485e62dbe26 (Linear): fondo atenuado del <dialog>, en Dialog.svelte; botones .btn de Axiom 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 en app.css. Sin otro bloque copiado. -->
 <script lang="ts">
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
 	import { api } from '#lib/api.ts';
+	import { focusHeading } from '#lib/focus.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { INVITE_HOURS, INVITE_LABEL_MAX, inviteLabel } from '#lib/minecraft/access.ts';
+	import { clearInvite } from '#lib/minecraft/guards.ts';
 	import type { McInviteCard } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -20,14 +23,20 @@
 	let making = $state(false);
 
 	$effect(() => {
-		if (!open) return;
+		if (!open) {
+			// El código de invitación solo se ve una vez: no se queda en memoria al cerrar el diálogo.
+			({ card, error, label } = clearInvite());
+			return;
+		}
 		loading = true;
 		error = null;
+		let live = true; // si se cierra antes de que llegue la respuesta, no se vuelve a llenar
 		api
 			.mcInviteGet(inst.id)
-			.then((c) => (card = c))
-			.catch((e) => (error = errorMessage(e)))
-			.finally(() => (loading = false));
+			.then((c) => live && (card = c))
+			.catch((e) => live && (error = errorMessage(e)))
+			.finally(() => live && (loading = false));
+		return () => (live = false);
 	});
 
 	async function copy(text: string, done = t('mc.copied')) {
@@ -60,7 +69,7 @@
 
 <Dialog bind:open label={t('mc.ic.title')}>
 	<div class="box">
-		<h2>{t('mc.ic.title')}</h2>
+		<h2 {@attach focusHeading}>{t('mc.ic.title')}</h2>
 		{#if loading && !card}
 			<div class="skeleton" style="height:180px"></div>
 		{:else if error}
