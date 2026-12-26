@@ -14,7 +14,7 @@
 
 [Funciones](#funciones) · [Instalación](#instalación) · [Invitar amigos](#invitar-a-tus-amigos) · [Documentos](#documentos) · [Contribuir](#contribuir)
 
-<img src="docs/img/biblioteca.png" alt="Pantalla principal de Colmena con varios servidores de Minecraft" width="900">
+<img src="docs/img/inicio.png" alt="Portada de Colmena con la escena navideña y varios servidores de Minecraft" width="900">
 
 </div>
 
@@ -22,6 +22,14 @@
 > **La versión 1.0 aún no está publicada**, y todavía no hay descargas: hoy Colmena es una **beta** que se compila desde el
 > código. Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet
 > ni en un VPS**. No le confíes un mundo importante sin copias de seguridad.
+
+## Capturas
+
+| | |
+|---|---|
+| **Lista de servidores**<br><img src="docs/img/lista.png" alt="Lista de servidores de Colmena" width="440"> | **Un servidor, resumen**<br><img src="docs/img/resumen.png" alt="Resumen de un servidor en Colmena" width="440"> |
+| **Consola en vivo**<br><img src="docs/img/consola.png" alt="Consola en vivo de un servidor" width="440"> | **Jugadores**<br><img src="docs/img/jugadores.png" alt="Pestaña de jugadores de un servidor" width="440"> |
+| **Plugins y mods**<br><img src="docs/img/contenido.png" alt="Tienda de plugins y mods de un servidor" width="440"> | |
 
 ## Funciones
 
@@ -36,6 +44,14 @@
 | **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
 | **Ayuda** | Diagnóstico de errores en lenguaje llano, con botones para arreglarlos |
 | **Idiomas** | Español; el inglés está en curso (la interfaz ya lo tiene, faltan algunos textos) |
+
+Además:
+
+- **Dormir, Despertar y Reiniciar:** botones por servidor; al dormir se guarda el mundo y se apaga, y al despertar vuelve a encenderse.
+- **Reglas rápidas:** dificultad, PvP, inventario al morir, hora y clima, y un mensaje a todos, con su copia diaria.
+- **Decorar el servidor:** mensaje (MOTD) con colores y estilos, e icono para la lista de servidores.
+- **Portada propia:** cada servidor puede tener su propia imagen de portada, desde *Decorar servidor*.
+- **Tema navideño:** la portada se viste de Navidad; se activa, se desactiva o va sola según la fecha.
 
 **Gratis de verdad:** sin cuentas en la nube, suscripciones, funciones bloqueadas ni telemetría. Sin Docker.
 

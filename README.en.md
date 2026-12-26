@@ -14,7 +14,7 @@
 
 [Features](#features) · [Install](#install) · [Invite friends](#invite-your-friends) · [Documents](#documents) · [Contributing](#contributing)
 
-<img src="docs/img/biblioteca.png" alt="Colmena home screen with several Minecraft servers" width="900">
+<img src="docs/img/inicio.png" alt="Colmena home screen with the Christmas scene and several Minecraft servers" width="900">
 
 </div>
 
@@ -22,6 +22,14 @@
 > **Version 1.0 is not released yet**, and there are no downloads: today Colmena is a **beta** that you build from source. It
 > has been tried by hand on Windows and on a home Ubuntu box, with one real player on the local network, but **not over the
 > internet or on a VPS**. Do not trust it with an important world without backups.
+
+## Screenshots
+
+| | |
+|---|---|
+| **Server list**<br><img src="docs/img/lista.png" alt="Colmena server list" width="440"> | **One server, overview**<br><img src="docs/img/resumen.png" alt="Overview of one server in Colmena" width="440"> |
+| **Live console**<br><img src="docs/img/consola.png" alt="Live console of a server" width="440"> | **Players**<br><img src="docs/img/jugadores.png" alt="Players tab of a server" width="440"> |
+| **Plugins and mods**<br><img src="docs/img/contenido.png" alt="Plugin and mod store of a server" width="440"> | |
 
 ## Features
 
@@ -36,6 +44,14 @@
 | **Windows app** | Own window and tray icon; you choose which folder or drive your servers live in |
 | **Help** | Plain-language error diagnosis, with buttons to fix them |
 | **Languages** | Spanish; English is in progress (the interface has it, some texts are still missing) |
+
+Also:
+
+- **Sleep, Wake and Restart:** buttons per server; sleeping saves the world and stops the server, waking starts it again.
+- **Quick rules:** difficulty, PvP, keep inventory on death, time and weather, and a message to everyone, with its daily backup.
+- **Decorate the server:** message of the day (MOTD) with colours and styles, and an icon for the server list.
+- **Your own cover:** each server can have its own cover image, from *Decorate server*.
+- **Christmas theme:** the home cover dresses up for Christmas; set it on, off, or automatic by date.
 
 **Really free:** no cloud accounts, subscriptions, locked features or telemetry. No Docker.
 
