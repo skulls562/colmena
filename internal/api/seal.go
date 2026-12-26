@@ -14,7 +14,13 @@ import (
 const sealBytes = 12
 
 // errPlanChanged es lo que recibe quien aplica con un sello que ya no es el del plan recalculado.
-var errPlanChanged = &apiError{http.StatusConflict, "plan_changed", "lo que se aplicaría cambió desde que lo viste: vuelve a mirarlo y confirma de nuevo", "confirm"}
+var errPlanChanged = &apiError{
+	Status:      http.StatusConflict,
+	Code:        "plan_changed",
+	Message:     "lo que se aplicaría cambió desde que lo viste: vuelve a mirarlo y confirma de nuevo",
+	Field:       "confirm",
+	MessageCode: "api.plan_changed",
+}
 
 // seal resume un plan en un sello corto: cambia si cambia cualquiera de sus líneas.
 func seal(lines ...string) string {

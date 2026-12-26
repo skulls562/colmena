@@ -31,9 +31,11 @@ type clientMessage struct {
 }
 
 type errorMessage struct {
-	Type    string `json:"type"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Type          string            `json:"type"`
+	Code          string            `json:"code"`
+	Message       string            `json:"message"`
+	MessageCode   string            `json:"message_code,omitempty"`
+	MessageParams map[string]string `json:"message_params,omitempty"`
 }
 
 // consoleSession es un WebSocket de consola abierto.
@@ -157,7 +159,7 @@ func (c *consoleSession) read(ctx context.Context) closing {
 		c.operator.Store(user.Role.AtLeast(store.RoleOperator))
 		if err := c.handle(user, kind, data); err != nil {
 			e := toAPIError(err)
-			if c.write(ctx, errorMessage{"error", e.Code, e.Message}) != nil {
+			if c.write(ctx, errorMessage{Type: "error", Code: e.Code, Message: e.Message, MessageCode: e.MessageCode, MessageParams: e.MessageParams}) != nil {
 				return closing{websocket.StatusGoingAway, ""}
 			}
 		}
@@ -167,14 +169,14 @@ func (c *consoleSession) read(ctx context.Context) closing {
 // handle procesa un mensaje. El rol se mira en cada uno: puede cambiar con la consola abierta.
 func (c *consoleSession) handle(user store.User, kind websocket.MessageType, data []byte) error {
 	if !c.allow(time.Now()) {
-		return &apiError{http.StatusTooManyRequests, "too_many_requests", "demasiados comandos seguidos", ""}
+		return &apiError{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: "demasiados comandos seguidos", MessageCode: "api.console_rate_limit"}
 	}
 	var m clientMessage
 	if kind != websocket.MessageText || json.Unmarshal(data, &m) != nil || m.Type != "command" {
-		return badRequest("", "mensaje no válido")
+		return badRequestCoded("", "mensaje no válido", "api.console_invalid_message")
 	}
 	if !user.Role.AtLeast(store.RoleOperator) {
-		return &apiError{http.StatusForbidden, "forbidden", "tu rol no puede enviar comandos", ""}
+		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu rol no puede enviar comandos", MessageCode: "api.console_forbidden"}
 	}
 	err := c.s.Manager.Command(c.inst.ID(), m.Text)
 	c.s.record(c.r, user.Username, "instance.command", c.inst.ID(), c.inst.Redact(console.Clean(m.Text)), err)

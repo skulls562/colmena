@@ -61,7 +61,13 @@ func (s *Server) limitSources(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	secs := int(wait/time.Second) + 1
-	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	return &apiError{http.StatusTooManyRequests, "too_many_requests",
-		"has hecho demasiadas consultas a las tiendas de plugins y mods; espera " + strconv.Itoa(secs) + " s y vuelve a probar", ""}
+	sSecs := strconv.Itoa(secs)
+	w.Header().Set("Retry-After", sSecs)
+	return &apiError{
+		Status:        http.StatusTooManyRequests,
+		Code:          "too_many_requests",
+		Message:       "has hecho demasiadas consultas a las tiendas de plugins y mods; espera " + sSecs + " s y vuelve a probar",
+		MessageCode:   "api.sources_rate_limit",
+		MessageParams: map[string]string{"seconds": sSecs},
+	}
 }

@@ -38,6 +38,7 @@ import {
 	translateWorldProblemEn
 } from './en.system';
 import { ACCESS_WARNINGS_EN, buildInviteStepsEn, buildInviteTextEn, INVITE_WARNINGS_EN, type InviteCardInput } from './en.invite';
+import { CODED_API_ERRORS_EN, translateApiErrorEn } from './en.errors';
 
 export type { PropCatalogField, PropCatalogText } from './en.catalog';
 export type { RecipeCatalogField, RecipeCatalogText } from './en.recipes';
@@ -484,7 +485,37 @@ export function tSavedError(
 	if (input && typeof input !== 'string' && input.error_code && CODED_ERRORS_EN[input.error_code]) {
 		return resolveCoded(CODED_ERRORS_EN[input.error_code], input.error_params, error);
 	}
-	return translateSavedErrorEn(error);
+	const saved = translateSavedErrorEn(error);
+	return saved !== error ? saved : translateApiErrorEn(error);
+}
+
+/* ---------- Errores de la API ---------- */
+
+export interface ApiErrorInput {
+	code?: string;
+	message: string;
+	field?: string;
+	message_code?: string;
+	message_params?: Record<string, string>;
+	risks?: { id: string; title: string; detail: string; params?: Record<string, string> }[];
+}
+
+/**
+ * Traduce un mensaje de error de la API (`error.message`) al inglés usando `message_code` + `message_params`
+ * si llegaron, o el texto español como respaldo. En español o si no hay traducción, devuelve el texto tal cual.
+ */
+export function tApiError(input: string | ApiErrorInput): string {
+	const message = typeof input === 'string' ? input : input.message;
+	if (!message || locale !== 'en') return message;
+	if (typeof input !== 'string') {
+		if (input.message_code === 'updates.risks_not_accepted' && input.risks?.length) {
+			return `Before continuing you must accept: ${input.risks.map((r) => tUpdateRisk(r).title).join('; ')}`;
+		}
+		if (input.message_code && CODED_API_ERRORS_EN[input.message_code]) {
+			return resolveCoded(CODED_API_ERRORS_EN[input.message_code], input.message_params, message);
+		}
+	}
+	return translateApiErrorEn(message);
 }
 
 export function tInstanceError(inst: {

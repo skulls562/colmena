@@ -86,8 +86,15 @@ func (s *Server) testPush(w http.ResponseWriter, r *http.Request) error {
 	}
 	if ok, wait := s.pushTests.allow(currentUser(r).ID); !ok {
 		secs := int(wait/time.Second) + 1
-		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		return &apiError{http.StatusTooManyRequests, "too_many_requests", "has pedido demasiados avisos de prueba; espera " + strconv.Itoa(secs) + " s y vuelve a probar", ""}
+		sSecs := strconv.Itoa(secs)
+		w.Header().Set("Retry-After", sSecs)
+		return &apiError{
+			Status:        http.StatusTooManyRequests,
+			Code:          "too_many_requests",
+			Message:       "has pedido demasiados avisos de prueba; espera " + sSecs + " s y vuelve a probar",
+			MessageCode:   "api.push_rate_limit",
+			MessageParams: map[string]string{"seconds": sSecs},
+		}
 	}
 	if err := s.Push.Test(r.Context(), currentUser(r).ID, in.Endpoint); err != nil {
 		return err

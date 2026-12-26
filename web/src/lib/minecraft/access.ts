@@ -1,3 +1,4 @@
+import { tApiError } from '../i18n';
 import type { AccessEvent, AccessRequest, McAccess, McAccessMode, McOverview, McPublished, McTunnel, McTunnelPhase } from './types';
 
 /* Lógica de «Red y túnel» sin pantalla: normaliza lo que manda el servidor, limpia lo que puede escribir un desconocido y decide los avisos. */
@@ -22,7 +23,7 @@ export function normalizePublished(v: unknown): McPublished {
 		address: typeof o.address === 'string' && o.address ? o.address : null,
 		open: o.open === true,
 		phase: (PHASES as readonly unknown[]).includes(o.phase) ? (o.phase as McTunnelPhase) : 'off',
-		error: asStr(o.error)
+		error: tApiError(asStr(o.error))
 	};
 }
 
@@ -61,7 +62,7 @@ export function normalizeTunnel(v: unknown): McTunnel {
 		players: asNum(o.players),
 		bytes_in: asNum(o.bytes_in),
 		bytes_out: asNum(o.bytes_out),
-		error: asStr(o.error)
+		error: tApiError(asStr(o.error))
 	};
 }
 

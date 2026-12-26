@@ -5,6 +5,7 @@ package fault
 import (
 	"errors"
 	"fmt"
+	"maps"
 )
 
 // Kind clasifica un error para que la API elija el código HTTP.
@@ -22,48 +23,63 @@ const (
 	KindUnavailable
 )
 
-// Error es un error que se puede mostrar al usuario.
+// Error es un error que se puede mostrar al usuario. Code y Params son opcionales para traducirlo
+// en la interfaz; Message queda siempre en español como respaldo.
 type Error struct {
 	Kind    Kind
 	Field   string
 	Message string
+	Code    string
+	Params  map[string]string
 }
 
 func (e *Error) Error() string { return e.Message }
 
+// WithCode añade una clave de traducción y parámetros opcionales a un error de esta capa.
+func WithCode(err error, code string, params map[string]string) error {
+	e, ok := As(err)
+	if !ok {
+		return err
+	}
+	cp := *e
+	cp.Code = code
+	cp.Params = maps.Clone(params)
+	return &cp
+}
+
 // Invalid es un dato incorrecto de un campo.
 func Invalid(field, format string, args ...any) error {
-	return &Error{KindInvalid, field, fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindInvalid, Field: field, Message: fmt.Sprintf(format, args...)}
 }
 
 // NotFound es algo que no existe.
 func NotFound(format string, args ...any) error {
-	return &Error{KindNotFound, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindNotFound, Message: fmt.Sprintf(format, args...)}
 }
 
 // Conflict es una orden incompatible con la situación actual.
 func Conflict(format string, args ...any) error {
-	return &Error{KindConflict, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindConflict, Message: fmt.Sprintf(format, args...)}
 }
 
 // Forbidden es algo que el rol no permite.
 func Forbidden(format string, args ...any) error {
-	return &Error{KindForbidden, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindForbidden, Message: fmt.Sprintf(format, args...)}
 }
 
 // TooLarge es un contenido que supera un límite.
 func TooLarge(format string, args ...any) error {
-	return &Error{KindTooLarge, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindTooLarge, Message: fmt.Sprintf(format, args...)}
 }
 
 // NoSpace indica que no cabe en el disco.
 func NoSpace(format string, args ...any) error {
-	return &Error{KindNoSpace, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindNoSpace, Message: fmt.Sprintf(format, args...)}
 }
 
 // Unavailable indica que falla un servicio de Internet del que se depende.
 func Unavailable(format string, args ...any) error {
-	return &Error{KindUnavailable, "", fmt.Sprintf(format, args...)}
+	return &Error{Kind: KindUnavailable, Message: fmt.Sprintf(format, args...)}
 }
 
 // As extrae un Error.

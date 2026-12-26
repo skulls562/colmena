@@ -1,6 +1,6 @@
 import { ApiError } from '../errors';
 import { localizeActions, localizePhrase } from './actionsText.en';
-import { t } from '../i18n';
+import { t, tApiError } from '../i18n';
 import { fromApiInstance } from '../model';
 import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
 import { normalizeDraft } from './planner';
@@ -202,10 +202,17 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcDatapackRemove: (id, world, pack) => request<void>('DELETE', `${inst(id)}/worlds/${enc(world)}/datapacks/${enc(pack)}`),
 		mcRestartGet: async (id) => {
 			const r = await request<{ operation?: McRestartOp | null }>('GET', `${inst(id)}/restart`);
-			return { operation: r?.operation ?? null };
+			const op = r?.operation ?? null;
+			return { operation: op && op.error ? { ...op, error: tApiError(op.error) } : op };
 		},
-		mcRestartStart: (id, opts) => request<{ operation: McRestartOp }>('POST', `${inst(id)}/restart`, opts),
-		mcRestartCancel: (id) => request<{ operation: McRestartOp }>('DELETE', `${inst(id)}/restart`),
+		mcRestartStart: async (id, opts) => {
+			const r = await request<{ operation: McRestartOp }>('POST', `${inst(id)}/restart`, opts);
+			return { operation: r.operation.error ? { ...r.operation, error: tApiError(r.operation.error) } : r.operation };
+		},
+		mcRestartCancel: async (id) => {
+			const r = await request<{ operation: McRestartOp }>('DELETE', `${inst(id)}/restart`);
+			return { operation: r.operation.error ? { ...r.operation, error: tApiError(r.operation.error) } : r.operation };
+		},
 		mcInviteGet: (id) => request<McInviteCard>('GET', `${inst(id)}/invite`),
 		mcInviteCreate: (id, b) => request<McInviteCard>('POST', `${inst(id)}/invite`, b),
 		mcUpdates: async (id) => {

@@ -30,7 +30,11 @@ var loaderPattern = regexp.MustCompile(`^[a-z]{2,20}$`)
 func contentError(err error) error {
 	var p *content.Problem
 	if errors.As(err, &p) {
-		return &apiError{http.StatusConflict, p.Code, fault.Text(p), ""}
+		ae := &apiError{Status: http.StatusConflict, Code: p.Code, Message: fault.Text(p)}
+		if fe, ok := fault.As(p); ok {
+			ae.MessageCode, ae.MessageParams = fe.Code, fe.Params
+		}
+		return ae
 	}
 	return err
 }
@@ -393,7 +397,7 @@ func (s *Server) eachPart(w http.ResponseWriter, r *http.Request, limit int64, d
 	form, err := r.MultipartReader()
 	if err != nil {
 		discardRemaining(w, r.Body)
-		return &apiError{http.StatusUnsupportedMediaType, "unsupported_media_type", "envía los archivos como multipart/form-data", ""}
+		return &apiError{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type", Message: "envía los archivos como multipart/form-data", MessageCode: "api.multipart_required"}
 	}
 	for n := 0; ; n++ {
 		part, err := form.NextPart()
