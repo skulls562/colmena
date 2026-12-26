@@ -267,6 +267,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if f := firewall.New(c.dir); f != nil {
 		wall = f
 	}
+	updates := &update.Checker{Updater: update.New(cfg.Version)}
 	handler, err := api.New(api.Options{
 		Firewall: wall, ShowTestTemplate: os.Getenv("COLMENA_DEV") == "1",
 		Doctor: watcher, Tracker: tracker,
@@ -274,7 +275,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
 		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
-		Updates:  &update.Checker{Updater: update.New(cfg.Version)},
+		Updates:  updates,
 		Textures: games.textures,
 		Items:    games.items, Folders: newFolders(), DataDir: c.dir, Playit: games.playit,
 		OnSetup: func() {
@@ -342,6 +343,7 @@ func Run(ctx context.Context, cfg Config) error {
 	games.gate.Shutdown(down)
 	notices.Shutdown()
 	stopLive()
+	updates.Shutdown()
 	drain, cancelDrain := context.WithTimeout(context.Background(), httpDrain)
 	defer cancelDrain()
 	if serr := server.Shutdown(drain); serr != nil && !errors.Is(serr, context.DeadlineExceeded) {

@@ -3,6 +3,7 @@
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { authorLinks, pixelPath } from '#lib/links.ts';
+	import { classifyFailure } from '#lib/reauth.ts';
 	import { can, errorMessage } from '#lib/stores.svelte.ts';
 	import type { AdminProof, Updates } from '#lib/types.ts';
 	import ProofAsk from './ProofAsk.svelte';
@@ -41,6 +42,9 @@
 		try {
 			info = await api.applyUpdate(admin);
 			checked = false;
+		} catch (e) {
+			if (!classifyFailure(e)) error = errorMessage(e);
+			throw e;
 		} finally {
 			busy = '';
 		}
