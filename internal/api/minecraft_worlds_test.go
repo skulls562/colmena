@@ -126,10 +126,14 @@ func TestWorldReset(t *testing.T) {
 	// Encendido no se toca nada, ni aunque el encendido llegue a la vez.
 	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
 	adm.state(id, instance.StateRunning)
-	for _, r := range []reply{adm.do("POST", base+"/reset", `{"name":"world"}`), adm.upload(base+"/upload?replace=true", map[string]string{"m.zip": "x"}), adm.do("GET", base+"/world/download", "")} {
+	for _, r := range []reply{adm.do("POST", base+"/reset", `{"name":"world"}`), adm.upload(base+"/upload?replace=true", map[string]string{"m.zip": "x"})} {
 		if r.status != 409 || !strings.Contains(r.body, "apaga el servidor") {
 			t.Errorf("%d %s", r.status, r.body)
 		}
+	}
+	// Bajar el mundo sí se puede: el juego deja de guardar mientras se lee.
+	if r := adm.do("GET", base+"/world/download", ""); r.status != 200 || !strings.HasPrefix(r.body, "PK") {
+		t.Errorf("descarga en marcha: %d", r.status)
 	}
 	if !exists(dir, "world/region/a") {
 		t.Error("se borró con el servidor encendido")

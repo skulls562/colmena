@@ -18,6 +18,7 @@ import (
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/mc/assistant"
 	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/items"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/preflight"
@@ -86,6 +87,8 @@ type Options struct {
 	Textures *textures.Service
 	// DataDir es la carpeta de datos, para medir su disco.
 	DataDir string
+	// Items son las listas de objetos de Minecraft. Puede ser nil.
+	Items *items.Service
 	// Playit enlaza instancias con Playit.gg. Puede ser nil.
 	Playit *playit.Manager
 	// Folders enseña y abre carpetas de este equipo; nil si no se pueden elegir.
@@ -180,6 +183,9 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/playit", admin, (*Server).getPlayit},
 	{"POST", "/api/instances/{id}/playit", admin, (*Server).connectPlayit},
 	{"DELETE", "/api/instances/{id}/playit", admin, (*Server).disconnectPlayit},
+	{"GET", "/api/instances/{id}/cover", viewer, (*Server).getCover},
+	{"PUT", "/api/instances/{id}/cover", admin, (*Server).putCover},
+	{"DELETE", "/api/instances/{id}/cover", admin, (*Server).deleteCover},
 	{"GET", "/api/instances/{id}/console", viewer, (*Server).console},
 	{"GET", "/api/instances/{id}/files", viewer, (*Server).listFiles},
 	{"DELETE", "/api/instances/{id}/files", editor, (*Server).deleteFile},
@@ -223,6 +229,10 @@ var routes = []route{
 	{"PUT", "/api/instances/{id}/minecraft/properties", operator, (*Server).putProperties},
 	{"POST", "/api/instances/{id}/minecraft/preflight", viewer, (*Server).minecraftPreflight},
 	{"GET", "/api/instances/{id}/minecraft/map", viewer, (*Server).minecraftMap},
+	{"GET", "/api/instances/{id}/minecraft/items", viewer, (*Server).minecraftItems},
+	{"GET", "/api/instances/{id}/minecraft/icon", viewer, (*Server).getIcon},
+	{"PUT", "/api/instances/{id}/minecraft/icon", operator, (*Server).putIcon},
+	{"DELETE", "/api/instances/{id}/minecraft/icon", operator, (*Server).deleteIcon},
 	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, (*Server).listWorlds},
 	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, (*Server).resetWorld},
 	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, (*Server).uploadWorld},

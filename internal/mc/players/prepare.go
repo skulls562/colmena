@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/mc/versions"
 )
 
 // ErrMismatch indica que el comando confirmado no es el que el catálogo construye. La API lo
@@ -21,6 +22,8 @@ type Env struct {
 	Phase string
 	// OfflineMode es true si el servidor no comprueba las cuentas (online-mode=false).
 	OfflineMode bool
+	// Version es la del juego, si se sabe: algunas órdenes cambiaron de nombre.
+	Version string
 }
 
 // Prepared es una acción validada, con el texto exacto de lo que se haría.
@@ -34,6 +37,9 @@ type Prepared struct {
 	Danger  bool
 	Warning string
 }
+
+// itemID no admite espacios, llaves ni saltos: nada que añada argumentos a la orden.
+var itemID = regexp.MustCompile(`^([a-z0-9_.-]+:)?[a-z0-9_./-]+$`)
 
 var intPattern = regexp.MustCompile(`^[0-9]{1,6}$`)
 
@@ -62,7 +68,12 @@ func Prepare(id string, params map[string]string, env Env) (Prepared, error) {
 	if a.ID == "tp" && values["player"] == values["target"] {
 		return Prepared{}, fault.Invalid("params.target", "elige dos jugadores distintos")
 	}
-	p := Prepared{Action: a, Values: values, Command: build(a.Template, values)}
+	template := a.Template
+	// Desde 1.21.11 las reglas del mundo se escriben con guiones bajos.
+	if a.ID == "keep_inventory" && env.Version != "" && versions.Compare(env.Version, "1.21.11") >= 0 {
+		template = "gamerule keep_inventory {state}"
+	}
+	p := Prepared{Action: a, Values: values, Command: build(template, values)}
 	p.Danger = a.Danger != nil && a.Danger(values)
 	p.Warning = warning(a, values, env)
 	return p, nil
@@ -84,6 +95,10 @@ func cleanValue(p Param, raw string) (string, error) {
 	case TypeEnum:
 		if !slices.Contains(p.Options, raw) {
 			return "", fault.Invalid(field, "%s: elige una opción de la lista", p.Label)
+		}
+	case TypeItem:
+		if len(raw) > 100 || !itemID.MatchString(raw) {
+			return "", fault.Invalid(field, "%s: escribe un id como minecraft:stone", p.Label)
 		}
 	case TypeInt:
 		n, err := strconv.Atoi(raw)

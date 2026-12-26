@@ -1325,10 +1325,17 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 |---|---|---|
 | `GET /api/instances/{id}/minecraft/map` | viewer | → PNG de 512×288: mapa cenital del mundo en torno al punto de aparición. `404` si aún no hay; la petición lo manda dibujar en segundo plano. Se rehace con el servidor apagado o tras una copia |
 | `GET /api/instances/{id}/minecraft/worlds` | viewer | → **Worlds** |
+| `GET /api/instances/{id}/minecraft/items` | viewer | → `{"state": "loading"\|"ready"\|"unavailable", "version", "items": [{"id","es","en"}]}`. Los nombres salen de los archivos de idioma de Mojang de esa versión (desde 1.13), que se bajan la primera vez |
+| `GET /api/instances/{id}/minecraft/icon` | viewer | → `server-icon.png`; `404` si no hay |
+| `PUT /api/instances/{id}/minecraft/icon` | operator | Cuerpo: la imagen (PNG, JPG o GIF, hasta 5 MB y 4096 px de lado) → `204`. Se guarda como PNG de 64×64 |
+| `DELETE /api/instances/{id}/minecraft/icon` | operator | → `204` |
+| `GET /api/instances/{id}/cover` | viewer | → portada propia (PNG de 640×360); `404` si usa la del mapa |
+| `PUT /api/instances/{id}/cover` | admin | Cuerpo: la imagen (mismos límites que el icono) → `204` |
+| `DELETE /api/instances/{id}/cover` | admin | → `204`: vuelve a la del mapa |
 | `POST /api/instances/{id}/minecraft/worlds/reset` | admin | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
 | `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
 | `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
-| `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | → un zip con el mundo entero, que se puede volver a subir |
+| `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | → un zip con el mundo entero, que se puede volver a subir. Con el servidor encendido, el juego deja de guardar mientras se lee |
 | `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator con permiso | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
 | `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator con permiso | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
 | `GET /api/instances/{id}/minecraft/restart` | viewer | → `{"operation": Operation\|null}`: la que está en marcha o la última |

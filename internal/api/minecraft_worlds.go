@@ -370,8 +370,10 @@ func (s *Server) downloadWorld(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if now.Online {
-		return fault.Conflict("apaga el servidor para bajar el mundo entero, o descarga una copia de seguridad")
+	// Encendido, el juego deja de guardar mientras se lee; a medio arrancar o apagar no se puede.
+	hot := now.Online
+	if hot && (s.Backups == nil || inst.View().State != instance.StateRunning) {
+		return fault.Conflict("espera a que el servidor termine de arrancar o de apagarse")
 	}
 	return s.use(r, true, func(_ *instance.Instance, f *files.Folder) error {
 		world, err := s.worlds.Find(r.Context(), f.Root(), now.Version, r.PathValue("world"))
@@ -386,12 +388,27 @@ func (s *Server) downloadWorld(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		out := &steadyWriter{ResponseWriter: w, rc: http.NewResponseController(w)}
-		err = world.WriteZip(r.Context(), f.Root(), out, func() error {
-			if inst.Online() {
-				return fault.Conflict("el servidor se encendió a mitad de la descarga")
+		write := func() error {
+			return world.WriteZip(r.Context(), f.Root(), out, func() error {
+				if !hot && inst.Online() {
+					return fault.Conflict("el servidor se encendió a mitad de la descarga")
+				}
+				return nil
+			})
+		}
+		if hot {
+			tpl, ok := s.Catalog.Get(inst.View().Template.ID)
+			if !ok {
+				return fault.Conflict("falta la plantilla de este servidor")
 			}
-			return nil
-		})
+			err = s.Backups.Frozen(r.Context(), inst, tpl.Backup, write)
+			if err != nil && out.last.IsZero() {
+				w.Header().Del("Content-Disposition")
+				return err // no se llegó a enviar nada
+			}
+		} else {
+			err = write()
+		}
 		s.audited(r, "world.download", inst.ID(), world.Name, err)
 		if err != nil {
 			s.Log.Warn("descarga de un mundo cortada", "instance", inst.ID(), "error", err)

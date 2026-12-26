@@ -30,6 +30,8 @@ const (
 	TypeEnum   = "enum"
 	TypeText   = "text"
 	TypeInt    = "int"
+	// TypeItem es el id de un objeto, del juego o de un mod.
+	TypeItem = "item"
 )
 
 // Param es un dato que pide una acción. Solo hay cuatro tipos y ninguno es «texto libre» salvo
@@ -100,12 +102,10 @@ func number(key, label string, min, max int) Param {
 // que lee otra gente.
 var reasons = choice("reason", "Motivo", "Trampas", "Destrozos", "Mal comportamiento", "Spam").optional()
 
-// items es la lista corta de objetos que se pueden dar.
-var items = choice("item", "Objeto", "minecraft:bread", "minecraft:cooked_beef", "minecraft:torch", "minecraft:oak_log",
-	"minecraft:cobblestone", "minecraft:iron_ingot", "minecraft:iron_pickaxe", "minecraft:shield", "minecraft:white_bed").
-	labeled("minecraft:bread", "Pan", "minecraft:cooked_beef", "Filete", "minecraft:torch", "Antorchas",
-		"minecraft:oak_log", "Troncos de roble", "minecraft:cobblestone", "Piedra", "minecraft:iron_ingot", "Lingotes de hierro",
-		"minecraft:iron_pickaxe", "Pico de hierro", "minecraft:shield", "Escudo", "minecraft:white_bed", "Cama")
+// onOff es el valor de una regla del mundo.
+func onOff(key, label string) Param {
+	return choice(key, label, "true", "false").labeled("true", "Sí", "false", "No")
+}
 
 var catalog = []Action{
 	{ID: "op", Group: "players", Title: "Hacer operador", Kind: KindCommand, Template: "op {player}", When: running,
@@ -133,8 +133,8 @@ var catalog = []Action{
 		Description: "Teletransporta a un jugador hasta donde está otro.",
 		Params:      []Param{player("player", "Llevar a", "online"), player("target", "Hasta", "online")}},
 	{ID: "give", Group: "players", Title: "Dar objetos", Kind: KindCommand, Template: "give {player} {item} {count}", When: running,
-		Description: "Da a un jugador conectado objetos de una lista corta.",
-		Params:      []Param{player("player", "Jugador", "online"), items, number("count", "Cantidad", 1, 64)}},
+		Description: "Da a un jugador conectado cualquier objeto del juego (o de un mod, con su id).",
+		Params:      []Param{player("player", "Jugador", "online"), {Key: "item", Label: "Objeto", Type: TypeItem}, number("count", "Cantidad", 1, 64)}},
 
 	{ID: "time", Group: "world", Title: "Cambiar la hora", Kind: KindCommand, Template: "time set {when}", When: running,
 		Description: "Pone la hora del día para todo el mundo.",
@@ -147,6 +147,11 @@ var catalog = []Action{
 		Description: "Cambia la dificultad hasta que se reinicie el servidor.",
 		Params: []Param{choice("level", "Nivel", "peaceful", "easy", "normal", "hard").
 			labeled("peaceful", "Pacífico", "easy", "Fácil", "normal", "Normal", "hard", "Difícil")}},
+
+	{ID: "keep_inventory", Group: "world", Title: "Conservar el inventario al morir", Kind: KindCommand, Template: "gamerule keepInventory {state}", When: running,
+		Description: "Regla del mundo: con «Sí», quien muere no pierde sus cosas.", Params: []Param{onOff("state", "Conservar")}},
+	{ID: "pvp", Group: "world", Title: "Daño entre jugadores (PvP)", Kind: KindCommand, Template: "gamerule pvp {state}", When: running,
+		Description: "Regla del mundo desde Minecraft 1.21.9; antes es un ajuste que pide reiniciar.", Params: []Param{onOff("state", "Permitir")}},
 
 	{ID: "save", Group: "server", Title: "Guardar el mundo", Kind: KindCommand, Template: "save-all", When: running,
 		Description: "Guarda en disco todo lo que ha pasado en el mundo."},

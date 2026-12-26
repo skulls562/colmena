@@ -47,6 +47,8 @@ func TestTemplateCommandsAgreeWithTheCatalog(t *testing.T) {
 				sample = p.Options[0]
 			case p.Type == template.TypeInt:
 				sample = "5"
+			case p.Key == "item":
+				sample = "minecraft:bread"
 			case p.Key == "reason":
 				sample = "Trampas"
 			case p.Key == "text":

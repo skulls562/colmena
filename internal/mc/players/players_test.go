@@ -134,7 +134,7 @@ func TestPrepareRejectsInjection(t *testing.T) {
 		{"gamemode", map[string]string{"player": "Amigo", "mode": "god"}},
 		{"time", map[string]string{"when": "13000"}},
 		{"weather", map[string]string{"kind": "rain; stop"}},
-		{"give", map[string]string{"player": "Amigo", "item": "minecraft:command_block", "count": "1"}},
+		{"give", map[string]string{"player": "Amigo", "item": "minecraft:bread{a:1}", "count": "1"}},
 		{"give", map[string]string{"player": "Amigo", "item": "minecraft:bread", "count": "65"}},
 		{"give", map[string]string{"player": "Amigo", "item": "minecraft:bread", "count": "0"}},
 		{"give", map[string]string{"player": "Amigo", "item": "minecraft:bread", "count": "+5"}},

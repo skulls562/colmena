@@ -386,6 +386,7 @@ var operatorWrites = []string{
 	"POST /api/instances/{id}/backups", "PATCH /api/instances/{id}/backups/{backup}", "POST /api/instances/{id}/backups/{backup}/verify",
 	"POST /api/instances/{id}/schedules/{schedule}/run", // solo adelanta lo que programó un administrador
 	"PUT /api/instances/{id}/minecraft/properties", "PUT /api/instances/{id}/minecraft/worlds/seed",
+	"PUT /api/instances/{id}/minecraft/icon", "DELETE /api/instances/{id}/minecraft/icon", // una imagen que se vuelve a codificar
 	"POST /api/instances/{id}/minecraft/restart", "DELETE /api/instances/{id}/minecraft/restart", // con «update», solo un administrador
 	"POST /api/instances/{id}/minecraft/invite", "POST /api/instances/{id}/minecraft/performance/profile",
 	"POST /api/instances/{id}/minecraft/actions/run", "PUT /api/instances/{id}/minecraft/actions/preferences",

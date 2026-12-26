@@ -40,6 +40,7 @@ type mojangVersion struct {
 			URL  string `json:"url"`
 		} `json:"server"`
 	} `json:"downloads"`
+	AssetIndex  *download `json:"assetIndex"`
 	JavaVersion struct {
 		MajorVersion int `json:"majorVersion"`
 	} `json:"javaVersion"`
@@ -123,6 +124,23 @@ func (s *Service) Client(ctx context.Context) (File, string, error) {
 		return File{}, "", feed.ErrMissing
 	}
 	return f, m.Versions[i].ID, nil
+}
+
+// LangFiles son el client.jar oficial de una versión y el índice de sus demás archivos (los idiomas).
+func (s *Service) LangFiles(ctx context.Context, mc string) (client, index File, err error) {
+	v, err := s.version(ctx, mc)
+	if err != nil {
+		return File{}, File{}, err
+	}
+	if v.Downloads.Client == nil || v.AssetIndex == nil {
+		return File{}, File{}, feed.ErrMissing
+	}
+	file := func(d *download) File { return File{URL: d.URL, Algorithm: SHA1, Sum: d.SHA1, Size: d.Size} }
+	client, index = file(v.Downloads.Client), file(v.AssetIndex)
+	if !trusted(client) || !trusted(index) {
+		return File{}, File{}, feed.ErrMissing
+	}
+	return client, index, nil
 }
 
 func (s *Service) resolveVanilla(ctx context.Context, mc string) (Release, error) {

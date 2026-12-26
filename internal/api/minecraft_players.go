@@ -232,6 +232,9 @@ type previewView struct {
 // env describe la situación de la instancia para preparar una acción.
 func (s *Server) actionEnv(r *http.Request, inst *instance.Instance) (players.Env, error) {
 	env := players.Env{Phase: phase(inst)}
+	if _, now, err := s.minecraft(r); err == nil {
+		env.Version = now.Version
+	}
 	err := s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
 		env.OfflineMode = players.ReadLists(folder.Root()).OfflineMode
 		return nil

@@ -130,7 +130,7 @@ func TestMinecraftActionsCatalogAndPreferences(t *testing.T) {
 	if !byID["start"].Available || byID["stop"].Available || byID["whitelist_toggle"].Danger || !byID["set_ram"].Available || !byID["set_ram"].Admin {
 		t.Errorf("disponibilidad con la instancia apagada: start=%+v stop=%+v", byID["start"], byID["stop"])
 	}
-	if len(byID["give"].Params) != 3 || byID["give"].Params[1].Labels["minecraft:bread"] != "Pan" {
+	if len(byID["give"].Params) != 3 || byID["give"].Params[1].Type != "item" {
 		t.Errorf("%+v", byID["give"].Params)
 	}
 	if r := adm.want(200, "GET", base+"/minecraft/actions", ""); strings.Contains(r.body, `"params":null`) || strings.Contains(r.body, "null,") && strings.Contains(r.body, `"order":null`) {
@@ -174,15 +174,15 @@ func TestMinecraftPreviewAndRunAreStrict(t *testing.T) {
 		t.Errorf("%+v", pv)
 	}
 	for body, field := range map[string]string{
-		`{"action":"op","params":{"player":"@a"}}`:                       "params.player",
-		`{"action":"op","params":{"player":"Amigo; stop"}}`:              "params.player",
-		`{"action":"op","params":{"player":"Amigo\nstop"}}`:              "params.player",
-		`{"action":"op","params":{}}`:                                    "params.player",
-		`{"action":"op","params":{"player":"Amigo","x":"y"}}`:            "params.x",
-		`{"action":"nada","params":{}}`:                                  "action",
-		`{"action":"say","params":{"message":"a\nb"}}`:                   "params.message",
-		`{"action":"give","params":{"player":"A","item":"x","count":1}}`: "params.item",
-		`{"action":"set_ram","params":{"mb":"100"}}`:                     "params.mb",
+		`{"action":"op","params":{"player":"@a"}}`:                         "params.player",
+		`{"action":"op","params":{"player":"Amigo; stop"}}`:                "params.player",
+		`{"action":"op","params":{"player":"Amigo\nstop"}}`:                "params.player",
+		`{"action":"op","params":{}}`:                                      "params.player",
+		`{"action":"op","params":{"player":"Amigo","x":"y"}}`:              "params.x",
+		`{"action":"nada","params":{}}`:                                    "action",
+		`{"action":"say","params":{"message":"a\nb"}}`:                     "params.message",
+		`{"action":"give","params":{"player":"A","item":"a b","count":1}}`: "params.item",
+		`{"action":"set_ram","params":{"mb":"100"}}`:                       "params.mb",
 	} {
 		if r := adm.want(400, "POST", base+"/minecraft/actions/preview", body); !strings.Contains(r.body, `"field":"`+field+`"`) {
 			t.Errorf("%s: %s", body, r.body)

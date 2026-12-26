@@ -235,6 +235,21 @@ func (c *counter) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// Frozen ejecuta do mientras el juego no guarda, para leer un mundo encendido sin que cambie a mitad.
+// Si el juego no confirma que guardó, no se ejecuta nada.
+func (s *Service) Frozen(ctx context.Context, inst *instance.Instance, b template.Backup, do func() error) error {
+	if len(b.Before) == 0 {
+		return fault.Conflict("este servidor no sabe pausar el guardado: apágalo para descargar el mundo")
+	}
+	defer s.afterHooks(inst, b)
+	for _, h := range b.Before {
+		if err := s.hook(ctx, inst, h); err != nil {
+			return fault.Conflict("el juego no confirmó que guardó; inténtalo otra vez o apágalo")
+		}
+	}
+	return do()
+}
+
 // beforeHooks pide al juego que guarde. Si no contesta, la copia sigue con un aviso: mejor
 // una copia dudosa y señalada que ninguna.
 func (s *Service) beforeHooks(ctx context.Context, inst *instance.Instance, b template.Backup, c *copier) error {

@@ -216,17 +216,22 @@ commands:
     params:
       - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
       - {key: target, label: Destino, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
-  # La misma lista corta que el catálogo de acciones de la interfaz (internal/mc/players).
+  - key: keep_inventory
+    label: Conservar el inventario al morir
+    command: "gamerule keepInventory {state}"
+    params:
+      - {key: state, label: Conservar, type: enum, options: ["true", "false"], required: true}
+  - key: pvp
+    label: Daño entre jugadores
+    command: "gamerule pvp {state}"
+    params:
+      - {key: state, label: Permitir, type: enum, options: ["true", "false"], required: true}
   - key: give
     label: Dar objetos a un jugador
     command: "give {player} {item} {count}"
     params:
       - {key: player, label: Jugador, type: string, required: true, pattern: '[A-Za-z0-9_.]{1,16}'}
-      - key: item
-        label: Objeto
-        type: enum
-        options: ["minecraft:bread", "minecraft:cooked_beef", "minecraft:torch", "minecraft:oak_log", "minecraft:cobblestone", "minecraft:iron_ingot", "minecraft:iron_pickaxe", "minecraft:shield", "minecraft:white_bed"]
-        required: true
+      - {key: item, label: Objeto, type: string, required: true, max: 100, pattern: '([a-z0-9_.-]+:)?[a-z0-9_./-]+'}
       - {key: count, label: Cantidad, type: int, required: true, min: 1, max: 64}
 
 backup:
