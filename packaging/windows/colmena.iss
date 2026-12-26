@@ -99,6 +99,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:Quit
 [Code]
 const
   DatosSubcarpeta = 'Colmena';
+  B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 var
   PaginaDonde: TInputOptionWizardPage;
@@ -137,8 +138,6 @@ end;
 // Codifica un script en Base64 UTF-16LE para «powershell -EncodedCommand», sin archivos temporales
 // ni scripts escribibles en {app} que pudieran alterarse antes de elevar.
 function PsEncode(const Script: String): String;
-const
-  B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 var
   Total, I, B0, B1, B2: Integer;
   Has1, Has2: Boolean;
