@@ -7,8 +7,9 @@
 		onclose,
 		children,
 		align = 'center',
-		wide = false
-	}: { open: boolean; label: string; onclose?: () => void; children: Snippet; align?: 'center' | 'top'; wide?: boolean } = $props();
+		wide = false,
+		locked = false
+	}: { open: boolean; label: string; onclose?: () => void; children: Snippet; align?: 'center' | 'top'; wide?: boolean; locked?: boolean } = $props();
 
 	let el: HTMLDialogElement;
 
@@ -19,7 +20,7 @@
 	});
 
 	function onBackdrop(e: MouseEvent) {
-		if (e.target === el) open = false;
+		if (!locked && e.target === el) open = false;
 	}
 </script>
 
@@ -29,6 +30,9 @@
 	aria-label={label}
 	class:top={align === 'top'}
 	class:wide
+	oncancel={(e) => {
+		if (locked) e.preventDefault();
+	}}
 	onclose={() => {
 		open = false;
 		onclose?.();

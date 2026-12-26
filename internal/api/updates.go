@@ -82,15 +82,32 @@ func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) error {
 	if s.Updates == nil || !s.Updates.CanApply() {
 		return fault.WithCode(fault.Conflict("esta Colmena no se puede actualizar desde el panel"), "api.update_manual", nil)
 	}
-	// Descargar y probar tarda más que el plazo normal, y cerrar la página no debe cortar el cambio a medias.
+	// Descargar y probar tarda más que el plazo normal; cerrar la página no corta la actualización, pero apagar Colmena sí.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(applyTimeout + time.Minute)) // falla solo si no hay plazos
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), applyTimeout)
+	base := s.Context
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, applyTimeout)
 	defer cancel()
 	version, err := s.Updates.Apply(ctx)
+	if err == nil && version == "" {
+		err = fault.WithCode(fault.Conflict("ya tienes la última versión"), "api.update_none", nil)
+	}
 	s.audited(r, "update.apply", version, "actualizar Colmena desde el panel", err)
 	if err != nil {
-		s.Log.Error("no se pudo actualizar Colmena", "error", err)
-		return fault.WithCode(fault.Conflict("no se pudo actualizar y no se cambió nada; revisa el registro o descarga la versión a mano"), "api.update_failed", nil)
+		switch {
+		case errors.Is(err, update.ErrBusy):
+			return fault.WithCode(fault.Conflict("ya hay una actualización en marcha"), "api.update_busy", nil)
+		case errors.Is(err, update.ErrRestoreFailed):
+			s.Log.Error("no se pudo actualizar Colmena ni volver atrás", "error", err)
+			return fault.WithCode(fault.Conflict("falló la actualización y no se pudo devolver el programa anterior a su sitio; revisa el registro antes de cerrar Colmena"), "api.update_restore_failed", nil)
+		case fault.Is(err, fault.KindConflict):
+			return err
+		default:
+			s.Log.Error("no se pudo actualizar Colmena", "error", err)
+			return fault.WithCode(fault.Conflict("no se pudo actualizar y no se cambió nada; revisa el registro o descarga la versión a mano"), "api.update_failed", nil)
+		}
 	}
 	s.writeJSON(w, http.StatusOK, updatesView{Current: s.Version, Installed: version})
 	return nil

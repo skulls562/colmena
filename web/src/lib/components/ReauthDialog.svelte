@@ -143,7 +143,7 @@
 	}
 </script>
 
-<Dialog bind:open label={title}>
+<Dialog bind:open label={title} locked={busy}>
 	<form class="box" onsubmit={go} novalidate>
 		<h2>{title}</h2>
 		<p class="muted lead">{lead}</p>
@@ -183,7 +183,7 @@
 		{#if top}<p class="err" role="alert">{top}</p>{/if}
 		<p class="sr-only" role="status">{ready}</p>
 		<div class="row">
-			<button type="button" class="btn" onclick={() => (open = false)}>{t('common.cancel')}</button>
+			<button type="button" class="btn" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
 			<button type="submit" class="btn" class:primary={!danger} class:danger class:solid={danger} disabled={busy || wait > 0}>
 				{busy ? t('reauth.busy') : wait > 0 ? `${submitLabel} (${formatWait(wait)})` : submitLabel}
 			</button>

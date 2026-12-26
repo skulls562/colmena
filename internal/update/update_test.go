@@ -2,6 +2,7 @@ package update
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -13,19 +14,26 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"aead.dev/minisign"
 )
 
 const (
 	fakeVersionEnv = "COLMENA_PRUEBA_VERSION" // lo que dice ser la Colmena de mentira
+	fakeRemoveEnv  = "COLMENA_PRUEBA_BORRAR"  // borra este archivo ya instalada y falla (prueba restore)
 	fakeWaitArg    = "esperar"                // se queda abierta hasta que le cierren la entrada
 )
 
 // TestMain convierte al propio programa de pruebas en la Colmena que se descarga.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "version" && os.Args[2] == "--check" {
+		if rm := os.Getenv(fakeRemoveEnv); rm != "" && !strings.Contains(os.Args[0], stagePrefix) {
+			_ = os.Remove(rm)
+			os.Exit(1)
+		}
 		// «vieja,nueva» contesta distinto según el nombre con el que se ejecuta: permite fallar solo ya instalada.
 		staged, installed, two := strings.Cut(os.Getenv(fakeVersionEnv), ",")
 		if two && !strings.Contains(os.Args[0], stagePrefix) {
@@ -428,5 +436,122 @@ func TestCheckerApplies(t *testing.T) {
 	g.list(`[{"tag_name":"v0.2.0"}]`)
 	if v, err := c.Apply(t.Context()); v != "" || err == nil || c.Installed() != "" {
 		t.Errorf("sin firma: %q %v", v, err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCheckerApplySingleLatest(t *testing.T) {
+	g := github{}
+	u, _, exe := installed(t, g, "0.1.0", "0.2.0")
+	var calls atomic.Int32
+	u.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == releasesURL && calls.Add(1) > 1 {
+			return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(strings.NewReader("[]")), Request: r}, nil
+		}
+		return g.RoundTrip(r)
+	})}
+	c := &Checker{Updater: u}
+	got, err := c.Apply(t.Context())
+	if err != nil || got != "0.2.0" || c.Installed() != "0.2.0" {
+		t.Fatalf("Apply = %q, %v (installed=%q)", got, err, c.Installed())
+	}
+	if calls.Load() != 1 {
+		t.Errorf("consultó releases %d veces; quería 1", calls.Load())
+	}
+	if isOld(t, exe) {
+		t.Error("no instaló la versión nueva")
+	}
+}
+
+func TestCheckerApplyConcurrent(t *testing.T) {
+	g := github{}
+	u, _, _ := installed(t, g, "0.1.0", "0.2.0")
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	u.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == releasesURL {
+			once.Do(func() { close(started) })
+			<-release
+		}
+		return g.RoundTrip(r)
+	})}
+	c := &Checker{Updater: u}
+	first := make(chan error, 1)
+	go func() {
+		_, err := c.Apply(t.Context())
+		first <- err
+	}()
+	<-started
+	if v, err := c.Apply(t.Context()); !errors.Is(err, ErrBusy) || v != "" {
+		t.Errorf("segundo Apply = %q, %v; quería ErrBusy", v, err)
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatalf("primer Apply falló: %v", err)
+	}
+}
+
+func TestCrossProcessLock(t *testing.T) {
+	g := github{}
+	u, _, exe := installed(t, g, "0.1.0", "0.2.0")
+	unlock, err := lockUpdate(updateLockPath(exe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = u.Run(t.Context())
+	unlock()
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("con candado activo: %v; quería ErrBusy", err)
+	}
+	untouched(t, exe)
+}
+
+func TestCheckerShutdownWaits(t *testing.T) {
+	g := github{}
+	u, _, _ := installed(t, g, "0.1.0", "0.2.0")
+	started, release := make(chan struct{}), make(chan struct{})
+	u.http = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == releasesURL {
+			close(started)
+			<-release
+		}
+		return g.RoundTrip(r)
+	})}
+	c := &Checker{Updater: u}
+	applyDone := make(chan error, 1)
+	go func() {
+		_, err := c.Apply(t.Context())
+		applyDone <- err
+	}()
+	<-started
+	shutDone := make(chan struct{})
+	go func() {
+		c.Shutdown()
+		close(shutDone)
+	}()
+	select {
+	case <-shutDone:
+		t.Fatal("Shutdown volvió antes de terminar Apply")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	if err := <-applyDone; err != nil {
+		t.Fatalf("Apply falló: %v", err)
+	}
+	<-shutDone
+	if v, err := c.Apply(t.Context()); !errors.Is(err, context.Canceled) || v != "" {
+		t.Errorf("Apply tras Shutdown = %q, %v; quería context.Canceled", v, err)
+	}
+}
+
+func TestSwapRestoreFailed(t *testing.T) {
+	g := github{}
+	u, _, exe := installed(t, g, "0.1.0", "0.2.0")
+	t.Setenv(fakeRemoveEnv, previousPath(exe))
+	if err := u.Run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
+		t.Fatalf("esperaba ErrRestoreFailed, obtuve: %v", err)
 	}
 }

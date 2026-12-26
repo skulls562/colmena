@@ -40,6 +40,12 @@ const (
 // ErrNotReleased indica que esta Colmena se compiló a mano y no se puede comparar con las publicadas.
 var ErrNotReleased = errors.New("esta Colmena no es una versión publicada (se compiló a mano); instala una desde https://github.com/" + repo + "/releases")
 
+// ErrBusy indica que ya hay una actualización en marcha.
+var ErrBusy = errors.New("ya hay una actualización en marcha")
+
+// ErrRestoreFailed indica que falló la actualización y tampoco se pudo devolver el programa anterior a su sitio.
+var ErrRestoreFailed = errors.New("falló la actualización y no se pudo volver atrás")
+
 var errMissing = errors.New("no existe")
 
 // Updater busca versiones nuevas y las instala.
@@ -191,6 +197,7 @@ type Checker struct {
 	latest    string
 	err       error
 	installed string
+	closing   bool
 
 	// applying evita dos actualizaciones a la vez: la segunda pisaría la copia de la versión anterior.
 	applying sync.Mutex
@@ -221,25 +228,39 @@ func (c *Checker) Installed() string {
 	return c.installed
 }
 
-// Apply instala la versión más nueva con Run, que comprueba firma, huella y arranque. Devuelve la que quedó puesta, o
-// "" si no había ninguna.
+// Apply instala la versión más nueva con una sola consulta de versión, comprobando firma, huella y arranque.
+// Devuelve la versión que quedó puesta, o "" si no había ninguna. Si ya hay otra en marcha devuelve ErrBusy.
 func (c *Checker) Apply(ctx context.Context) (string, error) {
-	c.applying.Lock()
+	if !c.applying.TryLock() {
+		return "", ErrBusy
+	}
 	defer c.applying.Unlock()
-	if done := c.Installed(); done != "" {
+	c.mu.Lock()
+	closing, done := c.closing, c.installed
+	c.mu.Unlock()
+	if closing {
+		return "", context.Canceled
+	}
+	if done != "" {
 		return done, nil
 	}
-	version, err := c.Updater.Latest(ctx)
+	version, err := c.run(ctx)
 	if err != nil || version == "" {
-		return "", err
-	}
-	if err := c.Run(ctx); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
 	c.installed = version
 	c.mu.Unlock()
 	return version, nil
+}
+
+// Shutdown impide empezar actualizaciones nuevas y espera a que termine cualquier cambio de archivos en curso.
+func (c *Checker) Shutdown() {
+	c.mu.Lock()
+	c.closing = true
+	c.mu.Unlock()
+	c.applying.Lock()
+	c.applying.Unlock()
 }
 
 // Latest contesta con lo último que se supo, o pregunta si ya venció.

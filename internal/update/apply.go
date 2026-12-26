@@ -16,6 +16,7 @@ import (
 
 const (
 	stagePrefix  = ".colmena-nueva-"
+	lockName     = ".colmena-update.lock"
 	maxProgram   = 512 << 20
 	checkTimeout = 2 * time.Minute
 )
@@ -29,44 +30,52 @@ func (u *Updater) say(format string, args ...any) { fmt.Fprintf(u.Out, format+"\
 
 // Run instala la versión más nueva, si la hay.
 func (u *Updater) Run(ctx context.Context) error {
+	_, err := u.run(ctx)
+	return err
+}
+
+func (u *Updater) run(ctx context.Context) (string, error) {
 	key, err := parseKey(u.key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if u.exe == "" {
-		return errors.New("no se sabe dónde está el programa")
+		return "", errors.New("no se sabe dónde está el programa")
 	}
 	version, err := u.Latest(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if version == "" {
 		u.say("Ya tienes la última versión (%s).", u.Version)
-		return nil
+		return "", nil
 	}
 	pack, order, err := u.pack(version)
 	if err != nil {
-		return err
+		return "", err
 	}
 	u.say("Hay una versión nueva: %s (tienes la %s). Notas: %s", version, u.Version, PageURL(version))
 	sums, err := u.get(ctx, download(version, sumsFile), maxSums)
 	if err != nil {
-		return fmt.Errorf("descargar %s: %w", sumsFile, err)
+		return "", fmt.Errorf("descargar %s: %w", sumsFile, err)
 	}
 	signature, err := u.get(ctx, download(version, signatureFile), maxSignature)
 	if errors.Is(err, errMissing) {
-		return fmt.Errorf("la versión %s no está firmada; no se instala nada", version)
+		return "", fmt.Errorf("la versión %s no está firmada; no se instala nada", version)
 	}
 	if err != nil {
-		return fmt.Errorf("descargar la firma: %w", err)
+		return "", fmt.Errorf("descargar la firma: %w", err)
 	}
 	if err := verifySums(key, version, sums, signature); err != nil {
-		return err
+		return "", err
 	}
 	if pack != "" {
-		return u.fetchPackage(ctx, version, pack, order, sums)
+		return "", u.fetchPackage(ctx, version, pack, order, sums)
 	}
-	return u.replace(ctx, version, sums)
+	if err := u.replace(ctx, version, sums); err != nil {
+		return "", err
+	}
+	return version, nil
 }
 
 // asset es el programa suelto para este equipo.
@@ -125,9 +134,21 @@ func (u *Updater) fetch(ctx context.Context, version, name, dir string, sums []b
 	})
 }
 
+func updateLockPath(exe string) string {
+	return filepath.Join(filepath.Dir(exe), lockName)
+}
+
 // replace cambia el programa. La versión nueva se prepara al lado, en el mismo disco, y tiene que arrancar dos veces:
 // antes de ponerla y ya en su sitio.
 func (u *Updater) replace(ctx context.Context, version string, sums []byte) error {
+	unlock, err := lockUpdate(updateLockPath(u.exe))
+	if err != nil {
+		if errors.Is(err, ErrBusy) {
+			return err
+		}
+		return fmt.Errorf("no se puede escribir en la carpeta del programa; repite la orden como administrador: %w", err)
+	}
+	defer unlock()
 	stage, err := os.MkdirTemp(filepath.Dir(u.exe), stagePrefix)
 	if err != nil {
 		return fmt.Errorf("no se puede escribir en la carpeta del programa; repite la orden como administrador: %w", err)
@@ -143,6 +164,9 @@ func (u *Updater) replace(ctx context.Context, version string, sums []byte) erro
 	u.say("Firma y huella correctas. Probando que arranca...")
 	if err := starts(ctx, fresh, version); err != nil {
 		return fmt.Errorf("la versión %s no arranca en este equipo; no se cambió nada: %w", version, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	previous := previousPath(u.exe)
 	if err := swap(ctx, u.exe, previous, fresh, version); err != nil {
@@ -182,7 +206,7 @@ func swap(ctx context.Context, exe, previous, fresh, version string) error {
 		return nil
 	}
 	if back := restore(exe, previous); back != nil {
-		return fmt.Errorf("falló la actualización y no se pudo volver atrás; renombra a mano %s como %s: %w", previous, exe, errors.Join(err, back))
+		return fmt.Errorf("%w; renombra a mano %s como %s: %w", ErrRestoreFailed, previous, exe, errors.Join(err, back))
 	}
 	return fmt.Errorf("falló la versión %s ya instalada y se dejó la anterior: %w", version, err)
 }
