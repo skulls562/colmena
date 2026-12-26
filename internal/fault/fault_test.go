@@ -24,3 +24,23 @@ func TestKinds(t *testing.T) {
 		t.Error("un error interno no se enseña")
 	}
 }
+
+func TestWithCode(t *testing.T) {
+	base := Conflict("puerto %d ocupado", 25565)
+	params := map[string]string{"port": "25565"}
+	coded := WithCode(base, "port.busy", params)
+	params["port"] = "mutado"
+
+	orig, _ := As(base)
+	got, ok := As(coded)
+	if !ok || !Is(coded, KindConflict) || got.Code != "port.busy" || got.Params["port"] != "25565" || got.Message != "puerto 25565 ocupado" {
+		t.Fatalf("WithCode: %+v", got)
+	}
+	if orig.Code != "" || orig.Params != nil {
+		t.Errorf("mutó el error original: %+v", orig)
+	}
+	plain := errors.New("interno")
+	if WithCode(plain, "x", nil) != plain {
+		t.Error("un error que no es de fault no debe envolverse")
+	}
+}

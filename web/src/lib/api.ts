@@ -23,7 +23,7 @@ import {
 	fromApiWebhook
 } from './model';
 import { ApiError } from './errors';
-import { getLocale } from './i18n';
+import { getLocale, tApiError } from './i18n';
 import { createMinecraftClient } from './minecraft/client';
 import { parseServerMessage } from './protocol';
 import type {
@@ -61,7 +61,16 @@ type FetchFn = typeof fetch;
 type UploadFn = (url: string, files: File[], onProgress: (p: UploadProgress) => void) => UploadHandle;
 
 interface ErrorBody {
-	error?: { code?: string; message?: string; field?: string } | string;
+	error?:
+		| {
+				code?: string;
+				message?: string;
+				field?: string;
+				message_code?: string;
+				message_params?: Record<string, string>;
+				risks?: { id: string; title: string; detail: string; params?: Record<string, string> }[];
+		  }
+		| string;
 	message?: string;
 }
 
@@ -74,7 +83,15 @@ export function retryAfterSeconds(value: string | null | undefined): number {
 function toApiError(status: number, statusText: string, data: unknown, retryAfter = 0): ApiError {
 	const b = (data ?? {}) as ErrorBody;
 	const e = typeof b.error === 'object' && b.error ? b.error : null;
-	const message = e?.message ?? (typeof b.error === 'string' ? b.error : undefined) ?? b.message ?? (statusText || 'error');
+	const raw = e?.message ?? (typeof b.error === 'string' ? b.error : undefined) ?? b.message ?? (statusText || 'error');
+	const message = tApiError({
+		code: e?.code ?? '',
+		message: raw,
+		field: e?.field ?? '',
+		message_code: e?.message_code,
+		message_params: e?.message_params,
+		risks: e?.risks
+	});
 	return new ApiError(status, message, e?.code ?? '', e?.field ?? '', data, retryAfter);
 }
 
@@ -85,6 +102,7 @@ export function xhrUploadJson<T>(url: string, file: File, onProgress: (p: Upload
 		xhr.open('POST', url);
 		xhr.withCredentials = true;
 		xhr.setRequestHeader('Accept', 'application/json');
+		xhr.setRequestHeader('Accept-Language', getLocale());
 		xhr.upload.onprogress = (e) => onProgress({ loaded: e.loaded, total: e.lengthComputable ? e.total : 0 });
 		xhr.onerror = () => reject(new ApiError(0, 'network'));
 		xhr.onabort = () => reject(new ApiError(0, 'abort', 'aborted'));
@@ -115,6 +133,7 @@ export function xhrUpload(url: string, files: File[], onProgress: (p: UploadProg
 		xhr.open('POST', url);
 		xhr.withCredentials = true;
 		xhr.setRequestHeader('Accept', 'application/json');
+		xhr.setRequestHeader('Accept-Language', getLocale());
 		xhr.upload.onprogress = (e) => onProgress({ loaded: e.loaded, total: e.lengthComputable ? e.total : 0 });
 		xhr.onerror = () => reject(new ApiError(0, 'network'));
 		xhr.onabort = () => reject(new ApiError(0, 'abort', 'aborted'));

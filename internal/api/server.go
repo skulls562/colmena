@@ -355,7 +355,7 @@ func New(o Options) (*Server, error) {
 		mux.Handle(r.method+" "+r.path, s.endpoint(r))
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		s.writeError(w, &apiError{http.StatusNotFound, "not_found", "esa ruta no existe", ""})
+		s.writeError(w, &apiError{Status: http.StatusNotFound, Code: "not_found", Message: "esa ruta no existe", MessageCode: "api.route_not_found"})
 	})
 	mux.Handle("/", ui)
 	s.handler = s.recoverPanics(s.secure(ui.csp, mux))

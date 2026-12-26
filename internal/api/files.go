@@ -209,7 +209,7 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) error {
 		r.Body = &steadyReader{ReadCloser: r.Body, rc: http.NewResponseController(w)}
 		form, err := r.MultipartReader()
 		if err != nil {
-			return &apiError{http.StatusUnsupportedMediaType, "unsupported_media_type", "envía los archivos como multipart/form-data", ""}
+			return &apiError{Status: http.StatusUnsupportedMediaType, Code: "unsupported_media_type", Message: "envía los archivos como multipart/form-data", MessageCode: "api.multipart_required"}
 		}
 		for {
 			part, err := form.NextPart()

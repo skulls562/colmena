@@ -136,7 +136,7 @@ func (s *Server) suggestPort(w http.ResponseWriter, _ *http.Request) error {
 	}
 	port := preflight.FreePort(defaultMinecraftPort, taken)
 	if port == 0 {
-		return &apiError{http.StatusConflict, "conflict", "no hay ningún puerto libre cerca del habitual", ""}
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: "no hay ningún puerto libre cerca del habitual", MessageCode: "api.no_free_port"}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]int{"port": port})
 	return nil

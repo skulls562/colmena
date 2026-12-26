@@ -266,7 +266,7 @@ func (s *Server) minecraftPreview(w http.ResponseWriter, r *http.Request) error 
 
 // errMismatch es el 409 que dice que el comando confirmado no es el que se ejecutaría.
 func errMismatch(err error) error {
-	return &apiError{http.StatusConflict, "command_mismatch", err.Error(), "command"}
+	return &apiError{Status: http.StatusConflict, Code: "command_mismatch", Message: err.Error(), Field: "command", MessageCode: "players.command_mismatch"}
 }
 
 type runView struct {

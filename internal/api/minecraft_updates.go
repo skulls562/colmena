@@ -44,9 +44,10 @@ func (s *Server) upkeepDefaults() {
 }
 
 var errUpkeepUnavailable = &apiError{
-	Status:  http.StatusNotImplemented,
-	Code:    "not_implemented",
-	Message: "las herramientas de mantenimiento de Minecraft no están disponibles en esta configuración",
+	Status:      http.StatusNotImplemented,
+	Code:        "not_implemented",
+	Message:     "las herramientas de mantenimiento de Minecraft no están disponibles en esta configuración",
+	MessageCode: "api.upkeep_unavailable",
 }
 
 func (s *Server) needUpkeep() error {
@@ -79,13 +80,13 @@ func upkeepError(err error) error {
 	switch {
 	case errors.As(err, &missing):
 		return &risksError{
-			apiError: apiError{Status: http.StatusConflict, Code: "risks_not_accepted", Message: missing.Error(), Field: "accept"},
+			apiError: apiError{Status: http.StatusConflict, Code: "risks_not_accepted", Message: missing.Error(), Field: "accept", MessageCode: "updates.risks_not_accepted"},
 			Risks:    missing.Risks,
 		}
 	case errors.Is(err, recipes.ErrChanged):
-		return &apiError{http.StatusConflict, "plan_changed", fault.Text(err), "confirm"}
+		return &apiError{Status: http.StatusConflict, Code: "plan_changed", Message: fault.Text(err), Field: "confirm", MessageCode: "recipes.plan_changed"}
 	case errors.Is(err, perf.ErrNotice):
-		return &apiError{http.StatusConflict, "upload_notice", fault.Text(err), "accept_upload"}
+		return &apiError{Status: http.StatusConflict, Code: "upload_notice", Message: fault.Text(err), Field: "accept_upload", MessageCode: "perf.upload_notice"}
 	}
 	return contentError(err)
 }

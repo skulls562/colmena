@@ -51,12 +51,16 @@ func (s *Server) secure(csp string, next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
 		if !s.hostAllowed(r.Host) {
-			s.writeError(w, &apiError{http.StatusMisdirectedRequest, "bad_host",
-				"este nombre no está permitido; usa la dirección IP o arranca Colmena con --public-url", ""})
+			s.writeError(w, &apiError{
+				Status:      http.StatusMisdirectedRequest,
+				Code:        "bad_host",
+				Message:     "este nombre no está permitido; usa la dirección IP o arranca Colmena con --public-url",
+				MessageCode: "api.bad_host",
+			})
 			return
 		}
 		if changesState(r) && !s.originAllowed(r) {
-			s.writeError(w, &apiError{http.StatusForbidden, "bad_origin", "la petición viene de otro sitio", ""})
+			s.writeError(w, &apiError{Status: http.StatusForbidden, Code: "bad_origin", Message: "la petición viene de otro sitio", MessageCode: "api.bad_origin"})
 			return
 		}
 		s.noticeProxy(r)

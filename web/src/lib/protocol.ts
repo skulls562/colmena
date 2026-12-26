@@ -1,3 +1,4 @@
+import { tApiError } from './i18n';
 import { fromApiTask } from './model';
 import type { InstanceState, LogLevel, ServerMessage } from './types';
 
@@ -47,7 +48,21 @@ export function parseServerMessage(data: string, now: () => number = Date.now): 
 				players_max: num(o.players_max)
 			};
 		case 'error':
-			return typeof o.message === 'string' ? { type: 'error', code: typeof o.code === 'string' ? o.code : '', message: o.message } : null;
+			return typeof o.message === 'string'
+				? {
+						type: 'error',
+						code: typeof o.code === 'string' ? o.code : '',
+						message: tApiError({
+							code: typeof o.code === 'string' ? o.code : '',
+							message: o.message,
+							message_code: typeof o.message_code === 'string' ? o.message_code : undefined,
+							message_params:
+								o.message_params && typeof o.message_params === 'object' && !Array.isArray(o.message_params)
+									? (o.message_params as Record<string, string>)
+									: undefined
+						})
+					}
+				: null;
 		case 'task':
 			return o.task && typeof o.task === 'object' ? { type: 'task', task: fromApiTask(o.task as Record<string, unknown>) } : null;
 		case 'access': {
@@ -66,7 +81,7 @@ export function parseServerMessage(data: string, now: () => number = Date.now): 
 					phase: r.phase as 'waiting' | 'countdown' | 'stopping' | 'updating' | 'starting' | 'done' | 'failed' | 'canceled',
 					until: typeof r.until === 'string' ? r.until : null,
 					players: Math.max(0, Math.floor(num(r.players))),
-					error: typeof r.error === 'string' ? r.error : '',
+					error: typeof r.error === 'string' ? tApiError(r.error) : '',
 					user: typeof r.user === 'string' ? r.user : '',
 					started_at: typeof r.started_at === 'string' ? r.started_at : '',
 					finished_at: typeof r.finished_at === 'string' ? r.finished_at : null
