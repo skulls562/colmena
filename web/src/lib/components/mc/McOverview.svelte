@@ -13,6 +13,12 @@
 	import { api } from '#lib/api.ts';
 	import { shareAddresses } from '#lib/minecraft/access.ts';
 	import McAskSwitch from './McAskSwitch.svelte';
+	import McRules from './McRules.svelte';
+	import Dialog from '../Dialog.svelte';
+	import PlayitCard from '../PlayitCard.svelte';
+	import Broadcast from 'phosphor-svelte/lib/Broadcast';
+	import PaintBrush from 'phosphor-svelte/lib/PaintBrush';
+	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { dismissRestartOp, isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
@@ -50,6 +56,19 @@
 	let backingUp = $state(false);
 	let inviteOpen = $state(false);
 	let perfOpen = $state(false);
+	let playitOpen = $state(false);
+
+	/** Texto para WhatsApp o Discord con la dirección que sirve desde fuera, la versión y el software. */
+	async function copyInvite() {
+		try {
+			const c = await api.mcInviteGet(inst.id);
+			const text = t('invite.text', { name: c.name, address: c.address, version: c.mc_version, software: c.software });
+			await navigator.clipboard.writeText(c.scope === 'local' ? `${text}\n${t('invite.local')}` : text);
+			toast(t('invite.copied'));
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
 	let cancelingRestart = $state(false);
 
 	const op = $derived(restartState.byId[inst.id] ?? null);
@@ -162,11 +181,11 @@
 				{#if sub}<p class="muted sub">{sub}</p>{/if}
 				<div class="cta">
 					{#if a?.stop}
-						<button class="btn primary lg" disabled={busy !== null || !can.operate} onclick={() => ask('stop')}><Stop size={18} weight="fill" />{t('action.stop')}</button>
+						<button class="btn halt lg" disabled={busy !== null || !can.operate} onclick={() => ask('stop')}><Stop size={18} weight="fill" />{t('action.stop')}</button>
 					{:else}
 						<button class="btn primary lg" disabled={!a?.start || busy !== null || !can.operate || restoringNow} onclick={() => act('start')}><Play size={18} weight="fill" />{t('action.start')}</button>
 					{/if}
-					{#if a?.restart}<button class="btn lg" disabled={busy !== null || !can.operate} onclick={() => ask('restart')}><ArrowClockwise size={18} />{t('action.restart')}</button>{/if}
+					{#if a?.restart}<button class="btn again lg" disabled={busy !== null || !can.operate} onclick={() => ask('restart')}><ArrowClockwise size={18} />{t('action.restart')}</button>{/if}
 				</div>
 			</section>
 
@@ -214,6 +233,7 @@
 						{#if inst.state === 'stopped' || inst.state === 'crashed'}<p class="hint">{t('mc.ov.addr.off')}</p>{/if}
 						<div class="addrbtns">
 							<button class="btn sm" onclick={() => copy(main.v)}><Copy size={16} />{t('mc.ov.copy')}</button>
+							<button class="btn sm primary" onclick={copyInvite}><Copy size={16} />{t('invite.copy')}</button>
 							<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
 						</div>
 						{#each shared.slice(1) as o (o.k)}
@@ -239,7 +259,15 @@
 				<a class="line" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>
 					<UserPlus size={20} /><span><strong>{t('mc.ov.invite')}</strong><small>{t('mc.ov.inviteSub')}</small></span>
 				</a>
+				<button class="line" onclick={() => (playitOpen = true)}>
+					<Broadcast size={20} /><span><strong>{t('playit.home')}</strong><small>{t('playit.homeSub')}</small></span>
+				</button>
+				<a class="line" href="?tab=ajustes&modo=decorar" data-sveltekit-replacestate data-sveltekit-noscroll>
+					<PaintBrush size={20} /><span><strong>{t('decor.open')}</strong><small>{t('decor.openSub')}</small></span>
+				</a>
 			</section>
+
+			<McRules {inst} />
 
 			<section class="world" aria-labelledby="w-h">
 				<h3 id="w-h">{t('mc.ov.world')}</h3>
@@ -321,10 +349,26 @@
 		</aside>
 	</div>
 	<McInviteCard bind:open={inviteOpen} {inst} />
+	<Dialog bind:open={playitOpen} label={t('playit.home')}>
+		<div class="playbox">
+			<h2>{t('playit.home')}</h2>
+			<p>{t('playit.homeSub')}</p>
+			{#if can.admin}<PlayitCard id={inst.id} port={inst.port ?? 25565} />{/if}
+			<a class="btn sm" href="https://playit.gg" target="_blank" rel="noopener noreferrer">{t('playit.site')}<ArrowSquareOut size={14} /></a>
+			<a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll onclick={() => (playitOpen = false)}>{t('playit.manual')}</a>
+			<button class="btn sm ghost" onclick={() => (playitOpen = false)}>{t('common.close')}</button>
+		</div>
+	</Dialog>
 	<McPerformance bind:open={perfOpen} {inst} />
 {/if}
 
 <style>
+	.playbox {
+		display: grid;
+		gap: 12px;
+		padding: 22px;
+		justify-items: start;
+	}
 	/* Aviso de solicitudes: tinte ámbar de la marca muy bajo, sin icono grande ni animación. */
 	.wait {
 		display: flex;

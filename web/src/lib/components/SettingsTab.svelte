@@ -12,6 +12,7 @@
 	import McReinstallDialog from './mc/McReinstallDialog.svelte';
 	import PlayitCard from './PlayitCard.svelte';
 	import FolderCard from './FolderCard.svelte';
+	import CoverCard from './CoverCard.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import VariableField from './VariableField.svelte';
 
@@ -318,6 +319,7 @@
 </form>
 
 {#if can.admin}
+	<CoverCard {instance} />
 	<FolderCard {instance} />
 	{#if instance.template !== MC_TEMPLATE && instance.ports[0]}<section class="card playit-box" aria-label="Playit.gg"><h2>Playit.gg</h2><PlayitCard id={instance.id} port={instance.ports[0].port} /></section>{/if}
 	<section class="card danger-zone" aria-labelledby="ra">

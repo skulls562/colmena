@@ -14,6 +14,7 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Playbar from '#lib/components/Playbar.svelte';
+	import PhoneGuide from '#lib/components/PhoneGuide.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { getLocale, t, type MessageKey } from '#lib/i18n/index.ts';
@@ -133,6 +134,7 @@
 />
 
 <div class="page">
+	<div class="phone"><PhoneGuide server={(isMc ? main : instances.list.find((i) => i.template === MC_TEMPLATE))?.id ?? ''} /></div>
 	<div class="head">
 		<h2>{t('nav.library')}</h2>
 		<div class="seg" role="group" aria-label={t('lib.view')}>
@@ -219,6 +221,9 @@
 </div>
 
 <style>
+	.phone {
+		margin-bottom: 14px;
+	}
 	/* El mismo aviso que InstanceNotices. */
 	.warn-line {
 		margin: 0 0 14px;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Scene from './Scene.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
+	import { coverStamp } from '#lib/images.svelte.ts';
 
 	// Portada: el mapa del mundo real (lo dibuja Colmena) y, mientras no lo haya, un paisaje de bloques
 	// dibujado a partir del id (art.svelte.ts). Es decorativa: el nombre va siempre al lado.
@@ -17,6 +18,9 @@
 	});
 	const src = $derived(isMc ? `/api/instances/${encodeURIComponent(instance.id)}/minecraft/map?v=${instance.state}-${tries}` : '');
 	let shown = $state('');
+	// La imagen propia, si la hay, tapa el mapa; sin ella la petición da 404 y no se ve nada.
+	const own = $derived(instance.id === 'preview' ? '' : `/api/instances/${encodeURIComponent(instance.id)}/cover?v=${coverStamp.n}`);
+	let ownShown = $state('');
 	// Solo vale lo ya cargado si es de este mismo servidor (la portada de Inicio cambia de uno a otro).
 	const kept = $derived(shown && shown.split('?')[0] === src.split('?')[0] ? shown : '');
 </script>
@@ -28,6 +32,7 @@
 		<!-- El mapa anterior se queda puesto mientras llega el nuevo. -->
 		{#if kept && kept !== src}<img class="map ok" src={kept} alt="" width="512" height="288" />{/if}
 	{/if}
+	{#if own}<img class:ok={ownShown === own} class="own" src={own} alt="" width="640" height="360" onload={() => (ownShown = own)} />{/if}
 </div>
 
 <style>
@@ -48,6 +53,10 @@
 		image-rendering: pixelated;
 		opacity: 0;
 	}
+	.own {
+		opacity: 0;
+	}
+	.own.ok,
 	.map.ok {
 		opacity: 1;
 	}

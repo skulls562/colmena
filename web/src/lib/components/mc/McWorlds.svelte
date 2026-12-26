@@ -368,8 +368,8 @@
 					</div>
 
 					<div class="act">
-						<div><strong>{t('mc.wd.download')}</strong><p class="hint">{t('mc.wd.downloadHelp')}</p></div>
-						<button class="btn sm" disabled={fallback || !stopped || !can.operate || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
+						<div><strong>{t('mc.wd.download')}</strong><p class="hint">{t('wd.downloadHot')}</p></div>
+						<button class="btn sm" disabled={fallback || !(stopped || inst.state === 'running') || !can.operate || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
 							<DownloadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.downloadBtn')}
 						</button>
 					</div>

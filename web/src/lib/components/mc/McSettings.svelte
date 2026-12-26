@@ -13,6 +13,8 @@
 	import SettingsTab from '../SettingsTab.svelte';
 	import McStaging from './McStaging.svelte';
 	import McUpdates from './McUpdates.svelte';
+	import McDecorate from './McDecorate.svelte';
+	import { page } from '$app/state';
 
 	let { inst }: { inst: Instance } = $props();
 
@@ -20,7 +22,7 @@
 	let settings = $state<McSettingDef[] | undefined>(undefined);
 	let draft = $state<McProperties>({});
 	/** «instance» es lo genérico de toda instancia (nombre, puerto, memoria, reinicio y eliminar), que de otro modo no se alcanza desde la vista de Minecraft. */
-	let mode = $state<'simple' | 'advanced' | 'updates' | 'staging' | 'instance'>('simple');
+	let mode = $state<'simple' | 'decor' | 'advanced' | 'updates' | 'staging' | 'instance'>(page.url.searchParams.get('modo') === 'decorar' ? 'decor' : 'simple');
 	let query = $state('');
 	let error = $state<string | null>(null);
 	let saving = $state(false);
@@ -85,7 +87,12 @@
 	};
 </script>
 
-{#if mode === 'instance'}
+{#if mode === 'decor'}
+	<div class="set">
+		<div class="top">{@render modes()}</div>
+		<McDecorate {inst} />
+	</div>
+{:else if mode === 'instance'}
 	<div class="set">
 		<div class="top">{@render modes()}</div>
 		<p class="hint">{t('mc.set.instanceHelp')}</p>
@@ -152,6 +159,7 @@
 {#snippet modes()}
 	<div class="seg" role="group" aria-label={t('mc.set.mode')}>
 		<button class="btn" class:on={mode === 'simple'} aria-pressed={mode === 'simple'} onclick={() => (mode = 'simple')}>{t('mc.set.simple')}</button>
+		<button class="btn" class:on={mode === 'decor'} aria-pressed={mode === 'decor'} onclick={() => (mode = 'decor')}>{t('decor.tab')}</button>
 		<button class="btn" class:on={mode === 'advanced'} aria-pressed={mode === 'advanced'} onclick={() => (mode = 'advanced')}>{t('mc.set.advanced')}</button>
 		<button class="btn" class:on={mode === 'updates'} aria-pressed={mode === 'updates'} onclick={() => (mode = 'updates')}>{t('mc.set.updates')}</button>
 		<button class="btn" class:on={mode === 'staging'} aria-pressed={mode === 'staging'} onclick={() => (mode = 'staging')}>{t('mc.set.staging')}</button>
