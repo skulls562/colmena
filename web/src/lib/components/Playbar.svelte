@@ -59,10 +59,10 @@
 	<div class="now">
 		<StateLabel state={instance.state} install={instance.install.status} />
 		{#if address}
-			{#if main}<span class="note">{t(`mc.ov.addr.${main.k}` as MessageKey)}</span>{/if}
+			{#if main}<span class="where">{t(`mc.ov.addr.${main.k}` as MessageKey)}</span>{/if}
 			<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
-			{#if local}<span class="note">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}
-			{#if main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="note">{t('mc.ov.addr.off')}</span>{/if}
+			{#if local}<span class="where">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}
+			{#if main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="where">{t('mc.ov.addr.off')}</span>{/if}
 		{/if}
 	</div>
 </div>
@@ -108,14 +108,14 @@
 		font-size: 14px;
 		overflow-wrap: anywhere;
 	}
-	.note {
+	.where {
 		font-size: 12px;
 		color: var(--muted);
 		text-align: right;
 		overflow-wrap: anywhere;
 	}
 	@media (max-width: 760px) {
-		.note {
+		.where {
 			flex-basis: 100%;
 		}
 		.playbar {
