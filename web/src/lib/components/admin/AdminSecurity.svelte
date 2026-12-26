@@ -80,6 +80,10 @@
 			{/each}
 		</fieldset>
 		{#if selfBlock}<p class="note warn" role="note">{t('admin.secSelf')} <a href="/cuenta">{t('admin.secSelfLink')}</a></p>{/if}
+		<!-- Lo técnico, aparte. El aviso de que no hay confinamiento sí se ve sin abrirlo. -->
+		{#if saved.confinement.level !== 'full'}<p class="note warn" role="note">{t(`admin.conf.${saved.confinement.level}`)}</p>{/if}
+		<details>
+			<summary>{t('sec.advanced')}</summary>
 		<fieldset>
 			<legend>{t('admin.confTitle')}</legend>
 			<p class="muted lead">{t('admin.confLead')}</p>
@@ -87,6 +91,7 @@
 			<!-- Sin confinamiento no se puede exigir: ningún juego encendería. Quitarlo, siempre. -->
 			<label class="check"><input type="checkbox" bind:checked={strict} disabled={!confined && !saved.require_confinement} />{t('admin.confRequire')}</label>
 		</fieldset>
+		</details>
 		{#if top}<p class="err" role="alert">{top}</p>{/if}
 		<div class="end">
 			<span class="hint">{dirty ? t('settings.unsaved') : ''}</span>
@@ -113,6 +118,20 @@
 	legend {
 		padding: 0 6px;
 		font-weight: 500;
+	}
+	summary {
+		cursor: pointer;
+		min-height: var(--ctl-h);
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-weight: 700;
+	}
+	summary::before {
+		content: '+';
+	}
+	details[open] summary::before {
+		content: '−';
 	}
 	.lead {
 		font-size: 14px;

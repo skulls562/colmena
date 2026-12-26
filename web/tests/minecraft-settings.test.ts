@@ -6,9 +6,9 @@ import { sectionFrom } from '../src/lib/minecraft/nav';
 const props = { motd: 'Hola', 'max-players': '20', difficulty: 'normal', 'level-seed': '123', 'prefer-jni-in-linux': 'true', 'rcon.password': 'secreto' };
 
 describe('server.properties simple y avanzado', () => {
-	it('el modo simple trae unos doce ajustes', () => {
+	it('el modo simple trae unos diez ajustes', () => {
 		const rows = rowsFor(props, 'simple', '');
-		expect(rows).toHaveLength(12);
+		expect(rows).toHaveLength(10);
 		expect(rows.every((r) => r.def.simple)).toBe(true);
 	});
 	it('el avanzado trae el catálogo y las claves desconocidas como «otros»', () => {

@@ -74,16 +74,16 @@
 <div class="playbar">
 	<div class="left">{@render children()}</div>
 	<div class="mid">
-		<button type="button" class="btn play" class:primary={!stop} {disabled} onclick={ontoggle}>
+		<button type="button" class="btn play" class:primary={!stop} class:halt={stop} {disabled} onclick={ontoggle}>
 		{stop ? t('lib.powerOff') : t('lib.powerOn')}
 	</button>
 		<div class="power" role="group" aria-label={t('detail.actions')}>
 			{#if instance.asleep}
-				<button type="button" class="btn sm" disabled={off || restoring || !a.start} onclick={() => onaction('start')}><Sun size={16} />{t('action.wake')}</button>
+				<button type="button" class="btn sm primary" disabled={off || restoring || !a.start} onclick={() => onaction('start')}><Sun size={16} />{t('action.wake')}</button>
 			{:else if instance.can_sleep && a.sleep}
-				<button type="button" class="btn sm" disabled={off} onclick={() => onaction('sleep')}><Moon size={16} />{t('action.sleep')}</button>
+				<button type="button" class="btn sm nap" disabled={off} onclick={() => onaction('sleep')}><Moon size={16} />{t('action.sleep')}</button>
 			{/if}
-			<button type="button" class="btn sm" disabled={off || restoring || !a.restart} onclick={() => onaction('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
+			<button type="button" class="btn sm again" disabled={off || restoring || !a.restart} onclick={() => onaction('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
 			<Menu items={[{ key: 'kill', label: t('action.kill'), disabled: !a.kill || off, danger: true }]} label={t('mc.moreActions')} onpick={() => onaction('kill')} />
 		</div>
 	</div>

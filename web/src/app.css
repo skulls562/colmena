@@ -243,6 +243,22 @@ ul {
 .btn:hover:not(:disabled) .arr {
 	transform: translateX(3px);
 }
+/* Color por función (siempre junto a su texto o icono): apagar, reiniciar y dormir. Blanco encima, contraste AA. */
+.btn.halt,
+.btn.again,
+.btn.nap {
+	color: var(--on-accent);
+	text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+}
+.btn.halt {
+	background: #b4233a;
+}
+.btn.again {
+	background: #8a4b00;
+}
+.btn.nap {
+	background: #1d5f91;
+}
 /* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Arrow link». */
 .arrow-link {
 	display: inline-flex;

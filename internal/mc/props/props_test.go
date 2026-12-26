@@ -124,7 +124,7 @@ func TestCatalogIsWellFormed(t *testing.T) {
 			t.Errorf("%s: tipo %s mal descrito", s.Key, s.Type)
 		}
 	}
-	if simple != 12 {
+	if simple != 8 {
 		t.Errorf("el modo sencillo tiene %d ajustes", simple)
 	}
 }

@@ -54,8 +54,8 @@ export const CATALOG: readonly PropDef[] = [
 	d({ key: 'pvp', type: 'bool', label: 'Jugadores se pueden dañar', help: 'Apágalo para un servidor tranquilo entre amigos.', group: 'players', simple: true, restart: false, removedIn: '1.21.9', default: 'true' }),
 	d({ key: 'online-mode', type: 'bool', label: 'Exigir cuenta oficial', help: 'Desactívalo solo en redes cerradas: cualquiera podría usar tu nombre.', group: 'players', simple: true, restart: true, default: 'true' }),
 	d({ key: 'white-list', type: 'bool', label: 'Solo gente de la lista', help: 'Solo entran los nombres que hayas aprobado.', group: 'players', simple: true, restart: false, default: 'false' }),
-	d({ key: 'view-distance', type: 'int', label: 'Distancia de visión', help: 'Chunks que ven los jugadores. Menos es más fluido.', group: 'performance', simple: true, restart: false, min: 3, max: 32, default: '10' }),
-	d({ key: 'simulation-distance', type: 'int', label: 'Distancia de simulación', help: 'Hasta dónde se mueven mobs y cultivos.', group: 'performance', simple: true, restart: false, min: 3, max: 32, default: '10' }),
+	d({ key: 'view-distance', type: 'int', label: 'Distancia de visión', help: 'Chunks que ven los jugadores. Menos es más fluido.', group: 'performance', simple: false, restart: false, min: 3, max: 32, default: '10' }),
+	d({ key: 'simulation-distance', type: 'int', label: 'Distancia de simulación', help: 'Hasta dónde se mueven mobs y cultivos.', group: 'performance', simple: false, restart: false, min: 3, max: 32, default: '10' }),
 	d({ key: 'allow-flight', type: 'bool', label: 'Permitir volar', help: 'Evita expulsiones por volar con mods o elytras.', group: 'players', simple: true, restart: true, default: 'false' }),
 	d({ key: 'enable-command-block', type: 'bool', label: 'Bloques de comandos', help: 'Los mapas de aventura suelen necesitarlos.', group: 'world', simple: true, restart: true, default: 'false' }),
 
