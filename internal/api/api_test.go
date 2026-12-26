@@ -381,6 +381,7 @@ func TestEveryRouteEnforcesItsRole(t *testing.T) {
 // cambia código que se ejecute: una ruta nueva entra aquí solo si se comprobó.
 var operatorWrites = []string{
 	"POST /api/instances/{id}/start", "POST /api/instances/{id}/stop", "POST /api/instances/{id}/restart", "POST /api/instances/{id}/kill",
+	"POST /api/instances/{id}/sleep", // apaga y deja el puerto atendido
 	"POST /api/instances/{id}/tasks/{task}/cancel",
 	"POST /api/instances/{id}/backups", "PATCH /api/instances/{id}/backups/{backup}", "POST /api/instances/{id}/backups/{backup}/verify",
 	"POST /api/instances/{id}/schedules/{schedule}/run", // solo adelanta lo que programó un administrador
@@ -803,6 +804,7 @@ func TestInstanceFlow(t *testing.T) {
 	if r := c.want(200, "GET", "/api/instances", ""); strings.TrimSpace(r.body) != "[]" {
 		t.Error(r.body)
 	}
+	h.api.ShowTestTemplate = true
 	r := c.want(200, "GET", "/api/templates", "")
 	for _, want := range []string{`"id":"testgame"`, `"supported":true`, `"type":"secret"`, `"max_attempts":3`} {
 		if !strings.Contains(r.body, want) {

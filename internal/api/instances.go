@@ -96,10 +96,9 @@ func isRelease(version string) bool {
 
 func (s *Server) templates(w http.ResponseWriter, _ *http.Request) error {
 	views := []templateView{}
-	released := isRelease(s.Version)
 	for _, t := range s.Catalog.All() {
 		// El servidor de prueba es para desarrollar Colmena. Sigue cargado: quien ya tenga uno no lo pierde.
-		if released && t.ID == "testgame" {
+		if !s.ShowTestTemplate && t.ID == "testgame" {
 			continue
 		}
 		views = append(views, viewTemplate(t))

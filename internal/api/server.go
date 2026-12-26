@@ -71,6 +71,10 @@ type Options struct {
 	PublicURL *url.URL
 	// TrustProxy usa el X-Forwarded-For de un proxy de este mismo equipo.
 	TrustProxy bool
+	// ShowTestTemplate enseña la plantilla del servidor de prueba, para desarrollar Colmena.
+	ShowTestTemplate bool
+	// Firewall abre el paso a los jugadores de la red; nil fuera de Windows.
+	Firewall Firewall
 	// TLS indica que cifra la propia Colmena, sin proxy delante.
 	TLS bool
 	// Warning es un problema del equipo que solo ven los administradores; vacío si no hay ninguno.
@@ -163,12 +167,15 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/start", operator, action("start", (*instance.Manager).Start)},
 	{"POST", "/api/instances/{id}/stop", operator, action("stop", (*instance.Manager).Stop)},
 	{"POST", "/api/instances/{id}/restart", operator, action("restart", (*instance.Manager).Restart)},
+	{"POST", "/api/instances/{id}/sleep", operator, action("sleep", (*instance.Manager).Sleep)},
 	{"POST", "/api/instances/{id}/kill", operator, action("kill", (*instance.Manager).Kill)},
 	{"POST", "/api/instances/{id}/install", admin, action("install", (*instance.Manager).Reinstall)},
 	{"POST", "/api/instances/{id}/folder/move", admin, (*Server).moveInstance},
 	{"POST", "/api/instances/{id}/folder/open", admin, (*Server).openFolder},
 	{"GET", "/api/instances/{id}/metrics", viewer, (*Server).metrics},
 	{"GET", "/api/host", viewer, (*Server).hostUsage},
+	{"GET", "/api/host/firewall", admin, (*Server).getFirewall},
+	{"POST", "/api/host/firewall", admin, (*Server).allowFirewall},
 	{"GET", "/api/instances/{id}/host", viewer, (*Server).instanceHost},
 	{"GET", "/api/instances/{id}/playit", admin, (*Server).getPlayit},
 	{"POST", "/api/instances/{id}/playit", admin, (*Server).connectPlayit},

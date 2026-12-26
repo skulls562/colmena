@@ -23,6 +23,7 @@ import (
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/firewall"
 	"github.com/skulls562/colmena/internal/gate"
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/instance"
@@ -261,7 +262,12 @@ func Run(ctx context.Context, cfg Config) error {
 			api.Audit(c.store, cfg.Log, "", user, action, target, detail, err)
 		},
 	})
+	var wall api.Firewall
+	if f := firewall.New(c.dir); f != nil {
+		wall = f
+	}
 	handler, err := api.New(api.Options{
+		Firewall: wall, ShowTestTemplate: os.Getenv("COLMENA_DEV") == "1",
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,

@@ -81,11 +81,14 @@ aparece cuando el error es de un campo concreto.
 | `POST /api/instances/{id}/start` | operator | `202` Instance |
 | `POST /api/instances/{id}/stop` | operator | `202` Instance |
 | `POST /api/instances/{id}/restart` | operator | `202` Instance |
+| `POST /api/instances/{id}/sleep` | operator | `202` Instance. La apaga guardando el mundo y deja su puerto atendido para que se encienda al entrar alguien autorizado; enciende «encender al entrar» si estaba apagado. `409` si la instancia no lo admite |
 | `POST /api/instances/{id}/kill` | operator | `202` Instance |
 | `POST /api/instances/{id}/install` | admin | `202` Instance (reintenta la instalación) |
 | `POST /api/instances/{id}/folder/move` | admin | `202` Task (ver *Carpetas de los servidores*) |
 | `POST /api/instances/{id}/folder/open` | admin | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
 | `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
+| `GET /api/host/firewall` | admin | `200` `{"supported","allowed","asked","local"}`: si desde la red local se puede entrar a los juegos (solo Windows) |
+| `POST /api/host/firewall` | admin | `202`. Pide permiso de administrador en el equipo de Colmena y crea la regla del Firewall (TCP entrante, subred local, puertos de juego). Solo desde el mismo equipo (`409`) |
 | `GET /api/host` | viewer | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
 | `GET /api/instances/{id}/host` | viewer | `200` HostUsage con el disco donde vive esta instancia |
 | `GET /api/instances/{id}/playit` | admin | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |

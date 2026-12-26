@@ -237,7 +237,7 @@ func accessWarnings(v accessView) ([]string, []string) {
 	case v.OfflineMode:
 		add("Este servidor no comprueba las cuentas de Minecraft: cualquiera puede entrar con el nombre de otro, también con el de un operador. Usa la portería o enciende «Comprobar cuentas de Minecraft».", "access.offline")
 	}
-	if v.Mode == modeOpen && v.Tunnel.Enabled {
+	if v.Mode == modeOpen && (v.Tunnel.Enabled || v.Playit != "") {
 		add("Está publicado en Internet sin filtro: entra cualquiera que sepa la dirección.", "access.open_internet")
 	}
 	if (v.Tunnel.Enabled || v.Mode == modeGate) && (!v.RealIP || v.RestartRequired) {
