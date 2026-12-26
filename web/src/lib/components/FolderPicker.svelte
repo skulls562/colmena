@@ -96,6 +96,7 @@
 	.list {
 		height: 240px;
 		overflow: auto;
+		overscroll-behavior: none;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-ctl);
 		background: var(--well);

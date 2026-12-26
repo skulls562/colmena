@@ -98,6 +98,7 @@
 	.scroll {
 		max-height: min(62dvh, 520px);
 		overflow: auto;
+		overscroll-behavior: none;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-card);
 		background: var(--card);

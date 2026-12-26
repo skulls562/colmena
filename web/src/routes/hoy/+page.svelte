@@ -492,7 +492,7 @@
 		background: var(--well);
 		font-size: 12px;
 		line-height: 1.55;
-		overscroll-behavior: contain;
+		overscroll-behavior: none;
 	}
 	.ln {
 		white-space: pre-wrap;

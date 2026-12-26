@@ -50,6 +50,7 @@
 <style>
 	.map {
 		overflow-x: auto;
+		overscroll-behavior: none;
 		padding: 0;
 		background: var(--well);
 	}

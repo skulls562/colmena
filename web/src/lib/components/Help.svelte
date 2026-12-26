@@ -82,6 +82,7 @@
 		max-width: min(300px, calc(100vw - 16px));
 		max-height: calc(100dvh - 16px);
 		overflow: auto;
+		overscroll-behavior: none;
 		padding: 10px 12px;
 		border: 1px solid var(--edge);
 		border-radius: var(--r-card);

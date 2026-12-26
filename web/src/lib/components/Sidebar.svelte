@@ -64,6 +64,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		overscroll-behavior: none;
 	}
 	/* Entradas rectangulares apiladas; la activa lleva la marca vertical a la izquierda. */
 	.it {

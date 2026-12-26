@@ -118,6 +118,7 @@
 	ul {
 		max-height: min(50dvh, 380px);
 		overflow: auto;
+		overscroll-behavior: none;
 		padding: 6px;
 	}
 	.grp {

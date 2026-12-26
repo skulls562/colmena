@@ -707,6 +707,7 @@
 	.names {
 		max-height: 160px;
 		overflow: auto;
+		overscroll-behavior: none;
 		padding: 8px 12px;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-ctl);

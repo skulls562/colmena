@@ -198,6 +198,7 @@
 		gap: 14px;
 		max-height: calc(100dvh - 84px);
 		overflow-y: auto;
+		overscroll-behavior: none;
 	}
 	.side {
 		display: grid;

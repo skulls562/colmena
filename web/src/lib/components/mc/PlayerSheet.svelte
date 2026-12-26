@@ -110,6 +110,7 @@
 		width: 100%;
 		height: min(760px, calc(100dvh - 42px));
 		overflow-y: auto;
+		overscroll-behavior: none;
 	}
 	header {
 		display: grid;

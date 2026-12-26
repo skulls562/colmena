@@ -48,6 +48,7 @@
 		width: min(480px, calc(100vw - 28px));
 		max-height: calc(100dvh - 40px);
 		overflow: auto;
+		overscroll-behavior: none;
 		box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
 	}
 	dialog.wide {

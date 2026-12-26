@@ -414,7 +414,7 @@
 		padding: 6px 0;
 		font-size: 12.5px;
 		line-height: 1.55;
-		overscroll-behavior: contain;
+		overscroll-behavior: none;
 	}
 	.log:focus-visible {
 		outline-offset: -2px;

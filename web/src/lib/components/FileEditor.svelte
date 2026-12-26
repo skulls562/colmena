@@ -156,6 +156,7 @@
 		line-height: 1.55;
 		white-space: pre;
 		overflow: auto;
+		overscroll-behavior: none;
 		tab-size: 4;
 		resize: vertical;
 	}
