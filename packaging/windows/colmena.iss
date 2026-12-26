@@ -60,6 +60,7 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 [Tasks]
 Name: "inicio"; Description: "Iniciar Colmena al abrir sesión en Windows (tarea programada)"; GroupDescription: "Opciones:"
 Name: "redlocal"; Description: "Permitir acceso desde la red local (abre el puerto {#PuertoPanel} en el Firewall, solo redes privadas)"; GroupDescription: "Opciones:"; Check: IsAdminInstallMode; Flags: unchecked
+Name: "redjuego"; Description: "Dejar que entren a tus servidores desde tu red (pide permiso de administrador una vez)"; GroupDescription: "Opciones:"
 Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Opciones:"
 
 [Files]
@@ -139,6 +140,20 @@ begin
 end;
 
 // La comprueba y la guarda el propio Colmena, con las mismas reglas que el panel y como la persona que instala.
+// Regla del Firewall para los puertos de juego. «runas» pide permiso solo si hace falta; si se rechaza, la aplicación
+// vuelve a ofrecerlo al encender el primer servidor.
+procedure PermitirJugadores();
+var
+  Codigo: Integer;
+begin
+  if not WizardIsTaskSelected('redjuego') or (WizardSilent() and not IsAdmin()) then
+    Exit;
+  if not ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    ExpandConstant('-NoProfile -ExecutionPolicy Bypass -File "{app}\integracion.ps1" -Accion CrearReglaJuego -Programas "{app}\colmena.exe"'),
+    '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+    Log('No se creó la regla del Firewall para los jugadores');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Carpeta: String;
@@ -146,6 +161,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  PermitirJugadores();
   Carpeta := CarpetaElegida();
   if (Carpeta = '') or (Pos('"', Carpeta) > 0) then
     Exit;

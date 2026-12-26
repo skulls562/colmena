@@ -6,20 +6,26 @@
 #   integracion.ps1 -Accion QuitarTarea
 #   integracion.ps1 -Accion CrearRegla  -Exe C:\ruta\colmena.exe [-Puerto 8420]
 #   integracion.ps1 -Accion QuitarRegla
+#   integracion.ps1 -Accion CrearReglaJuego -Programas 'C:\ruta\colmena.exe|C:\ruta\java.exe' [-Puertos 25565-25600]
+#   integracion.ps1 -Accion EstadoJuego     -Programas ... [-Puertos ...]   (escribe «si» o «no»)
 #   integracion.ps1 -Accion Estado
 #
 # Colmena todavía no es un servicio de Windows: se inicia como programa normal, oculto,
 # con una tarea programada «al iniciar sesión» del usuario actual.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('CrearTarea', 'QuitarTarea', 'CrearRegla', 'QuitarRegla', 'Estado')][string]$Accion,
+    [Parameter(Mandatory)][ValidateSet('CrearTarea', 'QuitarTarea', 'CrearRegla', 'QuitarRegla', 'CrearReglaJuego', 'EstadoJuego', 'Estado')][string]$Accion,
     [string]$Exe,
     [string]$Argumentos = 'serve',
     [ValidateRange(1024, 65535)][int]$Puerto = 8420,
-    [string]$Nombre = 'Colmena'
+    [string]$Nombre = 'Colmena',
+    # Los programas que reciben jugadores, separados por «|», y sus puertos, separados por comas.
+    [string]$Programas,
+    [string]$Puertos = '25565-25600'
 )
 $ErrorActionPreference = 'Stop'
 $reglaNombre = "$Nombre (red local)"
+$reglaJuego = "$Nombre (juegos en la red local)"
 $atajoInicio = Join-Path ([Environment]::GetFolderPath('Startup')) "$Nombre.lnk"
 
 function Test-Administrador {
@@ -93,12 +99,53 @@ function Install-Regla {
     Write-Host "Regla del Firewall '$reglaNombre' creada (TCP $Puerto, red privada, solo subred local)."
 }
 
+# Las reglas entrantes de un programa, sean de Colmena o de las que Windows crea al cancelar su aviso.
+function Get-ReglasDe([string]$programa) {
+    foreach ($filtro in @(Get-NetFirewallApplicationFilter -Program $programa -ErrorAction SilentlyContinue)) {
+        Get-NetFirewallRule -AssociatedNetFirewallApplicationFilter $filtro | Where-Object { "$($_.Direction)" -eq 'Inbound' }
+    }
+}
+
+# Para que entren jugadores de la red local: cada programa con su regla en todos los puertos y sin bloqueos.
+function Test-ReglaJuego {
+    foreach ($programa in $Programas.Split('|')) {
+        $reglas = @(Get-ReglasDe $programa | Where-Object { "$($_.Enabled)" -eq 'True' })
+        if ($reglas | Where-Object { "$($_.Action)" -eq 'Block' }) { return $false }
+        $abiertos = @(foreach ($regla in ($reglas | Where-Object { $_.DisplayName -eq $reglaJuego })) {
+                (Get-NetFirewallPortFilter -AssociatedNetFirewallRule $regla).LocalPort
+            })
+        foreach ($puerto in $Puertos.Split(',')) { if ($abiertos -notcontains $puerto) { return $false } }
+    }
+    $true
+}
+
+# Solo TCP entrante, solo desde la subred local y solo para esos programas. Nunca el panel.
+function Install-ReglaJuego {
+    if (-not $Programas) { throw 'Indica con -Programas qué programas reciben jugadores.' }
+    Get-NetFirewallRule -DisplayName $reglaJuego -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    foreach ($programa in $Programas.Split('|')) {
+        # Un bloqueo gana a cualquier permiso: se quitan los de este programa.
+        Get-ReglasDe $programa | Where-Object { "$($_.Action)" -eq 'Block' } | Remove-NetFirewallRule
+        New-NetFirewallRule -DisplayName $reglaJuego -Direction Inbound -Action Allow -Program $programa -Protocol TCP `
+            -LocalPort $Puertos.Split(',') -Profile Private, Public -RemoteAddress LocalSubnet `
+            -Description 'Permite que entren a tus servidores desde la red local.' | Out-Null
+    }
+    Write-Host "Regla del Firewall '$reglaJuego' creada (TCP $Puertos, solo subred local)."
+}
+
 function Uninstall-Regla {
-    $reglas = Get-NetFirewallRule -DisplayName $reglaNombre -ErrorAction SilentlyContinue
+    $reglas = Get-NetFirewallRule -DisplayName $reglaNombre, $reglaJuego -ErrorAction SilentlyContinue
     if (-not $reglas) { return }
-    if (-not (Test-Administrador)) { throw 'Quitar la regla del Firewall necesita permisos de administrador.' }
+    if (-not (Test-Administrador)) {
+        # Se desinstala sin administrador, pero la regla pidió permiso al crearse: se pide otra vez para quitarla.
+        if (-not $PSCommandPath) { throw 'Quitar la regla del Firewall necesita permisos de administrador.' }
+        $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        Start-Process -FilePath $powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList `
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Accion', 'QuitarRegla', '-Nombre', "`"$Nombre`""
+        return
+    }
     $reglas | Remove-NetFirewallRule
-    Write-Host "Regla del Firewall '$reglaNombre' eliminada."
+    Write-Host "Reglas del Firewall de $Nombre eliminadas."
 }
 
 switch ($Accion) {
@@ -106,6 +153,8 @@ switch ($Accion) {
     'QuitarTarea' { Uninstall-TareaInicio }
     'CrearRegla'  { Install-Regla }
     'QuitarRegla' { Uninstall-Regla }
+    'CrearReglaJuego' { Install-ReglaJuego }
+    'EstadoJuego' { if (Test-ReglaJuego) { 'si' } else { 'no' } }
     'Estado' {
         $t = Get-ScheduledTask -TaskName $Nombre -ErrorAction SilentlyContinue
         Write-Host ('Tarea programada: ' + $(if ($t) { $t.State } else { 'no existe' }))
