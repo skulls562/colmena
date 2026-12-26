@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionsFor, allTags, allowedActions, filterInstances, sortInstances, summarize } from '../src/lib/filters';
+import { actionsFor, allTags, allowedActions, filterInstances, sortInstances, summarize, softwareLabel } from '../src/lib/filters';
 import type { Instance } from '../src/lib/types';
 
 const mk = (o: Partial<Instance> & { id: string; port?: number }): Instance => {
@@ -77,5 +77,13 @@ describe('allowedActions', () => {
 		expect(actionsFor(mk({ id: 'x', install: { status: 'failed', step: '', error: 'x' } })).sleep).toBe(false);
 		expect(allowedActions('crashed').start).toBe(true);
 		expect(allowedActions('stopping')).toMatchObject({ start: false, stop: false, kill: true });
+	});
+});
+
+describe('softwareLabel', () => {
+	it('dice el software y la versión, o la plantilla si no hay', () => {
+		expect(softwareLabel({ template_name: 'Minecraft Java', variables: { software: 'paper', mc_version: '1.21.4' } })).toBe('Paper 1.21.4');
+		expect(softwareLabel({ template_name: 'Minecraft Java', variables: { software: 'neoforge' } })).toBe('NeoForge');
+		expect(softwareLabel({ template_name: 'Minecraft Bedrock', variables: {} })).toBe('Minecraft Bedrock');
 	});
 });

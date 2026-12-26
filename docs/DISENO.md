@@ -15,7 +15,7 @@ Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
 - Cabecera: nombre de la sección en pequeño y pestañas en línea (Instancias, Hoy) con subrayado verde; búsqueda a la derecha.
 - Inicio: escena propia por capas (`web/src/lib/hero/`, siempre con las texturas libres) con el rótulo «COLMENA · by skulls»; franja con selector de servidor (izquierda), **botón grande
   Encender/Apagar** que monta sobre la imagen (centro) y estado más dirección con copiar (derecha); fila de tarjetas
-  (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (portadas, lista o mapa).
+  (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (lista con sus botones, portadas o mapa) con una sola barra de búsqueda y filtros. Los medidores van dentro de cada servidor.
 - Nueva instancia: cabecera con paisaje, pasos en casillas, fichas con un bloque por tipo.
 
 ## Color

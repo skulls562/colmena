@@ -78,7 +78,6 @@ const part: Record<string, string> = {
 	'lib.search': 'Search instances',
 	'lib.tags': 'Filter by tag',
 	'lib.clear': 'Clear filters',
-	'lib.restTitle': 'Stopped',
 	'lib.errorTitle': 'Could not load the instances',
 	'lib.emptyTitle': 'No instances yet',
 	'lib.emptyBody': 'Create the first one from a template. Colmena downloads and installs everything for you.',

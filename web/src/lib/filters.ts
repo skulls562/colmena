@@ -72,3 +72,11 @@ export function allowedActions(s: InstanceState): Record<InstanceAction, boolean
 		kill: s === 'running' || s === 'starting' || s === 'stopping'
 	};
 }
+
+/** «Paper 1.21.4» en Minecraft Java; en lo demás, el nombre de la plantilla. */
+export function softwareLabel(i: Pick<Instance, 'template_name' | 'variables'>): string {
+	const { software, mc_version } = i.variables;
+	if (typeof software !== 'string' || !software) return i.template_name;
+	const name = software === 'neoforge' ? 'NeoForge' : software[0].toUpperCase() + software.slice(1);
+	return typeof mc_version === 'string' && mc_version ? `${name} ${mc_version}` : name;
+}

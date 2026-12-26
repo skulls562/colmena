@@ -1,13 +1,12 @@
 <script lang="ts">
-	import { formatLimit, formatMb } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import type { Instance } from '#lib/types.ts';
+	import { softwareLabel } from '#lib/filters.ts';
+	import type { Instance, InstanceAction } from '#lib/types.ts';
 	import Cover from './Cover.svelte';
-	import QuickAction from './QuickAction.svelte';
+	import InstanceActions from './InstanceActions.svelte';
 	import StateLabel from './StateLabel.svelte';
 
-	let { instance, featured = false }: { instance: Instance; featured?: boolean } = $props();
-	const live = $derived(instance.state === 'running');
+	let { instance, featured = false, onaction }: { instance: Instance; featured?: boolean; onaction?: (i: Instance, a: InstanceAction) => void } = $props();
 </script>
 
 <!-- Refero 5b6fe855-d622-4ed8-a989-5062996487dd (IFTTT «Feature card»: pozo de arte arriba, título pesado y datos debajo). -->
@@ -18,28 +17,16 @@
 	<div class="body">
 		<div class="head">
 			<h2><a class="stretch" href="/i/{instance.id}">{instance.name}</a></h2>
-			<p class="mono">{instance.template_name}</p>
+			<p class="mono">{softwareLabel(instance)}</p>
 		</div>
-		<div class="quick"><QuickAction {instance} /></div>
 		<div class="meta">
 			<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />
 			<div>
 				<span class="sr-only">{t('field.players')}</span>
 				<span class="mono">{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if} <span class="dim">{t('unit.players')}</span></span>
 			</div>
-			{#if live}
-				<div>
-					<span class="sr-only">{t('field.cpu')}</span>
-					<span class="mono">{Math.round(instance.cpu)}% <span class="dim">CPU</span></span>
-				</div>
-				<div>
-					<span class="sr-only">{t('field.ram')}</span>
-					<span class="mono">{formatMb(instance.ram_mb)}{#if instance.ram_max_mb > 0}<span class="dim">/{formatMb(instance.ram_max_mb)}</span>{/if}</span>
-				</div>
-			{:else}
-				<span class="dim">{t('field.ramLimit', { size: formatLimit(instance.ram_max_mb, t('common.noLimit')) })}</span>
-			{/if}
 		</div>
+		<div class="quick"><InstanceActions {instance} {onaction} /></div>
 	</div>
 </article>
 
@@ -79,9 +66,8 @@
 	}
 	.body {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 10px 12px;
-		align-items: center;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 10px;
 		padding: 14px 16px 16px;
 	}
 	h2 {
@@ -114,14 +100,17 @@
 		position: relative;
 		z-index: 2;
 	}
-	.quick :global(.btn) {
-		width: 48px;
-		min-height: 48px;
-		background: var(--accent-fill);
-		color: var(--on-accent);
+	/* Los botones de la tarjeta, en una fila. */
+	.quick :global(.acts) {
+		flex-wrap: nowrap;
+		gap: 6px;
+	}
+	.quick :global(.btn.sm:not(.icon)) {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 0 6px;
 	}
 	.meta {
-		grid-column: 1 / -1;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

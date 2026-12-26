@@ -135,6 +135,7 @@
 {/if}
 
 <main id="main" tabindex="-1" class:withTabs={session.status === 'authed' && !authPage} class:withSide={session.status === 'authed' && !authPage}>
+	<UpdateBanner />
 	{#if session.status === 'authed' && !authPage && can.admin}<FirewallNotice />{/if}
 	{#if session.status === 'loading'}
 		<div class="boot" role="status" aria-label={t('common.loading')}>
@@ -147,7 +148,6 @@
 
 {#if session.status === 'authed'}<CommandPalette bind:open={palette} />{/if}
 {#if session.status === 'authed' && !authPage}<BottomNav />{/if}
-<UpdateBanner />
 <Toasts />
 </IconContext>
 
@@ -256,6 +256,14 @@
 		min-height: 100dvh;
 		display: grid;
 		place-items: center;
+	}
+	/* Tableta sin barra lateral: los botones de la cabecera se quedan en icono para no salirse. */
+	@media (min-width: 721px) and (max-width: 899px) {
+		.end .lbl,
+		.search kbd,
+		.mock {
+			display: none;
+		}
 	}
 	@media (max-width: 720px) {
 		:global(:root) {

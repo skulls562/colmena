@@ -17,15 +17,10 @@
 {/if}
 
 <style>
-	/* Por encima de la barra inferior y de las zonas seguras del iPhone. */
+	/* En el flujo de la página, bajo la cabecera: no tapa botones ni listas. */
 	.update {
-		position: fixed;
-		z-index: var(--z-toast);
-		left: max(12px, env(safe-area-inset-left));
-		right: max(12px, env(safe-area-inset-right));
-		bottom: calc(var(--bottom-nav-h, 0px) + max(12px, env(safe-area-inset-bottom)));
-		margin: 0 auto;
-		max-width: 520px;
+		max-width: 920px;
+		margin: 12px auto;
 		display: grid;
 		gap: 10px;
 		padding: 14px 16px;
@@ -33,7 +28,6 @@
 		border: 1px solid var(--edge);
 		border-left: 3px solid var(--accent);
 		background: var(--card);
-		box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 		font-size: 14px;
 	}
 	.txt {

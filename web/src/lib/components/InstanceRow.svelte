@@ -1,102 +1,123 @@
 <script lang="ts">
-	import { formatMb } from '#lib/format.ts';
+	import Copy from 'phosphor-svelte/lib/Copy';
+	import { api } from '#lib/api.ts';
+	import { softwareLabel } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import type { Instance } from '#lib/types.ts';
-	import QuickAction from './QuickAction.svelte';
+	import { shareAddresses } from '#lib/minecraft/access.ts';
+	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
+	import { toast } from '#lib/stores.svelte.ts';
+	import type { Instance, InstanceAction } from '#lib/types.ts';
+	import Cover from './Cover.svelte';
+	import InstanceActions from './InstanceActions.svelte';
 	import StateLabel from './StateLabel.svelte';
 
-	let { instance }: { instance: Instance } = $props();
-	const live = $derived(instance.state === 'running');
+	let { instance, onaction }: { instance: Instance; onaction: (i: Instance, a: InstanceAction) => void } = $props();
+
+	// La dirección que se comparte se pregunta solo al copiar: una lista larga no hace una petición por fila.
+	async function copy() {
+		let address = `${location.hostname}:${instance.port}`;
+		try {
+			if (instance.template === MC_TEMPLATE) address = await api.mcOverview(instance.id).then((o) => shareAddresses(o.address)[0]?.v ?? address, () => address);
+			await navigator.clipboard.writeText(address);
+			toast(t('mc.copied'));
+		} catch {
+			toast(t('console.copyFail'), 'error');
+		}
+	}
 </script>
 
 <div class="row" data-state={instance.state}>
-	<span class="edge" aria-hidden="true"></span>
+	<span class="thumb" aria-hidden="true"><Cover {instance} /></span>
 	<div class="id">
 		<a href="/i/{instance.id}" class="name">{instance.name}</a>
-		<span class="mono dim sub">{instance.template_name}</span>
+		<span class="soft">{softwareLabel(instance)}</span>
+		<div class="meta">
+			<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />
+			<span class="mono"><span class="sr-only">{t('field.players')}</span>{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if} <span class="dim">{t('unit.players')}</span></span>
+			{#if instance.port}
+				<button type="button" class="copy mono" onclick={copy} aria-label="{t('lib.copyAddress')}: {instance.name}" title={t('lib.copyAddress')}>:{instance.port}<Copy size={14} /></button>
+			{/if}
+		</div>
 	</div>
-	<div class="st"><StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} /></div>
-	<div class="mono num"><span class="sr-only">{t('field.players')}</span>{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if}</div>
-	<div class="mono num hide-sm"><span class="sr-only">{t('field.cpu')}</span>{live ? `${Math.round(instance.cpu)}%` : '-'}</div>
-	<div class="mono num hide-sm"><span class="sr-only">{t('field.ram')}</span>{live ? formatMb(instance.ram_mb) : '-'}</div>
-	<div class="mono num dim hide-sm">{instance.port ? `:${instance.port}` : '-'}</div>
-	<div class="act"><QuickAction {instance} /></div>
+	<div class="act"><InstanceActions {instance} {onaction} /></div>
 </div>
 
 <style>
 	.row {
-		position: relative;
 		display: grid;
-		grid-template-columns: minmax(0, 2.2fr) 120px 70px 60px 80px 70px 44px;
+		grid-template-columns: 72px minmax(0, 1fr) auto;
+		grid-template-areas: 'thumb id act';
 		align-items: center;
-		gap: 12px;
-		padding: 8px 12px 8px 20px;
-		min-height: 52px;
-		font-size: 13px;
-		transition: background var(--t);
+		gap: 10px 14px;
+		padding: 12px 14px;
+		border-left: 6px solid var(--state);
 	}
-	.row:hover {
-		background: var(--control);
-	}
-	.edge {
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: 6px;
-		background: var(--state);
+	.thumb {
+		grid-area: thumb;
+		height: 54px;
+		overflow: hidden;
+		border: 2px solid var(--line-dark);
+		border-radius: 2px;
 	}
 	.id {
+		grid-area: id;
 		display: grid;
+		gap: 2px;
 		min-width: 0;
 	}
 	.name {
 		color: var(--text);
-		font-size: 14px;
-		font-weight: 500;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-height: 20px;
+		font-size: 16px;
+		font-weight: 700;
+		line-height: 1.25;
+		overflow-wrap: anywhere;
 	}
-	.name::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-	}
-	.name:hover {
-		text-decoration: none;
-	}
-	.sub {
+	.soft {
 		font-size: 12px;
+		color: var(--muted);
 	}
-	.num {
-		text-align: right;
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 14px;
+		font-size: 13px;
+	}
+	.copy {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 28px;
+		padding: 0 8px;
+		border: 1px solid var(--rule);
+		border-radius: 2px;
+		background: transparent;
+		color: var(--text);
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.copy:hover {
+		border-color: var(--accent);
+	}
+	@media (pointer: coarse) {
+		.copy {
+			min-height: 44px;
+		}
 	}
 	.act {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		justify-content: flex-end;
+		grid-area: act;
 	}
-	@media (max-width: 760px) {
+	/* Cuando la fila es estrecha, los botones bajan a su propia línea. */
+	@container library (max-width: 760px) {
 		.row {
-			grid-template-columns: minmax(0, 1fr) auto 44px;
-			grid-template-areas: 'id num act' 'st st st';
-			row-gap: 2px;
-			padding-block: 8px;
+			grid-template-columns: 56px minmax(0, 1fr);
+			grid-template-areas: 'thumb id' 'act act';
 		}
-		.id {
-			grid-area: id;
+		.thumb {
+			height: 42px;
+			align-self: start;
 		}
-		.st {
-			grid-area: st;
-		}
-		.num:not(.hide-sm) {
-			grid-area: num;
-		}
-		.act {
-			grid-area: act;
-		}
-		.hide-sm {
+		.act:empty {
 			display: none;
 		}
 	}

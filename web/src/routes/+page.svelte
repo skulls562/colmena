@@ -5,7 +5,6 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { onMount } from 'svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import Meters from '#lib/components/Meters.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
@@ -19,10 +18,11 @@
 	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
 	import { getLocale, t, type MessageKey } from '#lib/i18n/index.ts';
 	import { can, instances, refreshInstances, runAction, session } from '#lib/stores.svelte.ts';
-	import type { InstanceAction, InstanceState } from '#lib/types.ts';
+	import type { Instance, InstanceAction, InstanceState } from '#lib/types.ts';
 
 	type View = 'tiles' | 'list' | 'map';
-	let view = $state<View>('tiles');
+	let view = $state<View>('list');
+	let showTags = $state(false);
 	let query = $state('');
 	let tags = $state<string[]>([]);
 	let stateFilter = $state<InstanceState | 'all' | 'busy'>('all');
@@ -49,13 +49,9 @@
 	const isMc = $derived(main?.template === MC_TEMPLATE);
 	let confirm = $state<{ id: string; action: InstanceAction; open: boolean; n: number }>({ id: '', action: 'kill', open: false, n: 0 });
 	// Forzar pide confirmación siempre; apagar, dormir y reiniciar, solo si hay gente dentro.
-	function ask(x: InstanceAction) {
-		if (!main) return;
-		if (x === 'kill' || (x !== 'start' && main.players > 0)) confirm = { id: main.id, action: x, open: true, n: main.players };
-		else runAction(main.id, x);
-	}
-	function toggle() {
-		ask(action?.stop ? 'stop' : 'start');
+	function ask(i: Instance, x: InstanceAction) {
+		if (x === 'kill' || (x !== 'start' && i.players > 0)) confirm = { id: i.id, action: x, open: true, n: i.players };
+		else runAction(i.id, x);
 	}
 	const shortcuts = $derived<{ tab: string; label: string; art: Icono }[]>([
 		{ tab: 'jugadores', label: t('tab.players'), art: 'cabeza' },
@@ -72,9 +68,6 @@
 			)
 		)
 	);
-	const live = $derived(filtered.filter((i) => i.state !== 'stopped'));
-	const tiles = $derived(live.length ? live : filtered);
-	const rest = $derived(live.length ? filtered.filter((i) => i.state === 'stopped') : []);
 	const filtering = $derived(query.trim() !== '' || tags.length > 0 || stateFilter !== 'all');
 
 	function toggleTag(tg: string) {
@@ -85,13 +78,14 @@
 		tags = [];
 		stateFilter = 'all';
 	}
-	const stats = $derived([
-		{ key: 'running', n: sum.running, label: t('lib.running', { n: sum.running }) },
-		{ key: 'busy', n: sum.busy, label: t('lib.busy', { n: sum.busy }) },
-		{ key: 'crashed', n: sum.crashed, label: t('lib.crashed', { n: sum.crashed }) },
-		{ key: 'stopped', n: sum.stopped, label: t('lib.stopped', { n: sum.stopped }) }
-	] as const);
-	const stateOf = { running: 'running', busy: 'starting', crashed: 'crashed', stopped: 'stopped' } as const;
+	const states = $derived(
+		([
+			['running', t('lib.running', { n: sum.running }), sum.running],
+			['busy', t('lib.busy', { n: sum.busy }), sum.busy],
+			['crashed', t('lib.crashed', { n: sum.crashed }), sum.crashed],
+			['stopped', t('lib.stopped', { n: sum.stopped }), sum.stopped]
+		] as const).filter(([key, , n]) => n > 0 || stateFilter === key)
+	);
 </script>
 
 <svelte:head><title>{t('nav.library')} · Colmena</title></svelte:head>
@@ -101,7 +95,7 @@
 <Hero />
 
 {#if main}
-	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={toggle} onaction={ask} {busy}>
+	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={() => ask(main, action?.stop ? 'stop' : 'start')} onaction={(x) => ask(main, x)} {busy}>
 		<div class="which">
 			<span class="thumb"><Cover instance={main} /></span>
 			<span class="pickbox">
@@ -130,54 +124,54 @@
 	onconfirm={async () => void (await runAction(confirm.id, confirm.action))}
 />
 
-<div class="page">
-	<div class="phone"><PhoneGuide server={(isMc ? main : instances.list.find((i) => i.template === MC_TEMPLATE))?.id ?? ''} /></div>
+<div class="page library">
 	<div class="head">
 		<h2>{t('nav.library')}</h2>
-		<div class="seg" role="group" aria-label={t('lib.view')}>
-			{#each ['tiles', 'list', 'map'] as const as v}
-				<button class="btn sm" class:on={view === v} aria-pressed={view === v} onclick={() => setView(v)}>{t(`lib.view.${v}`)}</button>
-			{/each}
-		</div>
+		{#if instances.loaded && instances.list.length}<span class="dim mono">{t('lib.players', { n: sum.players })}</span>{/if}
 	</div>
-	{#if session.user?.warning}<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. --><p class="warn-line" role="status" lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
 
-	{#if session.user?.modify_inherited_users?.length}<p class="warn-line" role="status">{t('lib.modifyInherited', { names: session.user.modify_inherited_users.join(', ') })} <a href="/admin?seccion=usuarios">{t('lib.modifyInheritedLink')}</a></p>{/if}
+	{#if session.user?.warning || session.user?.modify_inherited_users?.length}
+		<div class="notices" role="status">
+			<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. -->
+			{#if session.user.warning}<p lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
+			{#if session.user.modify_inherited_users?.length}<p>{t('lib.modifyInherited', { names: session.user.modify_inherited_users.join(', ') })} <a href="/admin?seccion=usuarios">{t('lib.modifyInheritedLink')}</a></p>{/if}
+		</div>
+	{/if}
 
 	{#if instances.loaded && instances.list.length}
-		<div class="status" role="group" aria-label={t('lib.statusLine')}>
-			{#each stats as s (s.key)}
-				{#if s.n > 0}
-					<button class="chip stat" data-state={stateOf[s.key]} aria-pressed={stateFilter === s.key} onclick={() => (stateFilter = stateFilter === s.key ? 'all' : s.key)}>
-						<span class="bar" aria-hidden="true"></span>{s.label}
-					</button>
-				{/if}
-			{/each}
-			<span class="mono dim players">{t('lib.players', { n: sum.players })}</span>
-		</div>
-
-		<div class="filters">
+		<div class="toolbar">
 			<div class="find">
 				<MagnifyingGlass size={16} />
 				<input class="input" type="search" bind:value={query} placeholder={t('lib.search')} aria-label={t('lib.search')} autocomplete="off" />
 			</div>
+			<select class="input state" bind:value={stateFilter} aria-label={t('lib.statusLine')}>
+				<option value="all">{t('lib.allStates')}</option>
+				{#each states as [key, label] (key)}<option value={key}>{label}</option>{/each}
+			</select>
 			{#if tagList.length}
-				<div class="tags" role="group" aria-label={t('lib.tags')}>
+				<button type="button" class="btn sm" aria-expanded={showTags} aria-controls="tags" onclick={() => (showTags = !showTags)}>{t('lib.tagsShort')}{tags.length ? ` (${tags.length})` : ''}</button>
+			{/if}
+			{#if filtering}<button type="button" class="btn sm ghost" onclick={reset}>{t('lib.clear')}</button>{/if}
+			<div class="seg" role="group" aria-label={t('lib.view')}>
+				{#each ['tiles', 'list', 'map'] as const as v}
+					<button class="btn sm" class:on={view === v} aria-pressed={view === v} onclick={() => setView(v)}>{t(`lib.view.${v}`)}</button>
+				{/each}
+			</div>
+			<PhoneGuide server={(isMc ? main : instances.list.find((i) => i.template === MC_TEMPLATE))?.id ?? ''} />
+			{#if showTags && tagList.length}
+				<div class="tags" id="tags" role="group" aria-label={t('lib.tags')}>
 					{#each tagList as tg (tg)}
 						<button class="chip" aria-pressed={tags.includes(tg)} onclick={() => toggleTag(tg)}>{tg}</button>
 					{/each}
 				</div>
 			{/if}
-			{#if filtering}<button class="btn sm ghost" onclick={reset}>{t('lib.clear')}</button>{/if}
 		</div>
 	{/if}
-
-	{#if instances.loaded && instances.list.length}<div class="usage"><Meters /></div>{/if}
 
 	<div class="body" aria-busy={instances.loading && !instances.loaded}>
 		{#if !instances.loaded && !instances.error}
 			<div class="skel">
-				{#each [0, 1, 2, 3] as i (i)}<div class="skeleton" style="aspect-ratio:16/11"></div>{/each}
+				{#each [0, 1, 2] as i (i)}<div class="skeleton" style="height:84px"></div>{/each}
 			</div>
 		{:else if instances.error && !instances.list.length}
 			<EmptyState tone="error" title={t('lib.errorTitle')} body={instances.error}>
@@ -196,41 +190,20 @@
 		{:else if view === 'map'}
 			<MapView list={filtered} />
 		{:else if view === 'list'}
-			<div class="matrix list">
-				{#each filtered as i (i.id)}<InstanceRow instance={i} />{/each}
+			<div class="matrix">
+				{#each filtered as i (i.id)}<InstanceRow instance={i} onaction={ask} />{/each}
 			</div>
 		{:else}
 			<div class="tiles">
-				{#each tiles as i, idx (i.id)}
-					<div class="cell rise" style="--i:{Math.min(idx, 8)}" class:feat={idx === 0 && tiles.length >= 3}>
-						<InstanceCard instance={i} featured={idx === 0 && tiles.length >= 3} />
-					</div>
+				{#each filtered as i, idx (i.id)}
+					<div class="rise" style="--i:{Math.min(idx, 8)}"><InstanceCard instance={i} onaction={ask} /></div>
 				{/each}
 			</div>
-			{#if rest.length}
-				<h2 class="sub">{t('lib.restTitle')}</h2>
-				<div class="matrix list">
-					{#each rest as i (i.id)}<InstanceRow instance={i} />{/each}
-				</div>
-			{/if}
 		{/if}
 	</div>
 </div>
 
 <style>
-	.phone {
-		margin-bottom: 14px;
-	}
-	/* El mismo aviso que InstanceNotices. */
-	.warn-line {
-		margin: 0 0 14px;
-		padding: 8px 12px;
-		font-size: 13px;
-		color: var(--warn-text);
-		border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent);
-		border-radius: var(--r-ctl);
-		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
-	}
 	.which {
 		display: flex;
 		align-items: center;
@@ -305,14 +278,6 @@
 		font-weight: 400;
 		text-align: center;
 	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 14px;
-	}
 	@media (max-width: 760px) {
 		.which {
 			width: 100%;
@@ -332,40 +297,45 @@
 			font-size: 19px;
 		}
 	}
-	.status {
+	/* La biblioteca: una columna del ancho de las tarjetas y una sola barra de controles que se reparte sin solaparse. */
+	.library {
+		max-width: 968px;
+		container: library / inline-size;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 4px 12px;
+		margin-bottom: 10px;
+		font-size: 13px;
+	}
+	.notices {
+		display: grid;
+		gap: 4px;
+		margin-bottom: 10px;
+		padding: 8px 12px;
+		font-size: 13px;
+		color: var(--warn-text);
+		border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent);
+		border-radius: var(--r-ctl);
+		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
+	}
+	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 6px;
-		margin-bottom: 14px;
-	}
-	/* Chip de vidrio (OpenSea 61804dea-d56d-48b8-9e18-e4d14da6bb36) con la barra de estado de Colmena a la izquierda. */
-	.stat {
 		gap: 8px;
-		padding: 0 12px 0 10px;
-		font-size: 13px;
-	}
-	.stat .bar {
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
-		background: var(--state);
-	}
-	.players {
-		margin-left: auto;
-		font-size: 13px;
-	}
-	.filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
-		margin-bottom: 18px;
+		margin-bottom: 12px;
+		padding: 10px;
+		background: var(--head);
+		border: 2px solid var(--line-dark);
+		border-radius: var(--r-card);
 	}
 	.find {
 		position: relative;
-		flex: 0 1 320px;
-		min-width: 200px;
+		flex: 1 1 130px;
 		color: var(--dim);
 	}
 	.find :global(svg) {
@@ -376,36 +346,26 @@
 		pointer-events: none;
 	}
 	.find .input {
+		width: 100%;
 		padding-left: 40px;
+	}
+	.state {
+		width: auto;
+		flex: 0 1 auto;
 	}
 	.tags {
 		display: flex;
+		flex-basis: 100%;
 		flex-wrap: wrap;
 		gap: 6px;
 	}
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-		gap: 18px;
-	}
-	@media (min-width: 900px) {
-		.cell.feat {
-			grid-column: span 2;
-		}
-	}
-	.usage {
-		margin-bottom: 18px;
-	}
-	.sub {
-		margin: 28px 0 10px;
-		color: var(--muted);
-	}
-	.list {
-		overflow: hidden;
+		grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+		gap: 16px;
 	}
 	.skel {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-		gap: 14px;
+		gap: 8px;
 	}
 </style>

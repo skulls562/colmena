@@ -88,7 +88,6 @@ const es = {
 	'lib.search': 'Buscar instancias',
 	'lib.tags': 'Filtrar por etiqueta',
 	'lib.clear': 'Quitar filtros',
-	'lib.restTitle': 'Detenidas',
 	'lib.errorTitle': 'No se pudieron cargar las instancias',
 	'lib.emptyTitle': 'Aún no hay instancias',
 	'lib.emptyBody': 'Crea la primera a partir de una plantilla. Colmena descarga e instala todo por ti.',
