@@ -19,6 +19,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ### Cambiado
 - **La vista de cada servidor, más limpia.** El resumen ya no repite botones, dirección ni avisos; Ajustes muestra una línea por ajuste, lo avanzado va plegado y las explicaciones largas se abren con un «?».
 - **Avisos cortos y con color.** Cada alerta es una línea con «Arreglar»; el detalle, el registro y «Descartar» van plegados. Medidores, estados y avisos usan los colores de los botones de encender, apagar, dormir y reiniciar.
+- **La app no se arrastra con el touchpad** y la marca y el icono de la pestaña son ahora la colmena.
 
 ### Añadido
 - **Portada nueva.** Escena de bloques por capas con el rótulo «COLMENA · by skulls». Del 1 de diciembre al 6 de enero es de noche, con nieve y luces; un botón «Navidad» la enciende o la apaga a mano. Los accesos llevan iconos propios: cabeza, cofre, mesa de trabajo y estantería. Debajo, la lista de servidores con sus botones (encender, dormir, reiniciar), versión, jugadores y dirección, y una sola barra para buscar y filtrar; los medidores quedan dentro de cada servidor.
