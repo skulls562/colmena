@@ -14,6 +14,8 @@ const (
 	motdDormant  = "Servidor dormido. Entra para encenderlo."
 	byeWaking    = "El servidor estaba dormido: encendiendo, vuelve en un minuto."
 	byeBusy      = "El servidor no se puede encender ahora. Prueba en unos minutos."
+	// byeCannotWake es la misma para todo el que no está en las listas: no dice cuál falta.
+	byeCannotWake = "El servidor está dormido y tu nombre no puede despertarlo.\nPide a quien lo administra que lo despierte."
 
 	// wakeEvery y wakeBurst acotan cuántas veces seguidas se puede despertar un servidor.
 	wakeEvery = 2 * time.Minute
@@ -57,7 +59,7 @@ func (s *Service) wakeAllowed(instance string) bool {
 // corta sus conexiones, así que primero se despide.
 func (d *door) wake(conn net.Conn, name, ip string) {
 	if !d.mayWake(name, ip) {
-		mcwire.Refuse(conn, motdAsleep)
+		mcwire.Refuse(conn, byeCannotWake)
 		mcwire.Linger(conn)
 		return
 	}
@@ -70,11 +72,7 @@ func (d *door) wake(conn net.Conn, name, ip string) {
 	}
 	if !d.waker.Ready() || !d.s.wakeAllowed(d.Instance) {
 		d.wakeMu.Unlock()
-		bye := motdAsleep
-		if d.Gated {
-			bye = byeBusy
-		}
-		mcwire.Refuse(conn, bye)
+		mcwire.Refuse(conn, byeBusy)
 		mcwire.Linger(conn)
 		return
 	}

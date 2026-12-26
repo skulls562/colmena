@@ -99,6 +99,53 @@ func (i *Instance) unsleep() {
 	}
 }
 
+// canSleep dice si la instancia admite dormir: apagada, con su puerto atendido por Colmena. Llamar con mu.
+func (i *Instance) canSleep() bool {
+	_, ok := i.tpl.GatePort()
+	return ok && i.m.opts.Sleepers != nil && i.cfg.Install.Status == InstallReady && i.broken == ""
+}
+
+// Sleep apaga guardando el mundo y deja el puerto atendido para que se encienda al entrar alguien que pueda. Si
+// «encender al entrar» estaba apagado, lo enciende.
+func (m *Manager) Sleep(id string) (View, error) {
+	i, err := m.Get(id)
+	if err != nil {
+		return View{}, err
+	}
+	i.mu.Lock()
+	ok, wake := i.canSleep(), i.cfg.Wake
+	i.mu.Unlock()
+	if !ok {
+		return View{}, conflict("esta instancia no se puede dormir ahora")
+	}
+	if !wake.On {
+		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		if err := m.SetWake(ctx, id, Wake{On: true, IdleMinutes: DefaultIdleMinutes}); err != nil {
+			return View{}, err
+		}
+	}
+	return m.act(id, (*Instance).fallAsleep)
+}
+
+func (i *Instance) fallAsleep() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.run != nil {
+		return i.requestStopLocked(false) // onExit deja el puerto atendido
+	}
+	if i.cancelRetry() || i.state == StateCrashed {
+		i.setState(StateStopped)
+	}
+	if i.sleep == nil {
+		i.resleep()
+	}
+	if i.sleep == nil {
+		return conflict("no se pudo dejar el puerto atendido; mira la consola")
+	}
+	return nil
+}
+
 type sleeper struct{ i *Instance }
 
 // wakeable dice si se puede despertar ahora. Llamar con mu.

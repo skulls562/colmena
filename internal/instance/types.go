@@ -193,12 +193,15 @@ type TemplateRef struct {
 
 // View es una foto de una instancia, sin valores secretos.
 type View struct {
-	ID              string            `json:"id"`
-	Name            string            `json:"name"`
-	Template        TemplateRef       `json:"template"`
-	Cover           string            `json:"cover"`
-	Category        string            `json:"category"`
-	State           State             `json:"state"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Template TemplateRef `json:"template"`
+	Cover    string      `json:"cover"`
+	Category string      `json:"category"`
+	State    State       `json:"state"`
+	// Asleep es apagada con su puerto atendido; CanSleep, que admite ponerse así.
+	Asleep          bool              `json:"asleep"`
+	CanSleep        bool              `json:"can_sleep"`
 	Install         Install           `json:"install"`
 	Ports           []PortView        `json:"ports"`
 	Limits          template.Limits   `json:"limits"`

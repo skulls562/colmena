@@ -118,6 +118,7 @@ func (i *Instance) View() View {
 	}
 	v := View{
 		ID: i.id, Name: i.cfg.Name, Cover: i.tpl.Cover, Category: i.tpl.Category, State: i.state,
+		Asleep: i.sleep != nil, CanSleep: i.canSleep(),
 		Template: TemplateRef{i.tpl.ID, i.tpl.Name, i.cfg.TemplateVersion},
 		Install:  i.cfg.Install, Limits: i.cfg.Limits, Restart: i.cfg.Restart, Autostart: i.cfg.Autostart,
 		Tags: slices.Clone(i.cfg.Tags), Timezone: i.cfg.Timezone, Ports: []PortView{}, Variables: map[string]any{}, SecretsSet: []string{},
