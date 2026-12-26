@@ -2,9 +2,15 @@ import es from './es';
 import en from './en';
 import { PROPS_EN, SOFTWARE_EN, type PropCatalogField } from './en.catalog';
 import { RECIPES_EN, RECIPE_DEP_WHY_EN, type RecipeCatalogField } from './en.recipes';
+import { DOCTOR_FIXES_EN, DOCTOR_RULES_EN, FIX_WARNINGS_EN, type DiagnosticTextFn } from './en.doctor';
+import { PREFLIGHT_BY_ID_EN, PREFLIGHT_CHECKS_EN } from './en.preflight';
+import { AUDIT_FINDINGS_EN, KNOWN_ISSUES_EN } from './en.audit';
 
 export type { PropCatalogField, PropCatalogText } from './en.catalog';
 export type { RecipeCatalogField, RecipeCatalogText } from './en.recipes';
+export type { DoctorFixText, DoctorRuleText } from './en.doctor';
+export type { PreflightCheckText } from './en.preflight';
+export type { AuditFindingText } from './en.audit';
 
 export type MessageKey = keyof typeof es;
 type Dict = Partial<Record<MessageKey, string>>;
@@ -131,4 +137,119 @@ export function tRecipeWhy(recipeId: string, itemId: string, fallback: string): 
 export function tRecipeNote(recipeId: string, index: number, fallback: string): string {
 	if (!fallback || locale !== 'en') return fallback;
 	return RECIPES_EN[recipeId]?.notes?.[index] ?? fallback;
+}
+
+function resolveDiag(spec: DiagnosticTextFn | undefined, params: Record<string, string>, fallback: string): string {
+	if (!fallback || !spec) return fallback;
+	return (typeof spec === 'function' ? spec(params) : spec) ?? fallback;
+}
+
+/**
+ * Traduce título, detalle y consejo de un incidente del doctor por `Incident.rule` + `Incident.params`.
+ * En español o si falta traducción/datos, devuelve el texto de la API como respaldo.
+ */
+export function tIncident(incident: {
+	rule: string;
+	title: string;
+	detail: string;
+	hint?: string;
+	params?: Record<string, string>;
+}): { title: string; detail: string; hint?: string } {
+	const base = { title: incident.title, detail: incident.detail, ...(incident.hint !== undefined ? { hint: incident.hint } : {}) };
+	if (locale !== 'en') return base;
+	const spec = DOCTOR_RULES_EN[incident.rule];
+	if (!spec) return base;
+	const p = incident.params ?? {};
+	return {
+		title: resolveDiag(spec.title, p, incident.title),
+		detail: resolveDiag(spec.detail, p, incident.detail),
+		...(incident.hint !== undefined ? { hint: resolveDiag(spec.hint, p, incident.hint) } : {})
+	};
+}
+
+/**
+ * Traduce título, detalle y aviso de un arreglo propuesto (`doctor.Fix`) por `Fix.code` + `Fix.params`.
+ * Nunca toca `command`. Con datos desconocidos cae al texto de la API.
+ */
+export function tFix(fix: {
+	action: string;
+	code?: string;
+	title: string;
+	detail?: string;
+	params?: Record<string, string>;
+	warning?: string;
+}): { title: string; detail?: string; warning?: string } {
+	const base = {
+		title: fix.title,
+		...(fix.detail !== undefined ? { detail: fix.detail } : {}),
+		...(fix.warning !== undefined ? { warning: fix.warning } : {})
+	};
+	if (locale !== 'en') return base;
+	const spec = fix.code ? DOCTOR_FIXES_EN[fix.code] : undefined;
+	const p = fix.params ?? {};
+	return {
+		title: resolveDiag(spec?.title, p, fix.title),
+		...(fix.detail !== undefined ? { detail: resolveDiag(spec?.detail, p, fix.detail) } : {}),
+		...(fix.warning !== undefined ? { warning: FIX_WARNINGS_EN[fix.warning] ?? fix.warning } : {})
+	};
+}
+
+/**
+ * Traduce título, detalle y consejo de una comprobación previa (`server.Check`) por `Check.code` (o `Check.id`) + `Check.params`.
+ * En español o sin coincidencia devuelve el texto de la API como respaldo.
+ */
+export function tCheck(check: {
+	id: string;
+	code?: string;
+	title: string;
+	detail: string;
+	fix?: string;
+	params?: Record<string, string>;
+}): { title: string; detail: string; fix?: string } {
+	const base = { title: check.title, detail: check.detail, ...(check.fix !== undefined ? { fix: check.fix } : {}) };
+	if (locale !== 'en') return base;
+	const spec = (check.code ? PREFLIGHT_CHECKS_EN[check.code] : undefined) ?? PREFLIGHT_BY_ID_EN[check.id];
+	if (!spec) return base;
+	const p = check.params ?? {};
+	return {
+		title: resolveDiag(spec.title, p, check.title),
+		detail: resolveDiag(spec.detail, p, check.detail),
+		...(check.fix !== undefined ? { fix: resolveDiag(spec.fix, p, check.fix) } : {})
+	};
+}
+
+/**
+ * Traduce título, detalle y consejo de un hallazgo de revisión (`content.Finding`) por `Finding.code` + `Finding.params`.
+ * Si el hallazgo no trae `params` (p. ej. generado en cliente por `compat.ts` ya localizado), se conserva tal cual.
+ */
+export function tFinding(finding: {
+	id: string;
+	code: string;
+	title: string;
+	detail: string;
+	fix?: string;
+	params?: Record<string, string>;
+}): { title: string; detail: string; fix?: string } {
+	const base = { title: finding.title, detail: finding.detail, ...(finding.fix !== undefined ? { fix: finding.fix } : {}) };
+	if (locale !== 'en') return base;
+	const p = finding.params;
+	if (finding.code === 'known_issue') {
+		const issue = p?.issue ?? (finding.id.startsWith('known:') ? finding.id.slice('known:'.length) : '');
+		const spec = KNOWN_ISSUES_EN[issue];
+		if (!spec) return base;
+		const params = p ?? {};
+		return {
+			title: resolveDiag(spec.title, params, finding.title),
+			detail: resolveDiag(spec.detail, params, finding.detail),
+			...(finding.fix !== undefined ? { fix: resolveDiag(spec.fix, params, finding.fix) } : {})
+		};
+	}
+	if (!p) return base;
+	const spec = AUDIT_FINDINGS_EN[finding.code];
+	if (!spec) return base;
+	return {
+		title: resolveDiag(spec.title, p, finding.title),
+		detail: resolveDiag(spec.detail, p, finding.detail),
+		...(finding.fix !== undefined ? { fix: resolveDiag(spec.fix, p, finding.fix) } : {})
+	};
 }

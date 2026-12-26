@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tFix, type MessageKey } from '#lib/i18n/index.ts';
 	import { localizeFixTitle, localizePhrase } from '#lib/minecraft/actionsText.en.ts';
 	import { fixBlock } from '#lib/minecraft/doctor.ts';
 	import { oneLine } from '#lib/minecraft/assistant.ts';
@@ -31,10 +31,18 @@
 		if (b.kind === 'needs') return t('mc.inc.needs', { what: b.keys.map(need).join(', ') });
 		return (b.why ? localizePhrase(b.why) : '') || t('mc.action.notNow');
 	}
+	function fixText(f: McFix) {
+		const tr = tFix(f);
+		return {
+			title: tr.title !== f.title ? tr.title : localizeFixTitle(f.action, f.title),
+			detail: tr.detail,
+			warning: tr.warning
+		};
+	}
 	async function apply(f: McFix) {
 		applying = f.action;
 		try {
-			if (await runAction(inst.id, f.action, f.params ?? {}, oneLine(localizeFixTitle(f.action, f.title), 120))) onchange();
+			if (await runAction(inst.id, f.action, f.params ?? {}, oneLine(fixText(f).title, 120))) onchange();
 		} finally {
 			applying = null;
 		}
@@ -44,12 +52,13 @@
 <ul class="fixes" aria-label={label}>
 	{#each fixes as f (f.action + JSON.stringify(f.params ?? {}))}
 		{@const why = blockText(f)}
+		{@const ft = fixText(f)}
 		<li>
 			<div class="ftxt">
-				<strong>{localizeFixTitle(f.action, f.title)}</strong>
-				{#if f.detail}<span class="muted">{f.detail}</span>{/if}
+				<strong>{ft.title}</strong>
+				{#if ft.detail}<span class="muted">{ft.detail}</span>{/if}
 				{#if f.command}<code class="mono">{f.command}</code>{/if}
-				{#if f.warning}<span class="warnt">{f.warning}</span>{/if}
+				{#if ft.warning}<span class="warnt">{ft.warning}</span>{/if}
 				{#if why}<span class="dim why">{why}</span>{/if}
 			</div>
 			<button class="btn sm" disabled={!!why || applying !== null} onclick={() => apply(f)}>{applying === f.action ? t('common.working') : t('mc.inc.apply')}</button>

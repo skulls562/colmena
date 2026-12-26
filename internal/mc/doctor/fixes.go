@@ -23,6 +23,7 @@ type FixEnv struct {
 // aplica; la persona lo hace con POST …/minecraft/actions/run, mandando Command tal cual.
 type Fix struct {
 	Action string            `json:"action"`
+	Code   string            `json:"code,omitempty"`
 	Title  string            `json:"title"`
 	Detail string            `json:"detail,omitempty"`
 	Params map[string]string `json:"params,omitempty"`
@@ -35,6 +36,12 @@ type Fix struct {
 	Available bool     `json:"available"`
 	WhyNot    string   `json:"why_not,omitempty"`
 	Warning   string   `json:"warning,omitempty"`
+}
+
+// WithCode devuelve una copia del arreglo con su identificador de texto para traducción.
+func (f Fix) WithCode(code string) Fix {
+	f.Code = code
+	return f
 }
 
 // propose arma un arreglo comprobándolo con el mismo catálogo que ejecuta las acciones.
@@ -90,7 +97,7 @@ func lowerView(env FixEnv) (Fix, bool) {
 		return Fix{}, false
 	}
 	return propose(env, "view_distance", "Bajar la distancia de vista a 8", "Con menos chunks por jugador el servidor va más ligero. Se nota al reiniciar.",
-		map[string]string{"n": "8"}), true
+		map[string]string{"n": "8"}).WithCode("lower_view"), true
 }
 
 // fixesFor propone los arreglos de un incidente con la situación de la instancia.
@@ -106,32 +113,32 @@ func fixesFor(r *record, env FixEnv) []Fix {
 	case "jvm_memory":
 		if mb, ok := lessRAM(env); ok {
 			fixes = append(fixes, propose(env, "set_ram", "Bajar la memoria del juego a "+strconv.Itoa(mb)+" MB",
-				"Java no pudo reservar tanta memoria en este equipo.", map[string]string{"mb": strconv.Itoa(mb)}))
+				"Java no pudo reservar tanta memoria en este equipo.", map[string]string{"mb": strconv.Itoa(mb)}).WithCode("ram_lower_jvm"))
 		}
 	case "eula":
 		fixes = append(fixes, propose(env, "accept_eula", "Aceptar el EULA de Minecraft",
-			"Solo si has leído https://aka.ms/MinecraftEULA y estás de acuerdo.", nil))
+			"Solo si has leído https://aka.ms/MinecraftEULA y estás de acuerdo.", nil).WithCode("accept_eula"))
 	case "port":
 		if env.Port > 0 && env.Port < 65535 {
 			next := strconv.Itoa(env.Port + 1)
 			fixes = append(fixes, propose(env, "set_port", "Usar el puerto "+next, "Es una sugerencia: elige uno que sepas que está libre.",
-				map[string]string{"port": next}))
+				map[string]string{"port": next}).WithCode("port_suggest"))
 		}
 	case "java_version":
 		fixes = append(fixes, propose(env, "reinstall", "Reinstalar el servidor",
-			"Colmena vuelve a elegir el Java que pide esta versión. El mundo no se toca.", nil))
+			"Colmena vuelve a elegir el Java que pide esta versión. El mundo no se toca.", nil).WithCode("reinstall_java"))
 	case "crashed", "gave_up":
-		fixes = append(fixes, propose(env, "start", "Encender de nuevo", "", nil))
+		fixes = append(fixes, propose(env, "start", "Encender de nuevo", "", nil).WithCode("start_again"))
 	case "watchdog":
-		fixes = append(fixes, propose(env, "restart", "Reiniciar", "Suele destrabar un servidor colgado.", nil))
+		fixes = append(fixes, propose(env, "restart", "Reiniciar", "Suele destrabar un servidor colgado.", nil).WithCode("restart_unstick"))
 	case "lag":
 		if f, ok := lowerView(env); ok {
 			fixes = append(fixes, f)
 		}
 	case "whitelist_empty":
 		fixes = append(fixes,
-			propose(env, "whitelist_add", "Añadir a alguien a la lista blanca", "Escribe el nombre de quien debe entrar.", nil),
-			propose(env, "whitelist_toggle", "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", map[string]string{"state": "off"}))
+			propose(env, "whitelist_add", "Añadir a alguien a la lista blanca", "Escribe el nombre de quien debe entrar.", nil).WithCode("whitelist_add"),
+			propose(env, "whitelist_toggle", "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", map[string]string{"state": "off"}).WithCode("whitelist_off"))
 	}
 	return fixes
 }
@@ -140,7 +147,7 @@ func memoryFixes(env FixEnv) []Fix {
 	var fixes []Fix
 	if mb, ok := moreRAM(env); ok {
 		fixes = append(fixes, propose(env, "set_ram", "Subir la memoria del juego a "+strconv.Itoa(mb)+" MB",
-			"Es lo que cabe en este equipo sin ahogarlo.", map[string]string{"mb": strconv.Itoa(mb)}))
+			"Es lo que cabe en este equipo sin ahogarlo.", map[string]string{"mb": strconv.Itoa(mb)}).WithCode("ram_raise"))
 	}
 	if f, ok := lowerView(env); ok {
 		fixes = append(fixes, f)

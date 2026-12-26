@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tIncident } from '#lib/i18n/index.ts';
 	import { sortIncidents, summarize } from '#lib/minecraft/doctor.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McAutoRestart, McIncident } from '#lib/minecraft/types.ts';
@@ -81,7 +81,7 @@
 		<summary>
 			<span class="dot" aria-hidden="true"></span>
 			<strong>{list.length ? headline : t('mc.ar.stripOn')}</strong>
-			{#if list[0]}<span class="muted top">{list[0].title}</span>{/if}
+			{#if list[0]}<span class="muted top">{tIncident(list[0]).title}</span>{/if}
 		</summary>
 		<div class="inner">
 			{#if list.length}{@render cards()}{/if}

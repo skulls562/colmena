@@ -7,7 +7,7 @@
 	import { errorCode, newFixes } from '#lib/minecraft/assistant.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tIncident } from '#lib/i18n/index.ts';
 	import type { AssistantExplanation, McIncident } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -26,6 +26,7 @@
 	let explainError = $state<string | null>(null);
 	let controller: AbortController | null = null;
 	const tone = $derived(incident.severity);
+	const text = $derived(tIncident(incident));
 	// Si el servidor ya la tenía (la pidió otra persona), se enseña sin gastar otra pregunta.
 	const shownExplanation = $derived(explanation ?? incident.explanation ?? null);
 
@@ -68,10 +69,10 @@
 			<span class="sev">{#if tone === 'bad'}<XCircle size={16} weight="fill" />{t('mc.inc.bad')}{:else}<WarningCircle size={16} weight="fill" />{t('mc.inc.warn')}{/if}</span>
 			<span class="when dim">{relativeTime(incident.last_at)}{#if incident.count > 1}{' · '}<span class="mono">×{incident.count}</span>{/if}</span>
 		</span>
-		<strong class="title">{incident.title}</strong>
+		<strong class="title">{text.title}</strong>
 	</summary>
-	<p class="detail">{incident.detail}</p>
-	{#if incident.hint}<p class="hint-line"><span class="dim">{t('mc.inc.how')}</span> {incident.hint}</p>{/if}
+	<p class="detail">{text.detail}</p>
+	{#if text.hint}<p class="hint-line"><span class="dim">{t('mc.inc.how')}</span> {text.hint}</p>{/if}
 
 	{#if incident.fixes.length}<FixList {inst} fixes={incident.fixes} label={t('mc.inc.proposed')} {onchange} />{/if}
 

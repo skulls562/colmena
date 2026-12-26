@@ -87,7 +87,8 @@ func (a *auditor) known() error {
 			items = append(items, other)
 		}
 		fill := strings.NewReplacer("{name}", i.Name).Replace
-		f := Finding{ID: "known:" + x.ID, Severity: x.Severity, Code: "known_issue", Title: fill(x.Title), Detail: fill(x.Detail), Fix: fill(x.Fix)}
+		f := Finding{ID: "known:" + x.ID, Severity: x.Severity, Code: "known_issue", Title: fill(x.Title), Detail: fill(x.Detail), Fix: fill(x.Fix),
+			Params: map[string]string{"issue": x.ID, "name": i.Name}}
 		if x.Remove {
 			f.Action = removing(i)
 		}
@@ -108,10 +109,13 @@ func (s *Service) Outdated(ctx context.Context, dir string) (list []Finding, off
 		if i.Update == nil || i.Missing {
 			continue
 		}
+		latest := tidy(i.Update.Number)
+		params := map[string]string{"name": i.Name, "current": i.Version, "latest": latest}
 		f := Finding{ID: "outdated:" + i.ID, Severity: Warn, Code: "outdated", Title: "«" + i.Name + "» tiene una versión nueva",
-			Detail: "Tienes la " + i.Version + " y ya está la " + tidy(i.Update.Number) + ".", Fix: "Actualízalo: Colmena hace antes una copia.", Action: &Fix{ActionUpdate, i.Source, i.ID}}
+			Detail: "Tienes la " + i.Version + " y ya está la " + latest + ".", Fix: "Actualízalo: Colmena hace antes una copia.", Params: params, Action: &Fix{ActionUpdate, i.Source, i.ID}}
 		if old := i.Update.Published.Sub(i.Published); !i.Published.IsZero() && old > staleAfter {
 			f.Detail += " La tuya se quedó más de medio año atrás."
+			params["stale"] = "true"
 		}
 		a.add(f, i)
 	}

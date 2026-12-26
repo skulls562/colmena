@@ -194,33 +194,35 @@ func (r *run) improve(b server.Check) Check {
 	}
 	switch b.ID {
 	case "eula":
-		c.Fixes = append(c.Fixes, r.fix("accept_eula", "Aceptar el EULA de Minecraft", "Solo si has leído https://aka.ms/MinecraftEULA y estás de acuerdo.", nil))
+		c.Fixes = append(c.Fixes, r.fix("accept_eula", "Aceptar el EULA de Minecraft", "Solo si has leído https://aka.ms/MinecraftEULA y estás de acuerdo.", nil).WithCode("accept_eula"))
 	case "version", "java":
 		if r.installed {
-			c.Fixes = append(c.Fixes, r.fix("reinstall", "Reinstalar el servidor", "Descarga lo que falta, también su Java. El mundo no se toca.", nil))
+			c.Fixes = append(c.Fixes, r.fix("reinstall", "Reinstalar el servidor", "Descarga lo que falta, también su Java. El mundo no se toca.", nil).WithCode("reinstall_missing"))
 		}
 	case "port":
 		if port := r.freePort(); port != 0 {
-			c.Fixes = append(c.Fixes, r.fix("set_port", fmt.Sprintf("Usar el puerto %d", port), "Está libre. Tus amigos tendrán que ponerlo en la dirección.", map[string]string{"port": strconv.Itoa(port)}))
+			c.Fixes = append(c.Fixes, r.fix("set_port", fmt.Sprintf("Usar el puerto %d", port), "Está libre. Tus amigos tendrán que ponerlo en la dirección.", map[string]string{"port": strconv.Itoa(port)}).WithCode("port_free"))
 		}
 	case "ram":
 		r.memory(&c)
 	case "online_mode":
+		c.Code = "online_mode.off_preflight"
 		if r.file.Value(r.mc, "white-list") == "true" {
 			c.Detail += " La lista blanca no lo evita: solo mira el nombre."
+			c.Code = "online_mode.off_whitelist"
 		}
 		c.Fix = "Enciende «Comprobar cuentas de Minecraft» o usa la portería, que además mira desde dónde se conecta cada uno."
-		c.Fixes = append(c.Fixes, r.fix(players.RepairAccounts, "Comprobar cuentas de Minecraft", "Se aplica al reiniciar. Quien juegue sin una cuenta comprada dejará de poder entrar.", nil))
+		c.Fixes = append(c.Fixes, r.fix(players.RepairAccounts, "Comprobar cuentas de Minecraft", "Se aplica al reiniciar. Quien juegue sin una cuenta comprada dejará de poder entrar.", nil).WithCode(players.RepairAccounts))
 	case "gate":
 		if b.State == server.Bad {
-			c.Fixes = append(c.Fixes, r.fix(players.RepairProxies, "Admitir las conexiones de la portería", "", nil))
+			c.Fixes = append(c.Fixes, r.fix(players.RepairProxies, "Admitir las conexiones de la portería", "", nil).WithCode(players.RepairProxies))
 		}
 	case "whitelist":
 		if r.in.Phase == players.PhaseRunning {
-			c.Fixes = append(c.Fixes, r.fix("whitelist_add", "Añadir a alguien a la lista blanca", "Escribe el nombre de quien debe entrar.", nil),
-				r.fix("whitelist_toggle", "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", map[string]string{"state": "off"}))
+			c.Fixes = append(c.Fixes, r.fix("whitelist_add", "Añadir a alguien a la lista blanca", "Escribe el nombre de quien debe entrar.", nil).WithCode("whitelist_add"),
+				r.fix("whitelist_toggle", "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", map[string]string{"state": "off"}).WithCode("whitelist_off"))
 		} else {
-			c.Fixes = append(c.Fixes, r.fix(players.RepairWhitelist, "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", nil))
+			c.Fixes = append(c.Fixes, r.fix(players.RepairWhitelist, "Apagar la lista blanca", "Cualquiera que conozca la dirección podrá entrar.", nil).WithCode(players.RepairWhitelist))
 		}
 	}
 	return c
@@ -255,11 +257,13 @@ func (r *run) memory(c *Check) {
 	need := java.Footprint(r.in.RAMMB)
 	if r.free > 0 && r.free < need/2 && c.State != server.Bad {
 		c.State = server.Bad
+		c.Code = "ram.not_enough_free"
+		c.Params = map[string]string{"need": strconv.Itoa(need), "free": strconv.Itoa(r.free), "total": strconv.Itoa(r.total)}
 		c.Title = "No hay RAM libre para encenderlo"
 		c.Detail = fmt.Sprintf("Hacen falta unos %d MB y ahora quedan %d de los %d del equipo: no llegaría a encenderse o dejaría el equipo inservible.", need, r.free, r.total)
 	}
 	if mb, ok := doctor.LessRAM(r.in.RAMMB, java.HeapFor(room)); ok {
-		c.Fixes = append(c.Fixes, r.fix("set_ram", fmt.Sprintf("Bajar la memoria del juego a %d MB", mb), "Es lo que cabe ahora mismo.", map[string]string{"mb": strconv.Itoa(mb)}))
+		c.Fixes = append(c.Fixes, r.fix("set_ram", fmt.Sprintf("Bajar la memoria del juego a %d MB", mb), "Es lo que cabe ahora mismo.", map[string]string{"mb": strconv.Itoa(mb)}).WithCode("ram_lower_room"))
 	}
 }
 
@@ -270,9 +274,10 @@ func (r *run) world(root *os.Root) []Check {
 	if !r.installed || !worlds.Newer(version, r.mc) {
 		return nil
 	}
-	return []Check{{Check: server.Check{ID: "world", State: server.Bad, Title: "El mundo es de una versión más nueva",
+	return []Check{{Check: server.Check{ID: "world", State: server.Bad, Code: "world.newer", Title: "El mundo es de una versión más nueva",
 		Detail: fmt.Sprintf("«%s» se guardó con Minecraft %s y este servidor es %s: abrirlo lo estropearía.", name, version, r.mc),
-		Fix:    "No lo enciendas: actualiza el servidor, restaura una copia anterior o empieza un mundo nuevo."}}}
+		Fix:    "No lo enciendas: actualiza el servidor, restaura una copia anterior o empieza un mundo nuevo.",
+		Params: map[string]string{"world": name, "world_version": version, "server_version": r.mc}}}}
 }
 
 // unread avisa de los ajustes que se quedaron de una versión anterior.
@@ -285,13 +290,16 @@ func (r *run) unread() []Check {
 	for _, s := range list[:min(len(list), maxNamed)] {
 		names = append(names, s.Key)
 	}
-	text := strings.Join(names, ", ")
+	keys := strings.Join(names, ", ")
+	text := keys
+	params := map[string]string{"mc": r.mc, "keys": keys}
 	if more := len(list) - len(names); more > 0 {
 		text += fmt.Sprintf(" y %d más", more)
+		params["more"] = strconv.Itoa(more)
 	}
-	return []Check{{Check: server.Check{ID: "settings", State: server.Warn, Title: "Hay ajustes que ya no hacen nada",
-		Detail: fmt.Sprintf("Minecraft %s no lee %s en server.properties. Algunos son ahora reglas del mundo (gamerule).", r.mc, text), Fix: "Quítalos para no confundirte; el servidor funciona igual."},
-		Fixes: []doctor.Fix{r.fix(players.RepairUnread, "Quitar los ajustes que ya no se leen", "", nil)}}}
+	return []Check{{Check: server.Check{ID: "settings", State: server.Warn, Code: "settings.unread", Title: "Hay ajustes que ya no hacen nada",
+		Detail: fmt.Sprintf("Minecraft %s no lee %s en server.properties. Algunos son ahora reglas del mundo (gamerule).", r.mc, text), Fix: "Quítalos para no confundirte; el servidor funciona igual.", Params: params},
+		Fixes: []doctor.Fix{r.fix(players.RepairUnread, "Quitar los ajustes que ya no se leen", "", nil).WithCode(players.RepairUnread)}}}
 }
 
 // exposed avisa de un servidor publicado en Internet en el que entra cualquiera.
@@ -299,7 +307,7 @@ func (r *run) exposed() []Check {
 	if !r.in.Tunnel.Published || r.in.Gated || r.file.Value(r.mc, "white-list") == "true" {
 		return nil
 	}
-	return []Check{{Check: server.Check{ID: "access", State: server.Warn, Title: "Está en Internet sin filtro",
+	return []Check{{Check: server.Check{ID: "access", State: server.Warn, Code: "access.open_internet", Title: "Está en Internet sin filtro",
 		Detail: "Entra cualquiera que sepa la dirección del túnel.", Fix: "Elige la portería o la lista blanca en Red y túnel."}}}
 }
 
@@ -307,8 +315,8 @@ const router = "Para entrar desde Internet sin el túnel hay que reenviar ese pu
 
 // reach dice hasta dónde se sabe que se llega. Es informativo: la dirección pública no se pregunta a nadie.
 func (r *run) reach(ctx context.Context) Check {
-	check := func(state server.State, title, detail, fix string) Check {
-		return Check{Check: server.Check{ID: "reach", State: state, Title: title, Detail: detail, Fix: fix}}
+	check := func(state server.State, code, title, detail, fix string, params map[string]string) Check {
+		return Check{Check: server.Check{ID: "reach", State: state, Code: code, Title: title, Detail: detail, Fix: fix, Params: params}}
 	}
 	host := r.file.Value(r.mc, props.ServerIP)
 	if r.in.Gated {
@@ -316,46 +324,48 @@ func (r *run) reach(ctx context.Context) Check {
 	}
 	port := strconv.Itoa(r.in.Port)
 	if t := r.in.Tunnel; t.Published && t.Open {
-		return check(server.OK, "Se llega desde Internet por el túnel", "Tus amigos entran con "+t.Address+".", "")
+		return check(server.OK, "reach.tunnel_open", "Se llega desde Internet por el túnel", "Tus amigos entran con "+t.Address+".", "", map[string]string{"address": t.Address})
 	}
 	if ip, err := netip.ParseAddr(host); err == nil && ip.IsLoopback() {
-		return check(server.Warn, "Solo se puede entrar desde este equipo", "El servidor escucha en "+host+".", "Deja vacía la «Dirección en la que escucha» en los ajustes avanzados.")
+		return check(server.Warn, "reach.loopback", "Solo se puede entrar desde este equipo", "El servidor escucha en "+host+".", "Deja vacía la «Dirección en la que escucha» en los ajustes avanzados.", map[string]string{"host": host})
 	}
 	if host == "" {
 		host = r.c.address()
 	}
 	if !r.c.isLocal(host) {
-		return check(server.OK, "Alcance en red no comprobado", "La dirección configurada ("+host+") no pertenece a este equipo, así que no se intenta conectar. "+router, "")
+		return check(server.OK, "reach.non_local", "Alcance en red no comprobado", "La dirección configurada ("+host+") no pertenece a este equipo, así que no se intenta conectar. "+router, "", map[string]string{"host": host})
 	}
 	where := net.JoinHostPort(host, port)
 	if r.in.Phase != players.PhaseRunning {
-		detail := "Con el servidor encendido se mira si contesta en " + where + ". " + router
+		detail, code := "Con el servidor encendido se mira si contesta en "+where+". "+router, "reach.stopped"
 		if r.in.Tunnel.Published {
-			detail = "El túnel se abre al encender el servidor. " + detail
+			detail, code = "El túnel se abre al encender el servidor. "+detail, "reach.stopped_tunnel"
 		}
-		return check(server.OK, "Se sabrá al encenderlo", detail, "")
+		return check(server.OK, code, "Se sabrá al encenderlo", detail, "", map[string]string{"where": where})
 	}
 	if err := r.c.dial(ctx, where); err != nil {
 		if ctx.Err() != nil {
-			return check(server.OK, "No dio tiempo a comprobar la red", router, "")
+			return check(server.OK, "reach.timeout", "No dio tiempo a comprobar la red", router, "", nil)
 		}
-		who := "El servidor"
+		who, whoCode := "El servidor", "server"
 		if r.in.Gated {
-			who = "La portería"
+			who, whoCode = "La portería", "gate"
 		}
-		return check(server.Warn, "No contesta en la red de casa", who+" está en marcha, pero no se llega a "+where+".", "Revisa el cortafuegos de este equipo y la «Dirección en la que escucha».")
+		return check(server.Warn, "reach.lan_unreachable", "No contesta en la red de casa", who+" está en marcha, pero no se llega a "+where+".", "Revisa el cortafuegos de este equipo y la «Dirección en la que escucha».", map[string]string{"where": where, "who": whoCode})
 	}
 	if r.in.Tunnel.Published {
 		detail := "Contesta en " + where + ", pero no por la dirección pública."
+		params := map[string]string{"where": where}
 		if r.in.Tunnel.Error != "" {
 			detail += " " + r.in.Tunnel.Error
+			params["error"] = r.in.Tunnel.Error
 		}
-		return check(server.Warn, "El túnel no está abierto", detail, "Mira el estado del túnel en Red y túnel.")
+		return check(server.Warn, "reach.tunnel_closed", "El túnel no está abierto", detail, "Mira el estado del túnel en Red y túnel.", params)
 	}
 	if ip, err := netip.ParseAddr(host); err == nil && ip.IsGlobalUnicast() && !ip.IsPrivate() && !shared.Contains(ip) {
-		return check(server.OK, "Este equipo está directamente en Internet", "Contesta en "+where+", que es una dirección pública. Si tu proveedor o un cortafuegos cierran ese puerto, desde aquí no se nota.", "")
+		return check(server.OK, "reach.public_ip", "Este equipo está directamente en Internet", "Contesta en "+where+", que es una dirección pública. Si tu proveedor o un cortafuegos cierran ese puerto, desde aquí no se nota.", "", map[string]string{"where": where})
 	}
-	return check(server.OK, "Se llega desde tu red; desde Internet, sin comprobar", "Contesta en "+where+". "+router, "")
+	return check(server.OK, "reach.lan_ok", "Se llega desde tu red; desde Internet, sin comprobar", "Contesta en "+where+". "+router, "", map[string]string{"where": where})
 }
 
 // shared es el rango que las operadoras comparten entre clientes (CG-NAT): no es una dirección pública.

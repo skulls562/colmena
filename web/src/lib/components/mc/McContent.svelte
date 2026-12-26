@@ -8,7 +8,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tFinding, type MessageKey } from '#lib/i18n/index.ts';
 	import { auditContent, compatibility, contentKindFor, filterHits, searchLoader } from '#lib/minecraft/compat.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
 	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind, ModpackLeftOut } from '#lib/minecraft/types.ts';
@@ -326,10 +326,11 @@
 			{:else}
 				<ul class="finds">
 					{#each findings as f (f.id)}
+						{@const ft = tFinding(f)}
 						<li data-sev={f.severity}>
-							<div class="fh">{#if f.severity === 'bad'}<XCircle size={18} weight="fill" />{:else}<WarningCircle size={18} weight="fill" />{/if}<strong>{f.title}</strong></div>
-							<p class="muted">{f.detail}</p>
-							{#if f.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {f.fix}</p>{/if}
+							<div class="fh">{#if f.severity === 'bad'}<XCircle size={18} weight="fill" />{:else}<WarningCircle size={18} weight="fill" />{/if}<strong>{ft.title}</strong></div>
+							<p class="muted">{ft.detail}</p>
+							{#if ft.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {ft.fix}</p>{/if}
 							<p class="dim small mono">{f.items.join(' · ')}</p>
 							{#if f.action && can.modify}<button class="btn sm" disabled={busy[f.action.id]} onclick={() => fix(f)}>{t(`mc.ct.fix.${f.action.action}` as MessageKey)}</button>{/if}
 						</li>

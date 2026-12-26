@@ -129,10 +129,10 @@ function history(online: string[]): McPlayers['history'] {
 }
 
 /** Un arreglo propuesto, comprobado con el mismo catálogo que ejecuta las acciones. */
-function fix(inst: any, action: string, title: string, detail: string, params: Record<string, string> = {}): McFix {
+function fix(inst: any, action: string, title: string, detail: string, params: Record<string, string> = {}, code?: string): McFix {
 	const e = catalogEntry(action)!;
 	const av = availability(e, inst.state);
-	const base = { action, title, detail, params, admin_only: !!e.admin, available: av.ok, ...(av.ok ? {} : { why_not: av.why }) };
+	const base = { action, ...(code ? { code } : {}), title, detail, params, admin_only: !!e.admin, available: av.ok, ...(av.ok ? {} : { why_not: av.why }) };
 	try {
 		const p = prepare(action, params);
 		return { ...base, command: p.command, danger: p.danger, ...(p.warning ? { warning: p.warning } : {}) };
@@ -146,25 +146,27 @@ function incidents(inst: any, s: Store): McIncident[] {
 	const out: McIncident[] = [];
 	if (inst.state === 'crashed') {
 		out.push(
-			{ id: 'a1c3e5f70b21', rule: 'oom', severity: 'bad', title: 'El servidor se quedó sin memoria', detail: 'Java avisó «OutOfMemoryError: Java heap space» y el proceso terminó.', hint: 'Sube la memoria del juego o quita plugins pesados.', count: 1, first_at: ago(12), last_at: ago(12), source: 'log', examples: ['java.lang.OutOfMemoryError: Java heap space'], fixes: [fix(inst, 'set_ram', 'Subir la memoria a 6144 MB', 'Con 4096 MB se agotó. 6144 MB caben en este equipo.', { mb: '6144' }), fix(inst, 'start', 'Encender de nuevo', 'Hazlo después de subir la memoria.')] },
-			{ id: '77d0b3a9c4e8', rule: 'plugin_load', severity: 'warn', title: 'Un plugin falló al cargar', detail: 'CoreProtect no pudo abrir su base de datos antes de la caída.', hint: 'Quítalo o actualízalo en Plugins y mods.', count: 3, first_at: ago(16), last_at: ago(14), source: 'console', examples: ["[12:03:11 ERROR]: Could not load 'plugins/CoreProtect.jar' in folder 'plugins'"], fixes: [] },
-			{ id: 'f4120c8d9e33', rule: 'crashed', severity: 'bad', title: 'El servidor se cayó', detail: 'Colmena vio que el proceso terminó sin que nadie lo apagara.', count: 1, first_at: ago(12), last_at: ago(12), source: 'state', examples: [], fixes: [fix(inst, 'start', 'Encender de nuevo', 'Arranca el servidor con los mismos ajustes.')] }
+			{ id: 'a1c3e5f70b21', rule: 'oom', severity: 'bad', title: 'El servidor se quedó sin memoria', detail: 'Java avisó «OutOfMemoryError: Java heap space» y el proceso terminó.', hint: 'Sube la memoria del juego o quita plugins pesados.', params: { what: 'Java heap space' }, count: 1, first_at: ago(12), last_at: ago(12), source: 'log', examples: ['java.lang.OutOfMemoryError: Java heap space'], fixes: [fix(inst, 'set_ram', 'Subir la memoria a 6144 MB', 'Con 4096 MB se agotó. 6144 MB caben en este equipo.', { mb: '6144' }, 'ram_raise'), fix(inst, 'start', 'Encender de nuevo', 'Hazlo después de subir la memoria.', {}, 'start_again')] },
+			{ id: '77d0b3a9c4e8', rule: 'plugin_load', severity: 'warn', title: 'Un plugin falló al cargar', detail: 'CoreProtect no pudo abrir su base de datos antes de la caída.', hint: 'Quítalo o actualízalo en Plugins y mods.', params: { file: 'CoreProtect.jar' }, count: 3, first_at: ago(16), last_at: ago(14), source: 'console', examples: ["[12:03:11 ERROR]: Could not load 'plugins/CoreProtect.jar' in folder 'plugins'"], fixes: [] },
+			{ id: 'f4120c8d9e33', rule: 'crashed', severity: 'bad', title: 'El servidor se cayó', detail: 'Colmena vio que el proceso terminó sin que nadie lo apagara.', count: 1, first_at: ago(12), last_at: ago(12), source: 'state', examples: [], fixes: [fix(inst, 'start', 'Encender de nuevo', 'Arranca el servidor con los mismos ajustes.', {}, 'start_again')] }
 		);
 	} else if (inst.state === 'running') {
-		out.push({ id: '3b9e6d21a0f5', rule: 'lag', severity: 'warn', title: 'El servidor va con retraso', detail: 'Aparece «Can’t keep up!» con frecuencia: los ticks tardan más de lo normal.', hint: 'Baja la distancia de vista o pre-genera el mundo con Chunky.', count: 12, first_at: ago(40), last_at: ago(2), source: 'console', examples: ["[12:21:40 WARN]: Can't keep up! Is the server overloaded? Running 3120ms or 62 ticks behind"], fixes: [fix(inst, 'view_distance', 'Bajar la distancia de vista a 8', 'Menos chunks por jugador. Se aplica al reiniciar.', { n: '8' })] });
-		if (s.players.whitelist_enabled && s.players.whitelist.length === 0) out.push({ id: 'c0d1e2f3a4b5', rule: 'whitelist_empty', severity: 'warn', title: 'Nadie puede entrar', detail: 'La lista blanca está encendida y vacía.', hint: 'Añade a alguien o apaga la lista.', count: 1, first_at: ago(3), last_at: ago(3), source: 'state', examples: [], fixes: [fix(inst, 'whitelist_add', 'Añadir a alguien a la lista', ''), fix(inst, 'whitelist_toggle', 'Apagar la lista blanca', 'Entrará cualquiera con la dirección.', { state: 'off' })] });
+		out.push({ id: '3b9e6d21a0f5', rule: 'lag', severity: 'warn', title: 'El servidor va con retraso', detail: 'Aparece «Can’t keep up!» con frecuencia: los ticks tardan más de lo normal.', hint: 'Baja la distancia de vista o pre-genera el mundo con Chunky.', count: 12, first_at: ago(40), last_at: ago(2), source: 'console', examples: ["[12:21:40 WARN]: Can't keep up! Is the server overloaded? Running 3120ms or 62 ticks behind"], fixes: [fix(inst, 'view_distance', 'Bajar la distancia de vista a 8', 'Menos chunks por jugador. Se aplica al reiniciar.', { n: '8' }, 'lower_view')] });
+		if (s.players.whitelist_enabled && s.players.whitelist.length === 0) out.push({ id: 'c0d1e2f3a4b5', rule: 'whitelist_empty', severity: 'warn', title: 'Nadie puede entrar', detail: 'La lista blanca está encendida y vacía.', hint: 'Añade a alguien o apaga la lista.', count: 1, first_at: ago(3), last_at: ago(3), source: 'state', examples: [], fixes: [fix(inst, 'whitelist_add', 'Añadir a alguien a la lista', '', {}, 'whitelist_add'), fix(inst, 'whitelist_toggle', 'Apagar la lista blanca', 'Entrará cualquiera con la dirección.', { state: 'off' }, 'whitelist_off')] });
 	}
 	return out.filter((i) => !s.dismissed.has(i.id));
 }
 
 function preflight(inst: any, s: Store): McPreflightItem[] {
 	const ram = Number(inst.limits?.ram_mb ?? 4096);
+	const javaMajor = mcv(inst) >= '1.20.5' ? 21 : 17;
+	const port = inst.ports?.[0]?.port ?? 25565;
 	const items: McPreflightItem[] = [
-		{ id: 'java', state: 'ok', title: `Java ${mcv(inst) >= '1.20.5' ? 21 : 17} listo`, detail: 'Colmena lo descargó para este servidor; no toca el Java de tu equipo.' },
-		{ id: 'eula', state: 'ok', title: 'EULA de Mojang aceptado', detail: 'Lo aceptaste al crear el servidor.' },
-		{ id: 'port', state: 'ok', title: `Puerto ${inst.ports?.[0]?.port ?? 25565} libre`, detail: 'Ningún otro programa lo usa.' }
+		{ id: 'java', state: 'ok', code: 'java.ready_managed', params: { major: String(javaMajor) }, title: `Java ${javaMajor} listo`, detail: 'Colmena lo descargó para este servidor; no toca el Java de tu equipo.' },
+		{ id: 'eula', state: 'ok', code: 'eula.ok', title: 'EULA de Mojang aceptado', detail: 'Lo aceptaste al crear el servidor.' },
+		{ id: 'port', state: 'ok', code: 'port.free', params: { port: String(port) }, title: `Puerto ${port} libre`, detail: 'Ningún otro programa lo usa.' }
 	];
-	items.push(ram < 3072 && sw(inst) !== 'vanilla' ? { id: 'ram', state: 'warn', title: 'Memoria justa', detail: `Tienes ${ram} MB para ${s.content.length} extensiones.`, fix: 'Sube la memoria a 3 GB o más en Ajustes.' } : { id: 'ram', state: 'ok', title: 'Memoria suficiente', detail: `${ram} MB asignados.` });
+	items.push(ram < 3072 && sw(inst) !== 'vanilla' ? { id: 'ram', state: 'warn', title: 'Memoria justa', detail: `Tienes ${ram} MB para ${s.content.length} extensiones.`, fix: 'Sube la memoria a 3 GB o más en Ajustes.' } : { id: 'ram', state: 'ok', code: 'ram.ok', params: { heap: String(ram), need: String(ram + 512) }, title: 'Memoria suficiente', detail: `${ram} MB asignados.` });
 	if (s.content.some((c) => c.side.server === 'unsupported')) items.push({ id: 'client-mods', state: 'bad', title: 'Hay mods solo para cliente', detail: 'Pueden impedir que el servidor arranque.', fix: 'Quítalos en Plugins y mods → Revisión.' });
 	items.push(inst.id === 'k3f9x2m7qa' ? { id: 'reach', state: 'warn', title: 'No se comprobó desde fuera', detail: 'Tus amigos de fuera de casa necesitan que el puerto esté abierto o un túnel.', fix: 'Mira Red y túnel.' } : { id: 'reach', state: 'ok', title: 'Dirección alcanzable en tu red', detail: 'Los de casa pueden entrar.' });
 	return items;

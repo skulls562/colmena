@@ -227,6 +227,7 @@ function normalizeFix(v: unknown): McFix | null {
 	const params = isObj(v.params) ? Object.fromEntries(Object.entries(v.params).filter(([, x]) => typeof x === 'string' || typeof x === 'number').map(([k, x]) => [k, String(x)])) : undefined;
 	return {
 		action: v.action,
+		...(typeof v.code === 'string' && v.code ? { code: v.code.slice(0, 60) } : {}),
 		title: oneLine(v.title, 200),
 		...(typeof v.detail === 'string' ? { detail: str(v.detail, 600) } : {}),
 		...(params ? { params } : {}),

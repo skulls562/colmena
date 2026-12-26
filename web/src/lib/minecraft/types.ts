@@ -44,6 +44,9 @@ export interface McPreflightItem {
 	title: string;
 	detail: string;
 	fix?: string;
+	code?: string;
+	params?: Record<string, string>;
+	fixes?: McFix[];
 }
 export interface McOverview {
 	world: { name: string; size_bytes: number; seed?: string; difficulty: string; gamemode: string };
@@ -234,6 +237,7 @@ export interface AuditFinding {
 	title: string;
 	detail: string;
 	fix?: string;
+	params?: Record<string, string>;
 	/** Un arreglo con botón (solo del servidor). */
 	action?: { action: 'install' | 'update' | 'remove'; source: string; id: string };
 	items: string[];
@@ -383,6 +387,7 @@ export type McIncidentSeverity = 'warn' | 'bad';
 /** Un arreglo propuesto: una acción del catálogo con su comando exacto. Nunca se aplica solo. */
 export interface McFix {
 	action: string;
+	code?: string;
 	title: string;
 	detail?: string;
 	params?: Record<string, string>;
@@ -402,6 +407,7 @@ export interface McIncident {
 	title: string;
 	detail: string;
 	hint?: string;
+	params?: Record<string, string>;
 	count: number;
 	first_at: string;
 	last_at: string;

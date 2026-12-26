@@ -98,12 +98,14 @@ const (
 
 // Check es una comprobación previa al arranque.
 type Check struct {
-	ID     string
-	State  State
-	Title  string
-	Detail string
+	ID     string `json:"id"`
+	State  State  `json:"state"`
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
 	// Fix dice qué hacer, vacío si no hay nada que arreglar.
-	Fix string
+	Fix    string            `json:"fix,omitempty"`
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 // Summary es la foto de un servidor de Minecraft.
@@ -286,17 +288,23 @@ func (i *Inspector) Preflight(ctx context.Context, s Situation, full bool) ([]Ch
 	if s.Gated {
 		checks = append(checks, checkGate(mc, file, s.RealIP && now.TakesRealIP()))
 	} else if file.Value(mc, "online-mode") == "false" {
-		checks = append(checks, Check{"online_mode", Warn, "Entra cualquiera con cualquier nombre",
-			"No se comprueban las cuentas de Minecraft: alguien puede entrar con el nombre de un operador.",
-			"Enciende «Comprobar cuentas de Minecraft» en los ajustes o usa la lista blanca."})
+		checks = append(checks, Check{
+			ID: "online_mode", State: Warn, Code: "online_mode.off",
+			Title:  "Entra cualquiera con cualquier nombre",
+			Detail: "No se comprueban las cuentas de Minecraft: alguien puede entrar con el nombre de un operador.",
+			Fix:    "Enciende «Comprobar cuentas de Minecraft» en los ajustes o usa la lista blanca.",
+		})
 	}
 	if !(s.Gated && s.RealIP) && now.TakesRealIP() && !now.RealIP && expectsProxy(root) {
 		checks = append(checks, checkProxy(s.Gated))
 	}
 	if file.Value(mc, "white-list") == "true" && emptyWhitelist(root) {
-		checks = append(checks, Check{"whitelist", Warn, "Todavía no puede entrar nadie",
-			"La lista blanca está encendida y vacía. Desde Minecraft 26.3 viene así de fábrica.",
-			"Añade a tus jugadores a la lista blanca o apágala en los ajustes."})
+		checks = append(checks, Check{
+			ID: "whitelist", State: Warn, Code: "whitelist.empty",
+			Title:  "Todavía no puede entrar nadie",
+			Detail: "La lista blanca está encendida y vacía. Desde Minecraft 26.3 viene así de fábrica.",
+			Fix:    "Añade a tus jugadores a la lista blanca o apágala en los ajustes.",
+		})
 	}
 	return checks, nil
 }
@@ -305,11 +313,19 @@ func (i *Inspector) Preflight(ctx context.Context, s Situation, full bool) ([]Ch
 func checkProxy(gated bool) Check {
 	const id = "proxy_protocol"
 	if gated {
-		return Check{id, Bad, "Nadie va a poder entrar", "«proxy-protocol» está en true en config/paper-global.yml y el juego corta a quien llega por la portería.",
-			"Enciende «Pasar al juego la IP real» en «Red y túnel», o ponla en false."}
+		return Check{
+			ID: id, State: Bad, Code: "proxy_protocol.gated",
+			Title:  "Nadie va a poder entrar",
+			Detail: "«proxy-protocol» está en true en config/paper-global.yml y el juego corta a quien llega por la portería.",
+			Fix:    "Enciende «Pasar al juego la IP real» en «Red y túnel», o ponla en false.",
+		}
 	}
-	return Check{id, Warn, "El juego espera un proxy delante", "«proxy-protocol» está en true en config/paper-global.yml: tus amigos no pueden entrar directamente y, si el puerto está abierto a la red, cualquiera puede inventar su dirección.",
-		"Si no usas un proxy delante, ponla en false."}
+	return Check{
+		ID: id, State: Warn, Code: "proxy_protocol.direct",
+		Title:  "El juego espera un proxy delante",
+		Detail: "«proxy-protocol» está en true en config/paper-global.yml: tus amigos no pueden entrar directamente y, si el puerto está abierto a la red, cualquiera puede inventar su dirección.",
+		Fix:    "Si no usas un proxy delante, ponla en false.",
+	}
 }
 
 // checkGate mira lo que cambia cuando delante está la portería.
@@ -317,21 +333,37 @@ func checkGate(mc string, file props.File, realIP bool) Check {
 	const id = "gate"
 	switch {
 	case !realIP && file.Value(mc, "prevent-proxy-connections") == "true":
-		return Check{id, Bad, "Nadie va a poder entrar", "«Rechazar proxys y VPN» está encendido y con la portería todas llegan desde este equipo.",
-			"Apágalo en los ajustes avanzados."}
+		return Check{
+			ID: id, State: Bad, Code: "gate.block_proxies",
+			Title:  "Nadie va a poder entrar",
+			Detail: "«Rechazar proxys y VPN» está encendido y con la portería todas llegan desde este equipo.",
+			Fix:    "Apágalo en los ajustes avanzados.",
+		}
 	case file.Value(mc, "online-mode") == "false":
-		return Check{id, Warn, "Solo entra quien apruebes, por su conexión",
-			"No se comprueban las cuentas de Minecraft: el nombre se puede falsificar y lo que de verdad decide es la dirección desde la que se conecta.",
-			"Aprueba solo a quien sepas que está pidiendo entrar en ese momento, o enciende «Comprobar cuentas de Minecraft»."}
+		return Check{
+			ID: id, State: Warn, Code: "gate.offline",
+			Title:  "Solo entra quien apruebes, por su conexión",
+			Detail: "No se comprueban las cuentas de Minecraft: el nombre se puede falsificar y lo que de verdad decide es la dirección desde la que se conecta.",
+			Fix:    "Aprueba solo a quien sepas que está pidiendo entrar en ese momento, o enciende «Comprobar cuentas de Minecraft».",
+		}
 	}
-	return Check{id, OK, "Solo entra quien apruebes", "La portería recibe a los jugadores y el servidor escucha solo en este equipo.", ""}
+	return Check{
+		ID: id, State: OK, Code: "gate.ok",
+		Title:  "Solo entra quien apruebes",
+		Detail: "La portería recibe a los jugadores y el servidor escucha solo en este equipo.",
+	}
 }
 
 func checkEULA(accepted bool) Check {
 	if accepted {
-		return Check{"eula", OK, "EULA aceptado", "Se aceptaron las condiciones de Mojang.", ""}
+		return Check{ID: "eula", State: OK, Code: "eula.ok", Title: "EULA aceptado", Detail: "Se aceptaron las condiciones de Mojang."}
 	}
-	return Check{"eula", Bad, "Falta aceptar el EULA", "Minecraft no arranca sin aceptar las condiciones de Mojang.", "Léelas en https://aka.ms/MinecraftEULA y acéptalas en los ajustes."}
+	return Check{
+		ID: "eula", State: Bad, Code: "eula.missing",
+		Title:  "Falta aceptar el EULA",
+		Detail: "Minecraft no arranca sin aceptar las condiciones de Mojang.",
+		Fix:    "Léelas en https://aka.ms/MinecraftEULA y acéptalas en los ajustes.",
+	}
 }
 
 func (i *Inspector) checkVersion(ctx context.Context, s Situation, now Installed, installed, full bool) Check {
@@ -340,36 +372,74 @@ func (i *Inspector) checkVersion(ctx context.Context, s Situation, now Installed
 	if installed {
 		name := nameOf(now.Software) + " " + now.MCVersion
 		if now.Software != s.Software || (s.Version != versions.Latest && s.Version != now.MCVersion) {
-			return Check{id, Warn, "Hay otra versión elegida", fmt.Sprintf("Está instalado %s y en los ajustes pone %s %s.", name, nameOf(s.Software), s.Version), reinstall}
+			wanted := nameOf(s.Software) + " " + s.Version
+			return Check{
+				ID: id, State: Warn, Code: "version.mismatch",
+				Title:  "Hay otra versión elegida",
+				Detail: fmt.Sprintf("Está instalado %s y en los ajustes pone %s.", name, wanted),
+				Fix:    reinstall,
+				Params: map[string]string{"installed": name, "wanted": wanted},
+			}
 		}
 		if !full {
-			return Check{id, OK, name, "Compilación " + now.Build + ".", ""}
+			return Check{
+				ID: id, State: OK, Code: "version.installed",
+				Title:  name,
+				Detail: "Compilación " + now.Build + ".",
+				Params: map[string]string{"name": name, "build": now.Build},
+			}
 		}
 	}
 	software, version := s.Software, s.Version
 	if installed {
 		version = now.MCVersion
 	} else if !full {
-		return Check{id, Warn, "Sin instalar", "El servidor todavía no se ha descargado.", "Espera a que termine la instalación o repítela."}
+		return Check{
+			ID: id, State: Warn, Code: "version.not_installed",
+			Title:  "Sin instalar",
+			Detail: "El servidor todavía no se ha descargado.",
+			Fix:    "Espera a que termine la instalación o repítela.",
+		}
 	}
 	list, err := i.Releases.Versions(ctx, software)
 	if err != nil {
-		return Check{id, Warn, "No se pudo comprobar la versión", err.Error(), "Revisa la conexión a Internet. Un servidor ya instalado arranca igual."}
+		return Check{
+			ID: id, State: Warn, Code: "version.check_failed",
+			Title:  "No se pudo comprobar la versión",
+			Detail: err.Error(),
+			Fix:    "Revisa la conexión a Internet. Un servidor ya instalado arranca igual.",
+			Params: map[string]string{"error": err.Error()},
+		}
 	}
 	for _, v := range list.Versions {
 		if !v.Stable || (version != versions.Latest && v.ID != version) {
 			continue
 		}
-		detail := "Tiene una compilación estable."
+		name := nameOf(software) + " " + v.ID
+		detail, code := "Tiene una compilación estable.", "version.stable"
 		if list.Offline {
-			detail = "Según los últimos datos guardados; ahora no hay conexión."
+			detail, code = "Según los últimos datos guardados; ahora no hay conexión.", "version.stable_offline"
 		}
-		return Check{id, OK, nameOf(software) + " " + v.ID, detail, ""}
+		return Check{ID: id, State: OK, Code: code, Title: name, Detail: detail, Params: map[string]string{"name": name}}
 	}
 	if installed {
-		return Check{id, Warn, nameOf(software) + " " + version, "Su fuente ya no ofrece esta versión: funciona, pero no recibirá arreglos.", "Haz una copia y pasa a una versión de la lista."}
+		name := nameOf(software) + " " + version
+		return Check{
+			ID: id, State: Warn, Code: "version.retired",
+			Title:  name,
+			Detail: "Su fuente ya no ofrece esta versión: funciona, pero no recibirá arreglos.",
+			Fix:    "Haz una copia y pasa a una versión de la lista.",
+			Params: map[string]string{"name": name},
+		}
 	}
-	return Check{id, Bad, "Esa versión no se puede instalar", fmt.Sprintf("%s no tiene una compilación estable para %s.", nameOf(software), version), "Elige otra versión de la lista."}
+	swName := nameOf(software)
+	return Check{
+		ID: id, State: Bad, Code: "version.unavailable",
+		Title:  "Esa versión no se puede instalar",
+		Detail: fmt.Sprintf("%s no tiene una compilación estable para %s.", swName, version),
+		Fix:    "Elige otra versión de la lista.",
+		Params: map[string]string{"software": swName, "version": version},
+	}
 }
 
 func nameOf(software string) string {
@@ -385,23 +455,46 @@ func (i *Inspector) checkJava(ctx context.Context, now Installed, mc string, ins
 	if installed {
 		major = now.JavaMajor
 	}
+	majorText := strconv.Itoa(major)
 	name := fmt.Sprintf("Java %d", major)
 	if r, ok := i.Java.Find(major); ok {
-		where := "Ya estaba en este equipo"
+		where, code := "Ya estaba en este equipo", "java.ready_system"
 		if r.Managed {
-			where = "Lo descargó Colmena"
+			where, code = "Lo descargó Colmena", "java.ready_managed"
 		}
-		return Check{id, OK, name + " listo", where + ": " + r.Version + ".", ""}
+		return Check{
+			ID: id, State: OK, Code: code,
+			Title:  name + " listo",
+			Detail: where + ": " + r.Version + ".",
+			Params: map[string]string{"major": majorText, "version": r.Version},
+		}
 	}
 	if full {
 		if err := i.Java.Available(ctx, major); err != nil {
-			return Check{id, Bad, "Falta " + name, err.Error(), "Conéctate a Internet o instala " + name + " a mano."}
+			return Check{
+				ID: id, State: Bad, Code: "java.unavailable",
+				Title:  "Falta " + name,
+				Detail: err.Error(),
+				Fix:    "Conéctate a Internet o instala " + name + " a mano.",
+				Params: map[string]string{"major": majorText, "error": err.Error()},
+			}
 		}
 	}
 	if installed {
-		return Check{id, Bad, "Falta " + name, "Este servidor lo necesita y ya no está en el equipo.", "Vuelve a instalar el servidor: Colmena lo descarga sola."}
+		return Check{
+			ID: id, State: Bad, Code: "java.missing",
+			Title:  "Falta " + name,
+			Detail: "Este servidor lo necesita y ya no está en el equipo.",
+			Fix:    "Vuelve a instalar el servidor: Colmena lo descarga sola.",
+			Params: map[string]string{"major": majorText},
+		}
 	}
-	return Check{id, OK, name + " se descargará", "Colmena lo descarga al instalar, sin tocar el Java del sistema.", ""}
+	return Check{
+		ID: id, State: OK, Code: "java.will_download",
+		Title:  name + " se descargará",
+		Detail: "Colmena lo descarga al instalar, sin tocar el Java del sistema.",
+		Params: map[string]string{"major": majorText},
+	}
 }
 
 // PortFree comprueba que ningún programa de este equipo escucha en un puerto. Windows deja abrirlo aunque
@@ -427,26 +520,51 @@ func PortFree(port int) bool {
 func checkPort(s Situation) Check {
 	const id = "port"
 	port := strconv.Itoa(s.Port)
+	params := map[string]string{"port": port}
 	if s.Online || s.Asleep {
-		return Check{id, OK, "Puerto " + port, "Lo está usando este servidor.", ""}
+		return Check{ID: id, State: OK, Code: "port.in_use_self", Title: "Puerto " + port, Detail: "Lo está usando este servidor.", Params: params}
 	}
 	if !PortFree(s.Port) {
-		return Check{id, Bad, "El puerto " + port + " está ocupado", "Otro programa de este equipo lo está usando.", "Ciérralo o cambia el puerto de la instancia."}
+		return Check{
+			ID: id, State: Bad, Code: "port.busy",
+			Title:  "El puerto " + port + " está ocupado",
+			Detail: "Otro programa de este equipo lo está usando.",
+			Fix:    "Ciérralo o cambia el puerto de la instancia.",
+			Params: params,
+		}
 	}
-	return Check{id, OK, "Puerto " + port + " libre", "Ningún otro programa de este equipo lo usa.", ""}
+	return Check{ID: id, State: OK, Code: "port.free", Title: "Puerto " + port + " libre", Detail: "Ningún otro programa de este equipo lo usa.", Params: params}
 }
 
 func (i *Inspector) checkRAM(s Situation) Check {
 	const id = "ram"
 	if s.LimitMB > 0 && java.HeapFor(s.LimitMB) < java.MinHeapMB {
-		return Check{id, Bad, "El límite de RAM es muy bajo", fmt.Sprintf("La instancia no puede pasar de %d MB.", s.LimitMB), fmt.Sprintf("Súbelo al menos a %d MB.", java.Footprint(java.MinHeapMB))}
+		minMB := java.Footprint(java.MinHeapMB)
+		return Check{
+			ID: id, State: Bad, Code: "ram.limit_too_low",
+			Title:  "El límite de RAM es muy bajo",
+			Detail: fmt.Sprintf("La instancia no puede pasar de %d MB.", s.LimitMB),
+			Fix:    fmt.Sprintf("Súbelo al menos a %d MB.", minMB),
+			Params: map[string]string{"limit": strconv.Itoa(s.LimitMB), "min": strconv.Itoa(minMB)},
+		}
 	}
 	if s.LimitMB > 0 && s.LimitMB < s.RAMMB {
-		return Check{id, Warn, "El límite de RAM recorta la memoria", fmt.Sprintf("Se pidieron %d MB para el juego, pero con un límite de %d MB solo caben %d.", s.RAMMB, s.LimitMB, java.HeapFor(s.LimitMB)),
-			fmt.Sprintf("Sube el límite a %d MB o quítalo.", java.Footprint(s.RAMMB))}
+		heap, suggest := java.HeapFor(s.LimitMB), java.Footprint(s.RAMMB)
+		return Check{
+			ID: id, State: Warn, Code: "ram.limit_clips",
+			Title:  "El límite de RAM recorta la memoria",
+			Detail: fmt.Sprintf("Se pidieron %d MB para el juego, pero con un límite de %d MB solo caben %d.", s.RAMMB, s.LimitMB, heap),
+			Fix:    fmt.Sprintf("Sube el límite a %d MB o quítalo.", suggest),
+			Params: map[string]string{"ram": strconv.Itoa(s.RAMMB), "limit": strconv.Itoa(s.LimitMB), "heap": strconv.Itoa(heap), "suggest": strconv.Itoa(suggest)},
+		}
 	}
 	if s.Online {
-		return Check{id, OK, fmt.Sprintf("%d MB para el juego", s.RAMMB), "El servidor ya está en marcha.", ""}
+		return Check{
+			ID: id, State: OK, Code: "ram.running",
+			Title:  fmt.Sprintf("%d MB para el juego", s.RAMMB),
+			Detail: "El servidor ya está en marcha.",
+			Params: map[string]string{"ram": strconv.Itoa(s.RAMMB)},
+		}
 	}
 	memory := i.Memory
 	if memory == nil {
@@ -460,27 +578,46 @@ func (i *Inspector) checkRAM(s Situation) Check {
 	need := java.Footprint(heap)
 	switch {
 	case total > 0 && need > total:
-		return Check{id, Bad, "No hay tanta RAM", fmt.Sprintf("Hacen falta unos %d MB y este equipo tiene %d.", need, total), "Baja la memoria del juego en los ajustes."}
+		return Check{
+			ID: id, State: Bad, Code: "ram.exceeds_total",
+			Title:  "No hay tanta RAM",
+			Detail: fmt.Sprintf("Hacen falta unos %d MB y este equipo tiene %d.", need, total),
+			Fix:    "Baja la memoria del juego en los ajustes.",
+			Params: map[string]string{"need": strconv.Itoa(need), "total": strconv.Itoa(total)},
+		}
 	case free > 0 && need > free:
-		return Check{id, Warn, "Queda poca RAM libre", fmt.Sprintf("Hacen falta unos %d MB y ahora quedan %d.", need, free), "Cierra otros programas o baja la memoria del juego."}
+		return Check{
+			ID: id, State: Warn, Code: "ram.low_free",
+			Title:  "Queda poca RAM libre",
+			Detail: fmt.Sprintf("Hacen falta unos %d MB y ahora quedan %d.", need, free),
+			Fix:    "Cierra otros programas o baja la memoria del juego.",
+			Params: map[string]string{"need": strconv.Itoa(need), "free": strconv.Itoa(free)},
+		}
 	}
-	return Check{id, OK, fmt.Sprintf("%d MB para el juego", heap), fmt.Sprintf("Ocupará unos %d MB en total.", need), ""}
+	return Check{
+		ID: id, State: OK, Code: "ram.ok",
+		Title:  fmt.Sprintf("%d MB para el juego", heap),
+		Detail: fmt.Sprintf("Ocupará unos %d MB en total.", need),
+		Params: map[string]string{"heap": strconv.Itoa(heap), "need": strconv.Itoa(need)},
+	}
 }
 
 func checkDisk(dir string) Check {
 	const id = "disk"
 	free, err := disk.Free(dir)
 	if err != nil {
-		return Check{id, Warn, "No se pudo medir el disco", "El sistema no dijo cuánto espacio queda.", ""}
+		return Check{ID: id, State: Warn, Code: "disk.unknown", Title: "No se pudo medir el disco", Detail: "El sistema no dijo cuánto espacio queda."}
 	}
-	text := fmt.Sprintf("Quedan %.1f GB.", float64(free)/(1<<30))
+	gb := fmt.Sprintf("%.1f", float64(free)/(1<<30))
+	text := "Quedan " + gb + " GB."
+	params := map[string]string{"gb": gb}
 	switch {
 	case free < badDisk:
-		return Check{id, Bad, "Disco casi lleno", text + " El mundo podría estropearse al guardar.", "Libera espacio antes de encender."}
+		return Check{ID: id, State: Bad, Code: "disk.bad", Title: "Disco casi lleno", Detail: text + " El mundo podría estropearse al guardar.", Fix: "Libera espacio antes de encender.", Params: params}
 	case free < lowDisk:
-		return Check{id, Warn, "Queda poco disco", text, "Libera espacio: el mundo y las copias crecen."}
+		return Check{ID: id, State: Warn, Code: "disk.low", Title: "Queda poco disco", Detail: text, Fix: "Libera espacio: el mundo y las copias crecen.", Params: params}
 	}
-	return Check{id, OK, "Hay espacio en el disco", text, ""}
+	return Check{ID: id, State: OK, Code: "disk.ok", Title: "Hay espacio en el disco", Detail: text, Params: params}
 }
 
 func emptyWhitelist(root *os.Root) bool {

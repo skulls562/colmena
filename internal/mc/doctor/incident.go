@@ -3,6 +3,7 @@ package doctor
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -28,9 +29,10 @@ type Incident struct {
 	Severity Severity `json:"severity"`
 	Title    string   `json:"title"`
 	// Detail explica qué pasó y Hint cómo arreglarlo, los dos en español.
-	Detail string `json:"detail"`
-	Hint   string `json:"hint,omitempty"`
-	Count  int    `json:"count"`
+	Detail string            `json:"detail"`
+	Hint   string            `json:"hint,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+	Count  int               `json:"count"`
 	// FirstAt y LastAt son la hora en que Colmena vio la primera y la última vez. Si el origen es un
 	// archivo (log o informe de fallo), es la de la última modificación del archivo.
 	FirstAt time.Time `json:"first_at"`
@@ -185,10 +187,14 @@ func render(r *record, env FixEnv) Incident {
 		now := r.explanation.checked(env)
 		said = &now
 	}
+	var params map[string]string
+	if len(vars) > 0 {
+		params = maps.Clone(vars)
+	}
 	return Incident{
 		Explanation: said,
 		ID:          r.id, Rule: r.rule, Severity: rule.sev,
-		Title: fill(rule.title, vars), Detail: fill(rule.detail, vars), Hint: rule.hint,
+		Title: fill(rule.title, vars), Detail: fill(rule.detail, vars), Hint: rule.hint, Params: params,
 		Count: r.count, FirstAt: r.first, LastAt: r.last, Source: r.source,
 		Examples: append([]string{}, r.samples...), Fixes: fixesFor(r, env),
 	}

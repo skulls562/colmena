@@ -15,7 +15,7 @@
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { dismissRestartOp, isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tCheck, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McOverview, McPreflightItem } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, InstanceAction } from '#lib/types.ts';
@@ -285,10 +285,11 @@
 					</p>
 					<ul class="checks">
 						{#each problems as c (c.id)}
+							{@const ct = tCheck(c)}
 							<li data-st={c.state}>
-								<div class="ct">{#if c.state === 'bad'}<XCircle size={16} weight="fill" />{:else}<WarningCircle size={16} weight="fill" />{/if}<strong>{c.title}</strong></div>
-								<p class="muted">{c.detail}</p>
-								{#if c.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {c.fix}</p>{/if}
+								<div class="ct">{#if c.state === 'bad'}<XCircle size={16} weight="fill" />{:else}<WarningCircle size={16} weight="fill" />{/if}<strong>{ct.title}</strong></div>
+								<p class="muted">{ct.detail}</p>
+								{#if ct.fix}<p class="fix"><span class="dim">{t('mc.ov.fix')}</span> {ct.fix}</p>{/if}
 							</li>
 						{/each}
 					</ul>
@@ -296,7 +297,10 @@
 						<details class="okd">
 							<summary>{t('mc.ov.okCount', { n: okChecks.length })}</summary>
 							<ul class="checks">
-								{#each okChecks as c (c.id)}<li data-st="ok"><div class="ct"><CheckCircle size={16} weight="fill" /><strong>{c.title}</strong></div><p class="muted">{c.detail}</p></li>{/each}
+								{#each okChecks as c (c.id)}
+									{@const ct = tCheck(c)}
+									<li data-st="ok"><div class="ct"><CheckCircle size={16} weight="fill" /><strong>{ct.title}</strong></div><p class="muted">{ct.detail}</p></li>
+								{/each}
 							</ul>
 						</details>
 					{/if}

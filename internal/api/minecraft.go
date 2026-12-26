@@ -100,11 +100,13 @@ func (s *Server) minecraft(r *http.Request) (*instance.Instance, server.Situatio
 }
 
 type checkView struct {
-	ID     string       `json:"id"`
-	State  server.State `json:"state"`
-	Title  string       `json:"title"`
-	Detail string       `json:"detail"`
-	Fix    string       `json:"fix,omitempty"`
+	ID     string            `json:"id"`
+	State  server.State      `json:"state"`
+	Title  string            `json:"title"`
+	Detail string            `json:"detail"`
+	Fix    string            `json:"fix,omitempty"`
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 	// Fixes son acciones del catálogo que lo resuelven, con su comando exacto.
 	Fixes []doctor.Fix `json:"fixes"`
 }
@@ -112,7 +114,7 @@ type checkView struct {
 func viewChecks(checks []preflight.Check) []checkView {
 	views := []checkView{}
 	for _, c := range checks {
-		views = append(views, checkView{c.ID, c.State, c.Title, c.Detail, c.Fix, c.Fixes})
+		views = append(views, checkView{c.ID, c.State, c.Title, c.Detail, c.Fix, c.Code, c.Params, c.Fixes})
 	}
 	return views
 }

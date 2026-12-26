@@ -5,6 +5,7 @@ import (
 	"context"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -28,14 +29,15 @@ type Fix struct {
 
 // Finding es un problema de lo instalado, con cómo arreglarlo.
 type Finding struct {
-	ID       string   `json:"id"`
-	Severity string   `json:"severity"`
-	Code     string   `json:"code"`
-	Title    string   `json:"title"`
-	Detail   string   `json:"detail"`
-	Fix      string   `json:"fix"`
-	Action   *Fix     `json:"action,omitempty"`
-	Items    []string `json:"items"`
+	ID       string            `json:"id"`
+	Severity string            `json:"severity"`
+	Code     string            `json:"code"`
+	Title    string            `json:"title"`
+	Detail   string            `json:"detail"`
+	Fix      string            `json:"fix"`
+	Params   map[string]string `json:"params,omitempty"`
+	Action   *Fix              `json:"action,omitempty"`
+	Items    []string          `json:"items"`
 }
 
 // auditor acumula hallazgos.
@@ -110,7 +112,7 @@ func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
 		if c.sums.sha512 != i.SHA512 {
 			a.add(Finding{ID: "changed:" + i.ID, Severity: Warn, Code: "changed_file", Title: "«" + i.Name + "» cambió desde que se instaló",
 				Detail: "El archivo ya no es el que descargó Colmena. Algunos plugins se actualizan solos; si no lo esperabas, desconfía.",
-				Fix:    "Quítalo e instálalo otra vez desde la tienda."}, i)
+				Fix:    "Quítalo e instálalo otra vez desde la tienda.", Params: map[string]string{"name": i.Name}}, i)
 		}
 	}
 	for _, i := range items {
@@ -141,7 +143,8 @@ func (a *auditor) file(i Item) {
 	if i.Missing {
 		fix := &Fix{ActionRemove, i.Source, i.ID}
 		a.add(Finding{ID: "missing:" + i.ID, Severity: Bad, Code: "missing_file", Title: "Falta el archivo de «" + i.Name + "»",
-			Detail: "Está anotado como instalado, pero alguien borró o movió su jar.", Fix: "Quítalo de la lista e instálalo otra vez si lo quieres.", Action: fix}, i)
+			Detail: "Está anotado como instalado, pero alguien borró o movió su jar.", Fix: "Quítalo de la lista e instálalo otra vez si lo quieres.",
+			Params: map[string]string{"name": i.Name}, Action: fix}, i)
 		return
 	}
 	d, ok := i.jar.For(a.t)
@@ -149,16 +152,21 @@ func (a *auditor) file(i Item) {
 	case !ok && i.jar.supports(a.t):
 	case !ok && len(i.jar.Descriptors) == 0:
 		a.add(Finding{ID: "unknown:" + i.ID, Severity: Bad, Code: "not_recognized", Title: "«" + i.Name + "» no parece un plugin ni un mod",
-			Detail: "El archivo está dañado o es de otra cosa: el servidor lo ignorará o dará un error.", Fix: "Quítalo y descárgalo de nuevo de su página oficial.", Action: removing(i)}, i)
+			Detail: "El archivo está dañado o es de otra cosa: el servidor lo ignorará o dará un error.", Fix: "Quítalo y descárgalo de nuevo de su página oficial.",
+			Params: map[string]string{"name": i.Name}, Action: removing(i)}, i)
 	case !ok:
+		loaders := i.jar.Loaders()
 		a.add(Finding{ID: "loader:" + i.ID, Severity: Bad, Code: "wrong_loader", Title: "«" + i.Name + "» no es para " + a.t.Name(),
-			Detail: "Está hecho para " + joinAnd(i.jar.Loaders()) + ".", Fix: "Quítalo y busca en la tienda la versión para tu servidor.", Action: removing(i)}, i)
+			Detail: "Está hecho para " + joinAnd(loaders) + ".", Fix: "Quítalo y busca en la tienda la versión para tu servidor.",
+			Params: map[string]string{"name": i.Name, "target": a.t.Name(), "loaders": strings.Join(loaders, "\n")}, Action: removing(i)}, i)
 	case d.ClientOnly:
 		a.add(Finding{ID: "client:" + i.ID, Severity: Warn, Code: "client_only", Title: "«" + i.Name + "» es solo para el cliente",
-			Detail: "Su propio archivo dice que no se usa en servidores: aquí no hace nada.", Fix: "Quítalo; tus jugadores lo instalan en su juego.", Action: removing(i)}, i)
+			Detail: "Su propio archivo dice que no se usa en servidores: aquí no hace nada.", Fix: "Quítalo; tus jugadores lo instalan en su juego.",
+			Params: map[string]string{"name": i.Name, "source": "file"}, Action: removing(i)}, i)
 	case i.Side.Server == SupportUnsupported:
 		a.add(Finding{ID: "client:" + i.ID, Severity: Bad, Code: "client_only", Title: "«" + i.Name + "» es solo para el cliente",
-			Detail: "Su tienda dice que no funciona en servidores y puede impedir que arranque.", Fix: "Quítalo; tus jugadores lo instalan en su juego.", Action: removing(i)}, i)
+			Detail: "Su tienda dice que no funciona en servidores y puede impedir que arranque.", Fix: "Quítalo; tus jugadores lo instalan en su juego.",
+			Params: map[string]string{"name": i.Name, "source": "store"}, Action: removing(i)}, i)
 	}
 	a.version(i, d)
 }
@@ -167,12 +175,21 @@ func (a *auditor) version(i Item, d Descriptor) {
 	update := &Fix{ActionUpdate, i.Source, i.ID}
 	if d.API != "" && versions.IsRelease(d.API) && versions.Compare(d.API, a.t.MCVersion) > 0 {
 		a.add(Finding{ID: "version:" + i.ID, Severity: Bad, Code: "wrong_version", Title: "«" + i.Name + "» es para un Minecraft más nuevo",
-			Detail: "Pide la versión " + d.API + " o posterior y este servidor es " + a.t.MCVersion + ": no se cargará.", Fix: "Instala una versión anterior del plugin o actualiza el servidor.", Action: a.replacing(i, update)}, i)
+			Detail: "Pide la versión " + d.API + " o posterior y este servidor es " + a.t.MCVersion + ": no se cargará.", Fix: "Instala una versión anterior del plugin o actualiza el servidor.",
+			Params: map[string]string{"name": i.Name, "kind": "api", "need": d.API, "have": a.t.MCVersion}, Action: a.replacing(i, update)}, i)
 		return
 	}
 	if len(i.MCVersions) > 0 && !a.t.Matches(i.MCVersions) {
+		shown := i.MCVersions
+		params := map[string]string{"name": i.Name, "kind": "listed", "have": a.t.MCVersion}
+		if len(shown) > 4 {
+			shown = shown[len(shown)-4:]
+			params["truncated"] = "true"
+		}
+		params["versions"] = strings.Join(shown, "\n")
 		a.add(Finding{ID: "version:" + i.ID, Severity: Warn, Code: "wrong_version", Title: "«" + i.Name + "» no dice que funcione con " + a.t.MCVersion,
-			Detail: "Se publicó para " + shortList(i.MCVersions) + ". Puede funcionar, pero es la primera sospecha si algo falla.", Fix: "Actualízalo desde la tienda.", Action: update}, i)
+			Detail: "Se publicó para " + shortList(i.MCVersions) + ". Puede funcionar, pero es la primera sospecha si algo falla.", Fix: "Actualízalo desde la tienda.",
+			Params: params, Action: update}, i)
 	}
 }
 
@@ -212,6 +229,7 @@ func (a *auditor) duplicates() {
 		if group := groups[key]; len(group) > 1 {
 			a.add(Finding{ID: "dup:" + key, Severity: Bad, Code: "duplicate", Title: "«" + group[0].Name + "» está " + times(len(group)),
 				Detail: "Dos archivos del mismo plugin o mod suelen impedir que el servidor arranque.", Fix: "Deja solo el más nuevo y quita los demás.",
+				Params: map[string]string{"name": group[0].Name, "count": strconv.Itoa(len(group))},
 				Action: removing(oldest(group))}, group...)
 		}
 	}
@@ -288,11 +306,14 @@ func (a *auditor) dependencies() {
 	for _, key := range order {
 		g := gaps[key]
 		f := Finding{ID: "dep:" + key, Severity: Warn, Code: "missing_dependency", Title: "Falta «" + g.name + "»", Action: g.fix, Fix: "Búscalo en la tienda e instálalo."}
-		var names []string
+		var names, rawNames []string
 		for _, i := range g.by {
 			names = append(names, "«"+i.Name+"»")
+			rawNames = append(rawNames, i.Name)
 		}
-		f.Detail = "Lo necesita " + joinAnd(names[:min(len(names), 5)]) + "."
+		limit := min(len(names), 5)
+		f.Detail = "Lo necesita " + joinAnd(names[:limit]) + "."
+		f.Params = map[string]string{"name": g.name, "by": strings.Join(rawNames[:limit], "\n")}
 		if g.severe {
 			f.Severity = Bad
 		}
@@ -319,7 +340,8 @@ func (a *auditor) incompatible() {
 			for _, o := range a.items {
 				if o.Source == i.Source && o.ID == d.ID && !o.Missing && (d.VersionID == "" || d.VersionID == o.VersionID) {
 					a.add(Finding{ID: "clash:" + i.ID + ":" + o.ID, Severity: Bad, Code: "incompatible", Title: "«" + i.Name + "» no funciona junto a «" + o.Name + "»",
-						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos.", Action: removing(i)}, i, o)
+						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos.",
+						Params: map[string]string{"name": i.Name, "other": o.Name}, Action: removing(i)}, i, o)
 				}
 			}
 		}
@@ -335,7 +357,8 @@ func (a *auditor) misplaced(count func(dir string) (int, error)) error {
 	n, err := count(other)
 	if n > 0 {
 		a.add(Finding{ID: "folder:" + other, Severity: Warn, Code: "wrong_folder", Title: "Hay archivos en «" + other + "» que no se usan",
-			Detail: a.t.Name() + " no carga " + what + ": solo mira la carpeta «" + a.t.Dir + "».", Fix: "Busca su equivalente en la tienda o crea otro servidor para ellos."})
+			Detail: a.t.Name() + " no carga " + what + ": solo mira la carpeta «" + a.t.Dir + "».", Fix: "Busca su equivalente en la tienda o crea otro servidor para ellos.",
+			Params: map[string]string{"other": other, "what": what, "target": a.t.Name(), "dir": a.t.Dir}})
 	}
 	return err
 }
@@ -348,11 +371,17 @@ func (a *auditor) manual(list []ManualFile) {
 		})
 		if !there {
 			page := tidy(m.URL)
+			url := page
 			if !strings.HasPrefix(page, "https://") {
-				page = "su página oficial"
+				page, url = "su página oficial", ""
 			}
-			a.add(Finding{ID: "manual:" + plain(m.File), Severity: Bad, Code: "manual_download", Title: "Falta «" + tidy(m.Name) + "» del modpack",
-				Detail: "Su autor no deja que lo descargue un programa.", Fix: "Bájalo de " + page + " y súbelo aquí."})
+			name := tidy(m.Name)
+			params := map[string]string{"name": name}
+			if url != "" {
+				params["page"] = url
+			}
+			a.add(Finding{ID: "manual:" + plain(m.File), Severity: Bad, Code: "manual_download", Title: "Falta «" + name + "» del modpack",
+				Detail: "Su autor no deja que lo descargue un programa.", Fix: "Bájalo de " + page + " y súbelo aquí.", Params: params})
 		}
 	}
 }
