@@ -53,9 +53,9 @@ Conviene tenerlo claro para no confiarse de más:
   plantillas oficiales vienen dentro de Colmena; las de terceros (la carpeta `templates/` de tus datos) instálalas solo si
   confías en su autor, y lee su `start` y sus pasos de `install` antes.
 - **No aísla los juegos como lo hace un contenedor o una máquina virtual.** Mira la sección siguiente.
-- **No garantiza que el binario que descargas sea el que publicó el equipo.** Los scripts comprueban las huellas contra
-  `SHA256SUMS`, lo que detecta descargas dañadas o alteradas en el camino, pero ese archivo viene del mismo sitio que
-  el binario. Desde la próxima versión cada archivo lleva además una procedencia firmada por GitHub
+- **No garantiza que el binario que descargas sea el que publicó el equipo.** Comparar la huella con
+  `SHA256SUMS` detecta descargas dañadas o alteradas en el camino, pero ese archivo viene del mismo sitio que
+  el binario. Cada archivo publicado lleva además una procedencia firmada por GitHub
   ([cómo comprobarla](INSTALACION.md#comprobar-que-la-descarga-es-auténtica)): demuestra que salió de este repositorio, no que el código sea bueno, y no
   sirve si alguien se hace con la cuenta que publica. `colmena update` sí exige la **firma** de quien mantiene el proyecto
   ([qué cubre y qué no](FIRMA.md#de-qué-protege-y-de-qué-no)). La primera instalación sigue dependiendo de lo anterior. Los ejecutables y el instalador todavía **no van firmados** para Windows (por eso SmartScreen avisa).

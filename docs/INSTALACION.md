@@ -1,72 +1,61 @@
 # Instalación
 
 Colmena es un solo programa (`colmena`) con su interfaz web dentro. No necesita Docker, ni base de datos aparte, ni
-Node. Cuando se publique la 1.0 habrá tres formas de tenerlo; mientras tanto se [compila desde el código](#compilar-desde-el-código):
+Node. Todo se descarga de la [última versión](https://github.com/skulls562/colmena/releases/latest):
 
 | Si quieres... | Usa... |
 |---|---|
-| Probarlo hoy (antes de la 1.0) | [Compilar desde el código](#compilar-desde-el-código) |
-| Usarlo en tu PC con Windows, con un clic *(al publicarse la 1.0)* | [Instalador de Windows](#windows) |
-| Probarlo sin instalar nada ni ser administrador | [Versión portable](#versión-portable-windows) |
-| Tenerlo en un servidor Linux, siempre encendido | [Linux](#linux) |
+| Usarlo en tu PC con Windows | [Instalador de Windows](#windows) |
+| Probarlo en Windows sin instalar nada ni ser administrador | [Versión portable](#versión-portable-windows) |
+| Tenerlo en Ubuntu o Debian, siempre encendido | [Paquete .deb](#ubuntu-y-debian-paquete-deb) |
+| Usarlo en otro Linux | [Programa suelto](#otros-linux-programa-suelto) |
 
 > [!IMPORTANT]
-> **La versión 1.0 aún no está publicada**, y todavía no hay descargas: hoy Colmena es una **beta** que se compila desde el
-> código. Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet
-> ni en un VPS**. No le confíes un mundo importante sin copias de seguridad.
->
-> Los archivos y comandos de *Releases* descritos en las secciones siguientes son **para cuando se publique la 1.0**; mientras
-> no haya release, [compílalo desde el código](#compilar-desde-el-código).
+> Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet ni en
+> un VPS**. Haz copias de los mundos que te importen.
 
 ## Antes de empezar
 
-- **Windows 10 u 11 de 64 bits**, o **Linux amd64/arm64** (con systemd para el servicio; sin systemd también corre,
-  a mano). macOS compila pero es **experimental**: sin límites de RAM ni CPU, sin instalador ni paquetes, y sin
-  probar en un Mac real (ver [Compilar desde el código](#compilar-desde-el-código)).
+- **Windows 10 u 11 de 64 bits**, o **Linux amd64/arm64** (el `.deb` usa systemd). **macOS no está probado** y no hay
+  descargas.
 - Un navegador moderno. Colmena se abre en `http://127.0.0.1:8420`.
 - Los servidores de cada juego los descarga cada plantilla al crear la instancia (con su huella SHA-256 comprobada);
   Colmena nunca incluye juegos.
 
 ### Comprobar que la descarga es auténtica
 
-*(Para cuando se publique la 1.0; todavía no hay descargas en Releases.)*
-
-Cada release traerá un archivo `SHA256SUMS` con la huella de todo lo demás. Los scripts de instalación lo comprueban
-solos; si descargas a mano, compruébalo tú:
+Cada versión trae un archivo `SHA256SUMS` con la huella de los demás:
 
 ```powershell
-# Windows (PowerShell) — para cuando se publique una release
+# Windows (PowerShell)
 (Get-FileHash .\colmena-<versión>-windows-amd64-setup.exe -Algorithm SHA256).Hash.ToLower()
 # compara con la línea del mismo archivo en SHA256SUMS
 ```
 
 ```sh
-# Linux — para cuando se publique una release
+# Linux
 sha256sum -c SHA256SUMS --ignore-missing
 ```
 
-Esto detecta una descarga dañada o alterada en el camino, pero no un archivo cambiado en la propia página de releases, porque
-`SHA256SUMS` está al lado. Para eso, cada archivo de release llevará una **procedencia firmada** por GitHub, que dice de qué
-repositorio y commit salió. Se comprueba con el [programa de GitHub](https://cli.github.com):
+Esto detecta una descarga dañada o alterada en el camino, pero no un archivo cambiado en la propia página de descargas, porque
+`SHA256SUMS` está al lado. Para eso, cada archivo lleva una **procedencia firmada** por GitHub, que dice de qué repositorio y
+commit salió. Se comprueba con el [programa de GitHub](https://cli.github.com):
 
 ```sh
-# para cuando se publique una release
 gh attestation verify colmena-linux-amd64 --repo skulls562/colmena
 ```
 
-Si la release trae `SHA256SUMS.minisig2`, además está firmada por quien mantiene el proyecto. Con
+Además, `SHA256SUMS.minisig2` es la firma de quien mantiene el proyecto. Con
 [minisign](https://jedisct1.github.io/minisign/) 2 o posterior y la clave de
 [`internal/update/colmena.pub`](../internal/update/colmena.pub): `minisign -V -p colmena.pub -m SHA256SUMS`. `colmena update` lo hace solo.
 
-Los scripts de instalación no comprueban ninguna de las dos. Lo que sigue sin cubrir está en [SEGURIDAD.md](SEGURIDAD.md).
+Lo que sigue sin cubrir está en [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Windows
 
 ### Instalador
 
-*(Para cuando se publique la 1.0. Hoy puedes generarlo compilando con `-Instalador`, pero **todavía no se ha probado**.)*
-
-1. Descarga `colmena-<versión>-windows-amd64-setup.exe` de la release (cuando se publique).
+1. Descarga `colmena-<versión>-windows-amd64-setup.exe`.
 2. Ábrelo. Windows SmartScreen puede avisar de «editor desconocido» porque el instalador aún no está firmado con un
    certificado de código: es esperable. Elige *Más información → Ejecutar de todos modos* solo si comprobaste la huella.
 3. Elige **para todos los usuarios** (pide administrador; instala en *Archivos de programa*) o **solo para mí** (sin
@@ -104,28 +93,9 @@ borran con el parámetro `/BORRARDATOS`. Las carpetas que elegiste tú para tus 
 
 En Linux y macOS el panel se abre en el navegador.
 
-### Sin el instalador: `install.ps1`
-
-Hace lo mismo desde PowerShell, sin ser administrador (descarga, comprueba la huella y copia los archivos). Estos comandos de
-release son **para cuando se publique la 1.0** (hasta entonces, compila desde el código o usa `-Local` desde una copia del
-repositorio):
-
-```powershell
-# para cuando se publique una release
-irm https://github.com/skulls562/colmena/releases/latest/download/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1            # solo para ti
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Inicio    # además, inicia con Windows
-```
-
-Otras opciones: `-Version <versión>`, `-Destino C:\ruta`, `-CarpetaServidores D:\Servidores`, `-TodosLosUsuarios` y `-RedLocal` (estas dos piden una consola de
-administrador) y `-Https` ([HTTPS propio](#https-propio)). Para quitarlo: `powershell -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\Programs\Colmena\uninstall.ps1"`
-(añade `-BorrarDatos` si también quieres borrar tus datos; pregunta antes).
-También descarga y comprueba los scripts de apoyo; solo usa los que están junto a `install.ps1` si ejecutas una copia del repositorio con `-Local` (o con `-Binario`).
-
 ### Versión portable (Windows)
 
-1. Descarga `colmena-<versión>-windows-amd64-portable.zip` de la release cuando se publique (hoy se genera en `dist\` con
-   [Compilar desde el código](#compilar-desde-el-código)) y descomprímelo **dentro de tu carpeta de usuario** (por ejemplo
+1. Descarga `colmena-<versión>-windows-amd64-portable.zip` y descomprímelo **dentro de tu carpeta de usuario** (por ejemplo
    `Documentos\Colmena`). No en *Archivos de programa*: Colmena necesita escribir al lado.
 2. Doble clic en **`Abrir-Colmena.cmd`**. Arranca Colmena oculta y abre [su ventana](#la-aplicación-de-windows).
 3. Tus datos quedan en la carpeta `datos\` de al lado de `colmena.exe`. Para mudarte de PC, cierra Colmena y copia la carpeta
@@ -141,53 +111,31 @@ proceso `colmena` en el Administrador de tareas con servidores encendidos, Windo
 
 ## Linux
 
-### Una línea
-
-*(Para cuando se publique la 1.0; mientras no haya release, [compila desde el código](#compilar-desde-el-código).)*
+### Ubuntu y Debian: paquete .deb
 
 ```sh
-# para cuando se publique una release
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
+sudo apt install ./colmena_<versión>_amd64.deb      # o _arm64.deb
 ```
 
-El script comprueba que la arquitectura sea amd64 o arm64, descarga el binario y `colmena.service` de la release,
-**verifica su SHA-256 contra `SHA256SUMS`** (si no coincide, no instala nada) y después:
-
-- instala `/usr/local/bin/colmena`,
-- crea el usuario de sistema `colmena` (sin shell ni contraseña) y la carpeta `/var/lib/colmena` (modo 0700),
-- instala y arranca la unidad systemd `colmena.service`, con reinicio automático y endurecida (`NoNewPrivileges`,
-  `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths=/var/lib/colmena`...),
-- deja la configuración en `/etc/default/colmena`: por defecto **escucha solo en `127.0.0.1:8420`**.
-
-Variables opcionales: `COLMENA_VERSION=<versión>` (una versión concreta), `COLMENA_LISTEN=...`, `COLMENA_NO_START=1`.
-¿Prefieres leerlo antes de ejecutarlo? Descárgalo, ábrelo y luego `sudo sh install.sh`.
-
-Si ya lo tienes, volver a ejecutar el script **actualiza** el programa y la unidad, y **respeta**
-`/etc/default/colmena` y tus datos (el servicio se reinicia y Colmena cierra con calma los servidores de juego).
+Instala `/usr/bin/colmena`, crea el usuario de sistema `colmena` (sin shell ni contraseña) y la carpeta `/var/lib/colmena`, y
+arranca el servicio `colmena.service`, endurecido y con reinicio automático. **Escucha solo en `127.0.0.1:8420`**; se cambia
+en `/etc/default/colmena`, que no se pisa al actualizar.
 
 Estado y registros: `systemctl status colmena` y `journalctl -u colmena -f`.
 
-Desinstalar (conserva `/var/lib/colmena` y el usuario; comandos de release para cuando se publique la 1.0):
+Para quitarlo: `sudo apt remove colmena`. Se detiene el servicio, pero **nunca** se borran `/var/lib/colmena` ni el usuario.
+
+### Otros Linux: programa suelto
+
+No hay paquete ni servicio: es el programa y lo arrancas tú, con tu usuario.
 
 ```sh
-# para cuando se publique una release
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall.sh | sudo sh
-# y para borrar también los datos y el usuario (no se puede deshacer):
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall.sh | sudo sh -s -- --purge
+chmod +x colmena-linux-amd64          # o colmena-linux-arm64
+./colmena-linux-amd64 serve
 ```
 
-### Paquetes .deb y .rpm
-
-Cuando se publique la release incluirá `colmena_<versión>_<arch>.deb` y `colmena-<versión>.<arch>.rpm` (`x86_64` o `aarch64`);
-mientras tanto puedes generarlos con `sh scripts/build.sh 0.1.0-dev --paquetes` (necesita [nfpm](https://nfpm.goreleaser.com)).
-Instalan el programa en `/usr/bin/colmena`, la misma unidad systemd y `/etc/default/colmena` (que no se pisa al actualizar):
-
-```sh
-sudo apt install ./colmena_<versión>_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./colmena-<versión>.x86_64.rpm     # Fedora, RHEL y derivados
-```
-
-Al quitar el paquete se detiene el servicio, pero **nunca** se borran `/var/lib/colmena` ni el usuario `colmena`.
+Se apaga con `Ctrl+C` y no vuelve a arrancar solo. Si quieres un servicio, tendrás que crearlo tú (puedes partir de
+[`colmena.service`](../packaging/linux/colmena.service)).
 
 ### Límites de RAM y CPU en Linux
 
@@ -216,8 +164,8 @@ así, crea el administrador antes de abrirlo a la red.
 Útil en un servidor remoto, o cuando hay un proxy delante:
 
 ```sh
-sudo -u colmena /usr/local/bin/colmena init --data /var/lib/colmena      # Linux con el servicio
-colmena init --username admin                                          # PC con Windows o Linux de escritorio
+sudo -u colmena colmena init --data /var/lib/colmena      # Linux con el .deb
+./colmena-linux-amd64 init --username admin               # programa suelto (en Windows, colmena.exe init)
 ```
 
 Pregunta la contraseña (sin mostrarla; la contraseña nunca va como opción para que no quede en el historial).
@@ -225,7 +173,7 @@ Pregunta la contraseña (sin mostrarla; la contraseña nunca va como opción par
 ### Contraseña olvidada
 
 ```sh
-sudo -u colmena /usr/local/bin/colmena init --reset --username admin --data /var/lib/colmena
+sudo -u colmena colmena init --reset --username admin --data /var/lib/colmena
 ```
 
 Cambia la contraseña de esa cuenta y cierra sus sesiones. Hay que hacerlo en el propio equipo: quien puede escribir en la
@@ -235,7 +183,7 @@ carpeta de datos ya es dueño de Colmena.
 
 | Sistema | Carpeta de datos |
 |---|---|
-| Windows (instalador o `install.ps1`) | `%LOCALAPPDATA%\Colmena` |
+| Windows (instalador) | `%LOCALAPPDATA%\Colmena` |
 | Windows portable | `datos\` junto a `colmena.exe` |
 | Linux con el servicio | `/var/lib/colmena` |
 | Linux a mano | `$XDG_DATA_HOME/colmena` o `~/.local/share/colmena` |
@@ -275,7 +223,7 @@ colmena serve --listen 0.0.0.0:8420          # toda la red; o una dirección con
 ```
 
 En Linux con el servicio, edita `/etc/default/colmena` (`COLMENA_LISTEN=0.0.0.0:8420`) y `sudo systemctl restart colmena`. En
-Windows, marca la opción del instalador o usa `install.ps1 -RedLocal`.
+Windows, marca la opción del instalador; en la portable, `colmena-app.exe --listen 0.0.0.0:8420`.
 
 Cosas que tienes que saber antes:
 
@@ -305,8 +253,8 @@ Cifra el panel sin poner nada delante. Está apagado por defecto y sirve para la
 colmena serve --listen 0.0.0.0:8420 --https
 ```
 
-En Linux con el servicio, `COLMENA_ARGS=--https` en `/etc/default/colmena` y `sudo systemctl restart colmena`. En Windows,
-`install.ps1 -RedLocal -Https`; el instalador gráfico todavía no lo ofrece. Con HTTPS, la dirección es `https://` y la de
+En Linux con el servicio, `COLMENA_ARGS=--https` en `/etc/default/colmena` y `sudo systemctl restart colmena`. En Windows
+el instalador todavía no lo ofrece: cierra Colmena (*Salir* y *Sí*) y ábrela con `colmena-app.exe --https`. Con HTTPS, la dirección es `https://` y la de
 `http://` deja de funcionar: cambia tus marcadores (y, en un Linux de escritorio, abre el panel desde el navegador, porque el icono
 «Colmena» sigue apuntando a `http://`).
 
@@ -403,8 +351,6 @@ server {
 
 ## Actualizar
 
-*(Para cuando haya versiones publicadas; la 1.0 aún no está publicada y las compilaciones desde el código se actualizan volviendo a compilar.)*
-
 En una terminal del equipo donde corre Colmena:
 
 ```powershell
@@ -412,7 +358,8 @@ En una terminal del equipo donde corre Colmena:
 ```
 
 ```sh
-sudo /usr/local/bin/colmena update                            # Linux
+sudo colmena update                                           # Linux con el .deb
+./colmena-linux-amd64 update                                  # programa suelto
 ```
 
 Busca la última versión publicada, comprueba su **firma** y su huella, **prueba que arranca** y solo entonces cambia el programa. Si algo no
@@ -420,11 +367,11 @@ cuadra, no toca nada. No instala nunca una versión anterior y, desde una establ
 
 - **Después, reinicia Colmena**: la que está abierta sigue siendo la vieja. Al cerrarse apaga los servidores de juego. Con el servicio de Linux:
   `sudo systemctl restart colmena`.
-- **Con el `.deb` o el `.rpm`** no cambia el programa, que es del sistema: deja descargado el paquete nuevo, ya comprobado, y te dice la orden
-  de `apt` o `dnf` para instalarlo.
+- **Con el `.deb`** no cambia el programa, que es del sistema: deja descargado el paquete nuevo, ya comprobado, y te dice la orden
+  de `apt` para instalarlo.
 - **En Windows «para todos los usuarios»** abre PowerShell como administrador; la ruta es `C:\Program Files\Colmena\colmena.exe`. En la
   portable, la de su carpeta.
-- **Volver atrás:** la versión anterior queda al lado, como `colmena-anterior.exe` (`colmena-anterior` en Linux), hasta la siguiente
+- **Volver atrás:** la versión anterior queda al lado, como `colmena-anterior.exe` (con `-anterior` al final en Linux), hasta la siguiente
   actualización. Con Colmena cerrada, borra `colmena.exe` y quítale el `-anterior`. Si la nueva ya había cambiado la base de datos, puede que la
   vieja no la entienda: para eso es la copia de la carpeta de datos.
 - **Solo cambia el programa** (`colmena`), no la ventana de Windows (`colmena-app.exe`), que apenas cambia. Si una versión cambia también esa, el servicio de Linux, los accesos directos o el instalador, sus notas dirán
@@ -443,8 +390,8 @@ También puedes hacerlo a mano:
 
 - **Instalador de Windows:** ejecuta el instalador de la versión nueva encima. Si Colmena está abierta, te pedirá cerrarla.
   Para tus servidores desde el panel antes.
-- **`install.ps1` / `install.sh`:** vuelve a ejecutarlos (`-Version`/`COLMENA_VERSION` para elegir versión).
-- **.deb / .rpm:** instala el paquete nuevo con `apt`/`dnf`.
+- **.deb:** instala el paquete nuevo con `apt`.
+- **Programa suelto:** cambia el archivo por el nuevo.
 - **Portable:** cierra Colmena, reemplaza `colmena.exe` y `colmena-app.exe` por los nuevos y conserva la carpeta `datos\`.
 
 Tus datos y cuentas se conservan en todos los casos. Haz una copia de la carpeta de datos antes de cambiar de versión.
@@ -452,7 +399,7 @@ Estas formas comprueban la huella, pero no la firma.
 
 ## Compilar desde el código
 
-Mientras la 1.0 no esté publicada, esta es la forma de tener Colmena. Necesitas [Git](https://git-scm.com),
+Solo hace falta para desarrollar, para macOS (**sin probar**) o para el [relay](RELAY.md). Necesitas [Git](https://git-scm.com),
 [Go](https://go.dev/dl/) (la versión de `go.mod`, 1.27) y, para incluir la interfaz, [Node](https://nodejs.org) 20.19 o
 superior (se prueba con Node 24):
 
@@ -468,24 +415,20 @@ cd web && npm ci && npm run build && cd ..     # genera web/build (si lo omites,
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-  En `dist\` queda la versión portable (`...-portable.zip`): descomprímela dentro de tu carpeta de usuario y haz doble clic
-  en `Abrir-Colmena.cmd`. Con [Inno Setup 6](https://jrsoftware.org/isdl.php) (`ISCC.exe` en el PATH o en su carpeta habitual),
-  añadir `-Instalador` genera además el instalador, que **todavía no se ha probado**.
+  En `dist\` queda la versión portable (`...-portable.zip`). Con [Inno Setup 6](https://jrsoftware.org/isdl.php), añadir
+  `-Instalador` genera además el instalador.
 
-- **Linux** (amd64 o arm64):
+- **Linux y macOS:**
 
 ```sh
 sh scripts/build.sh
-./dist/colmena-linux-amd64 serve               # o colmena-linux-arm64
+./dist/colmena-linux-amd64 serve               # o colmena-linux-arm64, colmena-darwin-arm64...
 ```
 
-  Para dejarlo como servicio systemd, `sh scripts/build.sh 0.1.0-dev --paquetes` genera `.deb` y `.rpm` (necesita
-  [nfpm](https://nfpm.goreleaser.com)).
+  `sh scripts/build.sh 1.0.0 --paquetes` genera además los paquetes (necesita [nfpm](https://nfpm.goreleaser.com)).
 
-En `dist/` quedan los binarios, el zip portable, los scripts y `SHA256SUMS`.
-Los binarios de macOS (arm64 y amd64) también se compilan, pero son **experimentales**: el aislamiento de procesos solo
-agrupa y cierra el árbol, no limita RAM ni CPU (Colmena lo avisa en la instancia), y no hay instalador ni paquetes para
-ese sistema. Se comprueba que compilan y pasan `go vet`, pero aún no se han probado en un Mac real.
+En macOS el aislamiento solo agrupa y cierra los procesos: no limita RAM ni CPU, no hay instalador y **no se ha probado en
+un Mac real**.
 
 ## Problemas frecuentes
 

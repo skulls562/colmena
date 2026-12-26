@@ -38,7 +38,7 @@ body:
     id: instalacion
     attributes:
       label: Cómo la instalaste
-      options: [Instalador de Windows, install.ps1, Versión portable, install.sh, Paquete .deb o .rpm, Compilada desde el código]
+      options: [Instalador de Windows, Versión portable, Paquete .deb, Programa suelto de Linux, Compilada desde el código]
   - type: textarea
     id: registro
     attributes:

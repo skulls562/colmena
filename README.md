@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/skulls562/colmena/actions/workflows/ci.yml/badge.svg)](https://github.com/skulls562/colmena/actions/workflows/ci.yml)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
-![Plataformas](https://img.shields.io/badge/plataformas-Windows%20%7C%20Linux%20%7C%20macOS%20experimental-555)
+![Plataformas](https://img.shields.io/badge/plataformas-Windows%20%7C%20Linux-555)
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)
 
@@ -18,10 +18,10 @@
 
 </div>
 
-> [!IMPORTANT]
-> **La versión 1.0 aún no está publicada**, y todavía no hay descargas: hoy Colmena es una **beta** que se compila desde el
-> código. Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet
-> ni en un VPS**. No le confíes un mundo importante sin copias de seguridad.
+> [!NOTE]
+> **Descarga Colmena 1.0** en [Releases](https://github.com/skulls562/colmena/releases/latest). Se ha probado a mano en Windows
+> y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet ni en un VPS**. Haz copias de los mundos
+> que te importen.
 
 ## Capturas
 
@@ -39,7 +39,7 @@
 | **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
 | **Panel** | Consola en vivo, jugadores y portería, archivos con papelera, medidores de CPU, memoria, disco y jugadores |
 | **Seguridad de tus datos** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, gestión de mundos |
-| **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio |
+| **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio (se compila desde el código) |
 | **Sin estar pendiente** | Encender cuando alguien intenta entrar, avisos si algo se cae, app instalable en el móvil (PWA) |
 | **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
 | **Ayuda** | Diagnóstico de errores en lenguaje llano, con botones para arreglarlos |
@@ -59,40 +59,20 @@ Además:
 
 ## Instalación
 
-Mientras no haya versión publicada, se compila desde el código. Necesitas [Git](https://git-scm.com),
-[Go](https://go.dev/dl/) (la versión de `go.mod`, 1.27) y [Node](https://nodejs.org) 20.19 o superior (se prueba con 24).
+Descarga de la [última versión](https://github.com/skulls562/colmena/releases/latest):
 
-```sh
-git clone https://github.com/skulls562/colmena
-cd colmena
-cd web && npm ci && npm run build && cd ..
-```
+| Tu equipo | Archivo | Cómo |
+|---|---|---|
+| Windows 10/11 (64 bits) | `colmena-<versión>-windows-amd64-setup.exe` | Ábrelo y sigue el asistente |
+| Windows, sin instalar | `colmena-<versión>-windows-amd64-portable.zip` | Descomprímelo en tu carpeta de usuario y abre `Abrir-Colmena.cmd` |
+| Ubuntu o Debian | `colmena_<versión>_amd64.deb` (o `arm64`) | `sudo apt install ./colmena_<versión>_amd64.deb` |
+| Otros Linux | `colmena-linux-amd64` (o `arm64`) | `chmod +x colmena-linux-amd64 && ./colmena-linux-amd64 serve` (sin servicio automático) |
 
-**Windows** (PowerShell, 10 u 11 de 64 bits):
+**macOS** no está probado y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-```
-
-En `dist\` queda la versión portable (`...-portable.zip`): descomprímela dentro de tu carpeta de usuario y haz doble clic en
-`Abrir-Colmena.cmd`. Con [Inno Setup 6](https://jrsoftware.org/isdl.php), añadir `-Instalador` genera además el instalador,
-que **todavía no se ha probado**.
-
-**Linux** (amd64 o arm64):
-
-```sh
-sh scripts/build.sh
-./dist/colmena-linux-amd64 serve       # o colmena-linux-arm64
-```
-
-Para dejarlo como servicio systemd, `sh scripts/build.sh 0.1.0-dev --paquetes` genera `.deb` y `.rpm` (necesita
-[nfpm](https://nfpm.goreleaser.com)).
-
-**macOS:** compila, pero es **experimental y sin probar** en un Mac real; no limita RAM ni CPU y no tiene instalador.
-
-**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con el código inicial que Colmena muestra en su
-consola y guarda en `codigo-inicial.txt` (o usa `colmena init`). Red local, HTTPS, proxy y actualización:
-[docs/INSTALACION.md](docs/INSTALACION.md).
+**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con el código inicial (la aplicación de Windows lo pone
+sola; en Linux con el `.deb`, `sudo cat /var/lib/colmena/codigo-inicial.txt`). Para saber si hay versión nueva, «Buscar
+actualizaciones» al pie del menú. Red local, HTTPS, comprobar la descarga y actualizar: [docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## Invitar a tus amigos
 
@@ -113,8 +93,8 @@ dirección lista para copiar. **Ninguna se ha probado todavía por internet.**
   mantiene en marcha, te da el enlace para aprobarlo en **tu** cuenta y recoge la dirección. El túnel lo creas en playit.gg.
   Como Colmena no ve la dirección real de quien llega, usa `online-mode=true` y la lista blanca.
 - **Portería:** solo entra quien apruebes, por nombre y dirección.
-- **Relay propio** (`colmena-relay`): avanzado y opcional, solo si ya tienes un servidor con IP pública; sin probar en un
-  VPS. Colmena no ofrece ninguno.
+- **Relay propio** (`colmena-relay`): avanzado y opcional, solo si ya tienes un servidor con IP pública; se compila desde
+  el código y no se ha probado en un VPS. Colmena no ofrece ninguno.
 
 Guía completa: [docs/RELAY.md](docs/RELAY.md).
 

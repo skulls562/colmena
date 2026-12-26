@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/skulls562/colmena/actions/workflows/ci.yml/badge.svg)](https://github.com/skulls562/colmena/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20experimental-555)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-555)
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)
 
@@ -18,10 +18,10 @@
 
 </div>
 
-> [!IMPORTANT]
-> **Version 1.0 is not released yet**, and there are no downloads: today Colmena is a **beta** that you build from source. It
-> has been tried by hand on Windows and on a home Ubuntu box, with one real player on the local network, but **not over the
-> internet or on a VPS**. Do not trust it with an important world without backups.
+> [!NOTE]
+> **Get Colmena 1.0** from [Releases](https://github.com/skulls562/colmena/releases/latest). It has been tried by hand on Windows
+> and on a home Ubuntu box, with one real player on the local network, but **not over the internet or on a VPS**. Back up any
+> world you care about.
 
 ## Screenshots
 
@@ -39,7 +39,7 @@
 | **Content** | Plugins, mods and modpacks from Modrinth, Hangar and CurseForge (with your key). Modpacks install server-side mods only |
 | **Panel** | Live console, players and gatekeeper, files with a trash, CPU, memory, disk and player gauges |
 | **Your data** | Verified, restorable backups, scheduled tasks, updates you can roll back, world management |
-| **Play away from home** | Built-in Playit, Tailscale/ZeroTier, open port or your own relay |
+| **Play away from home** | Built-in Playit, Tailscale/ZeroTier, open port or your own relay (build from source) |
 | **Hands off** | Wake on connection, alerts when something goes down, installable mobile app (PWA) |
 | **Windows app** | Own window and tray icon; you choose which folder or drive your servers live in |
 | **Help** | Plain-language error diagnosis, with buttons to fix them |
@@ -59,40 +59,20 @@ Also:
 
 ## Install
 
-Until there is a published release, you build from source. You need [Git](https://git-scm.com), [Go](https://go.dev/dl/) (the
-version in `go.mod`, 1.27) and [Node](https://nodejs.org) 20.19 or later (tested with 24).
+Download from the [latest release](https://github.com/skulls562/colmena/releases/latest):
 
-```sh
-git clone https://github.com/skulls562/colmena
-cd colmena
-cd web && npm ci && npm run build && cd ..
-```
+| Your machine | File | How |
+|---|---|---|
+| Windows 10/11 (64-bit) | `colmena-<version>-windows-amd64-setup.exe` | Run it and follow the wizard |
+| Windows, no install | `colmena-<version>-windows-amd64-portable.zip` | Unzip inside your user folder and open `Abrir-Colmena.cmd` |
+| Ubuntu or Debian | `colmena_<version>_amd64.deb` (or `arm64`) | `sudo apt install ./colmena_<version>_amd64.deb` |
+| Other Linux | `colmena-linux-amd64` (or `arm64`) | `chmod +x colmena-linux-amd64 && ./colmena-linux-amd64 serve` (no automatic service) |
 
-**Windows** (PowerShell, 64-bit 10 or 11):
+**macOS** is untested and has no downloads; you can [build from source](docs/INSTALACION.md#compilar-desde-el-código).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-```
-
-`dist\` gets the portable version (`...-portable.zip`): unzip it inside your user folder and double-click `Abrir-Colmena.cmd`.
-With [Inno Setup 6](https://jrsoftware.org/isdl.php), adding `-Instalador` also builds the installer, which **has not been
-tested yet**.
-
-**Linux** (amd64 or arm64):
-
-```sh
-sh scripts/build.sh
-./dist/colmena-linux-amd64 serve       # or colmena-linux-arm64
-```
-
-To run it as a systemd service, `sh scripts/build.sh 0.1.0-dev --paquetes` builds `.deb` and `.rpm` packages (needs
-[nfpm](https://nfpm.goreleaser.com)).
-
-**macOS:** it builds, but it is **experimental and never tried** on a real Mac; no RAM or CPU limits and no installer.
-
-**First run:** open <http://127.0.0.1:8420> and create your administrator with the setup code Colmena prints in its console and
-saves to `codigo-inicial.txt` (or run `colmena init`). LAN, HTTPS, proxy and updating:
-[docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
+**First run:** open <http://127.0.0.1:8420> and create your administrator with the setup code (the Windows app fills it in; on
+Linux with the `.deb`, `sudo cat /var/lib/colmena/codigo-inicial.txt`). To look for a new version use "Check for updates" at the
+bottom of the menu. LAN, HTTPS, verifying downloads and updating: [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
 
 ## Invite your friends
 
@@ -113,8 +93,8 @@ the guide and *Invite* gives you the address to copy. **None has been tested ove
   keeps it running, gives you the link to approve it in **your** account and picks up the address. You create the tunnel on
   playit.gg. Since Colmena cannot see the real address of who connects, use `online-mode=true` and the whitelist.
 - **Gatekeeper:** only people you approve get in, by name and address.
-- **Own relay** (`colmena-relay`): advanced and optional, only if you already have a server with a public IP; never tested on a
-  VPS. Colmena does not provide one.
+- **Own relay** (`colmena-relay`): advanced and optional, only if you already have a server with a public IP; you build it from
+  source and it has never been tested on a VPS. Colmena does not provide one.
 
 Full guide: [docs/RELAY.md](docs/RELAY.md) (Spanish).
 

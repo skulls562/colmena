@@ -1,5 +1,5 @@
-# Publicación: al crear una etiqueta v* (por ejemplo v0.1.0) prueba, compila todo y deja una
-# release EN BORRADOR con los archivos y SHA256SUMS. Nada es público hasta que una persona
+# Publicación: al crear una etiqueta v* (por ejemplo v1.0.0) prueba, compila todo y deja una
+# release EN BORRADOR con 9 archivos: instalador y portable de Windows, programa suelto y .deb, SHA256SUMS y su firma. Nada es público hasta que una persona
 # revise el borrador y lo publique desde la página de Releases.
 name: Release
 on:
@@ -96,6 +96,24 @@ jobs:
         with: {name: dist, path: dist}
       - name: Verificar SHA256SUMS
         run: cd dist && sha256sum -c SHA256SUMS
+      - name: Elegir lo que se publica
+        # dist/ trae más cosas (macOS, relay, rpm, scripts); solo pasan estas. «colmena update» usa estos mismos nombres.
+        env: {VERSION: '${{ needs.version.outputs.version }}'}
+        run: |
+          mkdir release
+          for f in \
+            "colmena-$VERSION-windows-amd64-setup.exe" \
+            "colmena-$VERSION-windows-amd64-portable.zip" \
+            colmena-windows-amd64.exe \
+            "colmena_${VERSION}_amd64.deb" \
+            "colmena_${VERSION}_arm64.deb" \
+            colmena-linux-amd64 \
+            colmena-linux-arm64; do
+            [ -f "dist/$f" ] || { echo "::error::Falta $f" >&2; exit 1; }
+            cp "dist/$f" release/
+          done
+          (cd release && sha256sum -- * >../SHA256SUMS.publicar)
+          mv SHA256SUMS.publicar release/SHA256SUMS
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # Sin caché: la escriben otros flujos, y de este trabajo sale lo que se firma.
         with: {go-version-file: go.mod, cache: false}
@@ -103,16 +121,18 @@ jobs:
         # El de go.mod, con su huella en go.sum. El de Ubuntu es anterior a minisign 2 y no lee estas claves.
         run: go build -o "$RUNNER_TEMP/minisign" aead.dev/minisign/cmd/minisign
       - name: Firmar SHA256SUMS
-        # Con los secretos MINISIGN_SECRET_KEY y MINISIGN_PASSWORD del repositorio (docs/FIRMA.md). Sin ellos la release
-        # sale sin firma y «colmena update» no la instala.
+        # Con los secretos MINISIGN_SECRET_KEY y MINISIGN_PASSWORD del repositorio (docs/FIRMA.md). Sin ellos no hay
+        # release: «colmena update» no instala una sin firma.
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
           VERSION: ${{ needs.version.outputs.version }}
-        run: sh scripts/firmar.sh dist/SHA256SUMS "$VERSION" "$RUNNER_TEMP/minisign"
+        run: |
+          sh scripts/firmar.sh release/SHA256SUMS "$VERSION" "$RUNNER_TEMP/minisign"
+          [ -f release/SHA256SUMS.minisig2 ] || { echo "::error::Falta SHA256SUMS.minisig2" >&2; exit 1; }
       - name: Firmar la procedencia
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with: {subject-path: dist/*}
+        with: {subject-path: release/*}
       - name: Notas de la versión
         env: {VERSION: '${{ needs.version.outputs.version }}'}
         run: |
@@ -124,11 +144,8 @@ jobs:
           [ -s notes.md ] || echo "Versión $VERSION. Consulta CHANGELOG.md." >notes.md
           {
             echo
-            echo "Archivos para Windows y Linux. Los de macOS son experimentales (sin límites de RAM ni CPU)."
-            echo "Verifica la descarga con \`SHA256SUMS\` (consulta docs/INSTALACION.md)."
-            if [ -f dist/SHA256SUMS.minisig2 ]; then
-              echo "\`SHA256SUMS\` va firmado con minisign 2: \`colmena update\` lo comprueba solo."
-            fi
+            echo "**Windows:** el instalador (\`setup.exe\`) o el \`portable.zip\`. **Ubuntu y Debian:** el \`.deb\`. **Otros Linux:** el programa suelto."
+            echo "Verifica la descarga con \`SHA256SUMS\` (consulta docs/INSTALACION.md), firmado con minisign 2: \`colmena update\` lo comprueba solo."
             echo "Para comprobar que un archivo salió de este repositorio: \`gh attestation verify <archivo> --repo $GITHUB_REPOSITORY\`."
           } >>notes.md
       - name: Crear el borrador
@@ -139,5 +156,5 @@ jobs:
         run: |
           flag=""
           [ "$PRERELEASE" = true ] && flag="--prerelease"
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag $flag \
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag $flag \
             --title "Colmena $VERSION" --notes-file notes.md

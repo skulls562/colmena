@@ -10,7 +10,7 @@ Son dos archivos que van en pareja:
 | `minisign2.key` | La clave **secreta**, cerrada con tu contraseña. Con ella se firma | Tu copia guardada y los secretos de GitHub. **Nunca** en el repositorio |
 | `minisign2.pub` | La clave **pública**. Solo sirve para comprobar | Dentro de Colmena: `internal/update/colmena.pub` |
 
-Mientras no hagas esto, las versiones salen sin firma, `colmena update` se niega y lo dice, y todo lo demás funciona igual.
+Mientras no hagas esto, el flujo de publicación falla: no crea un borrador sin firma.
 
 ## 1. Instala minisign
 
@@ -83,8 +83,7 @@ GitHub no vuelve a enseñarlos. Es lo esperado.
 ## 6. Comprueba la siguiente versión
 
 Publica como siempre ([CONTRIBUTING.md](../CONTRIBUTING.md#publicar-una-versión-para-quien-mantiene-el-proyecto)). Antes de pulsar
-*Publish release*, mira que en el borrador esté **`SHA256SUMS.minisig2`**. Si falta, la ejecución de *Actions* tiene un aviso amarillo con
-el motivo. Si la pública y la secreta no son pareja, o la contraseña no es esa, la publicación falla y no se crea el borrador.
+*Publish release*, mira que en el borrador esté **`SHA256SUMS.minisig2`**. Sin los secretos, o si la pública y la secreta no son pareja o la contraseña no es esa, la publicación falla y no se crea el borrador.
 
 Para comprobarla a mano, descarga `SHA256SUMS` y `SHA256SUMS.minisig2` en la misma carpeta y, desde ella:
 
@@ -103,14 +102,14 @@ Tiene que decir `Trusted comment: colmena X.Y.Z`, con el número de esa versión
 - **No:** de quien pueda cambiar el repositorio. Con la clave en los secretos, un cambio en los flujos de *Actions* puede usarla. Activa la
   verificación en dos pasos en GitHub y no des permiso de escritura a la ligera.
 
-**Más seguro: firmar en tu PC.** Salta el paso 5, o borra los dos secretos. Con cada borrador, descarga su `SHA256SUMS`, comprueba de dónde
-salió, fírmalo con **el número exacto de la versión** y sube el `.minisig2` al borrador:
+**Más seguro: firmar en tu PC.** El flujo exige los secretos, pero puedes sustituir la firma del borrador por la tuya.
+Descarga su `SHA256SUMS`, comprueba de dónde salió, fírmalo con **el número exacto de la versión** y sube el `.minisig2`:
 
 ```powershell
-gh release download v0.2.0 --repo skulls562/colmena --pattern SHA256SUMS
+gh release download v1.0.0 --repo skulls562/colmena --pattern SHA256SUMS
 gh attestation verify SHA256SUMS --repo skulls562/colmena
-minisign -S -t "colmena 0.2.0" -m SHA256SUMS
-gh release upload v0.2.0 SHA256SUMS.minisig2 --repo skulls562/colmena
+minisign -S -t "colmena 1.0.0" -m SHA256SUMS
+gh release upload v1.0.0 SHA256SUMS.minisig2 --repo skulls562/colmena --clobber
 ```
 
 ## Si la pierdes o te la roban

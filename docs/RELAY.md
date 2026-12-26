@@ -68,12 +68,16 @@ No cierres el de SSH. Si siempre te conectas desde la misma IP, limita el `7443`
 
 ### 3. Instalar
 
+El relay no se publica ya compilado: [compílalo desde el código](INSTALACION.md#compilar-desde-el-código) en el VPS (o
+compílalo en otro Linux y copia allí la carpeta `dist/`). Desde la carpeta del repositorio:
+
 ```sh
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install-relay.sh | sudo COLMENA_RELAY_DOMAIN=juegos.ejemplo.com sh
+sh scripts/build.sh
+sudo COLMENA_BASE_URL=file://$PWD/dist COLMENA_RELAY_DOMAIN=juegos.ejemplo.com sh dist/install-relay.sh
 ```
 
 Comprueba la huella de lo que descarga, crea el usuario de sistema `colmena-relay` (sin shell ni contraseña), la clave del relay en `/var/lib/colmena-relay` y un servicio
-systemd endurecido: sin privilegios, con el sistema en solo lectura y con tope de memoria. Repetir la orden **actualiza** y conserva la clave y las cuentas. Si prefieres leer el guion antes, descárgalo y ábrelo.
+systemd endurecido: sin privilegios, con el sistema en solo lectura y con tope de memoria. Volver a compilar y repetir la orden **actualiza** y conserva la clave y las cuentas.
 
 ```sh
 systemctl status colmena-relay
@@ -138,7 +142,7 @@ reserva a las casas desde las que ya entró alguna, hasta que se reinicie el rel
 Si dejas el relay a más gente, baja los límites de cada cuenta de modo que
 la suma quepa en tu VPS.
 
-Desinstalar: `curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall-relay.sh | sudo sh` (con `sh -s -- --purge` borra también la clave y las cuentas).
+Desinstalar: `sudo sh dist/uninstall-relay.sh` (con `--purge` borra también la clave y las cuentas).
 
 ## Qué ve y qué guarda el relay
 
