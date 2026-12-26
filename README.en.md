@@ -1,111 +1,195 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/colmena-horizontal-claro.svg"><img src="assets/brand/colmena-horizontal.svg" alt="Colmena" height="72"></picture></p>
+<div align="center">
 
-# Colmena
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/colmena-horizontal-claro.svg"><img src="assets/brand/colmena-horizontal.svg" alt="Colmena" height="88"></picture>
 
-A **100% free, open-source** (MIT) game server manager. One program for Windows and Linux (macOS, experimental): create
-servers, watch their live console, manage their files, make and schedule backups, all from a web interface. Its first game is
-**Minecraft Java**. The documentation is written in Spanish for now; this page is the English summary.
+**Your Minecraft Java server on your own machine, from the browser. Free and open source.**
 
-> **Status: beta (v0.1.0-beta.2).** Usable for your own Minecraft Java servers, but still a beta: keep backups. It has been tried
-> by hand on Windows and on a home Ubuntu box, with one real player on the home network, but **not over the internet or on a
-> VPS**. See the table below.
+[![CI](https://github.com/skulls562/colmena/actions/workflows/ci.yml/badge.svg)](https://github.com/skulls562/colmena/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20experimental-555)
+![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)
 
-![Instances library](docs/img/biblioteca.png)
+[Español](README.md) · **English**
 
-## Really free
+[Features](#features) · [Install](#install) · [Invite friends](#invite-your-friends) · [Documents](#documents) · [Contributing](#contributing)
 
-- **No accounts, no subscriptions, no locked features, no telemetry.** No main path asks you to pay for a VPS, a domain or a service.
-- **AI is optional and off by default.** If you want an assistant you connect your own key (OpenAI-compatible, or Anthropic) or a
-  local Ollama; without it everything else works the same and Colmena makes no call to any AI service.
-- **CurseForge only with your own key**, which is free. Colmena ships none (see [below](#getting-your-curseforge-key)). Modrinth and
-  Hangar need nothing.
+<img src="docs/img/biblioteca.png" alt="Colmena home screen with several Minecraft servers" width="900">
 
-## What works and what does not (beta)
+</div>
 
-| Area | Status |
+> [!IMPORTANT]
+> **Version 1.0 is not released yet**, and there are no downloads: today Colmena is a **beta** that you build from source. It
+> has been tried by hand on Windows and on a home Ubuntu box, with one real player on the local network, but **not over the
+> internet or on a VPS**. Do not trust it with an important world without backups.
+
+## Features
+
+| | |
 |---|---|
-| Instances, live console, files with a trash | Works |
-| Backups (create, verify, restore) and scheduled tasks | Works |
-| Accounts with roles, two-step verification (TOTP), audit log | Works |
-| **Minecraft Java**: Vanilla, Paper and friends, Fabric, Forge, NeoForge; plugins, mods and modpacks (Modrinth, Hangar, CurseForge with your key) | Works; Paper and a CurseForge Forge modpack tried on Ubuntu with a real player on the home network |
-| Error doctor, players and server actions, gate (approve who gets in) | Works; gate tried on Ubuntu from another machine |
-| AI assistant (optional, off by default) | Works; tried with a local Ollama, not long-term |
-| Opening your server to friends over the internet (public IP + gate, Playit.gg, Tailscale/ZeroTier) | **Not tested over the internet** |
-| Own relay (`colmena-relay`, advanced and optional) | Written and unit-tested; **not tested on a VPS** |
-| Bedrock, live map, Discord notices, export a server | **Coming later** |
-| Windows and Linux | Build and pass the tests |
-| macOS | **Experimental and never run** on a real Mac; no RAM/CPU limits, no installer |
+| **Servers** | Vanilla, Paper and friends, Fabric, Forge and NeoForge. Create one by answering a few questions; as many as you like |
+| **Content** | Plugins, mods and modpacks from Modrinth, Hangar and CurseForge (with your key). Modpacks install server-side mods only |
+| **Panel** | Live console, players and gatekeeper, files with a trash, CPU, memory, disk and player gauges |
+| **Your data** | Verified, restorable backups, scheduled tasks, updates you can roll back, world management |
+| **Play away from home** | Built-in Playit, Tailscale/ZeroTier, open port or your own relay |
+| **Hands off** | Wake on connection, alerts when something goes down, installable mobile app (PWA) |
+| **Windows app** | Own window and tray icon; you choose which folder or drive your servers live in |
+| **Help** | Plain-language error diagnosis and an optional AI assistant, off by default |
+| **Languages** | Spanish; English is in progress (the interface has it, some texts are still missing) |
 
-Executables and the installer are **not signed**: Windows SmartScreen may warn.
+**Really free:** no cloud accounts, subscriptions, locked features or telemetry. No Docker.
+
+| Usage per server | Console with actions | Plugin and mod store |
+|---|---|---|
+| ![Overview with gauges](docs/img/resumen.png) | ![Console](docs/img/consola.png) | ![Store](docs/img/tienda.png) |
+
+<sub>Screenshots from mock mode (Spanish interface): names, players and addresses are made up.</sub>
 
 ## Install
 
+Until there is a published release, you build from source. You need [Git](https://git-scm.com), [Go](https://go.dev/dl/) (the
+version in `go.mod`, 1.27) and [Node](https://nodejs.org) 20.19 or later (tested with 24).
+
 ```sh
-# Linux (systemd): installs, verifies the SHA-256 checksum and starts the service
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
+git clone https://github.com/skulls562/colmena
+cd colmena
+cd web && npm ci && npm run build && cd ..
 ```
 
-- **Windows:** download `colmena-<version>-windows-amd64-setup.exe` from the Releases page and run it (no administrator rights
-  needed), or use the portable zip and double-click `Abrir-Colmena.cmd`. Colmena opens in its own window; when you close it, your
-  servers keep running. You can choose which folder or drive they live in.
-- **Then:** on Linux, open <http://127.0.0.1:8420> and create your administrator account with the setup code Colmena prints in its console
-  and saves to `codigo-inicial.txt` (or run `colmena init`).
+**Windows** (PowerShell, 64-bit 10 or 11):
 
-There is no published release yet: until then, build from source (`scripts/build.sh` or `scripts/build.ps1`; needs Go 1.27 and
-Node 24). By default Colmena listens on `127.0.0.1` only. `colmena update` installs the latest published version after
-checking its signature. See [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish) for the LAN and
-reverse-proxy setup, and [docs/SEGURIDAD.md](docs/SEGURIDAD.md) for what process isolation does and does not do: on Windows it
-limits resources but the game runs as your own user; on Linux the game runs as an unprivileged system user under a hardened
-systemd unit, with no containers, and all instances share that user.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
 
-## Letting your friends in, for free
+`dist\` gets the portable version (`...-portable.zip`): unzip it inside your user folder and double-click `Abrir-Colmena.cmd`.
+With [Inno Setup 6](https://jrsoftware.org/isdl.php), adding `-Instalador` also builds the installer, which **has not been
+tested yet**.
 
-1. **Public IP with port forwarding + the gate.** If your home has a public IP, forward the server port (TCP `25565`) to the
-   machine running Colmena and turn on the **gate**: only people you approve get in. Your friends learn your home IP.
-2. **Playit.gg** (external, free, no router changes). **It bypasses the gate**: Colmena cannot see the real address of who arrives.
-   Keep `online-mode=true` and Minecraft's whitelist. See [docs/RELAY.md](docs/RELAY.md).
-3. **A private network with Tailscale or ZeroTier** (free): you and your friends install the program and join with your machine's
-   private address. Good for a small group.
-4. **Home only:** the local network address.
+**Linux** (amd64 or arm64):
 
-**`colmena-relay` is advanced and optional**, only useful if you **already have your own server** with a public address.
-Colmena does not offer or require any relay, VPS or domain.
+```sh
+sh scripts/build.sh
+./dist/colmena-linux-amd64 serve       # or colmena-linux-arm64
+```
 
-## AI assistant (optional)
+To run it as a systemd service, `sh scripts/build.sh 0.1.0-dev --paquetes` builds `.deb` and `.rpm` packages (needs
+[nfpm](https://nfpm.goreleaser.com)).
 
-**Off by default**; while off it makes no network call to any AI service (a test checks it). An administrator can turn it on in
-*Administration → Assistant* with **their own** key (OpenAI-compatible or Anthropic) or a local **Ollama**. What is sent is
-redacted (IPs, paths and passwords are hidden) and the model only writes text and proposals: it never runs anything on its own.
+**macOS:** it builds, but it is **experimental and never tried** on a real Mac; no RAM or CPU limits and no installer.
 
-## Getting your CurseForge key
+**First run:** open <http://127.0.0.1:8420> and create your administrator with the setup code Colmena prints in its console and
+saves to `codigo-inicial.txt` (or run `colmena init`). LAN, HTTPS, proxy and updating:
+[docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
 
-CurseForge requires each person to use a personal API key, so Colmena ships none. It is free:
+## Invite your friends
 
-1. Sign in with your account to the **CurseForge for Studios** developer console: <https://console.curseforge.com/>.
-2. Go to the **API keys** section and copy your key.
-3. In Colmena, open **Administration → Content** and paste it.
+Out of the box, everything is visible only on your machine. Pick one route, all free; *Red y túnel* (network and tunnel) has
+the guide and *Invite* gives you the address to copy. **None has been tested over the internet yet.**
 
-The key is **stored encrypted on your computer**, is never included in the program and is never shown again. Respect
-[CurseForge's terms](https://www.curseforge.com/terms): its API has usage limits, and some authors do not allow other apps to
-download their files ("manual download"); Colmena respects that and tells you which page to open.
-
-| Server overview | Console with actions panel |
-|---|---|
-| ![Overview](docs/img/resumen.png) | ![Console](docs/img/consola.png) |
-
-| Plugin store | Assistant | Administration |
+| Route | When | Watch out |
 |---|---|---|
-| ![Store](docs/img/tienda.png) | ![Assistant](docs/img/asistente.png) | ![Content](docs/img/ajustes.png) |
+| Local network | Everyone plays at your place | Nothing to set up outside |
+| [Playit.gg](https://playit.gg), with the *Connect with Playit* button | You cannot touch the router | Bypasses the gatekeeper; not yet tried with a real account |
+| Tailscale or ZeroTier | Small trusted group | Everyone installs the program |
+| Open port `25565` + gatekeeper | You have a public IP | Your friends learn your home IP |
 
-*Screenshots show the interface with sample data (mock mode): invented names, players and addresses.*
+<details>
+<summary><b>Playit, gatekeeper and own relay</b></summary>
 
-## License and legal limits
+- **Playit:** the button is for administrators only. Colmena downloads the official agent (pinned version, checksum verified),
+  keeps it running, gives you the link to approve it in **your** account and picks up the address. You create the tunnel on
+  playit.gg. Since Colmena cannot see the real address of who connects, use `online-mode=true` and the whitelist.
+- **Gatekeeper:** only people you approve get in, by name and address.
+- **Own relay** (`colmena-relay`): advanced and optional, only if you already have a server with a public IP; never tested on a
+  VPS. Colmena does not provide one.
 
-MIT, see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Colmena is an original project and contains no
-code, text, logos or design from any other server manager.
+Full guide: [docs/RELAY.md](docs/RELAY.md) (Spanish).
 
-**Colmena is not affiliated with Mojang or Microsoft.** Minecraft is a trademark of Mojang Synergies AB. Colmena **never
-redistributes Mojang files**: the server is downloaded from the official source on your machine and **you accept the
-[Minecraft EULA](https://aka.ms/MinecraftEULA)** before installing. Plugins, mods and modpacks belong to their authors and each
-has its own license. Paper, Fabric, Forge, NeoForge, Modrinth, Hangar and CurseForge are third-party projects and services with
-their own terms; their trademarks belong to their owners. See [docs/LEGAL.md](docs/LEGAL.md).
+</details>
+
+## More details
+
+<details>
+<summary><b>What has been tested and what has not</b></summary>
+
+| Area | Status |
+|---|---|
+| Instances, console, files, backups, tasks, accounts with roles and 2FA | Works |
+| Paper and a CurseForge Forge modpack | Tried on Ubuntu with a real player on the local network |
+| Gatekeeper | Tried on Ubuntu from another machine |
+| Worlds, warned restart, updates, recipes, TPS | Tried locally and by hand |
+| AI assistant | Tried with a local Ollama, not long-term |
+| Device alerts | Tried on desktop Edge; **not tried on iPhone, Android or Firefox** |
+| Windows installer | **Not tested** |
+| Wake on connection, world map covers with real worlds, original textures | **Not tried with a real Minecraft** |
+| Playit, Tailscale, open port, relay | **Not tested over the internet** |
+| Confined games on Linux (Landlock) | **Not tried with a real Paper or Forge** |
+| Bedrock, live map, Discord notices, server export | Coming later |
+
+Executables are **not signed**: Windows SmartScreen may warn.
+
+</details>
+
+<details>
+<summary><b>Security</b></summary>
+
+- Listens on `127.0.0.1` only; roles (viewer, operator, administrator), 2FA, audit log and rate limits.
+- Downloads are checksum-verified and no shell is used.
+- RAM and CPU limited with Job Objects (Windows) and cgroups v2 (Linux). On Linux each game is confined to its folder with
+  Landlock; **on Windows it is not**.
+- A plugin is code: an operator allowed to install them must be fully trusted.
+
+What it protects and what it does **not**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md) (Spanish). To report a flaw:
+[SECURITY.md](SECURITY.md).
+
+</details>
+
+<details>
+<summary><b>AI assistant (optional)</b></summary>
+
+It ships **off**, and while off it makes no call to any AI service. An administrator can connect **their own** key
+(OpenAI-compatible, or Anthropic) or a local **Ollama** under *Administration → Assistant*. What is sent is redacted (IPs,
+paths and passwords masked) and the model only writes text and proposals: it runs nothing by itself.
+
+</details>
+
+<details>
+<summary><b>Your CurseForge key</b></summary>
+
+CurseForge requires a personal key; Colmena ships none. It is free: sign in at <https://console.curseforge.com/>, copy your key
+under **API keys** and paste it in **Administration → Content**. It is stored encrypted on your machine. Follow the
+[CurseForge terms](https://www.curseforge.com/terms); if an author does not allow third-party downloads, Colmena tells you which
+page to open. Modrinth and Hangar need no key.
+
+</details>
+
+## Documents
+
+The documentation is in Spanish for now.
+
+| Document | Contents |
+|---|---|
+| [Installation](docs/INSTALACION.md) · [iPhone and alerts](docs/INSTALAR-IPHONE.md) | First run, network, HTTPS, updating, mobile app |
+| [Relay and tunnels](docs/RELAY.md) | Opening your server |
+| [Security](docs/SEGURIDAD.md) · [Legal](docs/LEGAL.md) | Threat model and limits |
+| [Architecture](docs/ARQUITECTURA.md) · [API](docs/API.md) · [Templates](docs/PLANTILLAS.md) | Internals |
+| [Design](docs/DISENO.md) · [Minecraft UI](docs/MINECRAFT-UI.md) · [Signing](docs/FIRMA.md) | Interface and releases |
+| [Changelog](CHANGELOG.md) | What each version brings |
+
+## Contributing
+
+Anything helps, from a typo to a new game template. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). To work on the interface without a backend: `npm run dev:mock` in `web/`.
+
+## License and credits
+
+[MIT](LICENSE). Dependencies in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Interface blocks and landscapes are based on
+[Pixel-Perfection](web/static/arte/CREDITOS.md) by XSSheep (CC BY-SA 4.0). Colmena is an original project: it contains no code,
+text, logos or design from other server managers.
+
+**Colmena is not affiliated with Mojang or Microsoft, and is not an official Minecraft product.** Minecraft is a trademark of
+Mojang Synergies AB. Colmena **never redistributes Mojang files**: they are downloaded from the official source on your machine,
+and **you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA)**. Plugins, mods and modpacks belong to their authors, under
+their own licenses; other trademarks and services mentioned belong to their owners. Details in
+[docs/LEGAL.md](docs/LEGAL.md).

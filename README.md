@@ -1,148 +1,191 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/colmena-horizontal-claro.svg"><img src="assets/brand/colmena-horizontal.svg" alt="Colmena" height="72"></picture></p>
+<div align="center">
 
-# Colmena
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/colmena-horizontal-claro.svg"><img src="assets/brand/colmena-horizontal.svg" alt="Colmena" height="88"></picture>
 
-Gestor de servidores de juegos, **100 % gratuito y de código abierto** (MIT). Un solo programa para Windows y Linux (macOS,
-experimental): crea servidores, mira su consola en vivo, gestiona sus archivos, haz copias de seguridad y prográmalas, todo
-desde una interfaz web. Su primer juego es **Minecraft Java**.
+**Tu servidor de Minecraft Java en tu propio equipo, desde el navegador. Gratis y de código abierto.**
 
-> **Estado: beta (v0.1.0-beta.2).** Ya se puede usar para tus propios servidores de Minecraft Java y para probar con amigos,
-> pero sigue siendo una beta: pasó una revisión de seguridad completa y se ha probado a mano en Windows y en un Ubuntu de casa,
-> con un jugador real en la red de casa, y **todavía no por internet ni en un VPS**. Mira la tabla de abajo y no lo pongas a cargo de un servidor
-> importante sin copias de seguridad.
+[![CI](https://github.com/skulls562/colmena/actions/workflows/ci.yml/badge.svg)](https://github.com/skulls562/colmena/actions/workflows/ci.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
+![Plataformas](https://img.shields.io/badge/plataformas-Windows%20%7C%20Linux%20%7C%20macOS%20experimental-555)
+![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)
 
-![Biblioteca de instancias](docs/img/biblioteca.png)
+**Español** · [English](README.en.md)
 
-## Gratis, de verdad
+[Funciones](#funciones) · [Instalación](#instalación) · [Invitar amigos](#invitar-a-tus-amigos) · [Documentos](#documentos) · [Contribuir](#contribuir)
 
-- **Sin cuentas, sin suscripciones, sin funciones bloqueadas, sin telemetría.** Ningún camino principal te pide pagar un VPS,
-  un dominio ni un servicio.
-- **La IA es opcional y viene apagada.** Si quieres un asistente, conectas tu propia clave (compatible con OpenAI, o Anthropic)
-  o un Ollama local; sin él, todo lo demás funciona igual y Colmena no hace ninguna llamada a ningún servicio de IA.
-- **CurseForge solo con tu propia clave**, gratuita. Colmena no trae ninguna (ver [más abajo](#cómo-conseguir-tu-clave-de-curseforge)).
-  Modrinth y Hangar no necesitan nada.
+<img src="docs/img/biblioteca.png" alt="Pantalla principal de Colmena con varios servidores de Minecraft" width="900">
 
-## Qué funciona y qué no (beta)
+</div>
 
-| Área | Estado |
+> [!IMPORTANT]
+> **La versión 1.0 aún no está publicada**, y todavía no hay descargas: hoy Colmena es una **beta** que se compila desde el
+> código. Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet
+> ni en un VPS**. No le confíes un mundo importante sin copias de seguridad.
+
+## Funciones
+
+| | |
 |---|---|
-| Instancias, consola en vivo, archivos con papelera | Funciona |
-| Copias de seguridad (crear, comprobar, restaurar) y tareas programadas | Funciona |
-| Cuentas con roles, verificación en dos pasos (2FA/TOTP), auditoría | Funciona |
-| **Minecraft Java**: Vanilla, Paper y similares, Fabric, Forge, NeoForge; plugins, mods y modpacks (Modrinth, Hangar, CurseForge con tu clave) | Funciona; Paper y un modpack Forge de CurseForge probados en Ubuntu, con un jugador real en la red de casa |
-| Doctor de errores, jugadores y acciones del servidor, portería (aprobar quién entra) | Funciona; portería probada en Ubuntu desde otro equipo |
-| Mundos (subir, bajar, reiniciar por dimensión), reinicio con aviso, actualizaciones seguras con vuelta atrás, copia de pruebas, recetas, TPS y rendimiento (spark) | Funciona en pruebas locales y a mano |
-| Interfaz en **español e inglés**; app instalable en el móvil (PWA, vista «Hoy») con avisos; los dos piden HTTPS de confianza | Funciona; avisos probados en Edge de escritorio; **sin probar en un iPhone ni un Android reales** |
-| Asistente de IA (opcional, apagado de fábrica) | Funciona; probado con un Ollama local, sin uso real prolongado |
-| Abrir el servidor a amigos por internet (IP pública + portería, Playit.gg, Tailscale/ZeroTier) | **Sin probar por internet** |
-| Relay propio (`colmena-relay`, avanzado y opcional) | Escrito y probado con pruebas; **sin probar en un VPS** |
-| Bedrock, mapa en vivo, avisos por Discord, exportar un servidor | **Llegan después** |
-| Windows y Linux | Compilan y pasan las pruebas |
-| macOS | **Experimental y sin ejecutar** en un Mac real; sin límites de RAM ni CPU, sin instalador |
+| **Servidores** | Vanilla, Paper y similares, Fabric, Forge y NeoForge. Crear uno con pocas preguntas; los que quieras, sin límites |
+| **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
+| **Panel** | Consola en vivo, jugadores y portería, archivos con papelera, medidores de CPU, memoria, disco y jugadores |
+| **Seguridad de tus datos** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, gestión de mundos |
+| **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio |
+| **Sin estar pendiente** | Encender cuando alguien intenta entrar, avisos si algo se cae, app instalable en el móvil (PWA) |
+| **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
+| **Ayuda** | Diagnóstico de errores en lenguaje llano y asistente de IA opcional, apagado de fábrica |
+| **Idiomas** | Español; el inglés está en curso (la interfaz ya lo tiene, faltan algunos textos) |
 
-Los ejecutables y el instalador **no están firmados**: Windows SmartScreen puede avisar.
+**Gratis de verdad:** sin cuentas en la nube, suscripciones, funciones bloqueadas ni telemetría. Sin Docker.
+
+| Uso de cada servidor | Consola con acciones | Tienda de plugins y mods |
+|---|---|---|
+| ![Resumen con medidores](docs/img/resumen.png) | ![Consola](docs/img/consola.png) | ![Tienda](docs/img/tienda.png) |
+
+<sub>Capturas del modo maqueta: nombres, jugadores y direcciones son inventados.</sub>
 
 ## Instalación
 
+Mientras no haya versión publicada, se compila desde el código. Necesitas [Git](https://git-scm.com),
+[Go](https://go.dev/dl/) (la versión de `go.mod`, 1.27) y [Node](https://nodejs.org) 20.19 o superior (se prueba con 24).
+
 ```sh
-# Linux (servidor con systemd): instala, verifica la huella SHA-256 y arranca el servicio
-curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
+git clone https://github.com/skulls562/colmena
+cd colmena
+cd web && npm ci && npm run build && cd ..
 ```
 
-- **Windows:** descarga `colmena-<versión>-windows-amd64-setup.exe` de la página de *Releases* y ábrelo (no hace falta ser
-  administrador), o prueba la versión portable (`...-portable.zip` y doble clic en `Abrir-Colmena.cmd`). Colmena se abre en su propia
-  ventana; al cerrarla, tus servidores siguen encendidos. Puedes elegir en qué carpeta o disco van.
-- **Después:** en Linux, abre <http://127.0.0.1:8420> y crea tu administrador con el código de configuración inicial que Colmena
-  muestra en su consola y guarda en `codigo-inicial.txt` (o usa `colmena init`).
+**Windows** (PowerShell, 10 u 11 de 64 bits):
 
-Puedes descargar la beta de la página de *Releases*; si prefieres compilar desde el código (`scripts/build.sh` o `scripts/build.ps1`; hace falta
-Go 1.27 y Node 24). Guía completa (portable, `.deb`/`.rpm`, red local, proxy con HTTPS): [docs/INSTALACION.md](docs/INSTALACION.md).
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+```
 
-## Cómo abrir tu servidor a tus amigos, gratis
+En `dist\` queda la versión portable (`...-portable.zip`): descomprímela dentro de tu carpeta de usuario y haz doble clic en
+`Abrir-Colmena.cmd`. Con [Inno Setup 6](https://jrsoftware.org/isdl.php), añadir `-Instalador` genera además el instalador,
+que **todavía no se ha probado**.
 
-Por defecto Colmena y tus servidores solo se ven en tu equipo. Para que entren tus amigos, **sin pagar nada**:
+**Linux** (amd64 o arm64):
 
-1. **IP pública con reenvío de puerto + portería.** Si tu casa tiene IP pública, reenvía en el router el puerto del servidor
-   (TCP `25565`) al equipo donde corre Colmena y activa la **portería**: solo entra quien apruebes tú. Detalle en
-   [docs/RELAY.md](docs/RELAY.md#sin-túnel-ip-pública-y-reenvío-de-puerto). Tus amigos conocen la IP de tu casa.
-2. **Playit.gg** (servicio externo y gratuito, sin tocar el router). **Se salta la portería**: Colmena no ve la dirección real
-   de quien llega. Usa `online-mode=true` y la lista blanca de Minecraft. Receta y aviso en
-   [docs/RELAY.md](docs/RELAY.md#playit-y-otros-túneles).
-3. **Red privada con Tailscale o ZeroTier** (gratuitos): tú y tus amigos instaláis el programa y entráis con la dirección
-   privada de tu equipo. Va bien para un grupo pequeño.
-4. **Solo en tu casa:** la dirección de la red local, sin nada más.
+```sh
+sh scripts/build.sh
+./dist/colmena-linux-amd64 serve       # o colmena-linux-arm64
+```
 
-**`colmena-relay` es avanzado y opcional**: un programa que solo tiene sentido si **ya tienes tu propio servidor** con dirección
-pública. Colmena no ofrece ni exige ningún relay, VPS ni dominio. Guía: [docs/RELAY.md](docs/RELAY.md).
+Para dejarlo como servicio systemd, `sh scripts/build.sh 0.1.0-dev --paquetes` genera `.deb` y `.rpm` (necesita
+[nfpm](https://nfpm.goreleaser.com)).
 
-## Asistente de IA (opcional)
+**macOS:** compila, pero es **experimental y sin probar** en un Mac real; no limita RAM ni CPU y no tiene instalador.
 
-Está **desactivado por defecto** y en ese estado no se hace ninguna llamada de red a servicios de IA (hay una prueba que lo
-comprueba). Un administrador puede encenderlo en *Administración → Asistente* conectando **su propia** clave (OpenAI-compatible
-o Anthropic) o un **Ollama** local. Lo que se envía va redactado (se tapan IP, rutas y contraseñas) y el modelo solo escribe
-texto y propuestas: nunca ejecuta nada por su cuenta.
+**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con el código inicial que Colmena muestra en su
+consola y guarda en `codigo-inicial.txt` (o usa `colmena init`). Red local, HTTPS, proxy y actualización:
+[docs/INSTALACION.md](docs/INSTALACION.md).
 
-## Cómo conseguir tu clave de CurseForge
+## Invitar a tus amigos
 
-CurseForge exige que cada persona use su clave de API personal, así que Colmena no incluye ninguna. Es gratuita:
+De fábrica, todo se ve solo en tu equipo. Elige una vía, todas gratis; en *Red y túnel* tienes la guía y en *Invitar* la
+dirección lista para copiar. **Ninguna se ha probado todavía por internet.**
 
-1. Entra con tu cuenta en la consola de desarrolladores de **CurseForge for Studios**: <https://console.curseforge.com/>.
-2. Ve a la sección **API keys** y copia tu clave.
-3. En Colmena, abre **Administración → Contenido** y pégala.
-
-La clave **queda cifrada en tu equipo** y nunca se incluye en el programa ni se vuelve a mostrar. Respeta los
-[términos de CurseForge](https://www.curseforge.com/terms): su API tiene límites de uso, y algunos autores no permiten que
-otras aplicaciones descarguen sus archivos («descarga manual»); Colmena lo respeta y te dice qué página abrir.
-
-## Qué ofrece
-
-- **Un instalador de un clic**, también en un PC de escritorio, y un servicio systemd endurecido en Linux.
-- **Muchas instancias**, sin límites ni funciones bloqueadas.
-- **Interfaz oscura y gráfica**, con modo simple y avanzado, consola en vivo con búsqueda y filtros, métricas y ajustes.
-- **Un motor de plantillas genérico** en YAML: cómo se instala, arranca, vigila y apaga un juego
-  ([docs/PLANTILLAS.md](docs/PLANTILLAS.md)).
-- **Archivos, copias y tareas:** explorador con papelera, copias que se comprueban y se restauran con seguridad, tareas
-  programadas por intervalo, reloj o sucesos del juego.
-- **Seguro por defecto:** escucha solo en `127.0.0.1`, roles (visor, operador, administrador), 2FA, auditoría, límites de
-  intentos, descargas con huella obligatoria y sin shell. Lo que el aislamiento hace y **no** hace, en
-  [docs/SEGURIDAD.md](docs/SEGURIDAD.md).
-- **Sin Docker obligatorio:** límites de RAM y CPU con Job Objects (Windows) y cgroups v2 (Linux). En Linux, cada juego
-  corre confinado a su carpeta con Landlock; en Windows, no ([docs/SEGURIDAD.md](docs/SEGURIDAD.md#juegos-confinados-linux)).
-
-| Resumen de un servidor de Minecraft | Consola con panel de acciones |
-|---|---|
-| ![Resumen](docs/img/resumen.png) | ![Consola](docs/img/consola.png) |
-
-| Tienda de plugins y mods | Asistente | Ajustes de Administración |
+| Vía | Cuándo | Ojo |
 |---|---|---|
-| ![Tienda](docs/img/tienda.png) | ![Asistente](docs/img/asistente.png) | ![Contenido](docs/img/ajustes.png) |
+| Red local | Juegan en tu casa | Nada que configurar fuera |
+| [Playit.gg](https://playit.gg), con el botón *Conectar con Playit* | No puedes tocar el router | Se salta la portería; aún sin probar con una cuenta real |
+| Tailscale o ZeroTier | Grupo pequeño de confianza | Todos instalan el programa |
+| Abrir el puerto `25565` + portería | Tienes IP pública | Tus amigos conocen la IP de tu casa |
 
-*Las capturas muestran la interfaz con datos de ejemplo (modo maqueta): nombres, jugadores y direcciones inventados.*
+<details>
+<summary><b>Playit, portería y relay propio</b></summary>
+
+- **Playit:** el botón es solo para administradores. Colmena baja el agente oficial (versión fija, huella comprobada), lo
+  mantiene en marcha, te da el enlace para aprobarlo en **tu** cuenta y recoge la dirección. El túnel lo creas en playit.gg.
+  Como Colmena no ve la dirección real de quien llega, usa `online-mode=true` y la lista blanca.
+- **Portería:** solo entra quien apruebes, por nombre y dirección.
+- **Relay propio** (`colmena-relay`): avanzado y opcional, solo si ya tienes un servidor con IP pública; sin probar en un
+  VPS. Colmena no ofrece ninguno.
+
+Guía completa: [docs/RELAY.md](docs/RELAY.md).
+
+</details>
+
+## Más detalles
+
+<details>
+<summary><b>Qué está probado y qué no</b></summary>
+
+| Área | Estado |
+|---|---|
+| Instancias, consola, archivos, copias, tareas, cuentas con roles y 2FA | Funciona |
+| Paper y un modpack Forge de CurseForge | Probados en Ubuntu con un jugador real en la red local |
+| Portería | Probada en Ubuntu desde otro equipo |
+| Mundos, reinicio con aviso, actualizaciones, recetas, TPS | Probado en local y a mano |
+| Asistente de IA | Probado con un Ollama local, sin uso prolongado |
+| Avisos en el dispositivo | Probados en Edge de escritorio; **sin probar en iPhone, Android ni Firefox** |
+| Instalador de Windows | **Sin probar** |
+| Encender al conectarse, mapa de portada con mundos reales, texturas originales | **Sin probar con un Minecraft real** |
+| Playit, Tailscale, puerto abierto, relay | **Sin probar por internet** |
+| Juegos confinados en Linux (Landlock) | **Sin probar con un Paper ni un Forge reales** |
+| Bedrock, mapa en vivo, avisos por Discord, exportar un servidor | Llegan después |
+
+Los ejecutables **no están firmados**: Windows SmartScreen puede avisar.
+
+</details>
+
+<details>
+<summary><b>Seguridad</b></summary>
+
+- Escucha solo en `127.0.0.1`; roles (visor, operador, administrador), 2FA, auditoría y límite de intentos.
+- Descargas con huella comprobada y sin shell.
+- RAM y CPU limitadas con Job Objects (Windows) y cgroups v2 (Linux). En Linux cada juego va confinado a su carpeta con
+  Landlock; **en Windows no**.
+- Un plugin es código: un operador con permiso para instalarlos es de total confianza.
+
+Qué protege y qué **no**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). Para reportar un fallo: [SECURITY.md](SECURITY.md).
+
+</details>
+
+<details>
+<summary><b>Asistente de IA (opcional)</b></summary>
+
+Viene **apagado** y así no hace ninguna llamada a servicios de IA. Un administrador puede conectar **su propia** clave
+(compatible con OpenAI, o Anthropic) o un **Ollama** local en *Administración → Asistente*. Lo que se envía va redactado (IP,
+rutas y contraseñas tapadas) y el modelo solo escribe texto y propuestas: no ejecuta nada por su cuenta.
+
+</details>
+
+<details>
+<summary><b>Tu clave de CurseForge</b></summary>
+
+CurseForge exige una clave personal; Colmena no incluye ninguna. Es gratuita: entra en
+<https://console.curseforge.com/>, copia tu clave en **API keys** y pégala en **Administración → Contenido**. Queda cifrada en
+tu equipo. Respeta los [términos de CurseForge](https://www.curseforge.com/terms); si un autor no permite la descarga por
+terceros, Colmena te dice qué página abrir. Modrinth y Hangar no piden clave.
+
+</details>
 
 ## Documentos
 
-- [docs/INSTALACION.md](docs/INSTALACION.md): instalar, primer arranque, red local, proxy, [actualizar](docs/INSTALACION.md#actualizar).
-- [docs/FIRMA.md](docs/FIRMA.md): firmar las versiones (para quien mantiene el proyecto).
-- [docs/SEGURIDAD.md](docs/SEGURIDAD.md): modelo de amenazas y aislamiento.
-- [docs/RELAY.md](docs/RELAY.md): red gratuita sin relay y, para quien ya tiene su servidor, el relay propio.
-- [docs/PLANTILLAS.md](docs/PLANTILLAS.md): cómo escribir una plantilla de juego.
-- [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md): cómo está pensado por dentro.
-- [docs/API.md](docs/API.md): la API REST y la consola en vivo.
-- [docs/DISENO.md](docs/DISENO.md): dirección visual y tokens.
-- [docs/LEGAL.md](docs/LEGAL.md): límites legales.
-- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md): licencias de las dependencias.
-- [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) ·
-  [CHANGELOG.md](CHANGELOG.md)
+| Documento | Contenido |
+|---|---|
+| [Instalación](docs/INSTALACION.md) · [iPhone y avisos](docs/INSTALAR-IPHONE.md) | Primer arranque, red, HTTPS, actualizar, app en el móvil |
+| [Relay y túneles](docs/RELAY.md) | Cómo abrir tu servidor |
+| [Seguridad](docs/SEGURIDAD.md) · [Legal](docs/LEGAL.md) | Modelo de amenazas y límites |
+| [Arquitectura](docs/ARQUITECTURA.md) · [API](docs/API.md) · [Plantillas](docs/PLANTILLAS.md) | Por dentro |
+| [Diseño](docs/DISENO.md) · [Minecraft UI](docs/MINECRAFT-UI.md) · [Firma](docs/FIRMA.md) | Interfaz y publicación |
+| [Cambios](CHANGELOG.md) | Qué trae cada versión |
 
-## Licencia y límites legales
+## Contribuir
 
-MIT. Ver [LICENSE](LICENSE) y [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Colmena es un proyecto original: no
-contiene código, textos, logos ni diseño de ningún otro gestor de servidores.
+Se agradecen desde una errata hasta una plantilla de juego nueva. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y el
+[código de conducta](CODE_OF_CONDUCT.md). Para trabajar en la interfaz sin backend: `npm run dev:mock` en `web/`.
 
-**Colmena no está afiliado a Mojang ni a Microsoft.** Minecraft es una marca de Mojang Synergies AB. Colmena **nunca
-redistribuye archivos de Mojang**: el servidor se descarga de la fuente oficial, en tu equipo, y **tú aceptas el
-[EULA de Minecraft](https://aka.ms/MinecraftEULA)** antes de instalarlo. Los plugins, mods y modpacks son de sus autores y
-cada uno trae su licencia. Paper, Fabric, Forge, NeoForge, Modrinth, Hangar y CurseForge son proyectos y servicios ajenos con
-sus propias condiciones; sus marcas son de sus dueños. Detalle en [docs/LEGAL.md](docs/LEGAL.md).
+## Licencia y créditos
 
-*[Read this in English](README.en.md)*
+[MIT](LICENSE). Dependencias en [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Bloques y paisajes de la interfaz a partir
+de [Pixel-Perfection](web/static/arte/CREDITOS.md), de XSSheep (CC BY-SA 4.0). Colmena es un proyecto original: no contiene
+código, textos, logos ni diseño de otros gestores de servidores.
+
+**Colmena no está afiliado a Mojang ni a Microsoft, ni es un producto oficial de Minecraft.** Minecraft es una marca de Mojang
+Synergies AB. Colmena **nunca redistribuye archivos de Mojang**: se descargan de la fuente oficial en tu equipo y **tú aceptas
+el [EULA de Minecraft](https://aka.ms/MinecraftEULA)**. Los plugins, mods y modpacks son de sus autores, con sus licencias; las
+demás marcas y servicios citados son de sus dueños. Detalle en [docs/LEGAL.md](docs/LEGAL.md).
