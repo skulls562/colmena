@@ -66,12 +66,12 @@ GPL ni AGPL en ningún árbol de dependencias.
   tacotexmex, devurandom), <https://github.com/minetest-texture-packs/Pixel-Perfection>, **CC BY-SA 4.0**
   (<https://creativecommons.org/licenses/by-sa/4.0/>), texto y cambios en [web/static/arte/pp/LICENSE.txt](web/static/arte/pp/LICENSE.txt).
   **No es la MIT del código:** pide atribución y compartir las obras derivadas con la misma licencia. Lo mismo vale para el
-  bloque `cesped.png` y los iconos de la app, compuestos a partir de ellas. Detalle en
+  bloque `cesped.png`, compuesto a partir de ellas. Detalle en
   [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md).
 - **Mojang:** el repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. Un
   administrador puede pedir que su servidor descargue las originales para su propio uso, bajo el EULA de Mojang; no se
   redistribuyen.
-- **Marca «Paja»** (logotipo y símbolo de Colmena, `assets/brand/`): original del proyecto, MIT.
+- **Marca de Colmena** (icono de colmena de cubos, `assets/brand/` y `web/static/`; logotipo «Paja»): original del proyecto, MIT.
 
 ## No se incluye ni se redistribuye
 

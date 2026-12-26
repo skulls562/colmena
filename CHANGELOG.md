@@ -9,6 +9,10 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+### Icono y aplicación de Windows
+- **Icono nuevo de Colmena:** una colmena de cubos de madera, dibujo propio, con miel y abeja. En la app, los accesos, el instalador, la pestaña y el README.
+- **La aplicación se comporta como un programa:** sin zoom, sin deslizar para ir atrás, sin atajos ni menú de navegador (copiar y pegar siguen) y sin rebote en los bordes. La barra de título sigue el tema de Windows aunque cambie con la app abierta. **Sin probar a mano en la ventana.**
+
 ### Quitado
 - **El asistente de inteligencia artificial.** Colmena sale sin IA: fuera el chat y «Explicar con IA», sus propuestas, *Administración → Asistente* y el texto libre de «Ayúdame a armarlo», que ahora arma el plan solo con sus recetas (ya no ofrece la opción «Un modpack»: se elige al crear el servidor). Al actualizar se borran las conversaciones, los ajustes y la clave guardada del proveedor. Sus rutas de la API desaparecen; las de la guía pasan a `/api/minecraft/guide` y `/api/minecraft/plans`.
 

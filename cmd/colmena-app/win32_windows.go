@@ -68,6 +68,7 @@ const (
 	wmEraseBackground, wmGetMinMax, wmCommand, wmMoving     = 0x14, 0x24, 0x111, 0x216
 	wmMove, wmDPIChanged, wmContextMenu                     = 0x03, 0x2e0, 0x7b
 	wmLeftUp, wmRightUp, wmApp                              = 0x202, 0x205, 0x8000
+	wmSettingChange                                         = 0x1a
 
 	swHide, swShow, swRestore = 0, 5, 9
 )

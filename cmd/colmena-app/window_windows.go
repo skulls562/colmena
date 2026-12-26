@@ -90,10 +90,10 @@ func (u *ui) open(class string) error {
 }
 
 func (u *ui) paintFrame() {
-	if !u.dark {
-		return
+	on, color := uint32(0), uint32(0xffffffff) // claro: el color de Windows
+	if u.dark {
+		on, color = 1, darkBack
 	}
-	on, color := uint32(1), uint32(darkBack)
 	for attr, value := range map[uint32]*uint32{20: &on, 35: &color} { // modo oscuro y color de la barra; en un Windows viejo no hace nada
 		_ = windows.DwmSetWindowAttribute(u.window, attr, unsafe.Pointer(value), 4)
 	}
@@ -283,6 +283,12 @@ func (u *ui) handle(window windows.HWND, msg uint32, w, l uintptr) uintptr {
 		}
 	case msgTray:
 		u.trayEvent(uint32(l) & 0xffff)
+	case wmSettingChange: // la persona cambió el tema de Windows
+		if dark := prefersDark(); dark != u.dark {
+			u.dark = dark
+			u.paintFrame()
+			invalidate.Call(uintptr(window), 0, 1)
+		}
 	case wmClose:
 		u.hide()
 	case wmEnd:
