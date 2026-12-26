@@ -53,7 +53,7 @@
 
 {#snippet cards()}
 	<div class="cards">
-		{#each shown as i, n (i.id)}<IncidentCard {inst} incident={i} onchange={load} open={n === 0} />{/each}
+		{#each shown as i (i.id)}<IncidentCard {inst} incident={i} onchange={load} />{/each}
 	</div>
 {/snippet}
 

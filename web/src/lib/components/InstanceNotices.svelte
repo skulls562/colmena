@@ -3,6 +3,7 @@
 	import { t, tInstanceError, tInstanceWarning, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
+		import ShortNote from './ShortNote.svelte';
 
 	/** `noCrash`: el Resumen ya explica la caída en sus alertas; aquí no se repite. */
 		let { inst, restoringNow = false, noCrash = false }: { inst: Instance; restoringNow?: boolean; noCrash?: boolean } = $props();
@@ -46,7 +47,7 @@
 	</section>
 {/if}
 {#each inst.warnings as w, i (i)}
-	<p class="warn-line" role="status">{tInstanceWarning(w, inst.warning_codes?.[i])}</p>
+	<ShortNote text={tInstanceWarning(w, inst.warning_codes?.[i])} />
 {/each}
 
 <style>
@@ -82,14 +83,5 @@
 		background: linear-gradient(90deg, var(--rule) 30%, var(--accent) 50%, var(--rule) 70%);
 		background-size: 200% 100%;
 		animation: shimmer 1.6s linear infinite;
-	}
-	.warn-line {
-		margin: 0 0 8px;
-		padding: 8px 12px;
-		font-size: 13px;
-		color: var(--warn-text);
-		border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent);
-		border-radius: var(--r-ctl);
-		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
 	}
 </style>

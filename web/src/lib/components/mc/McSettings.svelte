@@ -52,7 +52,9 @@
 	const grouped = $derived(
 		GROUP_ORDER.map((g) => ({ g, rows: rows.filter((r) => r.def.group === g) })).filter((x) => x.rows.length)
 	);
-	const editable = $derived(can.operate && inst.install.status === 'ready');
+	/** Color de cada grupo, de la misma paleta que los botones. */
+		const TONES = ['var(--c-green)', 'var(--c-blue)', 'var(--c-amber)', 'var(--c-red)'];
+		const editable = $derived(can.operate && inst.install.status === 'ready');
 
 	function set(key: string, value: string) {
 		draft = { ...draft, [key]: value };
@@ -131,14 +133,14 @@
 			{#each grouped as grp, gi (grp.g)}
 					{#if mode === 'advanced'}
 						<!-- En avanzado los grupos van plegados; buscando, o con cambios o errores dentro, se abren solos. -->
-						<details class="group" open={gi === 0 || !!query.trim() || grp.rows.some((r) => changed.includes(r.def.key) || errText(r.def.key))}>
+						<details class="group" style:--tone={TONES[gi % TONES.length]} open={gi === 0 || !!query.trim() || grp.rows.some((r) => changed.includes(r.def.key) || errText(r.def.key))}>
 							<summary><h3>{t(`mc.set.group.${grp.g}` as MessageKey)}</h3><span class="mono dim">{grp.rows.length}</span></summary>
 							<ul class="rows">
 								{#each grp.rows as r (r.def.key)}{@render row(r)}{/each}
 							</ul>
 						</details>
 					{:else}
-						<section class="group" aria-labelledby="g-{grp.g}">
+						<section class="group" style:--tone={TONES[gi % TONES.length]} aria-labelledby="g-{grp.g}">
 							{#if grouped.length > 1}<h3 id="g-{grp.g}">{t(`mc.set.group.${grp.g}` as MessageKey)}</h3>{/if}
 							<ul class="rows">
 								{#each grp.rows as r (r.def.key)}{@render row(r)}{/each}
@@ -376,4 +378,12 @@
 		display: flex;
 		gap: 8px;
 	}
+/* Título y borde de cada grupo con su color. */
+.group h3 {
+	border-left: 4px solid var(--tone);
+	padding-left: 8px;
+}
+.group .rows {
+	border-top: 3px solid var(--tone);
+}
 </style>

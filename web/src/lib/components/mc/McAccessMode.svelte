@@ -12,6 +12,7 @@
 	import { can, errorMessage, runAction, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
+		import ShortNote from '../ShortNote.svelte';
 
 	let { inst, access, onaccess }: { inst: Instance; access: McAccess; onaccess: (a: McAccess) => void } = $props();
 
@@ -144,7 +145,7 @@
 		</div>
 	{/if}
 	{#if access.offline_mode && !hasOfflineWarning(access.warnings)}<p class="note warn">{t('mc.net.offlineWarn')}</p>{/if}
-	{#each access.warnings as w, i (w)}<p class="note warn">{tAccessWarning(w, access.warning_codes?.[i])}</p>{/each}
+	{#each access.warnings as w, i (w)}<ShortNote text={tAccessWarning(w, access.warning_codes?.[i])} />{/each}
 </section>
 
 <ConfirmDialog

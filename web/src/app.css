@@ -16,7 +16,12 @@
 	--text: #f5f4f3;
 	--muted: #cbc8c5;
 	--dim: #aca8a5;
-	--accent: #6cc349;
+	/* Paleta única: la de los botones de encender, apagar, dormir y reiniciar. Aclarada lo justo para que anillos e iconos se vean sobre oscuro (3:1). */
+		--c-green: #46992f;
+		--c-red: #d63a53;
+		--c-blue: #2d7fbe;
+		--c-amber: #bd6f06;
+		--accent: #52a83a;
 	--accent-fill: #3a7f26;
 	--accent-hover: #44922d;
 	--on-accent: #ffffff;
@@ -26,11 +31,11 @@
 	--sky: #54c8f2;
 	--berry: #ff6478;
 	--ready: #ffc93c;
-	--ok: #6cc349;
+	--ok: #5cb544;
 	--ok-text: #96dd76;
-	--bad: #ff6478;
+	--bad: var(--c-red);
 	--bad-text: #ff96a3;
-	--warn-text: #ffac74;
+	--warn-text: #f0b552;
 	/* Relieve de bloque: luz arriba, sombra abajo. */
 	--bevel: inset 0 2px 0 rgb(255 255 255 / 0.18), inset 0 -4px 0 rgb(0 0 0 / 0.32);
 
@@ -78,14 +83,18 @@
 		--text: #181716;
 		--muted: #383633;
 		--dim: #45433f;
-		--accent: #2d6a1d;
+		--c-green: #3a7f26;
+				--c-red: #b4233a;
+				--c-blue: #1d5f91;
+				--c-amber: #8a4b00;
+				--accent: #2d6a1d;
 		--accent-text: #215214;
 		--ready: #7a4f00;
 		--ok: #2d6a1d;
 		--ok-text: #215214;
-		--bad: #b92339;
+		--bad: var(--c-red);
 		--bad-text: #94162a;
-		--warn-text: #7f3608;
+		--warn-text: #754100;
 		--bevel: inset 0 2px 0 rgb(255 255 255 / 0.4), inset 0 -4px 0 rgb(0 0 0 / 0.18);
 	}
 }
@@ -638,7 +647,7 @@ a.card:hover,
 }
 [data-state='starting'],
 [data-state='stopping'] {
-	--state: var(--sky);
+	--state: var(--c-blue);
 }
 [data-state='stopped'] {
 	--state: var(--edge);

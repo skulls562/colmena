@@ -175,7 +175,7 @@
 		</div>
 
 		<div class="main">
-			<section class="box" aria-labelledby="addr-h">
+			<section class="box" data-tone="green" aria-labelledby="addr-h">
 				<div class="shead">
 					<h3 id="addr-h">{t('mc.ov.address')}</h3>
 					{#if main}<Help topic={t('mc.ov.address')} text={main.k === 'local' ? t('mc.ov.addressHelp') : `${t('mc.ov.addr.paste')} ${t(`mc.ov.addr.${main.k}Help` as MessageKey)}`} />{/if}
@@ -208,7 +208,7 @@
 				{/if}
 			</section>
 
-			<section class="box" aria-labelledby="pl-h">
+			<section class="box" data-tone="blue" aria-labelledby="pl-h">
 				<div class="shead">
 					<h3 id="pl-h">{t('field.players')}</h3>
 					<strong class="mono count">{running ? inst.players : 0}{inst.players_max ? ` / ${inst.players_max}` : ''}</strong>
@@ -222,16 +222,16 @@
 
 			<nav class="more" aria-label={t('mc.ov.shortcuts')}>
 				<button class="tile" disabled={backingUp || !can.operate} onclick={backup}>
-					<Archive size={22} /><strong>{t('mc.ov.backupNow')}</strong><small>{ov?.last_backup_at ? t('mc.ov.lastBackup', { when: relativeTime(ov.last_backup_at) }) : t('mc.ov.noBackup')}</small>
+					<span class="ico" data-tone="blue"><Archive size={22} /></span><strong>{t('mc.ov.backupNow')}</strong><small>{ov?.last_backup_at ? t('mc.ov.lastBackup', { when: relativeTime(ov.last_backup_at) }) : t('mc.ov.noBackup')}</small>
 				</button>
 				<a class="tile" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>
-					<UserPlus size={22} /><strong>{t('mc.ov.invite')}</strong>
+					<span class="ico" data-tone="green"><UserPlus size={22} /></span><strong>{t('mc.ov.invite')}</strong>
 				</a>
 				<button class="tile" onclick={() => (playitOpen = true)}>
-					<Broadcast size={22} /><strong>{t('playit.home')}</strong>
+					<span class="ico" data-tone="red"><Broadcast size={22} /></span><strong>{t('playit.home')}</strong>
 				</button>
 				<a class="tile" href="?tab=ajustes&modo=decorar" data-sveltekit-replacestate data-sveltekit-noscroll>
-					<PaintBrush size={22} /><strong>{t('decor.open')}</strong>
+					<span class="ico" data-tone="amber"><PaintBrush size={22} /></span><strong>{t('decor.open')}</strong>
 				</a>
 			</nav>
 		</div>
@@ -246,7 +246,7 @@
 				</div>
 			</Meters>
 
-			<section class="box" aria-labelledby="pf-h">
+			<section class="box" data-tone={worst === 'bad' ? 'red' : worst === 'warn' ? 'amber' : 'green'} aria-labelledby="pf-h">
 				<div class="shead">
 					<h3 id="pf-h">{t('mc.ov.health')}</h3>
 					<button class="btn sm ghost end" disabled={rechecking} onclick={recheck}>{rechecking ? t('mc.ov.rechecking') : t('mc.ov.recheck')}</button>
@@ -336,13 +336,13 @@
 		align-items: center;
 		gap: 12px;
 		padding: 12px 16px;
-		border: 1px solid color-mix(in srgb, var(--ready) 28%, transparent);
+		border: 1px solid var(--c-blue);
 		border-radius: var(--r-card);
-		background: color-mix(in srgb, var(--ready) 6%, transparent);
+		background: color-mix(in srgb, var(--c-blue) 14%, transparent);
 		flex-wrap: wrap;
 	}
 	.wait :global(svg) {
-		color: var(--ready);
+		color: var(--text);
 		flex: none;
 	}
 	.wait p {
@@ -397,8 +397,34 @@
 		border-radius: var(--r-card);
 		background: var(--card);
 	}
-	.fold {
-		display: block;
+	/* Cada tarjeta lleva su color arriba; la de salud, el de su estado. */
+		[data-tone='green'] {
+			--tone: var(--c-green);
+		}
+		[data-tone='blue'] {
+			--tone: var(--c-blue);
+		}
+		[data-tone='red'] {
+			--tone: var(--c-red);
+		}
+		[data-tone='amber'] {
+			--tone: var(--c-amber);
+		}
+		.box[data-tone] {
+			border-top: 3px solid var(--tone);
+		}
+		.ico {
+			display: grid;
+			place-items: center;
+			width: 36px;
+			height: 36px;
+			border-radius: var(--r-ctl);
+			background: var(--tone);
+			color: #fff;
+			box-shadow: var(--bevel);
+		}
+		.fold {
+			display: block;
 		padding: 0 16px;
 	}
 	.fold summary {
@@ -501,7 +527,7 @@
 		justify-items: center;
 		align-content: center;
 		gap: 4px;
-		min-height: 84px;
+		min-height: 96px;
 		padding: 10px 8px;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-card);
@@ -576,7 +602,7 @@
 		font-size: 12px;
 	}
 	.mono.ok {
-		color: var(--ok);
+			color: var(--ok-text);
 	}
 	.mono.warn {
 		color: var(--warn-text);
@@ -596,7 +622,7 @@
 		margin-bottom: 10px;
 	}
 	.verdict.ok {
-		color: var(--ok);
+			color: var(--ok-text);
 	}
 	.verdict.warn {
 		color: var(--warn-text);

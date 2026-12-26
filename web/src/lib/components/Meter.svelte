@@ -26,7 +26,7 @@
 
 <style>
 	.meter {
-		--tone: var(--accent);
+		--tone: var(--c-green);
 		display: grid;
 		justify-items: center;
 		align-content: start;
@@ -35,10 +35,10 @@
 		text-align: center;
 	}
 	.meter.warn {
-		--tone: var(--warn-text);
-	}
+		--tone: var(--c-amber);
+			}
 	.meter.bad {
-		--tone: var(--bad-text);
+		--tone: var(--c-red);
 	}
 	.dial {
 		position: relative;
@@ -57,7 +57,7 @@
 		stroke-width: 10;
 	}
 	.track {
-		stroke: var(--control);
+		stroke: var(--well);
 	}
 	.fill {
 		stroke: var(--tone);
@@ -82,6 +82,6 @@
 	.note-word {
 		font-size: 12px;
 		font-weight: 700;
-		color: var(--tone);
+				color: var(--text);
 	}
 </style>

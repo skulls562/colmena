@@ -225,9 +225,9 @@
 		text-decoration: none;
 	}
 	.row[aria-current='page'] {
-		background: var(--tint);
-		color: var(--text);
-		box-shadow: inset 2px 0 0 var(--accent);
+		background: color-mix(in srgb, var(--c-green) 28%, var(--well));
+				color: var(--text);
+				box-shadow: inset 4px 0 0 var(--c-green);
 	}
 	/* Globo de solicitudes esperando: ámbar apagado, mismo «ready» de la marca. */
 	.badge {
