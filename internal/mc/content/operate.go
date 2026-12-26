@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -39,7 +40,7 @@ func (s *Service) Install(ctx context.Context, place Place, in Install, p *task.
 		return Result{}, err
 	}
 	defer root.Close()
-	p.Step("Buscando lo que hace falta", 0)
+	p.StepCoded("Buscando lo que hace falta", "content.step.resolve", nil, 0)
 	items, err := s.scan(ctx, root, t)
 	if err != nil {
 		return Result{}, err
@@ -71,7 +72,7 @@ func (s *Service) carry(ctx context.Context, root *os.Root, t Target, place Plac
 	if err := files.Room(place.Dir, size, files.MinFree); err != nil {
 		return Result{}, err
 	}
-	p.Step(fmt.Sprintf("Descargando %s", plural(count, "archivo", "archivos")), size)
+	p.StepCoded(fmt.Sprintf("Descargando %s", plural(count, "archivo", "archivos")), "content.step.download", map[string]string{"n": strconv.Itoa(count)}, size)
 	tmp, clean, err := TempDir(root)
 	if err != nil {
 		return Result{}, err
@@ -146,7 +147,7 @@ func (s *Service) carry(ctx context.Context, root *os.Root, t Target, place Plac
 	if len(c.Moved) > 0 && place.Online {
 		return Result{}, errOnline
 	}
-	p.Step("Colocando los archivos", 0)
+	p.StepCoded("Colocando los archivos", "content.step.place", nil, 0)
 	if err := apply(root, c, append(kept, fresh...), add); err != nil {
 		return Result{}, err
 	}
@@ -320,7 +321,7 @@ func (s *Service) Update(ctx context.Context, place Place, ids []string, dry boo
 	if place.Online && !dry {
 		return UpdateResult{}, errOnline
 	}
-	p.Step("Buscando versiones nuevas", 0)
+	p.StepCoded("Buscando versiones nuevas", "content.step.check_updates", nil, 0)
 	items, err := s.scan(ctx, root, t)
 	if err != nil {
 		return UpdateResult{}, err

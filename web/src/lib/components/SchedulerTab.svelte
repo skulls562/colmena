@@ -4,7 +4,7 @@
 	import Play from 'phosphor-svelte/lib/Play';
 	import { api } from '#lib/api.ts';
 	import { formatDateTime, relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { need } from '#lib/perms.ts';
 	import { describeStep, describeTrigger, MAX_SCHEDULES } from '#lib/schedule.ts';
 	import { errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
@@ -217,7 +217,7 @@
 										<td>
 											<span class="rs" data-s={r.status}>{t(`sched.run.${r.status}` as MessageKey)}</span>
 											{#if r.status === 'failed'}<span class="muted">&nbsp;·&nbsp;{t('sched.failedAt', { n: r.step + 1, a: r.attempts })}</span>{/if}
-											{#if r.error}<div class="err sm">{r.error}</div>{/if}
+											{#if r.error}<div class="err sm">{tSavedError(r)}</div>{/if}
 										</td>
 									</tr>
 								{/each}

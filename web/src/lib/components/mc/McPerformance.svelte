@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { focusHeading } from '#lib/focus.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t, tPerfAdvice, tPerfNote, tPerfTitle, tPerfUploadNotice, tUpdateNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tPerfAdvice, tPerfNote, tPerfTitle, tPerfUploadNotice, tSavedError, tUpdateNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { safeSparkLink } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome, type Follower } from '#lib/minecraft/taskFollow.ts';
@@ -75,7 +75,7 @@
 			reportNote = t('mc.pf.reportReady', { title: tPerfTitle(fresh) || t(`mc.pf.state.${fresh.state}` as MessageKey) });
 		}
 		if (task.status === 'failed') {
-			reportNote = t('mc.pf.reportFailed', { error: task.error });
+			reportNote = t('mc.pf.reportFailed', { error: tSavedError(task) });
 			toast(reportNote, 'error');
 		}
 	}

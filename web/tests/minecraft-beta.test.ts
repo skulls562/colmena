@@ -45,7 +45,7 @@ describe('mundos: el reemplazo siempre pasa por la confirmación del 409', () =>
 	});
 	it('la confirmación enseña lo que dijo el servidor, que nombra el mundo', () => {
 		const s = src('McWorlds.svelte');
-		expect(s).toContain("replaceMsg = e.message");
+		expect(s).toContain("replaceMsg = tSavedError(e.message)");
 		expect(s).toContain("t('mc.wd.uploadReplaceNamed', { msg: replaceMsg })");
 	});
 	it('si el mundo de destino ya existe se pide la confirmación antes de enviar el archivo (un 409 tardío llega al navegador como corte de red)', () => {

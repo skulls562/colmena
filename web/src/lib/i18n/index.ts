@@ -25,7 +25,6 @@ import {
 	PERF_TITLES_EN,
 	PERF_UPLOAD_NOTICE_EN,
 	STAGING_WARNINGS_EN,
-	TASK_STEPS_EN,
 	UPDATE_CHECK_ERRORS_EN,
 	UPDATE_ERRORS_EN,
 	UPDATE_NOTES_EN,
@@ -33,6 +32,24 @@ import {
 	UPDATE_RISKS_EN,
 	UPDATE_TITLES_EN
 } from './en.upkeep';
+import {
+	CODED_ERRORS_EN,
+	CODED_MESSAGES_EN,
+	CODED_STEPS_EN,
+	translateSavedErrorEn,
+	translateStepTextEn,
+	translateTaskMessageEn
+} from './en.tasks';
+import {
+	BACKUP_WARNINGS_EN,
+	translateBackupWarningEn,
+	translateContentWarningEn,
+	translateInstanceWarningEn,
+	translateModpackWarningEn,
+	translateSystemLineEn,
+	translateWorldNoteEn,
+	translateWorldProblemEn
+} from './en.system';
 import { ACCESS_WARNINGS_EN, buildInviteStepsEn, buildInviteTextEn, INVITE_WARNINGS_EN, type InviteCardInput } from './en.invite';
 
 export type { PropCatalogField, PropCatalogText } from './en.catalog';
@@ -433,7 +450,13 @@ export function tUpdateRisk(risk: { id: string; title: string; detail: string; p
 
 export function tUpdateNote(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
 	if (!text || locale !== 'en') return text;
-	if (coded?.code && UPDATE_NOTES_EN[coded.code]) return resolveCoded(UPDATE_NOTES_EN[coded.code], coded.params, text);
+	if (coded?.code && UPDATE_NOTES_EN[coded.code]) {
+		const params = coded.params ? { ...coded.params } : undefined;
+		if (params?.reason) params.reason = translateContentWarningEn(params.reason);
+		return resolveCoded(UPDATE_NOTES_EN[coded.code], params, text);
+	}
+	const skipped = /^«(.+)» no se instala: (.+)$/.exec(text);
+	if (skipped) return `“${skipped[1]}” will not be installed: ${translateContentWarningEn(skipped[2])}`;
 	return text;
 }
 
@@ -476,7 +499,7 @@ export function tUpdateError(u: {
 }): string {
 	if (!u.error || locale !== 'en') return u.error;
 	const base = u.error_code ? UPDATE_ERRORS_EN[u.error_code] : undefined;
-	if (!base) return u.error;
+	if (!base) return translateSavedErrorEn(u.error);
 	if (u.error_code === 'update.check_failed' || u.error_code === 'update.auto_reverted') {
 		const why = tCheckReason(u.check);
 		return why ? `${base}: ${why}` : base;
@@ -517,9 +540,93 @@ export function tPerfAdvice(text: string, coded?: { code?: string; params?: Reco
 	return text;
 }
 
-export function tTaskStep(step: string): string {
+export function tTaskStep(
+	input: string | { step: string; step_code?: string; step_params?: Record<string, string> }
+): string {
+	const step = typeof input === 'string' ? input : input.step;
 	if (!step || locale !== 'en') return step;
-	return TASK_STEPS_EN[step] ?? step;
+	if (typeof input !== 'string' && input.step_code && CODED_STEPS_EN[input.step_code]) {
+		return resolveCoded(CODED_STEPS_EN[input.step_code], input.step_params, step);
+	}
+	return translateStepTextEn(step);
+}
+
+export function tTaskMessage(
+	input: string | { message: string; message_code?: string; message_params?: Record<string, string> }
+): string {
+	const message = typeof input === 'string' ? input : input.message;
+	if (!message || locale !== 'en') return message;
+	if (typeof input !== 'string' && input.message_code && CODED_MESSAGES_EN[input.message_code]) {
+		return resolveCoded(CODED_MESSAGES_EN[input.message_code], input.message_params, message);
+	}
+	return translateTaskMessageEn(message);
+}
+
+export function tSavedError(
+	input: string | { error?: string; error_code?: string; error_params?: Record<string, string> } | null | undefined
+): string {
+	const error = typeof input === 'string' ? input : (input?.error ?? '');
+	if (!error || locale !== 'en') return error;
+	if (input && typeof input !== 'string' && input.error_code && CODED_ERRORS_EN[input.error_code]) {
+		return resolveCoded(CODED_ERRORS_EN[input.error_code], input.error_params, error);
+	}
+	return translateSavedErrorEn(error);
+}
+
+export function tInstanceError(inst: {
+	last_error: string;
+	last_error_code?: string;
+	last_error_params?: Record<string, string>;
+}): string {
+	return tSavedError({
+		error: inst.last_error,
+		error_code: inst.last_error_code,
+		error_params: inst.last_error_params
+	});
+}
+
+export function tBackupWarning(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && BACKUP_WARNINGS_EN[coded.code]) {
+		return resolveCoded(BACKUP_WARNINGS_EN[coded.code], coded.params, text);
+	}
+	return translateBackupWarningEn(text);
+}
+
+export function tInstanceWarning(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	void coded;
+	return translateInstanceWarningEn(text);
+}
+
+export function tModpackWarning(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateModpackWarningEn(text);
+}
+
+export function tContentWarning(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateContentWarningEn(text);
+}
+
+export function tContentReason(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateContentWarningEn(text);
+}
+
+export function tWorldNote(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateWorldNoteEn(text);
+}
+
+export function tWorldProblem(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateWorldProblemEn(text);
+}
+
+export function tSystemLine(text: string): string {
+	if (!text || locale !== 'en') return text;
+	return translateSystemLineEn(text);
 }
 
 /* ---------- Acceso e invitación ---------- */

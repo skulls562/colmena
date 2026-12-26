@@ -162,7 +162,7 @@ func (v *Mover) Run(ctx context.Context, p *task.Progress) error {
 		return fmt.Errorf("abrir la carpeta: %w", err)
 	}
 	defer src.Close()
-	p.Step("Mirando los archivos", 0)
+	p.StepCoded("Mirando los archivos", "instance.move.step.scan", nil, 0)
 	list, size, err := walk(ctx, src)
 	if err != nil {
 		return err
@@ -179,11 +179,11 @@ func (v *Mover) Run(ctx context.Context, p *task.Progress) error {
 		return err
 	}
 	defer dst.Close()
-	p.Step("Copiando", size)
+	p.StepCoded("Copiando", "instance.move.step.copy", nil, size)
 	if err := copyTree(ctx, src, dst, list, p); err != nil {
 		return err
 	}
-	p.Step("Comprobando la copia", size)
+	p.StepCoded("Comprobando la copia", "instance.move.step.verify", nil, size)
 	if err := verifyTree(ctx, src, dst, list, p); err != nil {
 		return err
 	}
@@ -194,10 +194,10 @@ func (v *Mover) Run(ctx context.Context, p *task.Progress) error {
 		return err
 	}
 	// Desde aquí la buena es la nueva: nada de lo que falle deshace la mudanza.
-	p.Step("Borrando la carpeta de antes", 0)
+	p.StepCoded("Borrando la carpeta de antes", "instance.move.step.cleanup", nil, 0)
 	if err := v.m.finishMove(v.i); err != nil {
 		v.m.log.Warn("borrar la carpeta de antes", "instance", v.i.id, "folder", v.from, "error", err)
-		p.Message("El servidor ya está en su carpeta nueva, pero la de antes no se pudo borrar del todo: " + v.from + ". Colmena lo intentará otra vez al arrancar.")
+		p.MessageCoded("El servidor ya está en su carpeta nueva, pero la de antes no se pudo borrar del todo: "+v.from+". Colmena lo intentará otra vez al arrancar.", "instance.move.msg.leftover", map[string]string{"dir": v.from})
 	}
 	return nil
 }

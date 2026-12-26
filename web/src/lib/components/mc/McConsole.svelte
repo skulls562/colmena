@@ -7,7 +7,7 @@
 	import { api } from '#lib/api.ts';
 	import { filterLines, isNearBottom, MAX_BUFFER, tailWindow, type MinLevel } from '#lib/consoleLogic.ts';
 	import { formatClock, pushCapped } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { getLocale, t, tSystemLine, type MessageKey } from '#lib/i18n/index.ts';
 	import { onAccessEvent } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { displayText, groupLines } from '#lib/minecraft/grouping.ts';
 	import { setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
@@ -43,7 +43,7 @@
 	const canSend = $derived(can.operate && running && status === 'open');
 
 	function handle(m: ServerMessage) {
-		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.text });
+		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.level === 'system' ? tSystemLine(m.text) : m.text });
 		else if (m.type === 'error') toast(m.message, 'error');
 		else if (m.type === 'access') onAccessEvent(inst.id, m.access);
 		else if (m.type === 'restart') setRestartOp(inst.id, m.restart);
@@ -108,7 +108,7 @@
 		{ v: 'warn', k: 'mc.console.levelWarn' },
 		{ v: 'all', k: 'mc.console.levelAll' }
 	];
-	const tag = (l: string) => (l === 'warn' ? 'AVISO' : l === 'error' ? 'ERROR' : '');
+	const tag = (l: string) => (l === 'warn' ? (getLocale() === 'en' ? 'WARN' : 'AVISO') : l === 'error' ? 'ERROR' : '');
 </script>
 
 <div class="conwrap">

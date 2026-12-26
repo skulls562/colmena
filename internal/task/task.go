@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -39,18 +40,24 @@ const (
 
 // Task es una foto de una tarea. Su JSON es parte del contrato de la API.
 type Task struct {
-	ID         string     `json:"id"`
-	Kind       string     `json:"kind"`
-	Status     Status     `json:"status"`
-	Step       string     `json:"step"`
-	Done       int64      `json:"done"`
-	Total      int64      `json:"total"`
-	Message    string     `json:"message"`
-	Error      string     `json:"error"`
-	Ref        string     `json:"ref"`
-	User       string     `json:"user"`
-	CreatedAt  time.Time  `json:"created_at"`
-	FinishedAt *time.Time `json:"finished_at"`
+	ID            string            `json:"id"`
+	Kind          string            `json:"kind"`
+	Status        Status            `json:"status"`
+	Step          string            `json:"step"`
+	StepCode      string            `json:"step_code,omitempty"`
+	StepParams    map[string]string `json:"step_params,omitempty"`
+	Done          int64             `json:"done"`
+	Total         int64             `json:"total"`
+	Message       string            `json:"message"`
+	MessageCode   string            `json:"message_code,omitempty"`
+	MessageParams map[string]string `json:"message_params,omitempty"`
+	Error         string            `json:"error"`
+	ErrorCode     string            `json:"error_code,omitempty"`
+	ErrorParams   map[string]string `json:"error_params,omitempty"`
+	Ref           string            `json:"ref"`
+	User          string            `json:"user"`
+	CreatedAt     time.Time         `json:"created_at"`
+	FinishedAt    *time.Time        `json:"finished_at"`
 }
 
 // Finished indica si ya terminó, bien o mal.
@@ -138,9 +145,12 @@ func (r *Runner) run(ctx context.Context, e *entry, s Spec) {
 	case err == nil:
 		e.Status = Done
 	case errors.Is(err, context.Canceled):
-		e.Status, e.Error = Canceled, "cancelada"
+		e.Status, e.Error, e.ErrorCode = Canceled, "cancelada", "task.canceled"
 	default:
 		e.Status, e.Error = Failed, fault.Text(err)
+		if _, ok := fault.As(err); !ok {
+			e.ErrorCode = "task.internal"
+		}
 		r.log.Warn("tarea fallida", "instance", e.instance, "kind", e.Kind, "error", err)
 	}
 	t := e.Task
@@ -281,12 +291,22 @@ func (p *Progress) update(force bool, change func(*Task)) {
 }
 
 // Step empieza una etapa con total unidades de trabajo (0 si no se sabe).
-func (p *Progress) Step(name string, total int64) {
-	p.update(true, func(t *Task) { t.Step, t.Done, t.Total = name, 0, total })
+func (p *Progress) Step(name string, total int64) { p.StepCoded(name, "", nil, total) }
+
+// StepCoded empieza una etapa con clave de traducción y parámetros opcionales.
+func (p *Progress) StepCoded(name, code string, params map[string]string, total int64) {
+	p.update(true, func(t *Task) {
+		t.Step, t.StepCode, t.StepParams, t.Done, t.Total = name, code, maps.Clone(params), 0, total
+	})
 }
 
 // Add suma trabajo hecho.
 func (p *Progress) Add(n int64) { p.update(false, func(t *Task) { t.Done += n }) }
 
 // Message deja una nota para el usuario, visible al terminar.
-func (p *Progress) Message(text string) { p.update(false, func(t *Task) { t.Message = text }) }
+func (p *Progress) Message(text string) { p.MessageCoded(text, "", nil) }
+
+// MessageCoded deja una nota con clave de traducción y parámetros opcionales.
+func (p *Progress) MessageCoded(text, code string, params map[string]string) {
+	p.update(false, func(t *Task) { t.Message, t.MessageCode, t.MessageParams = text, code, maps.Clone(params) })
+}

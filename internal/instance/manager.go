@@ -584,10 +584,12 @@ func (m *Manager) beginInstall(i *Instance) {
 			return
 		}
 		i.mu.Lock()
-		dir, tpl, ctx, broken, err := i.dir, i.tpl, i.context(), i.broken, i.reachable()
+		dir, tpl, ctx, broken, brokenCode, brokenParams, err := i.dir, i.tpl, i.context(), i.broken, i.brokenCode, maps.Clone(i.brokenParams), i.reachable()
 		i.mu.Unlock()
+		var errCode string
+		var errParams map[string]string
 		if broken != "" {
-			err = errors.New(broken)
+			err, errCode, errParams = errors.New(broken), brokenCode, brokenParams
 		}
 		if err == nil {
 			err = m.opts.Installer.Run(m.ctx, dir, tpl, ctx, func(step string) {
@@ -601,7 +603,7 @@ func (m *Manager) beginInstall(i *Instance) {
 		if err != nil {
 			message := i.Redact(err.Error())
 			i.system("La instalación falló: " + message)
-			i.setInstall(Install{Status: InstallFailed, Error: message})
+			i.setInstall(Install{Status: InstallFailed, Error: message, ErrorCode: errCode, ErrorParams: errParams})
 			return
 		}
 		i.system("Instalación terminada")

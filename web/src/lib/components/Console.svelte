@@ -7,7 +7,7 @@
 	import { api } from '#lib/api.ts';
 	import { countLevels, filterLines, isNearBottom, LIVE_TTL_MS, MAX_BUFFER, summarizeNew, tailWindow, type MinLevel } from '#lib/consoleLogic.ts';
 	import { formatClock, formatMb, pushCapped } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tSystemLine } from '#lib/i18n/index.ts';
 	import { createMatcher, splitByRanges } from '#lib/search.ts';
 	import { goto } from '$app/navigation';
 	import { can, patchLocal, toast } from '#lib/stores.svelte.ts';
@@ -51,7 +51,7 @@
 	const canSend = $derived(can.operate && instState === 'running' && status === 'open');
 
 	function handle(m: ServerMessage) {
-		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.text });
+		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.level === 'system' ? tSystemLine(m.text) : m.text });
 		else if (m.type === 'error') toast(m.message, 'error');
 		else if (m.type === 'state') patchLocal(id, { state: m.state });
 		else if (m.type === 'metrics') {

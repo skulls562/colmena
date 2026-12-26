@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -125,10 +126,13 @@ func (s *Service) finish(r *record, err error) {
 		return
 	}
 	at := now()
-	r.Status, r.Error, r.FinishedAt = StatusFailed, fault.Text(err), &at
+	r.Status, r.Error, r.ErrorCode, r.ErrorParams, r.FinishedAt = StatusFailed, fault.Text(err), "", nil, &at
 	if errors.Is(err, context.Canceled) {
-		r.Error = "cancelada"
+		r.Error, r.ErrorCode = "cancelada", "task.canceled"
 	} else {
+		if _, ok := fault.As(err); !ok {
+			r.ErrorCode = "task.internal"
+		}
 		s.failed(r.instance)
 	}
 	if err := s.save(context.Background(), *r, false); err != nil {
@@ -174,12 +178,12 @@ func (s *Service) produce(ctx context.Context, inst *instance.Instance, set Sett
 	c.manifest.Hot = c.hot
 	if c.hot {
 		defer s.afterHooks(inst, tpl.Backup)
-		p.Step("Pidiendo al juego que guarde", 0)
+		p.StepCoded("Pidiendo al juego que guarde", "backup.step.save_game", nil, 0)
 		if err := s.beforeHooks(ctx, inst, tpl.Backup, c); err != nil {
 			return err
 		}
 	}
-	p.Step("Calculando el tamaño", 0)
+	p.StepCoded("Calculando el tamaño", "backup.step.measure", nil, 0)
 	need, err := c.measure()
 	if err != nil {
 		return files.Explain(err)
@@ -191,7 +195,7 @@ func (s *Service) produce(ctx context.Context, inst *instance.Instance, set Sett
 	if margin := int64(set.MinFreeMB) << 20; free-margin < need {
 		return fault.NoSpace("no hay espacio en el disco de copias: hacen falta hasta %d MB y quedan %d MB", (need+margin)>>20, free>>20)
 	}
-	p.Step("Copiando", need)
+	p.StepCoded("Copiando", "backup.step.copy", nil, need)
 	out, err := dest.Create(ctx, r.Key)
 	if err != nil {
 		return files.Explain(err)
@@ -208,8 +212,11 @@ func (s *Service) produce(ctx context.Context, inst *instance.Instance, set Sett
 	at := now()
 	r.Status, r.Hot, r.Size, r.SHA256, r.FinishedAt = StatusReady, c.hot, counted.n, hex.EncodeToString(h.Sum(nil)), &at
 	r.Files, r.ContentSize, r.Warnings = len(c.manifest.Files), c.copied, append(r.Warnings, c.warnings...)
+	if len(c.warningCodes) > 0 {
+		r.WarningCodes = append(r.WarningCodes, c.warningCodes...)
+	}
 	if len(r.Warnings) > 0 {
-		p.Message(fmt.Sprintf("La copia terminó con %d avisos", len(r.Warnings)))
+		p.MessageCoded(fmt.Sprintf("La copia terminó con %d avisos", len(r.Warnings)), "backup.msg.warnings", map[string]string{"n": strconv.Itoa(len(r.Warnings))})
 	}
 	if err := s.save(ctx, *r, false); err != nil {
 		return errors.Join(err, dest.Delete(context.WithoutCancel(ctx), r.Key))
@@ -232,14 +239,14 @@ func (c *counter) Write(b []byte) (int, error) {
 // una copia dudosa y señalada que ninguna.
 func (s *Service) beforeHooks(ctx context.Context, inst *instance.Instance, b template.Backup, c *copier) error {
 	if len(b.Before) == 0 {
-		c.warn("se copió con el juego encendido y la plantilla no sabe pedirle que guarde")
+		c.warnCoded("se copió con el juego encendido y la plantilla no sabe pedirle que guarde", "backup.warn.hot_no_hook", nil)
 	}
 	for _, h := range b.Before {
 		if err := s.hook(ctx, inst, h); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			c.warn("el juego no confirmó «" + h.Command + "»; la copia puede tener datos a medias")
+			c.warnCoded("el juego no confirmó «"+h.Command+"»; la copia puede tener datos a medias", "backup.warn.hook_unconfirmed", map[string]string{"command": h.Command})
 		}
 	}
 	return nil
@@ -290,27 +297,32 @@ func (s *Service) afterHooks(inst *instance.Instance, b template.Backup) {
 
 // copier recorre la instancia y la mete en el archivo.
 type copier struct {
-	ctx      context.Context
-	inst     *instance.Instance
-	root     *os.Root
-	exclude  glob.Set
-	hot      bool
-	started  bool
-	copied   int64
-	p        *task.Progress
-	manifest Manifest
-	warnings []string
+	ctx          context.Context
+	inst         *instance.Instance
+	root         *os.Root
+	exclude      glob.Set
+	hot          bool
+	started      bool
+	copied       int64
+	p            *task.Progress
+	manifest     Manifest
+	warnings     []string
+	warningCodes []CodedText
 }
 
-func (c *copier) warn(text string) {
+func (c *copier) warn(text string) { c.warnCoded(text, "", nil) }
+
+func (c *copier) warnCoded(text, code string, params map[string]string) {
 	if len(c.warnings) < maxWarnings {
 		c.warnings = append(c.warnings, text)
+		c.warningCodes = append(c.warningCodes, CodedText{Code: code, Params: params})
 	}
 }
 
-func (c *copier) skip(name, why string) {
+func (c *copier) skip(name, why, code string) {
 	c.manifest.Skipped = append(c.manifest.Skipped, name)
-	c.warn(shownPath(name) + ": " + why)
+	shown := shownPath(name)
+	c.warnCoded(shown+": "+why, code, map[string]string{"path": shown})
 }
 
 func shownPath(name string) string { return strings.ToValidUTF8(name, "?") }
@@ -350,7 +362,7 @@ func (c *copier) write(format archive.Format, w io.Writer) error {
 	err = c.walk(func(name string, info fs.FileInfo) error {
 		switch {
 		case !utf8.ValidString(name):
-			c.skip(name, "el nombre no es UTF-8 y no se copió")
+			c.skip(name, "el nombre no es UTF-8 y no se copió", "backup.warn.skip_utf8")
 			if info.IsDir() {
 				return fs.SkipDir
 			}
@@ -358,7 +370,7 @@ func (c *copier) write(format archive.Format, w io.Writer) error {
 		case info.IsDir():
 			return out.Dir(name, info.ModTime())
 		case !info.Mode().IsRegular():
-			c.skip(name, "es un enlace o un archivo especial y no se copió")
+			c.skip(name, "es un enlace o un archivo especial y no se copió", "backup.warn.skip_special")
 			return nil
 		}
 		return c.file(out, name)
@@ -381,7 +393,7 @@ func (c *copier) write(format archive.Format, w io.Writer) error {
 func (c *copier) file(out *archive.Writer, name string) error {
 	if !c.hot && !c.started && c.inst.Online() {
 		c.started = true
-		c.warn("la instancia se encendió mientras se copiaba; la copia puede tener datos a medias")
+		c.warnCoded("la instancia se encendió mientras se copiaba; la copia puede tener datos a medias", "backup.warn.started_during", nil)
 	}
 	in, info, err := archive.OpenRegular(c.root, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -405,7 +417,7 @@ func (c *copier) file(out *archive.Writer, name string) error {
 		return source.err
 	}
 	if source.n < size {
-		c.warn(name + ": cambió mientras se copiaba")
+		c.warnCoded(name+": cambió mientras se copiaba", "backup.warn.changed", map[string]string{"path": name})
 	}
 	c.copied += size
 	c.manifest.Files = append(c.manifest.Files, ManifestFile{name, size, hex.EncodeToString(h.Sum(nil))})
@@ -418,7 +430,7 @@ func (c *copier) unreadable(name string, err error) error {
 	if !c.live() {
 		return err
 	}
-	c.skip(name, "el juego lo tiene bloqueado y no se copió")
+	c.skip(name, "el juego lo tiene bloqueado y no se copió", "backup.warn.skip_locked")
 	return nil
 }
 

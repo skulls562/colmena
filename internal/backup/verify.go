@@ -101,7 +101,7 @@ func (s *Service) openChecked(ctx context.Context, r record, p *task.Progress) (
 	if err != nil {
 		return nil, err
 	}
-	p.Step("Comprobando el archivo", r.Size)
+	p.StepCoded("Comprobando el archivo", "backup.step.check_archive", nil, r.Size)
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(h, progressWriter{ctx, p}), obj)
 	if err == nil && (n != r.Size || hex.EncodeToString(h.Sum(nil)) != r.SHA256) {
@@ -138,6 +138,16 @@ func (s *Service) Verify(ctx context.Context, instanceID, id, user string) (task
 			v := &Verification{At: now(), OK: err == nil}
 			if err != nil {
 				v.Error = fault.Text(err)
+				switch {
+				case errors.Is(err, errDamaged):
+					v.ErrorCode = "backup.err.damaged"
+				case fault.Is(err, fault.KindNotFound):
+					v.ErrorCode = "backup.err.missing_file"
+				default:
+					if _, ok := fault.As(err); !ok {
+						v.ErrorCode = "task.internal"
+					}
+				}
 			}
 			// Se relee: pudo cambiar de nombre mientras se comprobaba.
 			current, ferr := s.find(ctx, instanceID, id)
@@ -155,7 +165,7 @@ func (s *Service) verify(ctx context.Context, r record, p *task.Progress) error 
 		return err
 	}
 	defer obj.Close()
-	p.Step("Comprobando cada archivo", r.Size)
+	p.StepCoded("Comprobando cada archivo", "backup.step.check_files", nil, r.Size)
 	i := newInspector()
 	err = archive.Read(ctx, r.Format, obj, r.Size, p.Add, func(e archive.Entry, body io.Reader) error {
 		name, err := ownName(e.Name)

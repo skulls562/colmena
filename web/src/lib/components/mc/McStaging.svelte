@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { getLocale, t, tStagingWarning, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
+	import { getLocale, t, tSavedError, tStagingWarning, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { parseStagingPort } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
@@ -58,7 +58,7 @@
 				// Sin la ficha, vale el resultado de la tarea.
 			}
 		}
-		if (task.status === 'failed') toast(task.error || t('mc.up.out.failed'), 'error');
+		if (task.status === 'failed') toast(tSavedError(task) || t('mc.up.out.failed'), 'error');
 	}
 
 	const portCheck = $derived(parseStagingPort(port));
@@ -253,7 +253,7 @@
 						<div class="info">
 							<strong>{c.name}</strong>
 							<span class="dim small mono">{t(`mc.st.state.${c.state}` as MessageKey)} · {c.software} {c.mc_version} · :{c.port}</span>
-							{#if c.error}<span class="err small">{c.error}</span>{/if}
+							{#if c.error}<span class="err small">{tSavedError(c.error)}</span>{/if}
 							{#each c.warnings as w, i (i)}<span class="warnt">{tStagingWarning(w, c.warning_codes?.[i])}</span>{/each}
 						</div>
 						<div class="acts">

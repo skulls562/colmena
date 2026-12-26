@@ -747,6 +747,7 @@ export interface McWorld {
 	dimensions?: McWorldDimension[];
 	datapacks: string[];
 	packs?: McDatapack[];
+	problem?: string;
 }
 export interface McWorldsView {
 	worlds: McWorld[];

@@ -8,7 +8,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
-	import { t, tFinding, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tContentReason, tFinding, type MessageKey } from '#lib/i18n/index.ts';
 	import { auditContent, compatibility, contentKindFor, filterHits, searchLoader } from '#lib/minecraft/compat.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
 	import type { AuditFinding, ContentHit, ContentItem, ContentSource, ContentSourceId, ContentUndo, McSoftwareKind, ModpackLeftOut } from '#lib/minecraft/types.ts';
@@ -139,7 +139,7 @@
 			if (r.restart_required) toast(t('mc.ct.restartNote'));
 		} catch (e) {
 			// «Es solo de cliente» y «no es para este servidor» se pueden instalar igual si la persona insiste; lo demás se explica.
-			if (e instanceof ApiError && (e.code === 'client_only' || e.code === 'wrong_loader')) force = { open: true, hit: h, code: e.code, message: e.message };
+			if (e instanceof ApiError && (e.code === 'client_only' || e.code === 'wrong_loader')) force = { open: true, hit: h, code: e.code, message: tContentReason(e.message) };
 			else toast(errorMessage(e), 'error');
 		} finally {
 			busy[h.id] = false;
@@ -162,7 +162,7 @@
 			toast(t('mc.ct.removed', { name: item.name }));
 		} catch (e) {
 			// Otro plugin o mod lo necesita: se dice cuál y se deja quitarlo igualmente.
-			if (e instanceof ApiError && e.status === 409 && !forced) force = { open: true, item, code: 'needed', message: e.message };
+			if (e instanceof ApiError && e.status === 409 && !forced) force = { open: true, item, code: 'needed', message: tContentReason(e.message) };
 			else toast(errorMessage(e), 'error');
 		}
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tInstanceError, tInstanceWarning, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 
@@ -20,17 +20,18 @@
 	<section class="notice" class:bad={inst.install.status === 'failed'} role={inst.install.status === 'failed' ? 'alert' : 'status'}>
 		<div>
 			<h2>{inst.install.status === 'failed' ? t('install.failedTitle') : t('install.title')}</h2>
-			<p class="muted">{inst.install.status === 'failed' ? inst.install.error || t('install.failedBody') : inst.install.step || t('install.wait')}</p>
+			<p class="muted">{inst.install.status === 'failed' ? tSavedError(inst.install) || t('install.failedBody') : tTaskStep(inst.install) || t('install.wait')}</p>
 		</div>
 		{#if installing}<span class="indet" aria-hidden="true"></span>{/if}
 		{#if inst.install.status === 'failed' && can.admin}<button class="btn" onclick={retryInstall}>{t('install.retry')}</button>{/if}
 	</section>
 {/if}
 {#if inst.state === 'crashed' && (inst.last_error || inst.exit_code !== null)}
+	{@const instErr = tInstanceError(inst)}
 	<section class="notice bad" role="alert">
 		<div>
 			<h2>{t('detail.crashedTitle')}</h2>
-			<p class="muted">{inst.last_error || t('detail.exitCode', { n: inst.exit_code ?? 0 })}{#if inst.last_error && inst.exit_code !== null}{' '}<span class="mono dim">{t('detail.exitCode', { n: inst.exit_code })}</span>{/if}</p>
+			<p class="muted">{instErr || t('detail.exitCode', { n: inst.exit_code ?? 0 })}{#if instErr && inst.exit_code !== null}{' '}<span class="mono dim">{t('detail.exitCode', { n: inst.exit_code })}</span>{/if}</p>
 		</div>
 	</section>
 {/if}
@@ -43,8 +44,8 @@
 		<span class="indet" aria-hidden="true"></span>
 	</section>
 {/if}
-{#each inst.warnings as w (w)}
-	<p class="warn-line" role="status">{w}</p>
+{#each inst.warnings as w, i (i)}
+	<p class="warn-line" role="status">{tInstanceWarning(w, inst.warning_codes?.[i])}</p>
 {/each}
 
 <style>

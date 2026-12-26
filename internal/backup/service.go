@@ -66,32 +66,43 @@ const (
 	systemUser    = "(colmena)"
 )
 
+// CodedText guarda una clave de traducción y sus parámetros opcionales.
+type CodedText struct {
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // Verification es el resultado de la última comprobación de una copia.
 type Verification struct {
-	At    time.Time `json:"at"`
-	OK    bool      `json:"ok"`
-	Error string    `json:"error"`
+	At          time.Time         `json:"at"`
+	OK          bool              `json:"ok"`
+	Error       string            `json:"error"`
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
 }
 
 // Backup es una copia. Su JSON es parte del contrato de la API.
 type Backup struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Status      Status         `json:"status"`
-	Reason      Reason         `json:"reason"`
-	Format      archive.Format `json:"format"`
-	Hot         bool           `json:"hot"`
-	Pinned      bool           `json:"pinned"`
-	Size        int64          `json:"size"`
-	ContentSize int64          `json:"content_size"`
-	Files       int            `json:"files"`
-	SHA256      string         `json:"sha256"`
-	Warnings    []string       `json:"warnings"`
-	Error       string         `json:"error"`
-	User        string         `json:"user"`
-	CreatedAt   time.Time      `json:"created_at"`
-	FinishedAt  *time.Time     `json:"finished_at"`
-	Verified    *Verification  `json:"verified"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Status       Status            `json:"status"`
+	Reason       Reason            `json:"reason"`
+	Format       archive.Format    `json:"format"`
+	Hot          bool              `json:"hot"`
+	Pinned       bool              `json:"pinned"`
+	Size         int64             `json:"size"`
+	ContentSize  int64             `json:"content_size"`
+	Files        int               `json:"files"`
+	SHA256       string            `json:"sha256"`
+	Warnings     []string          `json:"warnings"`
+	WarningCodes []CodedText       `json:"warning_codes,omitempty"`
+	Error        string            `json:"error"`
+	ErrorCode    string            `json:"error_code,omitempty"`
+	ErrorParams  map[string]string `json:"error_params,omitempty"`
+	User         string            `json:"user"`
+	CreatedAt    time.Time         `json:"created_at"`
+	FinishedAt   *time.Time        `json:"finished_at"`
+	Verified     *Verification     `json:"verified"`
 }
 
 // record añade lo que no se enseña: dónde está el archivo.
@@ -479,7 +490,7 @@ func (s *Service) Recover(ctx context.Context) {
 			continue
 		}
 		at := now()
-		r.Status, r.Error, r.FinishedAt = StatusFailed, "Colmena se cerró antes de terminar la copia", &at
+		r.Status, r.Error, r.ErrorCode, r.FinishedAt = StatusFailed, "Colmena se cerró antes de terminar la copia", "backup.err.interrupted", &at
 		if dest, err := s.open(r.Dir); err == nil {
 			err = dest.Delete(ctx, r.Key)
 			dest.Close()

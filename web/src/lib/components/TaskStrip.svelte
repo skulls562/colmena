@@ -1,7 +1,7 @@
 <script lang="ts">
 	import X from 'phosphor-svelte/lib/X';
 	import { formatBytes } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSavedError, tTaskMessage, tTaskStep, type MessageKey } from '#lib/i18n/index.ts';
 	import { canCancel, isActive, taskPercent } from '#lib/tasks.ts';
 	import type { Task } from '#lib/types.ts';
 	import { session } from '#lib/stores.svelte.ts';
@@ -23,7 +23,7 @@
 				<div class="head">
 					<span class="what">{kindLabel(task.kind)}</span>
 					<span class="step muted" role={isActive(task) ? 'status' : undefined}>
-						{#if isActive(task)}{task.step || statusLabel(task.status)}{#if pct !== null}<span class="mono pct">{pct}%{#if task.total > 0}&nbsp;·&nbsp;{formatBytes(task.done)} / {formatBytes(task.total)}{/if}</span>{/if}
+						{#if isActive(task)}{tTaskStep(task) || statusLabel(task.status)}{#if pct !== null}<span class="mono pct">{pct}%{#if task.total > 0}&nbsp;·&nbsp;{formatBytes(task.done)} / {formatBytes(task.total)}{/if}</span>{/if}
 						{:else}{statusLabel(task.status)}{/if}
 					</span>
 					<span class="end">
@@ -40,8 +40,8 @@
 				{#if isActive(task)}
 					<div class="progress" class:indet={pct === null} role="progressbar" aria-label={kindLabel(task.kind)} aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct ?? undefined}><i style={pct === null ? '' : `width:${pct}%`}></i></div>
 				{/if}
-				{#if task.error}<p class="err" role="alert">{task.error}</p>{/if}
-				{#if task.message && !task.error}<p class="muted msg">{task.message}</p>{/if}
+				{#if task.error}<p class="err" role="alert">{tSavedError(task)}</p>{/if}
+				{#if task.message && !task.error}<p class="muted msg">{tTaskMessage(task)}</p>{/if}
 			</li>
 		{/each}
 	</ul>

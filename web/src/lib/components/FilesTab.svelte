@@ -16,7 +16,7 @@
 	import { api, ApiError } from '#lib/api.ts';
 	import { checkUpload, fileKind, filePerms, isArchive, mayHoldSecrets, sortEntries, suggestArchive, textVerdict, uploadConflicts, type Sort, type SortKey } from '#lib/files.ts';
 	import { formatBytes, formatDateTime, relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { baseName, copyName, crumbs, join, normalize, parent, ROOT, validName, validPath } from '#lib/paths.ts';
 	import { deny, hasRole, type Perm } from '#lib/perms.ts';
 	import { can, errorMessage, session, toast } from '#lib/stores.svelte.ts';
@@ -94,7 +94,7 @@
 		return watcher.onFinished((task) => {
 			if (!task.kind.startsWith('file.') && task.kind !== 'backup_restore') return;
 			if (task.status === 'done') toast(t('task.finished', { what: t(`task.${task.kind}` as MessageKey) }));
-			else if (task.status === 'failed') toast(task.error || t('task.status.failed'), 'error');
+			else if (task.status === 'failed') toast(tSavedError(task) || t('task.status.failed'), 'error');
 			load();
 		});
 	});

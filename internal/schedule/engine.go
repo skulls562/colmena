@@ -173,7 +173,7 @@ func (e *Engine) closeRuns(ctx context.Context, id string) error {
 	for _, r := range runs {
 		if r.Status == RunRunning {
 			at := e.now()
-			r.Status, r.Error, r.FinishedAt = RunCanceled, "Colmena se cerró antes de que terminara", &at
+			r.Status, r.Error, r.ErrorCode, r.FinishedAt = RunCanceled, "Colmena se cerró antes de que terminara", "schedule.err.interrupted", &at
 			if err := e.Store.UpdateRun(ctx, r.ID, toJSON(r)); err != nil {
 				return err
 			}
@@ -257,7 +257,7 @@ func (e *Engine) tick() {
 		e.persist(d.en.ID)
 		switch {
 		case d.late && d.en.Missed == MissedSkip:
-			e.note(d.en.ID, CauseMissed, "Colmena no estaba en marcha a esa hora")
+			e.note(d.en.ID, CauseMissed, "Colmena no estaba en marcha a esa hora", "schedule.err.missed")
 		case d.late:
 			e.fire(d.en.ID, CauseMissed, facts{})
 		default:
@@ -305,11 +305,11 @@ func (e *Engine) persist(id string) {
 }
 
 // note deja constancia de una ejecución que no se hizo.
-func (e *Engine) note(id, cause, why string) {
+func (e *Engine) note(id, cause, why, code string) {
 	at := e.now()
 	ctx, cancel := e.dbContext()
 	defer cancel()
-	run := Run{Cause: cause, Status: RunSkipped, Error: why, StartedAt: at, FinishedAt: &at}
+	run := Run{Cause: cause, Status: RunSkipped, Error: why, ErrorCode: code, StartedAt: at, FinishedAt: &at}
 	if _, err := e.Store.AddRun(ctx, id, toJSON(run), keepRuns); err != nil && !errors.Is(err, store.ErrNotFound) {
 		e.Log.Error("guardar una ejecución", "schedule", id, "error", err)
 	}
@@ -369,7 +369,7 @@ func (e *Engine) fire(id, cause string, f facts) {
 		return
 	}
 	if fault.Is(err, fault.KindConflict) && f == (facts{}) && e.ctx.Err() == nil {
-		e.note(id, cause, "la ejecución anterior no había terminado")
+		e.note(id, cause, "la ejecución anterior no había terminado", "schedule.err.overlap")
 	}
 }
 
@@ -447,9 +447,12 @@ func (e *Engine) execute(j *job) {
 	case err == nil:
 		j.run.Status = RunOK
 	case j.ctx.Err() != nil:
-		j.run.Status, j.run.Error = RunCanceled, "cancelada"
+		j.run.Status, j.run.Error, j.run.ErrorCode = RunCanceled, "cancelada", "task.canceled"
 	default:
 		j.run.Status, j.run.Error = RunFailed, fault.Text(err)
+		if _, ok := fault.As(err); !ok {
+			j.run.ErrorCode = "task.internal"
+		}
 		e.Log.Warn("tarea programada fallida", "instance", j.instance, "schedule", j.ID, "step", j.run.Step, "error", err)
 		e.Audit(cmp.Or(j.run.User, systemUser), "schedule.failed", j.instance, fmt.Sprintf("%s, paso %d: %s", j.Name, j.run.Step+1, j.run.Error), err)
 	}

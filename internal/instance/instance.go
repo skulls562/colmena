@@ -24,20 +24,24 @@ type Instance struct {
 	m         *Manager
 	hub       *console.Hub
 
-	mu        sync.Mutex
-	cfg       Config
-	updatedAt time.Time
-	tpl       *template.Template
-	orphan    bool   // falta su plantilla: no se sabe qué valores son secretos
-	broken    string // por qué no se puede usar (plantilla ausente o incompatible)
-	redactor  *strings.Replacer
-	deleted   bool
+	mu           sync.Mutex
+	cfg          Config
+	updatedAt    time.Time
+	tpl          *template.Template
+	orphan       bool   // falta su plantilla: no se sabe qué valores son secretos
+	broken       string // por qué no se puede usar (plantilla ausente o incompatible)
+	brokenCode   string
+	brokenParams map[string]string
+	redactor     *strings.Replacer
+	deleted      bool
 
-	state     State
-	startedAt *time.Time
-	exitCode  *int
-	lastError string
-	warnings  []string
+	state           State
+	startedAt       *time.Time
+	exitCode        *int
+	lastError       string
+	lastErrorCode   string
+	lastErrorParams map[string]string
+	warnings        []string
 
 	run     *run   // proceso en marcha, nil si no hay
 	attempt int    // reintentos automáticos seguidos
@@ -51,10 +55,11 @@ type Instance struct {
 
 // setTemplate asocia la plantilla y normaliza las variables guardadas. Llamar con mu.
 func (i *Instance) setTemplate(t *template.Template, ok bool) {
-	i.broken, i.orphan = "", !ok
+	i.broken, i.brokenCode, i.brokenParams, i.orphan = "", "", nil, !ok
 	if !ok {
 		i.tpl = &template.Template{ID: i.cfg.Template, Name: i.cfg.Template, Version: i.cfg.TemplateVersion, Cover: i.cfg.Template}
 		i.broken = "falta la plantilla «" + i.cfg.Template + "»"
+		i.brokenCode, i.brokenParams = "instance.err.missing_template", map[string]string{"template": i.cfg.Template}
 	} else {
 		i.tpl = t
 		vars := maps.Clone(i.cfg.Variables)
@@ -63,12 +68,14 @@ func (i *Instance) setTemplate(t *template.Template, ok bool) {
 		resolved, err := t.ResolveVariables(vars)
 		if err != nil {
 			i.broken = "revisa la configuración: " + err.Error()
+			i.brokenCode, i.brokenParams = "instance.err.bad_config", map[string]string{"error": err.Error()}
 			resolved = vars
 		}
 		i.cfg.Variables, i.cfg.TemplateVersion = resolved, t.Version
 		for _, p := range t.Ports {
 			if i.cfg.Ports[p.Key] == 0 {
 				i.broken = "falta asignar el puerto «" + p.Label + "»"
+				i.brokenCode, i.brokenParams = "instance.err.missing_port", map[string]string{"port": p.Label}
 			}
 		}
 	}
@@ -105,12 +112,17 @@ func (i *Instance) Subscribe(backlog int) ([]console.Event, *console.Subscriptio
 func (i *Instance) View() View {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	errCode, errParams := i.lastErrorCode, maps.Clone(i.lastErrorParams)
+	if i.broken != "" {
+		errCode, errParams = i.brokenCode, maps.Clone(i.brokenParams)
+	}
 	v := View{
 		ID: i.id, Name: i.cfg.Name, Cover: i.tpl.Cover, Category: i.tpl.Category, State: i.state,
 		Template: TemplateRef{i.tpl.ID, i.tpl.Name, i.cfg.TemplateVersion},
 		Install:  i.cfg.Install, Limits: i.cfg.Limits, Restart: i.cfg.Restart, Autostart: i.cfg.Autostart,
 		Tags: slices.Clone(i.cfg.Tags), Timezone: i.cfg.Timezone, Ports: []PortView{}, Variables: map[string]any{}, SecretsSet: []string{},
-		Dir: i.dir, StartedAt: i.startedAt, ExitCode: i.exitCode, LastError: cmp.Or(i.broken, i.lastError),
+		Dir: i.dir, StartedAt: i.startedAt, ExitCode: i.exitCode,
+		LastError: cmp.Or(i.broken, i.lastError), LastErrorCode: errCode, LastErrorParams: errParams,
 		Players: []string{}, Warnings: append([]string{}, i.warnings...), CreatedAt: i.createdAt, UpdatedAt: i.updatedAt,
 	}
 	for _, p := range i.tpl.Ports {

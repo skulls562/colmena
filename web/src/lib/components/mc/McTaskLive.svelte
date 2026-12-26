@@ -13,7 +13,7 @@
 	{#each tasks as task (task.id)}
 		{@const pct = taskPercent(task)}
 		<div class="note task">
-			<p>{t('mc.task.live', { step: tTaskStep(task.step) || t('mc.task.working') })}</p>
+			<p>{t('mc.task.live', { step: tTaskStep(task) || t('mc.task.working') })}</p>
 			<div class="progress" aria-hidden="true"><i style="width:{pct ?? 8}%"></i></div>
 			{#if pct !== null}<span class="mono small">{pct} %</span>{/if}
 		</div>

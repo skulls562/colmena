@@ -21,7 +21,7 @@
 	import { dismissRestartOp, isRestartProblem, restartState } from '#lib/minecraft/restartState.svelte.ts';
 	import Menu from '../Menu.svelte';
 	import SchedulerTab from '../SchedulerTab.svelte';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { badgeText } from '#lib/minecraft/access.ts';
 	import { accessAlerts, refreshPending } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { MC_NAV_GROUPS, sectionFrom, type McSection } from '#lib/minecraft/nav.ts';
@@ -135,7 +135,7 @@
 			<section class="note bad restartbad" role="alert">
 				<div>
 					<strong>{t(`mc.rs.problem.${restartProblem.phase === 'failed' ? 'failed' : 'canceled'}` as MessageKey)}</strong>
-					<p>{restartProblem.error || t('mc.rs.problem.noReason')}</p>
+					<p>{tSavedError(restartProblem.error) || t('mc.rs.problem.noReason')}</p>
 				</div>
 				<button class="btn sm tall" onclick={() => dismissRestartOp(inst.id)}>{t('mc.rs.problem.dismiss')}</button>
 			</section>

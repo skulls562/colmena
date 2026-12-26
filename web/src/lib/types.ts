@@ -7,10 +7,19 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' 
 export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
 export type Role = 'viewer' | 'operator' | 'admin';
 
+export interface CodedText {
+	code?: string;
+	params?: Record<string, string>;
+}
+
 export interface InstallInfo {
 	status: InstallStatus;
 	step: string;
+	step_code?: string;
+	step_params?: Record<string, string>;
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 }
 export interface PortInfo {
 	key: string;
@@ -58,10 +67,13 @@ export interface Instance {
 	secrets_set: string[];
 	install: InstallInfo;
 	last_error: string;
+	last_error_code?: string;
+	last_error_params?: Record<string, string>;
 	exit_code: number | null;
 	/** Carpeta de sus archivos; solo la ve un administrador. */
 	dir: string;
 	warnings: string[];
+	warning_codes?: CodedText[];
 	player_names: string[];
 }
 
@@ -311,10 +323,16 @@ export interface Task {
 	kind: TaskKind | string;
 	status: TaskStatus;
 	step: string;
+	step_code?: string;
+	step_params?: Record<string, string>;
 	done: number;
 	total: number;
 	message: string;
+	message_code?: string;
+	message_params?: Record<string, string>;
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 	ref: string;
 	user: string;
 	created_at: string;
@@ -351,11 +369,14 @@ export interface Backup {
 	files: number;
 	sha256: string;
 	warnings: string[];
+	warning_codes?: CodedText[];
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 	user: string;
 	created_at: string;
 	finished_at: string | null;
-	verified: { at: string; ok: boolean; error: string } | null;
+	verified: { at: string; ok: boolean; error: string; error_code?: string; error_params?: Record<string, string> } | null;
 }
 export interface BackupSettings {
 	dir: string;
@@ -402,6 +423,8 @@ export interface Run {
 	step: number;
 	attempts: number;
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 	user: string;
 	started_at: string;
 	finished_at: string | null;

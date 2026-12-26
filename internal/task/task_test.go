@@ -121,4 +121,45 @@ func TestFailuresHideInternals(t *testing.T) {
 	}
 	var nothing *Progress
 	nothing.Add(1) // quien no quiere avance pasa nil
+	nothing.StepCoded("x", "k", nil, 0)
+	nothing.MessageCoded("x", "k", nil)
+}
+
+func TestCodedFields(t *testing.T) {
+	r, _ := runner(t)
+	started, err := r.Start(Spec{Instance: "i", Kind: "k",
+		Run: func(_ context.Context, p *Progress) error {
+			p.StepCoded("Descargando 2 archivos", "content.step.download", map[string]string{"n": "2"}, 10)
+			p.MessageCoded("La copia terminó con 1 avisos", "backup.msg.warnings", map[string]string{"n": "1"})
+			return nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Wait(ctx, "i", started.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.Get("i", started.ID)
+	if got.StepCode != "content.step.download" || got.StepParams["n"] != "2" || got.MessageCode != "backup.msg.warnings" || got.MessageParams["n"] != "1" {
+		t.Errorf("%+v", got)
+	}
+	plain, _ := r.Start(Spec{Instance: "i", Kind: "k",
+		Run: func(_ context.Context, p *Progress) error {
+			p.StepCoded("a", "code.a", map[string]string{"k": "v"}, 1)
+			p.Step("b", 0)
+			return errors.New("boom")
+		}})
+	_ = r.Wait(ctx, "i", plain.ID)
+	got, _ = r.Get("i", plain.ID)
+	if got.StepCode != "" || got.StepParams != nil || got.ErrorCode != "task.internal" {
+		t.Errorf("%+v", got)
+	}
+	canceled, _ := r.Start(Spec{Instance: "i", Kind: "k",
+		Run: func(c context.Context, _ *Progress) error { <-c.Done(); return c.Err() }})
+	_ = r.Cancel("i", canceled.ID)
+	_ = r.Wait(ctx, "i", canceled.ID)
+	got, _ = r.Get("i", canceled.ID)
+	if got.ErrorCode != "task.canceled" {
+		t.Errorf("%+v", got)
+	}
 }

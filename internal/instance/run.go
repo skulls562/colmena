@@ -7,6 +7,7 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -81,11 +82,13 @@ func (i *Instance) startLocked(manual bool) error {
 // launch lanza el proceso. Llamar con mu y sin proceso en marcha.
 func (i *Instance) launch() error {
 	i.unsleep() // el puerto tiene que quedar libre
-	i.lastError, i.exitCode, i.warnings = "", nil, nil
+	i.lastError, i.lastErrorCode, i.lastErrorParams, i.exitCode, i.warnings = "", "", nil, nil, nil
 	i.setState(StateStarting)
 	r, err := i.spawn()
 	if err != nil {
+		rawErr := i.redactor.Replace(err.Error())
 		i.lastError = i.redactor.Replace("no se pudo encender: " + err.Error())
+		i.lastErrorCode, i.lastErrorParams = "instance.err.start_failed", map[string]string{"error": rawErr}
 		i.system(i.lastError)
 		i.setState(StateCrashed)
 		i.m.notify(Event{Instance: i.id, Kind: EventCrashed, Text: i.lastError})
@@ -326,9 +329,9 @@ func (i *Instance) onExit(r *run, code int) {
 	case r.stopRequested:
 		i.setState(StateStopped)
 	case r.proc.OutOfMemory():
-		i.crash("se cerró porque agotó su límite de memoria")
+		i.crashCoded("se cerró porque agotó su límite de memoria", "instance.err.oom", nil)
 	case code != 0:
-		i.crash(fmt.Sprintf("se cerró de forma inesperada (código %d)", code))
+		i.crashCoded(fmt.Sprintf("se cerró de forma inesperada (código %d)", code), "instance.err.unexpected_exit", map[string]string{"code": strconv.Itoa(code)})
 	default:
 		i.system("El servidor se cerró solo")
 		i.setState(StateStopped)
@@ -354,8 +357,10 @@ func (i *Instance) ready() {
 	i.m.notify(Event{Instance: i.id, Kind: EventReady})
 }
 
-func (i *Instance) crash(reason string) {
-	i.lastError = reason
+func (i *Instance) crash(reason string) { i.crashCoded(reason, "", nil) }
+
+func (i *Instance) crashCoded(reason, code string, params map[string]string) {
+	i.lastError, i.lastErrorCode, i.lastErrorParams = reason, code, params
 	i.system("El servidor " + reason)
 	i.setState(StateCrashed)
 }

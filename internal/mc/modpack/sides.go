@@ -204,7 +204,7 @@ func (p *parsed) hint(file string) content.PackMod {
 // separate vuelve a separar los mods ya descargados, ahora con todos sus jar delante.
 func (p *Plan) separate(ctx context.Context, root *os.Root, tmp string, t content.Target, prog *task.Progress) (offline bool, err error) {
 	for {
-		prog.Step("Separando los mods de cliente", 0)
+		prog.StepCoded("Separando los mods de cliente", "modpack.step.separate", nil, 0)
 		have, err := p.jars(root, tmp)
 		if err != nil {
 			return false, files.Explain(err)

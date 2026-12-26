@@ -5,7 +5,7 @@
 	import { api } from '#lib/api.ts';
 	import { isNoSpaceText, nextBackupEstimate, sortBackups, totalSize, verifyState } from '#lib/backups.ts';
 	import { formatBytes, formatDateTime, formatMb, relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tBackupWarning, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { deny, need } from '#lib/perms.ts';
 	import { errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
 	import { isBackupTask, restoring, visibleTasks } from '#lib/tasks.ts';
@@ -59,7 +59,7 @@
 		return watcher.onFinished((task) => {
 			if (!isBackupTask(task.kind)) return;
 			if (task.status === 'done') toast(t('task.finished', { what: t(`task.${task.kind}` as MessageKey) }));
-			else if (task.status === 'failed') toast(task.error || t('task.status.failed'), 'error');
+			else if (task.status === 'failed') toast(tSavedError(task) || t('task.status.failed'), 'error');
 			load();
 		});
 	});
@@ -156,11 +156,11 @@
 								{reasonText(b)} · <span title={formatDateTime(b.created_at)}>{relativeTime(b.created_at)}</span>{#if b.user}&nbsp;·&nbsp;{b.user}{/if}{#if b.hot}&nbsp;·&nbsp;{t('backups.hot')}{/if}
 							</div>
 							{#if b.status === 'running'}<div class="sub">{t('backups.running')}</div>{/if}
-							{#if b.status === 'failed'}<div class="sub err">{b.error || t('backups.failed')}</div>{/if}
+							{#if b.status === 'failed'}<div class="sub err">{tSavedError(b) || t('backups.failed')}</div>{/if}
 							{#if b.warnings.length}
 								<details class="warns">
 									<summary><Warning size={14} /> {t('backups.nWarnings', { n: b.warnings.length })}</summary>
-									<ul>{#each b.warnings as w (w)}<li class="mono">{w}</li>{/each}</ul>
+									<ul>{#each b.warnings as w, i (i)}<li class="mono">{tBackupWarning(w, b.warning_codes?.[i])}</li>{/each}</ul>
 								</details>
 							{/if}
 						</td>
@@ -170,7 +170,7 @@
 								{#if vs === 'ok'}<Check size={14} weight="bold" />{:else if vs === 'failed'}<Warning size={14} />{/if}
 								{t(`backups.verify.${vs}` as MessageKey)}
 							</span>
-							{#if vs === 'failed' && b.verified?.error}<div class="sub err">{b.verified.error}</div>{/if}
+							{#if vs === 'failed' && b.verified?.error}<div class="sub err">{tSavedError(b.verified)}</div>{/if}
 							{#if vs !== 'never' && b.verified}<div class="sub muted">{relativeTime(b.verified.at)}</div>{/if}
 						</td>
 						<td class="act"><Menu items={menuFor(b)} label={t('backups.actionsFor', { name: title(b) })} onpick={(k) => pick(b, k)} /></td>

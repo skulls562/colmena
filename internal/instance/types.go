@@ -43,11 +43,21 @@ var (
 	errNotFound = fault.NotFound("la instancia no existe")
 )
 
+// CodedText guarda una clave de traducción y sus parámetros opcionales.
+type CodedText struct {
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // Install describe el avance de la instalación.
 type Install struct {
-	Status InstallStatus `json:"status"`
-	Step   string        `json:"step"`
-	Error  string        `json:"error"`
+	Status      InstallStatus     `json:"status"`
+	Step        string            `json:"step"`
+	StepCode    string            `json:"step_code,omitempty"`
+	StepParams  map[string]string `json:"step_params,omitempty"`
+	Error       string            `json:"error"`
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
 }
 
 // Config es lo que se guarda de una instancia.
@@ -183,28 +193,31 @@ type TemplateRef struct {
 
 // View es una foto de una instancia, sin valores secretos.
 type View struct {
-	ID         string           `json:"id"`
-	Name       string           `json:"name"`
-	Template   TemplateRef      `json:"template"`
-	Cover      string           `json:"cover"`
-	Category   string           `json:"category"`
-	State      State            `json:"state"`
-	Install    Install          `json:"install"`
-	Ports      []PortView       `json:"ports"`
-	Limits     template.Limits  `json:"limits"`
-	Restart    template.Restart `json:"restart"`
-	Autostart  bool             `json:"autostart"`
-	Tags       []string         `json:"tags"`
-	Timezone   string           `json:"timezone"`
-	Variables  map[string]any   `json:"variables"`
-	SecretsSet []string         `json:"secrets_set"`
-	Dir        string           `json:"dir,omitempty"`
-	StartedAt  *time.Time       `json:"started_at"`
-	ExitCode   *int             `json:"exit_code"`
-	LastError  string           `json:"last_error"`
-	Metrics    *console.Metrics `json:"metrics"`
-	Players    []string         `json:"players"`
-	Warnings   []string         `json:"warnings"`
-	CreatedAt  time.Time        `json:"created_at"`
-	UpdatedAt  time.Time        `json:"updated_at"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Template        TemplateRef       `json:"template"`
+	Cover           string            `json:"cover"`
+	Category        string            `json:"category"`
+	State           State             `json:"state"`
+	Install         Install           `json:"install"`
+	Ports           []PortView        `json:"ports"`
+	Limits          template.Limits   `json:"limits"`
+	Restart         template.Restart  `json:"restart"`
+	Autostart       bool              `json:"autostart"`
+	Tags            []string          `json:"tags"`
+	Timezone        string            `json:"timezone"`
+	Variables       map[string]any    `json:"variables"`
+	SecretsSet      []string          `json:"secrets_set"`
+	Dir             string            `json:"dir,omitempty"`
+	StartedAt       *time.Time        `json:"started_at"`
+	ExitCode        *int              `json:"exit_code"`
+	LastError       string            `json:"last_error"`
+	LastErrorCode   string            `json:"last_error_code,omitempty"`
+	LastErrorParams map[string]string `json:"last_error_params,omitempty"`
+	Metrics         *console.Metrics  `json:"metrics"`
+	Players         []string          `json:"players"`
+	Warnings        []string          `json:"warnings"`
+	WarningCodes    []CodedText       `json:"warning_codes,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+	UpdatedAt       time.Time         `json:"updated_at"`
 }

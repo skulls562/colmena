@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
-	import { t, tRecipe, tRecipeNote, tRecipeWhy, tUpdateRisk, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tContentReason, tContentWarning, tRecipe, tRecipeNote, tRecipeWhy, tSavedError, tUpdateRisk, type MessageKey } from '#lib/i18n/index.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McRecipe, McRecipePreview } from '#lib/minecraft/types.ts';
@@ -48,7 +48,7 @@
 				// Sin la ficha, vale el resultado de la tarea.
 			}
 		}
-		if (task.status === 'failed') toast(task.error || t('mc.up.out.failed'), 'error');
+		if (task.status === 'failed') toast(tSavedError(task) || t('mc.up.out.failed'), 'error');
 	}
 
 	async function load() {
@@ -150,7 +150,7 @@
 								<strong>{it.name}</strong>
 								{#if it.version}<span class="mono dim small"> {it.version}</span>{/if}
 								{#if it.why}<p class="hint">{tRecipeWhy(preview.recipe.id, it.id, it.why)}</p>{/if}
-								{#if it.reason}<p class="warnt">{it.reason}</p>{/if}
+								{#if it.reason}<p class="warnt">{tContentReason(it.reason)}</p>{/if}
 							</div>
 							<span class="right">
 								{#if it.size > 0}<span class="mono dim small">{formatBytes(it.size)}</span>{/if}
@@ -160,7 +160,7 @@
 					{/each}
 				</ul>
 
-				{#each preview.warnings as w, i (i)}<p class="note warn">{w}</p>{/each}
+				{#each preview.warnings as w, i (i)}<p class="note warn">{tContentWarning(w)}</p>{/each}
 
 				{#each preview.risks as risk (risk.id)}
 					{@const rk = tUpdateRisk(risk)}

@@ -3,6 +3,7 @@ import type {
 	AuditEntry,
 	Backup,
 	BackupSettings,
+	CodedText,
 	FileEntry,
 	Instance,
 	InstallInfo,
@@ -30,17 +31,43 @@ type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d = '') => (typeof v === 'string' ? v : d);
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+const strOpt = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const paramsOpt = (v: unknown): Record<string, string> | undefined => {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+	const entries = Object.entries(v as Record<string, unknown>).filter(([, val]) => typeof val === 'string') as [string, string][];
+	return entries.length ? Object.fromEntries(entries) : undefined;
+};
+const codedListOpt = (v: unknown): CodedText[] | undefined => {
+	if (!Array.isArray(v) || !v.length) return undefined;
+	return v.map((x) => {
+		const o = x && typeof x === 'object' ? (x as Raw) : {};
+		const code = strOpt(o.code);
+		const params = paramsOpt(o.params);
+		return { ...(code ? { code } : {}), ...(params ? { params } : {}) };
+	});
+};
 
 export function fromApiInstance(r: Raw): Instance {
 	const tpl: Raw = typeof r.template === 'object' && r.template ? r.template : { id: str(r.template), name: str(r.template) };
 	const m: Raw | null = r.metrics && typeof r.metrics === 'object' ? r.metrics : null;
 	const limits: Limits = { ram_mb: num(r.limits?.ram_mb), cpu_percent: num(r.limits?.cpu_percent) };
 	const ports = arr<PortInfo>(r.ports);
+	const iStepCode = strOpt(r.install?.step_code);
+	const iStepParams = paramsOpt(r.install?.step_params);
+	const iErrCode = strOpt(r.install?.error_code);
+	const iErrParams = paramsOpt(r.install?.error_params);
 	const install: InstallInfo = {
 		status: ['pending', 'installing', 'ready', 'failed'].includes(r.install?.status) ? r.install.status : 'ready',
 		step: str(r.install?.step),
-		error: str(r.install?.error)
+		...(iStepCode ? { step_code: iStepCode } : {}),
+		...(iStepParams ? { step_params: iStepParams } : {}),
+		error: str(r.install?.error),
+		...(iErrCode ? { error_code: iErrCode } : {}),
+		...(iErrParams ? { error_params: iErrParams } : {})
 	};
+	const lastErrCode = strOpt(r.last_error_code);
+	const lastErrParams = paramsOpt(r.last_error_params);
+	const warningCodes = codedListOpt(r.warning_codes);
 	const restart: RestartPolicy = { enabled: !!r.restart?.enabled, max_attempts: num(r.restart?.max_attempts, 3), delay_s: num(r.restart?.delay_s, 5) };
 	return {
 		id: str(r.id),
@@ -66,9 +93,12 @@ export function fromApiInstance(r: Raw): Instance {
 		secrets_set: arr<string>(r.secrets_set),
 		install,
 		last_error: str(r.last_error),
+		...(lastErrCode ? { last_error_code: lastErrCode } : {}),
+		...(lastErrParams ? { last_error_params: lastErrParams } : {}),
 		exit_code: typeof r.exit_code === 'number' ? r.exit_code : null,
 		dir: str(r.dir),
 		warnings: arr<string>(r.warnings),
+		...(warningCodes ? { warning_codes: warningCodes } : {}),
 		player_names: arr<string>(r.players)
 	};
 }
@@ -160,15 +190,27 @@ export function fromApiTrash(r: Raw): TrashEntry {
 
 const TASK_STATUS = ['queued', 'running', 'done', 'failed', 'canceled'];
 export function fromApiTask(r: Raw): Task {
+	const stepCode = strOpt(r.step_code);
+	const stepParams = paramsOpt(r.step_params);
+	const msgCode = strOpt(r.message_code);
+	const msgParams = paramsOpt(r.message_params);
+	const errCode = strOpt(r.error_code);
+	const errParams = paramsOpt(r.error_params);
 	return {
 		id: str(r.id),
 		kind: str(r.kind),
 		status: TASK_STATUS.includes(r.status) ? r.status : 'running',
 		step: str(r.step),
+		...(stepCode ? { step_code: stepCode } : {}),
+		...(stepParams ? { step_params: stepParams } : {}),
 		done: num(r.done),
 		total: num(r.total),
 		message: str(r.message),
+		...(msgCode ? { message_code: msgCode } : {}),
+		...(msgParams ? { message_params: msgParams } : {}),
 		error: str(r.error),
+		...(errCode ? { error_code: errCode } : {}),
+		...(errParams ? { error_params: errParams } : {}),
 		ref: str(r.ref),
 		user: str(r.user),
 		created_at: str(r.created_at),
@@ -178,6 +220,11 @@ export function fromApiTask(r: Raw): Task {
 
 export function fromApiBackup(r: Raw): Backup {
 	const v: Raw | null = r.verified && typeof r.verified === 'object' ? r.verified : null;
+	const warningCodes = codedListOpt(r.warning_codes);
+	const errCode = strOpt(r.error_code);
+	const errParams = paramsOpt(r.error_params);
+	const vErrCode = v ? strOpt(v.error_code) : undefined;
+	const vErrParams = v ? paramsOpt(v.error_params) : undefined;
 	return {
 		id: str(r.id),
 		name: str(r.name),
@@ -191,11 +238,22 @@ export function fromApiBackup(r: Raw): Backup {
 		files: num(r.files),
 		sha256: str(r.sha256),
 		warnings: arr<string>(r.warnings),
+		...(warningCodes ? { warning_codes: warningCodes } : {}),
 		error: str(r.error),
+		...(errCode ? { error_code: errCode } : {}),
+		...(errParams ? { error_params: errParams } : {}),
 		user: str(r.user),
 		created_at: str(r.created_at),
 		finished_at: typeof r.finished_at === 'string' ? r.finished_at : null,
-		verified: v ? { at: str(v.at), ok: !!v.ok, error: str(v.error) } : null
+		verified: v
+			? {
+					at: str(v.at),
+					ok: !!v.ok,
+					error: str(v.error),
+					...(vErrCode ? { error_code: vErrCode } : {}),
+					...(vErrParams ? { error_params: vErrParams } : {})
+				}
+			: null
 	};
 }
 
@@ -220,6 +278,8 @@ export function fromApiSchedule(r: Raw): Schedule {
 }
 
 export function fromApiRun(r: Raw): Run {
+	const errCode = strOpt(r.error_code);
+	const errParams = paramsOpt(r.error_params);
 	return {
 		id: num(r.id),
 		cause: str(r.cause),
@@ -227,6 +287,8 @@ export function fromApiRun(r: Raw): Run {
 		step: num(r.step),
 		attempts: num(r.attempts),
 		error: str(r.error),
+		...(errCode ? { error_code: errCode } : {}),
+		...(errParams ? { error_params: errParams } : {}),
 		user: str(r.user),
 		started_at: str(r.started_at),
 		finished_at: typeof r.finished_at === 'string' ? r.finished_at : null

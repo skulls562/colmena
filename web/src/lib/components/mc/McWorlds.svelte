@@ -8,7 +8,7 @@
 	import { api, ApiError } from '#lib/api.ts';
 	import { focusHeading } from '#lib/focus.ts';
 	import { formatBytes } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tSavedError, tWorldNote, tWorldProblem, type MessageKey } from '#lib/i18n/index.ts';
 	import type { McChangedWorlds, McDatapack, McWorld, McWorldUploadHandle } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -159,7 +159,7 @@
 			if (e instanceof ApiError && e.code === 'aborted') return;
 			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
 				uploadPending = { world: name ?? '', file };
-				replaceMsg = e.message;
+				replaceMsg = tSavedError(e.message);
 				replaceDialog = true;
 				return;
 			}
@@ -192,7 +192,7 @@
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 409 && e.field === 'replace') {
 				dpPending = { world, file };
-				dpReplaceMsg = e.message;
+				dpReplaceMsg = tSavedError(e.message);
 				dpReplaceDialog = true;
 				return;
 			}
@@ -245,7 +245,7 @@
 		{#if lastBackup || lastNotes.length}
 			<div class="note">
 				{#if lastBackup}<p class="mono">{t('mc.wd.backupNote', { id: lastBackup })}</p>{/if}
-				{#each lastNotes as n, i (i)}<p>{n}</p>{/each}
+				{#each lastNotes as n, i (i)}<p>{tWorldNote(n)}</p>{/each}
 			</div>
 		{/if}
 
@@ -270,6 +270,7 @@
 							{#if w.exists === false} · {t('mc.wd.notCreated')}{/if}
 							· <span class="mono">{formatBytes(w.size_bytes)}</span>
 						</p>
+						{#if w.problem}<p class="warnt">{tWorldProblem(w.problem)}</p>{/if}
 					</div>
 				</div>
 				<dl>
@@ -319,7 +320,7 @@
 									<div class="dpinfo">
 										<strong class="mono">{p.file}</strong>
 										{#if p.description}<span class="hint">{p.description}</span>{/if}
-										{#if p.problem}<span class="warnt">{p.problem}</span>{/if}
+										{#if p.problem}<span class="warnt">{tWorldProblem(p.problem)}</span>{/if}
 									</div>
 									<span class="right">
 										{#if p.enabled !== undefined}

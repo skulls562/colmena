@@ -106,7 +106,7 @@ func (f *Folder) Copy(ctx context.Context, from, to string, p *task.Progress) er
 	if err := Room(f.dir, size, MinFree); err != nil {
 		return err
 	}
-	p.Step("Copiando", size)
+	p.StepCoded("Copiando", "files.step.copy", nil, size)
 	tmp, err := f.temp()
 	if err != nil {
 		return err
@@ -305,7 +305,7 @@ func (f *Folder) Compress(ctx context.Context, paths []string, to string, p *tas
 	if err := Room(f.dir, size, MinFree); err != nil {
 		return err
 	}
-	p.Step("Comprimiendo", size)
+	p.StepCoded("Comprimiendo", "files.step.compress", nil, size)
 	tmp, err := f.temp()
 	if err != nil {
 		return err
@@ -379,13 +379,13 @@ func (f *Folder) Extract(ctx context.Context, from, to string, overwrite bool, p
 	if err := f.root.Mkdir(tmp, dirPerm); err != nil {
 		return Explain(err)
 	}
-	p.Step("Extrayendo", info.Size())
+	p.StepCoded("Extrayendo", "files.step.extract", nil, info.Size())
 	summary, err := archive.Extract(ctx, f.root, tmp, format, src, info.Size(), archive.Limits{Bytes: limit}, safepath.Clean, p.Add, nil)
 	if err != nil {
 		return Explain(err)
 	}
 	if summary.Skipped > 0 {
-		p.Message("Se omitieron enlaces o archivos especiales del archivo comprimido")
+		p.MessageCoded("Se omitieron enlaces o archivos especiales del archivo comprimido", "files.msg.skipped_special", nil)
 	}
 	return f.merge(ctx, tmp, dst, overwrite)
 }

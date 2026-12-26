@@ -300,6 +300,7 @@ func (i *Instance) Lost() {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.broken = "no se encontró su carpeta al arrancar; conecta su disco y reinicia Colmena"
+	i.brokenCode, i.brokenParams = "instance.err.missing_dir", nil
 }
 
 // trashFor es la papelera de una instancia, en su mismo disco. Llamar con i.mu.

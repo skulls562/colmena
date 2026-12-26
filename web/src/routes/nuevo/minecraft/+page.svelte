@@ -19,7 +19,7 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import { type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t, tPlanSummary, tSoftware, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tModpackWarning, tPlanSummary, tSavedError, tSoftware, tTaskMessage, tTaskStep, type MessageKey } from '#lib/i18n/index.ts';
 	import {
 		accessProperties,
 		buildCreateBody,
@@ -452,7 +452,7 @@
 	}
 	const stage = $derived(created ? stageOf(created) : 0);
 	const failed = $derived(created?.install.status === 'failed' || packTask?.status === 'failed');
-	const stepText = $derived(packBusy ? (packTask?.step ?? '') : (created?.install.step ?? ''));
+	const stepText = $derived(packBusy ? (packTask ? tTaskStep(packTask) : '') : (created ? tTaskStep(created.install) : ''));
 	const kindName = $derived(d.kind ? t(`mc.kind.${d.kind}` as MessageKey) : '');
 	const summary = $derived([
 		{ k: 'mc.cr.sum.type', v: kindName },
@@ -526,12 +526,12 @@
 								</li>
 							{/each}
 						</ol>
-						{#if failed}<p class="err" role="alert">{packTask?.status === 'failed' ? packTask.error : created.install.error || t('install.failedBody')}</p>{/if}
+						{#if failed}<p class="err" role="alert">{packTask?.status === 'failed' ? tSavedError(packTask) : tSavedError(created.install) || t('install.failedBody')}</p>{/if}
 						{#if stage === 3 && accessState === 'failed'}<p class="note warn" role="status">{t('mc.cr.accessFailed')}</p>{/if}
 						{#if stage === 3 && accessState === 'done' && d.access === 'gate'}<p class="note" role="status">{t('mc.cr.accessGateDone')}</p>{/if}
 						{#if stage === 3 && accessState === 'done' && d.access === 'whitelist'}<p class="note warn" role="status">{t('mc.cr.accessWhitelistDone')}</p>{/if}
 						{#if packTask?.status === 'failed'}<p class="note warn" role="status">{plan ? t('mc.plan.taskFailed') : t('mc.cr.packFailed')}</p>{/if}
-						{#if plan && stage === 3 && packTask?.message}<p class="note" role="status">{packTask.message}</p>{/if}
+						{#if plan && stage === 3 && packTask?.message}<p class="note" role="status">{tTaskMessage(packTask)}</p>{/if}
 						{#if error}<p class="err" role="alert">{error}</p>{/if}
 						<div class="foot">
 							{#if failed && packTask?.status !== 'failed'}<button class="btn primary" onclick={retry}>{t('install.retry')}</button>{/if}
@@ -793,7 +793,7 @@
 							{:else}
 								<p>{t('mc.cr.packInfo', { files: preview.files, client: preview.client_only })}</p>
 							{/if}
-							{#each preview.warnings as w (w)}<p class="note warn" role="status">{w}</p>{/each}
+							{#each preview.warnings as w, i (i)}<p class="note warn" role="status">{tModpackWarning(w)}</p>{/each}
 							{#if preview.manual?.length}
 							<div class="note warn" role="status">
 								<p>{t('mc.cr.packManual', { n: preview.manual.length })}</p>

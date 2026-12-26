@@ -140,12 +140,14 @@ type Run struct {
 	Cause  string `json:"cause"`
 	Status string `json:"status"`
 	// Step es el paso en curso, o el último que se intentó, empezando por 0.
-	Step       int        `json:"step"`
-	Attempts   int        `json:"attempts"`
-	Error      string     `json:"error"`
-	User       string     `json:"user"`
-	StartedAt  time.Time  `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at"`
+	Step        int               `json:"step"`
+	Attempts    int               `json:"attempts"`
+	Error       string            `json:"error"`
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
+	User        string            `json:"user"`
+	StartedAt   time.Time         `json:"started_at"`
+	FinishedAt  *time.Time        `json:"finished_at"`
 }
 
 // rule es un disparador ya compilado.

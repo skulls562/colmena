@@ -96,7 +96,7 @@ func (p *Plan) Install(ctx context.Context, place content.Place, prog *task.Prog
 	if err != nil {
 		return Outcome{}, err
 	}
-	prog.Step("Colocando los archivos", 0)
+	prog.StepCoded("Colocando los archivos", "modpack.step.place", nil, 0)
 	// A partir de aquí no se corta: a medias no serviría de nada.
 	ctx = context.WithoutCancel(ctx)
 	if err := p.settle(ctx, root, tmp); err != nil {
@@ -105,7 +105,7 @@ func (p *Plan) Install(ctx context.Context, place content.Place, prog *task.Prog
 	if err := mergeSettings(root, now.MCVersion, path.Join(tmp, "settings")); err != nil {
 		return Outcome{}, files.Explain(err)
 	}
-	prog.Step("Reconociendo los mods", 0)
+	prog.StepCoded("Reconociendo los mods", "modpack.step.adopt", nil, 0)
 	pack := content.Pack{
 		Source: p.pack.source, ID: p.pack.project, VersionID: p.pack.versionID, Name: p.pack.name, Version: p.pack.version,
 		InstalledBy: tidy(place.User), InstalledAt: time.Now().UTC().Truncate(time.Second), Manual: p.pack.byHand(),
@@ -153,7 +153,7 @@ func (p *Plan) fetch(ctx context.Context, root *os.Root, tmp string, prog *task.
 			list, total = append(list, i), total+f.size
 		}
 	}
-	prog.Step(fmt.Sprintf("Descargando %d archivos (%s)", len(list), mb(total)), total)
+	prog.StepCoded(fmt.Sprintf("Descargando %d archivos (%s)", len(list), mb(total)), "modpack.step.download", map[string]string{"n": strconv.Itoa(len(list)), "size": mb(total)}, total)
 	return content.Each(ctx, len(list), func(ctx context.Context, n int) error {
 		f := p.pack.files[list[n]]
 		err := content.FetchFrom(ctx, p.s.Fetcher, root, p.pack.hosts, install.File{
@@ -204,7 +204,7 @@ func (p *Plan) extract(ctx context.Context, root *os.Root, tmp string, prog *tas
 		return files.Explain(err)
 	}
 	defer f.Close()
-	prog.Step("Extrayendo la configuración", info.Size())
+	prog.StepCoded("Extrayendo la configuración", "modpack.step.extract", nil, info.Size())
 	over := path.Join(tmp, "over")
 	_, err = archive.Extract(ctx, root, over, archive.Zip, f, info.Size(), archive.Limits{Entries: maxEntries, Bytes: maxContents}, safepath.Clean, prog.Add,
 		func(e archive.Entry, name string, r io.Reader) (io.Reader, bool, error) {

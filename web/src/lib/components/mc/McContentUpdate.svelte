@@ -3,7 +3,7 @@
 	import { api } from '#lib/api.ts';
 	import { Cooldown } from '#lib/cooldown.svelte.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tContentReason } from '#lib/i18n/index.ts';
 	import type { ContentInstallResult, ContentUpdatePlan } from '#lib/minecraft/types.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -111,7 +111,7 @@
 			{#if plan.skipped.length}
 				<div>
 					<h3 class="sub">{t('mc.ct.upSkipped')}</h3>
-					<ul class="skip">{#each plan.skipped as s (s.name)}<li><strong>{s.name}</strong> <span class="dim small">{s.reason}</span></li>{/each}</ul>
+					<ul class="skip">{#each plan.skipped as s (s.name)}<li><strong>{s.name}</strong> <span class="dim small">{tContentReason(s.reason)}</span></li>{/each}</ul>
 				</div>
 			{/if}
 			{#if nothing}<p class="muted">{t('mc.ct.upNothing')}</p>{/if}

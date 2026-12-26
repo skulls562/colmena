@@ -11,7 +11,7 @@
 	import { actionsFor } from '#lib/filters.ts';
 	import { formatBytes, relativeTime } from '#lib/format.ts';
 	import { defaultSelected, hasGate, lastLines, summarizeBackups, type BackupSummary } from '#lib/hoy.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tSystemLine } from '#lib/i18n/index.ts';
 	import { cleanAddr, cleanName, needsConfirm } from '#lib/minecraft/access.ts';
 	import type { AccessRequest } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, instances, refreshInstances, runAction, toast } from '#lib/stores.svelte.ts';
@@ -135,7 +135,7 @@
 		}, 400);
 		conn = api.openConsole(id, {
 			onMessage: (m) => {
-				if (m.type === 'line') pending.push({ id: nextId++, ts: m.ts, level: m.level, text: m.text });
+				if (m.type === 'line') pending.push({ id: nextId++, ts: m.ts, level: m.level, text: m.level === 'system' ? tSystemLine(m.text) : m.text });
 			},
 			onStatus: (s) => (connStatus = s)
 		});

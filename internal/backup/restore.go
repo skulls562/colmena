@@ -134,19 +134,19 @@ func (j *restoration) run(ctx context.Context, p *task.Progress) error {
 	if err != nil {
 		return files.Explain(errors.Join(err, root.RemoveAll(restoreDir)))
 	}
-	p.Step("Apagando la instancia", 0)
+	p.StepCoded("Apagando la instancia", "backup.step.stop_instance", nil, 0)
 	if err := j.inst.Drain(ctx); err != nil {
 		return files.Explain(errors.Join(err, root.RemoveAll(restoreDir)))
 	}
 	if err := j.safetyCopy(ctx, root, manifest.Exclude, p); err != nil {
 		return files.Explain(errors.Join(err, root.RemoveAll(restoreDir)))
 	}
-	p.Step("Colocando los archivos", 0)
+	p.StepCoded("Colocando los archivos", "backup.step.place_files", nil, 0)
 	j.dirty = true
 	untouched, err := swap(root, plan{manifest.Exclude, manifest.Skipped, j.user})
 	if isLeftover(err) {
 		j.s.Log.Warn("quedan restos de una restauración", "instance", j.inst.ID(), "error", err)
-		p.Message("Restaurada; los restos de lo anterior se borrarán al reiniciar Colmena")
+		p.MessageCoded("Restaurada; los restos de lo anterior se borrarán al reiniciar Colmena", "backup.msg.restored_leftovers", nil)
 		err = nil
 	}
 	j.dirty = err != nil && !untouched
@@ -167,7 +167,7 @@ func (j *restoration) stage(ctx context.Context, root *os.Root, p *task.Progress
 	if err := root.MkdirAll(newDir, dirPerm); err != nil {
 		return Manifest{}, err
 	}
-	p.Step("Extrayendo", j.from.Size)
+	p.StepCoded("Extrayendo", "backup.step.extract", nil, j.from.Size)
 	i := newInspector()
 	limits := archive.Limits{Bytes: j.from.ContentSize + maxManifest, Trusted: true}
 	if _, err := archive.Extract(ctx, root, newDir, j.from.Format, obj, j.from.Size, limits, ownName, p.Add, i.visit); err != nil {

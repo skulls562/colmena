@@ -9,7 +9,7 @@
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import VariableField from '#lib/components/VariableField.svelte';
 	import { formatMb, parseTags } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, instances, loadTemplates, templates, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import { coerceVariables, defaultsFor, validateVariable } from '#lib/variables.ts';
@@ -237,13 +237,13 @@
 									<span class="mk" aria-hidden="true">{#if st === 'done'}<Check size={14} weight="bold" />{/if}</span>
 									<span class="lb">{t(s.label)}</span>
 									{#if st === 'now'}
-										<span class="step dim">{created.install.step}</span>
+										<span class="step dim">{tTaskStep(created.install)}</span>
 										<span class="indet" role="progressbar" aria-label={t(s.label)}></span>
 									{/if}
 								</li>
 							{/each}
 						</ol>
-						{#if phase === 'failed'}<p class="err" role="alert">{created.install.error || t('install.failedBody')}</p>{/if}
+						{#if phase === 'failed'}<p class="err" role="alert">{tSavedError(created.install) || t('install.failedBody')}</p>{/if}
 						{#if error}<p class="err" role="alert">{error}</p>{/if}
 						<div class="foot">
 							{#if phase === 'failed'}<button class="btn primary" onclick={retry}>{t('install.retry')}</button>{/if}

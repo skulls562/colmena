@@ -200,7 +200,7 @@ func (u *Upload) Open(ctx context.Context, wanted string, p *task.Progress) (*St
 	if err != nil {
 		return nil, err
 	}
-	p.Step("Extrayendo el mundo", info.Size())
+	p.StepCoded("Extrayendo el mundo", "worlds.step.extract", nil, info.Size())
 	out := path.Join(u.tmp, "x")
 	if err := u.root.Mkdir(out, dirPerm); err != nil {
 		return nil, files.Explain(err)
