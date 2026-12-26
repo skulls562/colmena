@@ -1,4 +1,8 @@
 const misc: Record<string, string> = {
+	'season.label': 'Christmas',
+	'season.auto': 'Automatic',
+	'season.on': 'On',
+	'season.off': 'Off',
 	'meter.instance': 'This server’s usage',
 	'meter.host': 'Machine usage',
 	'meter.disk': 'Disk',

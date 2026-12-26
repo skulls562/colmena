@@ -46,7 +46,7 @@ export const artVersion = (): string => (art.state === 'ready' ? (art.version ??
 type Point = [number, number];
 
 /** Una cara del cubo: la textura deformada entre el origen y los dos lados, con sombra. */
-function face(c: CanvasRenderingContext2D, img: HTMLImageElement, [x, y]: Point, [ux, uy]: Point, [vx, vy]: Point, shade: number) {
+function face(c: CanvasRenderingContext2D, img: HTMLImageElement | HTMLCanvasElement, [x, y]: Point, [ux, uy]: Point, [vx, vy]: Point, shade: number) {
 	const n = img.width;
 	c.save();
 	c.transform(ux / n, uy / n, vx / n, vy / n, x, y);
@@ -60,12 +60,12 @@ function face(c: CanvasRenderingContext2D, img: HTMLImageElement, [x, y]: Point,
 }
 
 /** Cubo isométrico de ancho `w` cuyo vértice superior izquierdo está en (x, y). Ocupa w de ancho y w de alto. */
-export function cube(c: CanvasRenderingContext2D, x: number, y: number, w: number, top: HTMLImageElement, side: HTMLImageElement) {
+export function cube(c: CanvasRenderingContext2D, x: number, y: number, w: number, top: HTMLImageElement | HTMLCanvasElement, side: HTMLImageElement | HTMLCanvasElement, right = side) {
 	const h = w / 2;
 	const q = w / 4;
 	c.imageSmoothingEnabled = false;
 	face(c, side, [x, y + q], [h, q], [0, h], 0.18);
-	face(c, side, [x + h, y + h], [h, -q], [0, h], 0.36);
+	face(c, right, [x + h, y + h], [h, -q], [0, h], 0.36);
 	face(c, top, [x + h, y], [h, q], [-h, q], 0);
 }
 

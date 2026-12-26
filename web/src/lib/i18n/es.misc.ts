@@ -1,6 +1,10 @@
 // Textos que antes estaban escritos a mano en el código: ajustes de server.properties, auditoría de contenido,
 // descripción de horarios cron e intervalos. Se mezclan en es.ts.
 const misc = {
+	'season.label': 'Navidad',
+	'season.auto': 'Automático',
+	'season.on': 'Activado',
+	'season.off': 'Apagado',
 	'meter.instance': 'Uso de este servidor',
 	'meter.host': 'Uso del equipo',
 	'meter.disk': 'Disco',

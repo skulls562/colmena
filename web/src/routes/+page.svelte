@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Block from '#lib/components/Block.svelte';
-	import Scene from '#lib/components/Scene.svelte';
+	import Hero from '#lib/hero/Hero.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import { onMount } from 'svelte';
@@ -10,7 +10,7 @@
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
-	import { type Bloque } from '#lib/bloques.ts';
+	import { type Icono } from '#lib/iconos.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Playbar from '#lib/components/Playbar.svelte';
@@ -57,10 +57,10 @@
 	function toggle() {
 		ask(action?.stop ? 'stop' : 'start');
 	}
-	const shortcuts = $derived<{ tab: string; label: string; art: Bloque }[]>([
-		{ tab: 'jugadores', label: t('tab.players'), art: 'diamante' },
-		{ tab: 'copias', label: t('tab.backups'), art: 'oro' },
-		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), art: 'esmeralda' } : { tab: 'archivos', label: t('tab.files'), art: 'tronco' }
+	const shortcuts = $derived<{ tab: string; label: string; art: Icono }[]>([
+		{ tab: 'jugadores', label: t('tab.players'), art: 'cabeza' },
+		{ tab: 'copias', label: t('tab.backups'), art: 'cofre' },
+		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), art: 'mesa' } : { tab: 'archivos', label: t('tab.files'), art: 'libro' }
 	]);
 
 	const sum = $derived(summarize(instances.list));
@@ -96,12 +96,9 @@
 
 <svelte:head><title>{t('nav.library')} · Colmena</title></svelte:head>
 
-<!-- Composición de lanzador: paisaje de bloques a todo el ancho, franja con selector, botón grande y
+<!-- Composición de lanzador: escena de portada a todo el ancho, franja con selector, botón grande y
      dirección, y debajo accesos en tarjetas. -->
-<div class="art">
-	<Scene seed="claro" header />
-	<h1>{t('nav.library')}</h1>
-</div>
+<Hero />
 
 {#if main}
 	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={toggle} onaction={ask} {busy}>
@@ -234,28 +231,6 @@
 		border-radius: var(--r-ctl);
 		background: color-mix(in srgb, var(--warn-text) 5%, transparent);
 	}
-	.art {
-		position: relative;
-		height: clamp(170px, 34vh, 340px);
-		overflow: hidden;
-		background: #7fdff7;
-	}
-	/* Velo superior: el título centrado se lee sobre cualquier parte del paisaje. */
-	.art::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(rgb(8 10 9 / 0.75) 0%, transparent 55%);
-	}
-	.art h1 {
-		position: absolute;
-		z-index: 1;
-		inset: 14px 16px auto;
-		text-align: center;
-		color: #fff;
-		text-shadow: 0 4px 0 rgb(0 0 0 / 0.55);
-		text-transform: uppercase;
-	}
 	.which {
 		display: flex;
 		align-items: center;
@@ -339,9 +314,6 @@
 		margin-bottom: 14px;
 	}
 	@media (max-width: 760px) {
-		.art {
-			height: 180px;
-		}
 		.which {
 			width: 100%;
 		}
