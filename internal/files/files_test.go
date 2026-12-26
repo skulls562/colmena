@@ -164,6 +164,50 @@ func TestLinksOutsideAreNotFollowed(t *testing.T) {
 	}
 }
 
+// TestInternalSymlinkToPrivateIsBlocked comprueba que un enlace interno hacia .colmena no permite
+// leer, listar ni sobrescribir la papelera ni los temporales.
+func TestInternalSymlinkToPrivateIsBlocked(t *testing.T) {
+	f, dir := folder(t)
+	must(t, f.Compress(ctx, []string{"config"}, "bueno.zip", nil))
+	priv := filepath.Join(dir, Private)
+	must(t, os.MkdirAll(filepath.Join(priv, "trash"), 0o750))
+	must(t, os.WriteFile(filepath.Join(priv, "trash", "secreto.txt"), []byte("interno"), 0o640))
+	link(t, priv, filepath.Join(dir, "atajo"))
+
+	for op, err := range every(f, "atajo/trash/secreto.txt") {
+		wantKind(t, op, err, fault.KindInvalid)
+	}
+	_, err := f.List("atajo")
+	wantKind(t, "listar enlace", err, fault.KindInvalid)
+	_, _, err = f.OpenFile("atajo")
+	wantKind(t, "abrir enlace", err, fault.KindInvalid)
+	wantKind(t, "guardar sobre enlace", save(f, "atajo", "x", SaveOptions{Overwrite: true}), fault.KindInvalid)
+	wantKind(t, "extraer a enlace", f.Extract(ctx, "bueno.zip", "atajo", true, nil), fault.KindInvalid)
+
+	must(t, save(f, "con_atajo.zip", evilZip(t, "atajo/trash/pwn.txt"), SaveOptions{Overwrite: true}))
+	wantKind(t, "extraer por enlace", f.Extract(ctx, "con_atajo.zip", ".", true, nil), fault.KindInvalid)
+	if _, err := os.Stat(filepath.Join(priv, "trash", "pwn.txt")); err == nil {
+		t.Fatal("la extracción escribió dentro de .colmena a través del enlace")
+	}
+	if data, err := os.ReadFile(filepath.Join(priv, "trash", "secreto.txt")); err != nil || string(data) != "interno" {
+		t.Fatalf("cambió .colmena/trash/secreto.txt: %q %v", data, err)
+	}
+
+	if runtime.GOOS != "windows" {
+		must(t, os.Symlink(filepath.Join(Private, "trash", "secreto.txt"), filepath.Join(dir, "f_atajo")))
+		_, err = f.ReadText("f_atajo")
+		wantKind(t, "leer enlace de archivo", err, fault.KindInvalid)
+		wantKind(t, "sobrescribir enlace de archivo", save(f, "f_atajo", "x", SaveOptions{Overwrite: true}), fault.KindInvalid)
+	}
+
+	// Borrar el propio enlace sigue funcionando y no toca .colmena.
+	_, err = f.Trash("atajo", "admin")
+	must(t, err)
+	if data, err := os.ReadFile(filepath.Join(priv, "trash", "secreto.txt")); err != nil || string(data) != "interno" {
+		t.Fatalf("borrar el enlace tocó .colmena: %q %v", data, err)
+	}
+}
+
 func zipNames(t *testing.T, data []byte) string {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))

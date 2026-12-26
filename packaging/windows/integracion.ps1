@@ -38,11 +38,18 @@ function Resolve-Ejecutable {
     (Resolve-Path -LiteralPath $Exe).Path
 }
 
+function Format-PsLiteral([string]$texto) {
+    "'" + [regex]::Replace($texto, "['\u2018-\u201b]", '$0$0') + "'"
+}
+
+function Get-LineaColmena([string]$ruta) {
+    $comando = '& ' + (Format-PsLiteral $ruta) + " $Argumentos"
+    '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $comando.Replace('"', '\"') + '"'
+}
+
 function New-AccionColmena([string]$ruta) {
-    $comando = "& '" + $ruta.Replace("'", "''") + "' $Argumentos"
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $linea = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "' + $comando.Replace('"', '\"') + '"'
-    New-ScheduledTaskAction -Execute $powershell -Argument $linea -WorkingDirectory (Split-Path $ruta)
+    New-ScheduledTaskAction -Execute $powershell -Argument (Get-LineaColmena $ruta) -WorkingDirectory (Split-Path $ruta)
 }
 
 function Install-TareaInicio {
@@ -69,7 +76,7 @@ function Install-TareaInicio {
         $shell = New-Object -ComObject WScript.Shell
         $atajo = $shell.CreateShortcut($atajoInicio)
         $atajo.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $atajo.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& ''' + $ruta.Replace("'", "''") + "' $Argumentos" + '"'
+        $atajo.Arguments = Get-LineaColmena $ruta
         $atajo.WorkingDirectory = Split-Path $ruta
         $atajo.WindowStyle = 7
         $atajo.Save()
@@ -138,10 +145,11 @@ function Uninstall-Regla {
     if (-not $reglas) { return }
     if (-not (Test-Administrador)) {
         # Se desinstala sin administrador, pero la regla pidió permiso al crearse: se pide otra vez para quitarla.
-        if (-not $PSCommandPath) { throw 'Quitar la regla del Firewall necesita permisos de administrador.' }
+        # Se pasa en línea (-EncodedCommand) para no elevar ningún archivo que el usuario pueda modificar.
+        $script = 'Get-NetFirewallRule -DisplayName ' + (Format-PsLiteral $reglaNombre) + ', ' + (Format-PsLiteral $reglaJuego) + ' -ErrorAction SilentlyContinue | Remove-NetFirewallRule'
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
         $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        Start-Process -FilePath $powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList `
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Accion', 'QuitarRegla', '-Nombre', "`"$Nombre`""
+        Start-Process -FilePath $powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded
         return
     }
     $reglas | Remove-NetFirewallRule

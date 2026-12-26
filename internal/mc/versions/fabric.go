@@ -3,6 +3,7 @@ package versions
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -10,8 +11,9 @@ import (
 )
 
 const (
-	fabricMeta = "https://meta.fabricmc.net/v2/versions/"
-	quiltMeta  = "https://meta.quiltmc.org/v3/versions/"
+	fabricMeta  = "https://meta.fabricmc.net/v2/versions/"
+	fabricMaven = "https://maven.fabricmc.net/net/fabricmc/"
+	quiltMeta   = "https://meta.quiltmc.org/v3/versions/"
 )
 
 var errEmpty = errors.New("la respuesta no trae lo esperado")
@@ -109,6 +111,9 @@ func (s *Service) resolveFabric(ctx context.Context, mc, build string) (Release,
 	if err != nil {
 		return Release{}, err
 	}
+	if !strings.HasPrefix(installer.URL, fabricMaven) || !trustedURL(installer.URL) {
+		return Release{}, errUntrusted
+	}
 	sum, err := s.mavenSum(ctx, installer.URL)
 	r.File = File{URL: installer.URL, Algorithm: SHA256, Sum: sum}
 	return r, err
@@ -121,9 +126,16 @@ func (s *Service) resolveQuilt(ctx context.Context, mc, build string) (Release, 
 }
 
 // mavenSum lee la huella que un repositorio Maven publica junto a cada archivo.
-func (s *Service) mavenSum(ctx context.Context, url string) (string, error) {
+func (s *Service) mavenSum(ctx context.Context, rawURL string) (string, error) {
+	if !trustedURL(rawURL) {
+		return "", errUntrusted
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", errUntrusted
+	}
 	var sum string
-	_, err := s.f.Get(ctx, feed.Request{URL: url + ".sha256", TTL: fixedTTL}, func(body []byte) error {
+	_, err = s.f.Get(ctx, feed.Request{URL: rawURL + ".sha256", TTL: fixedTTL, AllowedHosts: []string{u.Hostname()}}, func(body []byte) error {
 		sum, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(string(body))), " ")
 		if !isHex(sum, sumLength[SHA256]) {
 			return errEmpty

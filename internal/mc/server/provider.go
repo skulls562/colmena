@@ -246,6 +246,16 @@ func (p *Provider) Prepare(job install.Job) (install.Command, error) {
 	if err != nil {
 		return install.Command{}, err
 	}
+	if now.Launch.ArgsDir != "" {
+		argPath := path.Join(now.Launch.ArgsDir, argsFile(runtime.GOOS))
+		data, err := readFile(job.Root, argPath)
+		if err != nil {
+			return install.Command{}, fmt.Errorf("leer %s: %w", argPath, err)
+		}
+		if err := java.CheckArgFile(data); err != nil {
+			return install.Command{}, fault.Invalid("launch.args_dir", "%v", err)
+		}
+	}
 	if err := acceptEULA(job.Root); err != nil {
 		return install.Command{}, err
 	}

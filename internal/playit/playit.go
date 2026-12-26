@@ -16,17 +16,22 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/netguard"
 )
 
 // AddressSetting más el id de la instancia es el ajuste donde queda su dirección de Playit.
 const AddressSetting = "minecraft.playit."
 
-const secretSetting = "playit.secret."
+const (
+	secretSetting = "playit.secret."
+	apiTimeout    = 20 * time.Second
+)
 
 // Estados de un enlace.
 const (
@@ -112,7 +117,7 @@ func New(o Options) *Manager {
 		o.API = apiBase
 	}
 	if o.Client == nil {
-		o.Client = &http.Client{Timeout: 20 * time.Second}
+		o.Client = defaultClient()
 	}
 	if o.ClaimPoll == 0 {
 		o.ClaimPoll = 2 * time.Second
@@ -127,6 +132,25 @@ func New(o Options) *Manager {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Manager{o: o, link: map[string]*link{}}
+}
+
+// defaultClient usa netguard (solo HTTPS y sin acceso a este equipo ni a redes privadas)
+// y rechaza redirecciones a otro servidor.
+func defaultClient() *http.Client {
+	client := netguard.Policy{HTTPSOnly: true}.Client(apiTimeout)
+	base := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if base != nil {
+			if err := base(req, via); err != nil {
+				return err
+			}
+		}
+		if len(via) == 0 || !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+			return errors.New("redirección a otro servidor rechazada")
+		}
+		return nil
+	}
+	return client
 }
 
 var instanceID = regexp.MustCompile(`^[a-z0-9]+$`)

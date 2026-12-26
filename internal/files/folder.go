@@ -125,7 +125,47 @@ func (f *Folder) clean(field, p string) (string, error) {
 	if strings.EqualFold(first, Private) || IsPrivateAlias(f.root, first) {
 		return "", fault.Invalid(field, "la carpeta %s es de uso interno", Private)
 	}
+	if err := f.checkNoLinks(field, name, false); err != nil {
+		return "", err
+	}
 	return name, nil
+}
+
+func isLink(info fs.FileInfo) bool {
+	return info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
+}
+
+// checkNoLinks rechaza enlaces simbólicos (o uniones de Windows) en los segmentos intermedios
+// de name y, si includeLeaf es true, también en el último segmento. Así un enlace interno a
+// .colmena no permite leer ni sobrescribir la papelera ni los temporales.
+func (f *Folder) checkNoLinks(field, name string, includeLeaf bool) error {
+	if name == "." {
+		return nil
+	}
+	parts := strings.Split(name, "/")
+	limit := len(parts) - 1
+	if includeLeaf {
+		limit = len(parts)
+	}
+	cur := ""
+	for i := range limit {
+		if cur == "" {
+			cur = parts[i]
+		} else {
+			cur += "/" + parts[i]
+		}
+		info, err := f.root.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return Explain(err)
+		}
+		if isLink(info) {
+			return fault.Invalid(field, "la ruta pasa por un enlace simbólico")
+		}
+	}
+	return nil
 }
 
 // IsPrivateAlias detecta el nombre corto que Windows inventa para la carpeta interna (COLMEN~1).
@@ -223,7 +263,7 @@ func entry(name string, info fs.FileInfo) Entry {
 		e.Type = TypeDir
 	case mode.IsRegular():
 		e.Type, e.Size = TypeFile, info.Size()
-	case mode&fs.ModeSymlink != 0 || mode&fs.ModeIrregular != 0: // irregular: uniones de Windows
+	case isLink(info): // irregular: uniones de Windows
 		e.Type = TypeLink
 	}
 	return e
@@ -242,9 +282,14 @@ func (f *Folder) List(p string) (Listing, error) {
 	if err != nil {
 		return Listing{}, err
 	}
-	if info, err := f.root.Stat(name); err != nil {
+	info, err := f.root.Lstat(name)
+	if err != nil {
 		return Listing{}, Explain(err)
-	} else if !info.IsDir() {
+	}
+	if isLink(info) {
+		return Listing{}, fault.Invalid("path", "los enlaces simbólicos no se pueden abrir")
+	}
+	if !info.IsDir() {
 		return Listing{}, fault.Invalid("path", "eso es un archivo, no una carpeta")
 	}
 	items, err := archive.ReadDir(f.root, name)

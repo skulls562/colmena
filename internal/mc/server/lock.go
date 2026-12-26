@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -147,6 +148,19 @@ func writeSections(root *os.Root, all map[string]json.RawMessage, changes map[st
 
 var errLock = fmt.Errorf("%s está dañado; vuelve a instalar el servidor", LockFile)
 
+func expectedArgsDir(software, mc, build string) string {
+	if build == "" || strings.Contains(build, "..") || strings.ContainsAny(build, `/\`) {
+		return ""
+	}
+	switch software {
+	case versions.NeoForge:
+		return "libraries/net/neoforged/neoforge/" + build
+	case versions.Forge:
+		return "libraries/net/minecraftforge/forge/" + mc + "-" + build
+	}
+	return ""
+}
+
 func (i Installed) check() error {
 	if _, ok := versions.Find(i.Software); !ok || !versions.IsRelease(i.MCVersion) || i.JavaMajor < 8 {
 		return errLock
@@ -161,6 +175,18 @@ func (i Installed) check() error {
 		if clean, err := safepath.Clean(p); err != nil || clean != p || p == "." {
 			return errLock
 		}
+	}
+	if i.Launch.ArgsDir != "" {
+		want := expectedArgsDir(i.Software, i.MCVersion, i.Build)
+		if want == "" || i.Launch.ArgsDir != want {
+			return errLock
+		}
+	}
+	if i.Launch.LogConfig != "" && i.Launch.LogConfig != logConfig {
+		return errLock
+	}
+	if i.Launch.Jar != "" && (strings.HasPrefix(i.Launch.Jar, "-") || strings.HasPrefix(i.Launch.Jar, "@")) {
+		return errLock
 	}
 	return nil
 }

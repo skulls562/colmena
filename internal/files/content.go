@@ -39,9 +39,12 @@ func (f *Folder) OpenFile(p string) (*os.File, fs.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	info, err := f.root.Stat(name)
+	info, err := f.root.Lstat(name)
 	if err != nil {
 		return nil, nil, Explain(err)
+	}
+	if isLink(info) {
+		return nil, nil, fault.Invalid("path", "no se pueden abrir enlaces simbólicos")
 	}
 	if info.IsDir() {
 		return nil, info, nil
@@ -204,12 +207,17 @@ func (t *tracked) Read(b []byte) (int, error) {
 
 // target comprueba que se pueda escribir un archivo en name.
 func (f *Folder) target(name string, overwrite bool) error {
+	if err := f.checkNoLinks("path", name, false); err != nil {
+		return err
+	}
 	info, err := f.root.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
 		return Explain(err)
+	case isLink(info):
+		return fault.Invalid("path", "no se puede escribir sobre un enlace simbólico")
 	case info.IsDir():
 		return fault.Conflict("ya hay una carpeta con ese nombre")
 	case !overwrite:
@@ -223,7 +231,7 @@ func (f *Folder) place(tmp, name string, overwrite bool) error {
 	if err := f.target(name, overwrite); err != nil {
 		return err
 	}
-	if info, err := f.root.Stat(name); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+	if info, err := f.root.Lstat(name); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
 		if err := f.root.Chmod(tmp, execPerm); err != nil {
 			return Explain(err)
 		}

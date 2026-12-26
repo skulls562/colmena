@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -278,9 +279,20 @@ var downloads = []string{
 
 var sumLength = map[string]int{MD5: 32, SHA1: 40, SHA256: 64}
 
+func trustedURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	return !strings.Contains(raw, "..") &&
+		slices.ContainsFunc(downloads, func(prefix string) bool { return strings.HasPrefix(raw, prefix) })
+}
+
 func trusted(f File) bool {
-	return isHex(f.Sum, sumLength[f.Algorithm]) && !strings.Contains(f.URL, "..") &&
-		slices.ContainsFunc(downloads, func(prefix string) bool { return strings.HasPrefix(f.URL, prefix) })
+	return isHex(f.Sum, sumLength[f.Algorithm]) && trustedURL(f.URL)
 }
 
 func isHex(s string, length int) bool {
@@ -288,7 +300,10 @@ func isHex(s string, length int) bool {
 }
 
 // errUnstable es una versión que existe pero solo con compilaciones de prueba.
-var errUnstable = errors.New("sin compilación estable")
+var (
+	errUnstable  = errors.New("sin compilación estable")
+	errUntrusted = errors.New("descarga no reconocida")
+)
 
 func explain(err error, sw Software, mc string) error {
 	what := strings.TrimSpace(sw.Name + " " + mc)
@@ -297,6 +312,8 @@ func explain(err error, sw Software, mc string) error {
 		return fault.Invalid("mc_version", "no hay %s; elige otra versión de la lista", what)
 	case errors.Is(err, errUnstable):
 		return fault.Invalid("mc_version", "%s todavía no tiene una compilación estable; elige una versión anterior", what)
+	case errors.Is(err, errUntrusted):
+		return fault.Unavailable("la respuesta de %s apunta a una descarga que Colmena no reconoce", sw.Name)
 	}
 	return err
 }

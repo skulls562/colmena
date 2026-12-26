@@ -84,7 +84,7 @@ Name: "{autodesktop}\Colmena"; Filename: "{app}\colmena-app.exe"; Parameters: "{
 [Run]
 ; La tarea se crea como el usuario que ejecutó el instalador (no como el administrador elevado).
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion CrearTarea -Exe ""{app}\colmena.exe"" -Argumentos ""{code:ServeArgs}"""; StatusMsg: "Creando la tarea de inicio..."; Flags: runhidden runasoriginaluser waituntilterminated; Tasks: inicio
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion CrearRegla -Exe ""{app}\colmena.exe"" -Puerto {#PuertoPanel}"; StatusMsg: "Creando la regla del Firewall..."; Flags: runhidden waituntilterminated; Tasks: redlocal
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:CrearReglaParams}"; StatusMsg: "Creando la regla del Firewall..."; Flags: runhidden waituntilterminated; Tasks: redlocal
 Filename: "{app}\colmena-app.exe"; Parameters: "{code:EscuchaParam}"; Description: "Abrir Colmena ahora"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallDelete]
@@ -94,8 +94,7 @@ Type: files; Name: "{app}\colmena-anterior.exe"
 [UninstallRun]
 ; Cierra la ventana y apaga Colmena guardando los mundos; si no, colmena.exe no se podría borrar.
 Filename: "{app}\colmena-app.exe"; Parameters: "--quit --stop --port {#PuertoPanel}"; RunOnceId: "CerrarColmena"; Flags: waituntilterminated skipifdoesntexist
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarTarea"; RunOnceId: "QuitarTareaColmena"; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\integracion.ps1"" -Accion QuitarRegla"; RunOnceId: "QuitarReglaColmena"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "{code:QuitarTareaParams}"; RunOnceId: "QuitarTareaColmena"; Flags: runhidden waituntilterminated
 
 [Code]
 const
@@ -104,6 +103,117 @@ const
 var
   PaginaDonde: TInputOptionWizardPage;
   PaginaCarpeta: TInputDirWizardPage;
+
+// Literal seguro de PowerShell: también escapa las comillas tipográficas (\u2018-\u201b).
+function PsQuote(const S: String): String;
+var
+  I, C: Integer;
+  Ch: String;
+begin
+  Result := '''';
+  for I := 1 to Length(S) do
+  begin
+    C := Ord(S[I]);
+    Ch := Copy(S, I, 1);
+    if (C = 39) or ((C >= $2018) and (C <= $201B)) then
+      Result := Result + Ch + Ch
+    else
+      Result := Result + Ch;
+  end;
+  Result := Result + '''';
+end;
+
+function PsByteAt(const S: String; Idx: Integer): Integer;
+var
+  U: Integer;
+begin
+  U := Ord(S[(Idx div 2) + 1]);
+  if (Idx mod 2) = 0 then
+    Result := U and $FF
+  else
+    Result := (U shr 8) and $FF;
+end;
+
+// Codifica un script en Base64 UTF-16LE para «powershell -EncodedCommand», sin archivos temporales
+// ni scripts escribibles en {app} que pudieran alterarse antes de elevar.
+function PsEncode(const Script: String): String;
+const
+  B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+var
+  Total, I, B0, B1, B2: Integer;
+  Has1, Has2: Boolean;
+begin
+  Total := Length(Script) * 2;
+  Result := '';
+  I := 0;
+  while I < Total do
+  begin
+    B0 := PsByteAt(Script, I);
+    Has1 := (I + 1) < Total;
+    Has2 := (I + 2) < Total;
+    if Has1 then B1 := PsByteAt(Script, I + 1) else B1 := 0;
+    if Has2 then B2 := PsByteAt(Script, I + 2) else B2 := 0;
+    Result := Result + Copy(B64, (B0 shr 2) + 1, 1);
+    Result := Result + Copy(B64, (((B0 and 3) shl 4) or (B1 shr 4)) + 1, 1);
+    if Has1 then
+      Result := Result + Copy(B64, (((B1 and $F) shl 2) or (B2 shr 6)) + 1, 1)
+    else
+      Result := Result + '=';
+    if Has2 then
+      Result := Result + Copy(B64, (B2 and $3F) + 1, 1)
+    else
+      Result := Result + '=';
+    I := I + 3;
+  end;
+end;
+
+function PsParams(const Script: String): String;
+begin
+  Result := '-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + PsEncode(Script);
+end;
+
+function CrearReglaParams(Param: String): String;
+var
+  Script: String;
+begin
+  Script :=
+    '$ErrorActionPreference = ''Stop''; ' +
+    '$n = ''Colmena (red local)''; ' +
+    '$p = ' + PsQuote(ExpandConstant('{app}\colmena.exe')) + '; ' +
+    'Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ' +
+    'New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Allow -Program $p -Protocol TCP -LocalPort {#PuertoPanel} -Profile Private -RemoteAddress LocalSubnet -Description ''Permite abrir el panel de Colmena desde otros equipos de la red local.'' | Out-Null';
+  Result := PsParams(Script);
+end;
+
+function QuitarTareaParams(Param: String): String;
+var
+  Script: String;
+begin
+  Script :=
+    'if (Get-ScheduledTask -TaskName ''Colmena'' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName ''Colmena'' -Confirm:$false }; ' +
+    '$a = Join-Path ([Environment]::GetFolderPath(''Startup'')) ''Colmena.lnk''; ' +
+    'if (Test-Path -LiteralPath $a) { Remove-Item -LiteralPath $a -Force }';
+  Result := PsParams(Script);
+end;
+
+// Quita las reglas del Firewall en línea (sin ejecutar ningún archivo de {app} con elevación).
+procedure QuitarReglas();
+var
+  Ps, CheckParams, RemoveParams: String;
+  Codigo: Integer;
+begin
+  Ps := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  CheckParams := PsParams(
+    'if (Get-NetFirewallRule -DisplayName ''Colmena (red local)'', ''Colmena (juegos en la red local)'' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }');
+  if not Exec(Ps, CheckParams, '', SW_HIDE, ewWaitUntilTerminated, Codigo) or (Codigo <> 0) then
+    Exit;
+  RemoveParams := PsParams(
+    'Get-NetFirewallRule -DisplayName ''Colmena (red local)'', ''Colmena (juegos en la red local)'' -ErrorAction SilentlyContinue | Remove-NetFirewallRule');
+  if IsAdmin() then
+    Exec(Ps, RemoveParams, '', SW_HIDE, ewWaitUntilTerminated, Codigo)
+  else if not UninstallSilent then
+    ShellExec('runas', Ps, RemoveParams, '', SW_HIDE, ewWaitUntilTerminated, Codigo);
+end;
 
 // La carpeta de los servidores solo se pregunta la primera vez; después se cambia en Administración.
 procedure InitializeWizard();
@@ -140,18 +250,37 @@ begin
 end;
 
 // La comprueba y la guarda el propio Colmena, con las mismas reglas que el panel y como la persona que instala.
-// Regla del Firewall para los puertos de juego. «runas» pide permiso solo si hace falta; si se rechaza, la aplicación
-// vuelve a ofrecerlo al encender el primer servidor.
+// Regla del Firewall para los puertos de juego. Se pasa en línea (-EncodedCommand) para no elevar
+// ningún archivo escribible en {app}. «runas» pide permiso solo si hace falta; si se rechaza, la
+// aplicación vuelve a ofrecerlo al encender el primer servidor.
 procedure PermitirJugadores();
 var
   Codigo: Integer;
+  Ps, Params, Script: String;
 begin
   if not WizardIsTaskSelected('redjuego') or (WizardSilent() and not IsAdmin()) then
     Exit;
-  if not ShellExec('runas', ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    ExpandConstant('-NoProfile -ExecutionPolicy Bypass -File "{app}\integracion.ps1" -Accion CrearReglaJuego -Programas "{app}\colmena.exe"'),
-    '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
-    Log('No se creó la regla del Firewall para los jugadores');
+  Script :=
+    '$ErrorActionPreference = ''Stop''; ' +
+    '$n = ''Colmena (juegos en la red local)''; ' +
+    '$p = ' + PsQuote(ExpandConstant('{app}\colmena.exe')) + '; ' +
+    'Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule; ' +
+    'foreach ($f in @(Get-NetFirewallApplicationFilter -Program $p -ErrorAction SilentlyContinue)) { ' +
+    'Get-NetFirewallRule -AssociatedNetFirewallApplicationFilter $f -ErrorAction SilentlyContinue | ' +
+    'Where-Object { "$($_.Direction)" -eq ''Inbound'' -and "$($_.Action)" -eq ''Block'' } | Remove-NetFirewallRule }; ' +
+    'New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Allow -Program $p -Protocol TCP -LocalPort ''25565-25600'' -Profile Private, Public -RemoteAddress LocalSubnet -Description ''Permite que entren a tus servidores desde la red local.'' | Out-Null';
+  Ps := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Params := PsParams(Script);
+  if IsAdmin() then
+  begin
+    if not Exec(Ps, Params, '', SW_HIDE, ewWaitUntilTerminated, Codigo) or (Codigo <> 0) then
+      Log('No se creó la regla del Firewall para los jugadores');
+  end
+  else
+  begin
+    if not ShellExec('runas', Ps, Params, '', SW_HIDE, ewWaitUntilTerminated, Codigo) then
+      Log('No se creó la regla del Firewall para los jugadores');
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -211,6 +340,11 @@ var
   Carpeta: String;
   Borrar: Boolean;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    QuitarReglas();
+    Exit;
+  end;
   if CurUninstallStep <> usPostUninstall then
     Exit;
   Carpeta := ExpandConstant('{localappdata}\') + DatosSubcarpeta;
