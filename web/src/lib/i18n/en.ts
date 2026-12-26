@@ -5,6 +5,7 @@ import mcC from './en.mcC';
 import mcD from './en.mcD';
 import mcE from './en.mcE';
 import misc from './en.misc';
+import power from './en.power';
 import pwa from './en.pwa';
 import seal from './en.seal';
 import packs from './en.packs';
@@ -22,6 +23,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...seal,
 	...packs,
 	...guard,
-	...misc
+	...misc,
+	...power
 };
 export default en;

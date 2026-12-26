@@ -22,7 +22,7 @@
 		</div>
 		<div class="quick"><QuickAction {instance} /></div>
 		<div class="meta">
-			<StateLabel state={instance.state} install={instance.install.status} />
+			<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />
 			<div>
 				<span class="sr-only">{t('field.players')}</span>
 				<span class="mono">{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if} <span class="dim">{t('unit.players')}</span></span>

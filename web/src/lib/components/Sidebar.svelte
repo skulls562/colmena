@@ -32,7 +32,7 @@
 				<span class="thumb"><Cover instance={i} /></span>
 				<span class="txt">
 					<strong>{i.name}</strong>
-					<span><span class="dot" aria-hidden="true"></span>{t(`state.${i.state}`)}</span>
+					<span><span class="dot" aria-hidden="true"></span>{t(i.asleep && i.state === 'stopped' ? 'state.asleep' : `state.${i.state}`)}</span>
 				</span>
 			</a>
 		{/each}

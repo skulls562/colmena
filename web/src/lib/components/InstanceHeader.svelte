@@ -15,8 +15,7 @@
 		act,
 		ask,
 		restoringNow,
-		meta,
-		actions
+		meta
 	}: {
 		inst: Instance;
 		a: { start: boolean; stop: boolean } | null;
@@ -25,7 +24,6 @@
 		ask: (a: InstanceAction) => void;
 		restoringNow: boolean;
 		meta: Snippet;
-		actions: Snippet;
 	} = $props();
 
 	const disabled = $derived(busy !== null || !can.operate || (a?.stop ? false : !a?.start || restoringNow));
@@ -37,10 +35,9 @@
 	<h1>{inst.name}</h1>
 </header>
 
-<Playbar instance={inst} stop={!!a?.stop} {disabled} ontoggle={() => (a?.stop ? ask('stop') : act('start'))}>
+<Playbar instance={inst} stop={!!a?.stop} {disabled} ontoggle={() => (a?.stop ? ask('stop') : act('start'))} onaction={(x) => (x === 'start' ? act(x) : ask(x))} busy={busy !== null} restoring={restoringNow}>
 	<div class="info">
 		<p class="meta">{@render meta()}</p>
-		<div class="acts" role="group" aria-label={t('detail.actions')}>{@render actions()}</div>
 	</div>
 </Playbar>
 
@@ -73,10 +70,5 @@
 		align-items: center;
 		gap: 2px 12px;
 		font-size: 13px;
-	}
-	.acts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
 	}
 </style>

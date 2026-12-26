@@ -148,6 +148,7 @@
 	/** Las tres respuestas sencillas a «¿quién va a entrar?», en términos de red y acceso. */
 	const WHO = [
 		{ id: 'house', network: 'lan', access: 'open' },
+		{ id: 'anyone', network: 'home', access: 'open' },
 		{ id: 'friends', network: 'home', access: 'whitelist' },
 		{ id: 'approve', network: 'home', access: 'gate' }
 	] as const;

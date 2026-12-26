@@ -15,6 +15,7 @@
 	import { onMount } from 'svelte';
 	import { api, MOCK, setTotpSetupHandler, setUnauthorizedHandler } from '#lib/api.ts';
 	import BottomNav from '#lib/components/BottomNav.svelte';
+	import FirewallNotice from '#lib/components/FirewallNotice.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Sidebar from '#lib/components/Sidebar.svelte';
@@ -134,6 +135,7 @@
 {/if}
 
 <main id="main" tabindex="-1" class:withTabs={session.status === 'authed' && !authPage} class:withSide={session.status === 'authed' && !authPage}>
+	{#if session.status === 'authed' && !authPage && can.admin}<FirewallNotice />{/if}
 	{#if session.status === 'loading'}
 		<div class="boot" role="status" aria-label={t('common.loading')}>
 			<Logo size={56} />

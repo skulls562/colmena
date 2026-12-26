@@ -77,6 +77,8 @@ export function fromApiInstance(r: Raw): Instance {
 		cover: str(r.cover),
 		art: `${str(r.cover)}:${str(r.id)}`,
 		state: r.state,
+		asleep: !!r.asleep,
+		can_sleep: !!r.can_sleep,
 		port: ports[0]?.port ?? 0,
 		ports,
 		tags: arr<string>(r.tags),

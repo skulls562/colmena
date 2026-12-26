@@ -1,23 +1,43 @@
 <script lang="ts">
-	// Franja de lanzador: qué servidor (a la izquierda), el botón grande Encender/Apagar y, a la derecha, estado y
-	// dirección para copiar. La usan Inicio y el detalle de cada servidor.
+	// Franja de lanzador: qué servidor (a la izquierda), el botón grande Encender/Apagar con Dormir o Despertar,
+	// Reiniciar y «más» debajo, y, a la derecha, estado y dirección para copiar. La usan Inicio y el detalle de cada servidor.
 	import type { Snippet } from 'svelte';
+	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
 	import Copy from 'phosphor-svelte/lib/Copy';
+	import Moon from 'phosphor-svelte/lib/Moon';
+	import Sun from 'phosphor-svelte/lib/Sun';
 	import { api } from '#lib/api.ts';
+	import Menu from '#lib/components/Menu.svelte';
 	import StateLabel from '#lib/components/StateLabel.svelte';
+	import { actionsFor } from '#lib/filters.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { shareAddresses } from '#lib/minecraft/access.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
-	import { toast } from '#lib/stores.svelte.ts';
-	import type { Instance } from '#lib/types.ts';
+	import { can, toast } from '#lib/stores.svelte.ts';
+	import type { Instance, InstanceAction } from '#lib/types.ts';
 
 	let {
 		instance,
 		stop,
 		disabled,
 		ontoggle,
+		onaction,
+		busy = false,
+		restoring = false,
 		children
-	}: { instance: Instance; stop: boolean; disabled: boolean; ontoggle: () => void; children: Snippet } = $props();
+	}: {
+		instance: Instance;
+		stop: boolean;
+		disabled: boolean;
+		ontoggle: () => void;
+		onaction: (a: InstanceAction) => void;
+		busy?: boolean;
+		restoring?: boolean;
+		children: Snippet;
+	} = $props();
+
+	const a = $derived(actionsFor(instance));
+	const off = $derived(busy || !can.operate);
 
 	const id = $derived(instance.id);
 	const isMc = $derived(instance.template === MC_TEMPLATE);
@@ -53,17 +73,29 @@
 
 <div class="playbar">
 	<div class="left">{@render children()}</div>
-	<button type="button" class="btn play" class:primary={!stop} {disabled} onclick={ontoggle}>
+	<div class="mid">
+		<button type="button" class="btn play" class:primary={!stop} {disabled} onclick={ontoggle}>
 		{stop ? t('lib.powerOff') : t('lib.powerOn')}
 	</button>
+		<div class="power" role="group" aria-label={t('detail.actions')}>
+			{#if instance.asleep}
+				<button type="button" class="btn sm" disabled={off || restoring || !a.start} onclick={() => onaction('start')}><Sun size={16} />{t('action.wake')}</button>
+			{:else if instance.can_sleep && a.sleep}
+				<button type="button" class="btn sm" disabled={off} onclick={() => onaction('sleep')}><Moon size={16} />{t('action.sleep')}</button>
+			{/if}
+			<button type="button" class="btn sm" disabled={off || restoring || !a.restart} onclick={() => onaction('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
+			<Menu items={[{ key: 'kill', label: t('action.kill'), disabled: !a.kill || off, danger: true }]} label={t('mc.moreActions')} onpick={() => onaction('kill')} />
+		</div>
+	</div>
 	<div class="now">
-		<StateLabel state={instance.state} install={instance.install.status} />
+		<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />
 		{#if address}
 			{#if main}<span class="where">{t(`mc.ov.addr.${main.k}` as MessageKey)}</span>{/if}
 			<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
 			{#if local}<span class="where">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}
-			{#if main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="where">{t('mc.ov.addr.off')}</span>{/if}
+			{#if !instance.asleep && main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="where">{t('mc.ov.addr.off')}</span>{/if}
 		{/if}
+		{#if instance.asleep}<span class="where">{t('sleep.hint')}</span>{/if}
 	</div>
 </div>
 
@@ -83,12 +115,24 @@
 		min-width: 0;
 	}
 	/* El botón monta sobre el paisaje, como el de un lanzador. */
+	.mid {
+		display: grid;
+		gap: 8px;
+		justify-items: center;
+		margin-top: -34px;
+	}
+	.power {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		gap: 8px;
+	}
 	.play {
 		position: relative;
 		z-index: 1;
 		min-width: 280px;
 		min-height: 70px;
-		margin-top: -34px;
 		font-size: 40px;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
@@ -124,8 +168,10 @@
 			gap: 10px;
 			padding: 0 12px 12px;
 		}
-		.play {
+		.mid {
 			grid-row: 1;
+		}
+		.play {
 			width: 100%;
 			min-width: 0;
 		}

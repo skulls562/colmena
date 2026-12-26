@@ -214,7 +214,7 @@
 								<div class="who">
 									<a class="nm" href="/i/{i.id}" aria-label={t('hoy.open', { name: i.name })}>{i.name}</a>
 									<div class="meta">
-										<StateLabel state={i.state} install={i.install.status} />
+										<StateLabel state={i.state} install={i.install.status} asleep={i.asleep} />
 										{#if i.state === 'running'}
 											<span class="dim">{i.players > 0 ? t('hoy.players', { n: i.players }) : t('hoy.nobody')}</span>
 										{/if}

@@ -19,7 +19,6 @@
 	import InstanceHeader from '../InstanceHeader.svelte';
 	import InstanceNotices from '../InstanceNotices.svelte';
 	import { dismissRestartOp, isRestartProblem, restartState } from '#lib/minecraft/restartState.svelte.ts';
-	import Menu from '../Menu.svelte';
 	import SchedulerTab from '../SchedulerTab.svelte';
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { badgeText } from '#lib/minecraft/access.ts';
@@ -97,15 +96,10 @@
 	const restartOp = $derived(restartState.byId[inst.id] ?? null);
 	const restartProblem = $derived(isRestartProblem(restartOp) ? restartOp : null);
 
-	const menuItems = $derived([
-		{ key: 'restart', label: t('action.restart'), disabled: !a?.restart || !can.operate || restoringNow },
-		{ key: 'kill', label: t('action.kill'), disabled: !a?.kill || !can.operate, danger: true }
-	]);
 </script>
 
 <InstanceHeader {inst} {a} {busy} {act} {ask} {restoringNow}>
 	{#snippet meta()}<span class="mono dim">{software} {version}</span>{/snippet}
-	{#snippet actions()}<Menu items={menuItems} label={t('mc.moreActions')} onpick={(k) => ask(k as InstanceAction)} />{/snippet}
 </InstanceHeader>
 
 <div class="page mc">

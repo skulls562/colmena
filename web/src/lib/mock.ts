@@ -129,7 +129,7 @@ function series(range: string) {
 const json = (status: number, body?: unknown) =>
 	new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status: number, code: string, message: string, field?: string) => json(status, { error: { code, message, ...(field ? { field } : {}) } });
-const visible = (i: any) => ({ ...i, dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
+const visible = (i: any) => ({ ...i, can_sleep: i.template?.id === 'minecraft-java' && i.install?.status === 'ready', dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
 
 function installFlow(id: string) {
 	const i = find(id);
@@ -272,6 +272,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		installFlow(id);
 		return { inst };
 	};
+	if (path === '/api/host/firewall') return method === 'GET' ? json(200, { supported: false, allowed: false, asked: false, local: true }) : json(202);
 	if (path === '/api/host' || /^\/api\/instances\/[a-z0-9]+\/host$/.test(path))
 		return json(200, { cpu: 37, ram_used_mb: 9800, ram_total_mb: 16384, disk_used: 420e9, disk_total: 500e9 });
 	const link = /^\/api\/instances\/([a-z0-9]+)\/playit$/.exec(path);
@@ -351,6 +352,10 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 			installFlow(inst.id);
 			return json(202, visible(inst));
 		}
+		if (sub === 'sleep' && method === 'POST') {
+			setInst(inst.id, { state: 'stopped', asleep: true, metrics: null, players: [] });
+			return json(202, visible(inst));
+		}
 		if (['start', 'stop', 'restart', 'kill'].includes(sub ?? '') && method === 'POST') {
 			const gone = { metrics: null, players: [] as string[] };
 			const up = { metrics: { cpu: 30, ram_mb: 1500, ram_max_mb: inst.limits.ram_mb || 4096, players: 0, players_max: 20 } };
@@ -358,7 +363,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 				if (inst.install.status !== 'ready') return fail(409, 'conflict', 'la instalación aún no terminó');
 				if (inst.state !== 'stopped' && inst.state !== 'crashed') return fail(409, 'conflict', 'ya está en marcha');
 				later(inst.id, 2500, { state: 'running', ...up });
-				setInst(inst.id, { state: 'starting', last_error: '', exit_code: null });
+				setInst(inst.id, { state: 'starting', asleep: false, last_error: '', exit_code: null });
 			} else if (sub === 'stop') {
 				if (inst.state !== 'running' && inst.state !== 'starting') return fail(409, 'conflict', 'no está en marcha');
 				later(inst.id, 1800, { state: 'stopped', ...gone });

@@ -12,12 +12,13 @@
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { type Bloque } from '#lib/bloques.ts';
 	import Cover from '#lib/components/Cover.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Playbar from '#lib/components/Playbar.svelte';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { actionsFor, allTags, filterInstances, sortInstances, summarize } from '#lib/filters.ts';
-	import { getLocale, t } from '#lib/i18n/index.ts';
+	import { getLocale, t, type MessageKey } from '#lib/i18n/index.ts';
 	import { can, instances, refreshInstances, runAction, session } from '#lib/stores.svelte.ts';
-	import type { InstanceState } from '#lib/types.ts';
+	import type { InstanceAction, InstanceState } from '#lib/types.ts';
 
 	type View = 'tiles' | 'list' | 'map';
 	let view = $state<View>('tiles');
@@ -45,8 +46,15 @@
 	const action = $derived(main && actionsFor(main));
 	const busy = $derived(main?.state === 'starting' || main?.state === 'stopping');
 	const isMc = $derived(main?.template === MC_TEMPLATE);
+	let confirm = $state<{ id: string; action: InstanceAction; open: boolean; n: number }>({ id: '', action: 'kill', open: false, n: 0 });
+	// Forzar pide confirmación siempre; apagar, dormir y reiniciar, solo si hay gente dentro.
+	function ask(x: InstanceAction) {
+		if (!main) return;
+		if (x === 'kill' || (x !== 'start' && main.players > 0)) confirm = { id: main.id, action: x, open: true, n: main.players };
+		else runAction(main.id, x);
+	}
 	function toggle() {
-		if (main) runAction(main.id, action?.stop ? 'stop' : 'start');
+		ask(action?.stop ? 'stop' : 'start');
 	}
 	const shortcuts = $derived<{ tab: string; label: string; art: Bloque }[]>([
 		{ tab: 'jugadores', label: t('tab.players'), art: 'diamante' },
@@ -95,7 +103,7 @@
 </div>
 
 {#if main}
-	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={toggle}>
+	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={toggle} onaction={ask} {busy}>
 		<div class="which">
 			<span class="thumb"><Cover instance={main} /></span>
 			<span class="pickbox">
@@ -115,6 +123,14 @@
 		{/each}
 	</div>
 {/if}
+
+<ConfirmDialog
+	bind:open={confirm.open}
+	title={t(`confirm.${confirm.action}.title` as MessageKey)}
+	body={t(`confirm.${confirm.action}` as MessageKey, { n: confirm.n })}
+	confirmLabel={t(`action.${confirm.action}` as MessageKey)}
+	onconfirm={async () => void (await runAction(confirm.id, confirm.action))}
+/>
 
 <div class="page">
 	<div class="head">

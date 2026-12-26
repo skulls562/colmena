@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import McAskSwitch from './McAskSwitch.svelte';
 	import { api } from '#lib/api.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -92,6 +93,7 @@
 	<EmptyState tone="error" title={t('mc.pl.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else}
 	<div class="pl">
+		<McAskSwitch {inst} />
 		{#if data}
 			<p class="head" role="status">
 				<strong class="mono">{data.count.online}{data.count.max ? ` / ${data.count.max}` : ''}</strong>

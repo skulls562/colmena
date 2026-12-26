@@ -1,4 +1,4 @@
-import type { Instance, InstanceState } from './types';
+import type { Instance, InstanceAction, InstanceState } from './types';
 
 export interface InstanceFilter {
 	query: string;
@@ -56,17 +56,19 @@ export function sortInstances(list: Instance[]): Instance[] {
 /** Acciones que la interfaz habilita: además del estado, «iniciar» pide la instalación terminada. */
 export function actionsFor(i: Pick<Instance, 'state' | 'install'>) {
 	const a = allowedActions(i.state);
-	return { ...a, start: a.start && i.install.status === 'ready' };
+	const ready = i.install.status === 'ready';
+	return { ...a, start: a.start && ready, sleep: a.sleep && ready };
 }
 
 export const isActive = (s: InstanceState) => s === 'running' || s === 'starting' || s === 'stopping';
 
 /** Acciones válidas según el estado (lo que la interfaz habilita). */
-export function allowedActions(s: InstanceState): Record<'start' | 'stop' | 'restart' | 'kill', boolean> {
+export function allowedActions(s: InstanceState): Record<InstanceAction, boolean> {
 	return {
 		start: s === 'stopped' || s === 'crashed',
 		stop: s === 'running' || s === 'starting',
 		restart: s === 'running',
+		sleep: s === 'stopped' || s === 'running' || s === 'starting',
 		kill: s === 'running' || s === 'starting' || s === 'stopping'
 	};
 }

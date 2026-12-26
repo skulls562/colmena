@@ -1,5 +1,6 @@
 import mc from './es.mc';
 import misc from './es.misc';
+import power from './es.power';
 import pwa from './es.pwa';
 import seal from './es.seal';
 import packs from './es.packs';
@@ -840,7 +841,8 @@ const es = {
 	...seal,
 	...packs,
 	...guard,
-	...misc
+	...misc,
+	...power
 } as const;
 
 export default es as Record<keyof typeof es, string>;

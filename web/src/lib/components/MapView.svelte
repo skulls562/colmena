@@ -34,12 +34,12 @@
 		</g>
 		{#each layout.nodes as n, i (list[i].id)}
 			{@const inst = list[i]}
-			<a href="/i/{inst.id}" aria-label="{inst.name}, {t(`state.${inst.state}`)}">
+			<a href="/i/{inst.id}" aria-label="{inst.name}, {t(inst.asleep && inst.state === 'stopped' ? 'state.asleep' : `state.${inst.state}`)}">
 				<g class="node" data-state={inst.state}>
 					<rect x={n.x} y={n.y} width={n.w} height={n.h} rx="8" fill="var(--card)" stroke="var(--rule)" class="box" />
 					<rect x={n.x} y={n.y + 8} width="3" height={n.h - 16} rx="1.5" fill={stateColor[inst.state]} />
 					<text x={n.x + 16} y={n.y + 24} class="nm">{inst.name.length > 22 ? inst.name.slice(0, 21) + '…' : inst.name}</text>
-					<text x={n.x + 16} y={n.y + 43} class="sub">{t(`state.${inst.state}`)}  {inst.players}{inst.players_max ? `/${inst.players_max}` : ''}  {inst.port ? `:${inst.port}` : ''}</text>
+					<text x={n.x + 16} y={n.y + 43} class="sub">{t(inst.asleep && inst.state === 'stopped' ? 'state.asleep' : `state.${inst.state}`)}  {inst.players}{inst.players_max ? `/${inst.players_max}` : ''}  {inst.port ? `:${inst.port}` : ''}</text>
 					<title>{inst.template_name}</title>
 				</g>
 			</a>

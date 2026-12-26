@@ -1,7 +1,7 @@
 import type { AccessEvent, McRestartOp, MinecraftBackend } from './minecraft/types';
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
-export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill';
+export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill' | 'sleep';
 /** `chat`, `command` y `system` los añade el servidor además de los niveles clásicos. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' | 'system';
 export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
@@ -47,6 +47,9 @@ export interface Instance {
 	/** Semilla de la portada: la clave de la plantilla más el id, para que cada instancia tenga la suya. */
 	art: string;
 	state: InstanceState;
+	/** Apagada con su puerto atendido: se enciende al entrar alguien. `can_sleep`: admite ponerse así. */
+	asleep: boolean;
+	can_sleep: boolean;
 	/** Puerto principal (el primero de la plantilla), 0 si no tiene. */
 	port: number;
 	ports: PortInfo[];
@@ -463,7 +466,17 @@ export interface PlayitState {
 	local_port?: string;
 }
 
+/** La regla del Firewall de Windows que deja entrar desde la red local. `local`: se mira desde el equipo de Colmena. */
+export interface FirewallState {
+	supported: boolean;
+	allowed: boolean;
+	asked: boolean;
+	local: boolean;
+}
+
 export interface Backend extends MinecraftBackend {
+	hostFirewall(): Promise<FirewallState>;
+	allowFirewall(): Promise<void>;
 	/** Sin id, el equipo; con id, con el disco de esa instancia. */
 	hostUsage(id?: string): Promise<HostUsage>;
 	playit(id: string): Promise<PlayitState>;

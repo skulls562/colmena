@@ -83,7 +83,7 @@
 						<span class="l">{it.label}</span>
 						{#if it.sub.trim()}<span class="s mono dim">{it.sub}</span>{/if}
 					</span>
-					{#if it.inst}<StateLabel state={it.inst.state} install={it.inst.install.status} />{/if}
+					{#if it.inst}<StateLabel state={it.inst.state} install={it.inst.install.status} asleep={it.inst.asleep} />{/if}
 				</li>
 			{:else}
 				<li class="none muted">{t('palette.none')}</li>

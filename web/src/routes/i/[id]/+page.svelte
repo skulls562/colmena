@@ -1,6 +1,4 @@
 <script lang="ts">
-	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
-	import Skull from 'phosphor-svelte/lib/Skull';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
@@ -107,11 +105,11 @@
 			return;
 		}
 		// Parar y reiniciar solo piden confirmación si hay gente conectada; forzar, siempre.
-		if (action === 'kill' || ((action === 'stop' || action === 'restart') && inst.players > 0)) confirm = { action, open: true };
+		if (action === 'kill' || ((action === 'stop' || action === 'restart' || action === 'sleep') && inst.players > 0)) confirm = { action, open: true };
 		else act(action);
 	}
 	const confirmBody = $derived(
-		confirm.action === 'kill' ? t('confirm.kill') : t(confirm.action === 'stop' ? 'confirm.stop' : 'confirm.restart', { n: inst?.players ?? 0 })
+		confirm.action === 'kill' ? t('confirm.kill') : t(`confirm.${confirm.action}` as MessageKey, { n: inst?.players ?? 0 })
 	);
 </script>
 
@@ -139,10 +137,6 @@
 			{:else}
 				<span class="mono muted">{t('field.ramLimit', { size: formatLimit(inst.limits.ram_mb, t('common.noLimit')) })}</span>
 			{/if}
-		{/snippet}
-		{#snippet actions()}
-			<button class="btn sm" disabled={!a?.restart || busy !== null || !can.operate || restoringNow} onclick={() => ask('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
-			<button class="btn sm danger" disabled={!a?.kill || busy !== null || !can.operate} onclick={() => ask('kill')}><Skull size={16} />{t('action.kill')}</button>
 		{/snippet}
 	</InstanceHeader>
 

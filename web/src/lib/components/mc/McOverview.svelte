@@ -12,6 +12,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
 	import { shareAddresses } from '#lib/minecraft/access.ts';
+	import McAskSwitch from './McAskSwitch.svelte';
 	import { accessAlerts } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import { dismissRestartOp, isRestartActive, isRestartCancelable, restartState, setRestartOp } from '#lib/minecraft/restartState.svelte.ts';
 	import { formatBytes, formatMb, relativeTime } from '#lib/format.ts';
@@ -134,6 +135,8 @@
 	const headline = $derived(
 		inst.install.status !== 'ready'
 			? t('mc.ov.installing')
+			: inst.asleep
+				? t('state.asleep')
 			: inst.state === 'running'
 				? t('mc.ov.running')
 				: inst.state === 'starting'
@@ -145,7 +148,7 @@
 							: t('mc.ov.stopped')
 	);
 	const sub = $derived(
-		inst.state === 'running' ? t('mc.ov.runningSub') : inst.state === 'crashed' ? t('mc.ov.crashedSub') : inst.state === 'stopped' ? t('mc.ov.stoppedSub') : ''
+		inst.asleep ? t('sleep.hint') : inst.state === 'running' ? t('mc.ov.runningSub') : inst.state === 'crashed' ? t('mc.ov.crashedSub') : inst.state === 'stopped' ? t('mc.ov.stoppedSub') : ''
 	);
 </script>
 
@@ -166,6 +169,8 @@
 					{#if a?.restart}<button class="btn lg" disabled={busy !== null || !can.operate} onclick={() => ask('restart')}><ArrowClockwise size={18} />{t('action.restart')}</button>{/if}
 				</div>
 			</section>
+
+			<McAskSwitch {inst} />
 
 			<!-- Caído: la explicación y sus arreglos van aquí arriba, no escondidos en la columna de salud. -->
 			{#if inst.state === 'crashed'}

@@ -2,12 +2,13 @@
 	import { t } from '#lib/i18n/index.ts';
 	import type { InstallStatus, InstanceState } from '#lib/types.ts';
 
-	let { state, install = 'ready' }: { state: InstanceState; install?: InstallStatus } = $props();
+	let { state, install = 'ready', asleep = false }: { state: InstanceState; install?: InstallStatus; asleep?: boolean } = $props();
+	const dormant = $derived(asleep && state === 'stopped' && install === 'ready');
 	// Mientras instala o si falló, eso importa más que «detenida».
 	const key = $derived(
-		install === 'pending' || install === 'installing' ? 'state.installing' : install === 'failed' ? 'state.installFailed' : (`state.${state}` as const)
+		install === 'pending' || install === 'installing' ? 'state.installing' : install === 'failed' ? 'state.installFailed' : dormant ? 'state.asleep' : (`state.${state}` as const)
 	);
-	const tone = $derived(install === 'failed' ? 'crashed' : install === 'ready' ? state : 'starting');
+	const tone = $derived(install === 'failed' ? 'crashed' : install === 'ready' ? (dormant ? 'asleep' : state) : 'starting');
 	const pulse = $derived(tone === 'starting' || state === 'stopping');
 </script>
 
@@ -40,6 +41,11 @@
 	[data-state='stopped'] {
 		background: var(--control);
 		color: var(--muted);
+	}
+	/* Dormido: apagado pero atento. Ni el gris de «detenida» ni el verde de «en marcha». */
+	[data-state='asleep'] {
+		--state: #8c7ae6;
+		background: color-mix(in srgb, var(--state) 22%, transparent);
 	}
 	@keyframes breathe {
 		50% {

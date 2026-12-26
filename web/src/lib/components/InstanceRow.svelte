@@ -15,7 +15,7 @@
 		<a href="/i/{instance.id}" class="name">{instance.name}</a>
 		<span class="mono dim sub">{instance.template_name}</span>
 	</div>
-	<div class="st"><StateLabel state={instance.state} install={instance.install.status} /></div>
+	<div class="st"><StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} /></div>
 	<div class="mono num"><span class="sr-only">{t('field.players')}</span>{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if}</div>
 	<div class="mono num hide-sm"><span class="sr-only">{t('field.cpu')}</span>{live ? `${Math.round(instance.cpu)}%` : '-'}</div>
 	<div class="mono num hide-sm"><span class="sr-only">{t('field.ram')}</span>{live ? formatMb(instance.ram_mb) : '-'}</div>

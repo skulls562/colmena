@@ -208,6 +208,8 @@ export function createHttpBackend(
 		instanceAction: async (id, a: InstanceAction | 'install') => fromApiInstance(await request('POST', `/api/instances/${enc(id)}/${a}`)),
 		listTemplates: async () => (await request<unknown[]>('GET', '/api/templates')).map((r) => fromApiTemplate(r as never)),
 		metrics: async (id, range: MetricsRange) => fromApiMetrics(await request('GET', `/api/instances/${enc(id)}/metrics?range=${range}`), range),
+		hostFirewall: () => request('GET', '/api/host/firewall'),
+		allowFirewall: () => request<void>('POST', '/api/host/firewall'),
 		hostUsage: (id?: string) => request('GET', id ? `${inst(id)}/host` : '/api/host'),
 		playit: (id: string) => request('GET', `${inst(id)}/playit`),
 		playitConnect: (id: string) => request('POST', `${inst(id)}/playit`),

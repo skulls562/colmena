@@ -102,6 +102,7 @@ export async function runAction(id: string, action: InstanceAction): Promise<boo
 	if (current && !actionsFor(current)[action]) return false;
 	try {
 		upsertInstance(await api.instanceAction(id, action));
+		if (action === 'sleep') toast(t('sleep.asked'));
 		return true;
 	} catch (e) {
 		toast(errorMessage(e), 'error');

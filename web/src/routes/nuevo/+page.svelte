@@ -107,7 +107,7 @@
 		template_name: tpl?.name ?? t('wizard.noTemplate'),
 		cover: tpl?.cover ?? '',
 		art: `${tpl?.cover ?? 'colmena'}:vista-previa`,
-		state: 'stopped',
+		state: 'stopped', asleep: false, can_sleep: false,
 		port: Object.values(ports)[0] ?? 0,
 		ports: [],
 		tags,
