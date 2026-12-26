@@ -1,6 +1,7 @@
 package java
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -87,6 +88,9 @@ var (
 	// blocked son opciones con esa forma que ejecutan programas, leen otros archivos de
 	// opciones, abren puertos de control o pisan la memoria que ya fija el ajuste de RAM.
 	blocked = regexp.MustCompile(`(?i)^-(XX:(OnError|OnOutOfMemoryError|Flags|VMOptionsFile|.*Heap(Size|Dump).*|.*RAMPercentage|.*RAMFraction|MaxRAM|[+-]?EnableDynamicAgentLoading|[+-]?ShowMessageBoxOnError|.*File|.*Path)\b|Dcom\.sun\.management|Djava\.(rmi|security|class|library|home|system)|Djdk\.|Dlog4j\.|Dfile\.encoding|Dstd(in|out|err)\.)`)
+	// argFileBlocked cubre opciones peligrosas que no necesita un @argfile de Forge/NeoForge
+	// (agentes, depuración, memoria, registro a archivo o @argfile anidados).
+	argFileBlocked = regexp.MustCompile(`(?i)^(@|-(Xm[sx]|javaagent|agentlib|agentpath|Xdebug|Xrunjdwp|Xbootclasspath|Xlog(gc)?(:|$)|XX:(StartFlightRecording|FlightRecorderOptions)\b))`)
 )
 
 // ParseExtra separa y comprueba las opciones escritas a mano. No pasan por un shell.
@@ -101,6 +105,88 @@ func ParseExtra(text string) ([]string, error) {
 		}
 	}
 	return flags, nil
+}
+
+// CheckArgFile revisa un archivo @argfile (win_args.txt o unix_args.txt) antes de pasarlo a
+// Java y rechaza banderas bloqueadas o archivos @ anidados.
+func CheckArgFile(data []byte) error {
+	if bytes.IndexByte(data, 0) >= 0 {
+		return errors.New("el archivo de opciones de Java contiene caracteres nulos")
+	}
+	isSpace := func(b byte) bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' }
+	for i := 0; i < len(data); {
+		for i < len(data) && isSpace(data[i]) {
+			i++
+		}
+		if i >= len(data) {
+			break
+		}
+		if data[i] == '#' {
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		var tok strings.Builder
+		for i < len(data) && !isSpace(data[i]) && data[i] != '#' {
+			if c := data[i]; c == '"' || c == '\'' {
+				i++
+				closed := false
+				for i < len(data) {
+					if data[i] == '\\' {
+						i++
+						if i >= len(data) {
+							break
+						}
+						switch data[i] {
+						case 'n':
+							tok.WriteByte('\n')
+							i++
+						case 'r':
+							tok.WriteByte('\r')
+							i++
+						case 't':
+							tok.WriteByte('\t')
+							i++
+						case 'f':
+							tok.WriteByte('\f')
+							i++
+						case '\r', '\n':
+							if data[i] == '\r' && i+1 < len(data) && data[i+1] == '\n' {
+								i += 2
+							} else {
+								i++
+							}
+							for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
+								i++
+							}
+						default:
+							tok.WriteByte(data[i])
+							i++
+						}
+						continue
+					}
+					if data[i] == c {
+						i++
+						closed = true
+						break
+					}
+					tok.WriteByte(data[i])
+					i++
+				}
+				if !closed {
+					return errors.New("el archivo de opciones de Java tiene una comilla sin cerrar")
+				}
+				continue
+			}
+			tok.WriteByte(data[i])
+			i++
+		}
+		if t := tok.String(); argFileBlocked.MatchString(t) || blocked.MatchString(t) {
+			return fmt.Errorf("el archivo de opciones de Java contiene una opción no permitida: %q", t)
+		}
+	}
+	return nil
 }
 
 // Footprint calcula la memoria total que ocupará el proceso: Java usa bastante más que la que se

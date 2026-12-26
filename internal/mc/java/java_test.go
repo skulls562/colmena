@@ -314,6 +314,55 @@ func TestExtraIsClosed(t *testing.T) {
 	}
 }
 
+func TestCheckArgFile(t *testing.T) {
+	good := `
+# opciones de Forge / NeoForge
+-Djava.net.preferIPv6Addresses=system
+-DignoreList=bootstraplauncher,securejarhandler,forge-1.20.1-47.4.32.jar
+-DlibraryDirectory=libraries
+-p
+libraries/cpw/mods/bootstraplauncher/1.1.2/bootstraplauncher-1.1.2.jar:libraries/other.jar
+--add-modules
+ALL-MODULE-PATH
+--add-opens
+java.base/java.util.jar=cpw.mods.securejarhandler
+--add-exports
+jdk.naming.dns/com.sun.jndi.dns=java.naming
+cpw.mods.bootstraplauncher.BootstrapLauncher
+--launchTarget
+forgeserver
+`
+	if err := CheckArgFile([]byte(good)); err != nil {
+		t.Fatalf("argfile legítimo rechazado: %v", err)
+	}
+	for _, bad := range []string{
+		"-XX:OnError=calc",
+		`"-XX:OnOutOfMemoryError=calc"`,
+		`'-javaagent:evil.jar'`,
+		"-XX:\"Flags\"=x",
+		"\"-XX:On\\\n  Error=calc\"",
+		"-Xmx16G",
+		"-Xms4G",
+		"@otro.txt",
+		`"@otro.txt"`,
+		"-agentlib:jdwp=server=y",
+		"-agentpath:/tmp/a.so",
+		"-Xdebug",
+		"-Xrunjdwp:transport=dt_socket",
+		"-Xbootclasspath/a:evil.jar",
+		"-Xlog:all:file=pwn.txt",
+		"-Dcom.sun.management.jmxremote.port=9999",
+		"-Djava.security.manager",
+		"-Dlog4j.configurationFile=evil.xml",
+		`"sin cerrar`,
+		"a\x00b",
+	} {
+		if err := CheckArgFile([]byte(good + "\n" + bad + "\n")); err == nil {
+			t.Errorf("%q debía rechazarse", bad)
+		}
+	}
+}
+
 func TestMemory(t *testing.T) {
 	for _, heap := range []int{1024, 2048, 4096, 16384} {
 		if got := HeapFor(Footprint(heap)); got != heap {

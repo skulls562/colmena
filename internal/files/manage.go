@@ -65,7 +65,7 @@ func (f *Folder) pair(from, to string) (src, dst string, info fs.FileInfo, err e
 	if strings.HasPrefix(dst+"/", src+"/") && dst != src {
 		return "", "", nil, fault.Invalid("to", "una carpeta no puede ir dentro de sí misma")
 	}
-	if parent, err := f.root.Stat(path.Dir(dst)); err != nil || !parent.IsDir() {
+	if parent, err := f.root.Lstat(path.Dir(dst)); err != nil || isLink(parent) || !parent.IsDir() {
 		return "", "", nil, fault.Invalid("to", "la carpeta de destino no existe")
 	}
 	return src, dst, info, nil
@@ -352,6 +352,9 @@ func (f *Folder) Extract(ctx context.Context, from, to string, overwrite bool, p
 	if err != nil {
 		return err
 	}
+	if err := f.checkNoLinks("to", dst, true); err != nil {
+		return err
+	}
 	format, ok := archive.FormatOf(from)
 	if !ok {
 		return fault.Invalid("path", "solo se pueden extraer archivos .zip, .tar.gz y .tar.zst")
@@ -400,12 +403,20 @@ func (f *Folder) merge(ctx context.Context, tmp, dst string, overwrite bool) err
 		}
 		if !info.IsDir() {
 			if err := f.target(target, overwrite); err != nil {
+				if fault.Is(err, fault.KindInvalid) {
+					return err
+				}
 				return fault.Conflict("%s: %s", target, fault.Text(err))
 			}
 			return nil
 		}
-		if there, err := f.root.Stat(target); err == nil && !there.IsDir() {
-			return fault.Conflict("%s: ya hay un archivo con ese nombre", target)
+		if there, err := f.root.Lstat(target); err == nil {
+			if isLink(there) {
+				return fault.Invalid("path", "%s: hay un enlace simbólico en esa ruta", target)
+			}
+			if !there.IsDir() {
+				return fault.Conflict("%s: ya hay un archivo con ese nombre", target)
+			}
 		}
 		return nil
 	})
@@ -415,7 +426,7 @@ func (f *Folder) merge(ctx context.Context, tmp, dst string, overwrite bool) err
 	return Explain(archive.Walk(context.WithoutCancel(ctx), f.root, tmp, func(name string, info fs.FileInfo) error {
 		target := place(name)
 		if info.IsDir() {
-			if _, err := f.root.Stat(target); err == nil {
+			if _, err := f.root.Lstat(target); err == nil {
 				return nil
 			}
 			if err := f.root.MkdirAll(path.Dir(target), dirPerm); err != nil {

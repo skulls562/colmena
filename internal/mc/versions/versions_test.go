@@ -203,6 +203,29 @@ func TestResolveOnlyTrustsKnownHosts(t *testing.T) {
 	}
 }
 
+// Fabric no debe pedir el .sha256 de una URL que no sea de su Maven confiable.
+func TestFabricDoesNotFetchUntrustedSum(t *testing.T) {
+	const installers = "https://meta.fabricmc.net/v2/versions/installer"
+	for name, badURL := range map[string]string{
+		"otro sitio": "https://malo.example/fabric-installer.jar",
+		"sin https":  "http://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0/fabric-installer-1.0.jar",
+		"subcarpeta": "https://maven.fabricmc.net/net/fabricmc/../../otro.jar",
+		"con query":  "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0/x.jar?a=1",
+		"otro host":  "https://piston-data.mojang.com/v1/objects/x.jar",
+	} {
+		f := setup(t)
+		f.fake.Set(installers, []byte(`[{"version":"1.0.0","stable":true,"url":"`+badURL+`"}]`))
+		if r, err := f.Resolve(ctx, Fabric, "26.3"); !fault.Is(err, fault.KindUnavailable) {
+			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+		for _, hit := range f.fake.Hits() {
+			if strings.Contains(hit, "malo.example") || strings.HasSuffix(hit, ".sha256") {
+				t.Errorf("%s: consultó %s antes de validar la URL", name, hit)
+			}
+		}
+	}
+}
+
 func TestMojangRecordIsVerified(t *testing.T) {
 	f := setup(t)
 	for _, v := range must(f.manifest(ctx)).Versions {

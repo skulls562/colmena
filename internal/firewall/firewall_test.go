@@ -53,6 +53,9 @@ func TestProgramsAndCommand(t *testing.T) {
 	if !strings.Contains(got, `-Programas 'C:\O''Brien\colmena.exe|`+java+`'`) || !strings.HasSuffix(got, "-Puertos '25565-25600'") {
 		t.Error(got[len(got)-200:])
 	}
+	if q := quote("a'\u2018\u2019\u201a\u201bb"); q != "'a''\u2018\u2018\u2019\u2019\u201a\u201a\u201b\u201bb'" {
+		t.Errorf("quote no escapó comillas tipográficas: %q", q)
+	}
 }
 
 // Ejecuta el script de verdad con los cmdlets del Firewall sustituidos por funciones: no toca el del equipo.

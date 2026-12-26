@@ -456,13 +456,33 @@ func TestLockIsChecked(t *testing.T) {
 	}
 	for _, c := range [][2]string{
 		{`"schema":1`, `"schema":2`}, {`"paper"`, `"otro"`}, {`"26.3"`, `"26.3-rc"`}, {`25`, `0`}, {`server.jar`, `../fuera.jar`}, {`server.jar`, `/abs.jar`},
-		{`server.jar`, ``}, {`"jar":"server.jar"`, `"jar":"server.jar","args_dir":"x"`}, {`"jar":"server.jar"`, `"args_dir":"../x"`},
-		{`"jar":"server.jar"`, `"jar":"server.jar","log_config":"C:/x"`}, {good, `roto`}, {good, strings.Repeat(" ", maxFile+1)},
+		{`server.jar`, ``}, {`server.jar`, `@evil.txt`}, {`"jar":"server.jar"`, `"jar":"server.jar","args_dir":"x"`},
+		{`"jar":"server.jar"`, `"args_dir":"../x"`}, {`"jar":"server.jar"`, `"args_dir":"evil"`},
+		{`"jar":"server.jar"`, `"jar":"server.jar","log_config":"C:/x"`}, {`"jar":"server.jar"`, `"jar":"server.jar","log_config":"otro.xml"`},
+		{good, `roto`}, {good, strings.Repeat(" ", maxFile+1)},
 	} {
 		write(t, path, strings.Replace(good, c[0], c[1], 1))
 		if cmd, err := f.prepare(); err == nil || !strings.Contains(err.Error(), "dañado") {
 			t.Errorf("%.60s: %+v, %v", c[1], cmd, err)
 		}
+	}
+	// En Forge/NeoForge tampoco vale un args_dir distinto al esperado ni un @argfile con banderas bloqueadas.
+	forgeLock := `{"schema":1,"minecraft":{"software":"forge","mc_version":"1.20.1","build":"77","java_major":17,"launch":{"args_dir":"libraries/net/minecraftforge/forge/1.20.1-77"}}}`
+	write(t, path, strings.Replace(forgeLock, "libraries/net/minecraftforge/forge/1.20.1-77", "propio", 1))
+	if cmd, err := f.prepare(); err == nil || !strings.Contains(err.Error(), "dañado") {
+		t.Errorf("args_dir arbitrario en Forge: %+v, %v", cmd, err)
+	}
+	write(t, path, forgeLock)
+	argFile := filepath.Join(f.dir, "libraries", "net", "minecraftforge", "forge", "1.20.1-77", argsFile(runtime.GOOS))
+	for _, bad := range []string{"-XX:OnError=calc", "-javaagent:malo.jar", "-Xmx99G", "@otro.txt"} {
+		write(t, argFile, "-Djava.net.preferIPv6Addresses=system\n"+bad+"\n")
+		if cmd, err := f.prepare(); !fault.Is(err, fault.KindInvalid) {
+			t.Errorf("argfile con %s: %+v, %v", bad, cmd, err)
+		}
+	}
+	write(t, argFile, "-Djava.net.preferIPv6Addresses=system\n--add-modules\nALL-MODULE-PATH\n")
+	if _, err := f.prepare(); err != nil {
+		t.Errorf("argfile legítimo: %v", err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)

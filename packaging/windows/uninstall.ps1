@@ -66,7 +66,9 @@ if ($BorrarDatos) {
 }
 
 # Este script vive dentro de la carpeta que se va a borrar: se programa el borrado al terminar.
-$limpieza = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath '" + $Destino.Replace("'", "''") + "' -Recurse -Force -ErrorAction SilentlyContinue"
+$destinoSeguro = "'" + [regex]::Replace($Destino, "['\u2018-\u201b]", '$0$0') + "'"
+$limpieza = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath $destinoSeguro -Recurse -Force -ErrorAction SilentlyContinue"
+$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($limpieza))
 Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') `
-    -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-Command', $limpieza -WindowStyle Hidden
+    -ArgumentList '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded -WindowStyle Hidden
 Write-Host 'Colmena desinstalada.'
