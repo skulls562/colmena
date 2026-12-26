@@ -3,11 +3,9 @@ import { localizeActions, localizePhrase } from './actionsText.en';
 import { t } from '../i18n';
 import { fromApiInstance } from '../model';
 import { normalizeAccess, normalizePublished, normalizeTunnel } from './access';
-import { cleanText, normalizeDraft, normalizeExplanation, normalizeMessages, normalizeUsage } from './assistant';
+import { normalizeDraft } from './planner';
 import type { Instance } from '../types';
 import type {
-	AssistantApplied,
-	AssistantConversation,
 	ContentInstallResult,
 	ContentUpdatePlan,
 	ContentItem,
@@ -141,52 +139,17 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		},
 		mcIncidentDismiss: (id, incident) => request<void>('POST', `${inst(id)}/incidents/${enc(incident)}/dismiss`),
 		mcAutoRestart: (id, enabled) => request('PUT', `${inst(id)}/autorestart`, { enabled }),
-		mcAssistantSettings: () => request('GET', '/api/settings/assistant'),
-		mcAssistantSave: (b) => request('PUT', '/api/settings/assistant', b),
-		mcAssistantTest: async () => ({ models: arr<string>(await request('POST', '/api/settings/assistant/test'), 'models') }),
-		mcAssistant: async (id) => {
-			const r = await request<Partial<AssistantConversation>>('GET', `${inst(id)}/assistant/conversation`);
-			return {
-				messages: normalizeMessages(r?.messages),
-				usage: normalizeUsage(r?.usage),
-				busy: !!r?.busy,
-				ready: !!r?.ready,
-				missing: typeof r?.missing === 'string' ? cleanText(r.missing).slice(0, 300) : undefined,
-				...(typeof r?.missing_code === 'string' && r.missing_code ? { missing_code: r.missing_code.slice(0, 80) } : {})
-			};
-		},
-		// Sin plazo propio: en un equipo sin GPU una respuesta tarda minutos. Se corta con la señal (o con `…/cancel` tras recargar).
-		mcAssistantAsk: async (id, text, incident, signal) => {
-			const r = await request<{ messages?: unknown }>('POST', `${inst(id)}/assistant/messages`, { text, ...(incident ? { incident } : {}) }, false, signal);
-			// Un cuerpo roto o con otra forma (una respuesta cortada a medias) no se pinta a medias: se dice y ya.
-			const messages = normalizeMessages(r?.messages);
-			if (!messages.some((m) => m.role === 'assistant')) throw new ApiError(502, t('mc.as.badReply'), 'bad_response');
-			return messages;
-		},
-		mcAssistantCancel: async (id) => !!(await request<{ canceled?: boolean }>('POST', `${inst(id)}/assistant/cancel`))?.canceled,
-		mcAssistantForget: (id) => request<void>('DELETE', `${inst(id)}/assistant/conversation`),
-		mcAssistantApply: async (id, proposal, command) => {
-			const r = await request<Partial<AssistantApplied>>('POST', `${inst(id)}/assistant/proposals/${enc(proposal)}/apply`, { command });
-			return { message: r?.message ?? '', output: Array.isArray(r?.output) ? r.output : [], change: r?.change };
-		},
-		mcAssistantDismiss: (id, proposal) => request<void>('POST', `${inst(id)}/assistant/proposals/${enc(proposal)}/dismiss`),
-		mcIncidentExplain: async (id, incident, refresh, signal) => {
-			const r = await request<unknown>('POST', `${inst(id)}/incidents/${enc(incident)}/explain${refresh ? '?refresh=true' : ''}`, undefined, false, signal);
-			const x = normalizeExplanation(r);
-			if (!x) throw new ApiError(502, t('mc.as.badReply'), 'bad_response');
-			return x;
-		},
 		mcPlanGuide: async () => {
-			const r = await request<Partial<PlanGuide>>('GET', '/api/minecraft/assistant/guide');
-			return { questions: arr(r, 'questions'), ai_ready: !!r?.ai_ready };
+			const r = await request<Partial<PlanGuide>>('GET', '/api/minecraft/guide');
+			return { questions: arr(r, 'questions') };
 		},
 		mcPlanDraft: async (a) => {
-			const d = normalizeDraft(await request<unknown>('POST', '/api/minecraft/assistant/plans', a));
-			if (!d) throw new ApiError(502, t('mc.as.badReply'), 'bad_response');
+			const d = normalizeDraft(await request<unknown>('POST', '/api/minecraft/plans', a));
+			if (!d) throw new ApiError(502, t('mc.plan.badReply'), 'bad_response');
 			return d;
 		},
 		mcPlanCreate: async (plan, b) => {
-			const r = await request<{ instance: Instance; task?: { id: string } | null }>('POST', `/api/minecraft/assistant/plans/${enc(plan)}/create`, b);
+			const r = await request<{ instance: Instance; task?: { id: string } | null }>('POST', `/api/minecraft/plans/${enc(plan)}/create`, b);
 			return { instance: fromApiInstance(r.instance as never), task: r.task ?? null };
 		},
 		mcAccess: async (id) => normalizeAccess(await request('GET', acc(id))),

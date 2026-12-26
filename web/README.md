@@ -37,7 +37,7 @@ recargar la página.
     y por suceso, y pasos encadenados; ejecutar ahora, activar/desactivar e historial de ejecuciones.
 - **Minecraft** (instancias de la plantilla `minecraft-java`; contrato en `docs/MINECRAFT-UI.md`): en vez de la vista de pestañas, una
   **barra lateral** (en móvil, barra inferior con «Más») con `resumen`, `consola`, `jugadores`, `contenido` (tienda de plugins y mods),
-  `mundos`, `archivos`, `copias`, `programador`, `red`, `asistente` y `ajustes`. Resumen (estado en palabras, dirección con QR, salud,
+  `mundos`, `archivos`, `copias`, `programador`, `red` y `ajustes`. Resumen (estado en palabras, dirección con QR, salud,
   comprobación previa, alertas), consola calmada (líneas repetidas agrupadas con «×N», acciones por selecciones con confirmación que muestra
   el comando exacto y línea en bruto solo en «modo avanzado»), `server.properties` en modo simple y avanzado con búsqueda (con servidor real, los ajustes y sus límites salen de `settings`
   de `GET …/properties`, así que no se ofrece lo que esa versión ya no lee, como `pvp` desde 1.21.9; los rechazos `properties.<clave>` salen
@@ -45,7 +45,7 @@ recargar la página.
   (`/nuevo/minecraft`: tipo, versión, recursos, EULA obligatorio, «quién entra», revisar). Las versiones sin estable salen apagadas con su
   motivo; `limits.ram_mb` se manda a 0; la lista blanca se pregunta con tres opciones y se aplica por `PUT …/properties` al terminar la
   instalación. La tienda de plugins y mods y los modpacks usan el servidor real (dependencias, revisión, deshacer; el modpack se lee antes
-  de instalar y sus guiones nunca se conservan). Lo que aún no tiene servidor (jugadores, alertas, mundos, red y túnel, asistente) enseña «Llega pronto» en modo
+  de instalar y sus guiones nunca se conservan). Lo que aún no tiene servidor (jugadores, alertas, mundos, red y túnel) enseña «Llega pronto» en modo
   real y funciona en la maqueta. Plurales: `t('clave', { n })` usa `claveOne` cuando `n` es 1.
 - **Mi cuenta** (`/cuenta`): cambiar contraseña, activar la verificación en dos pasos (QR dibujado en el navegador, clave y
   dirección `otpauth`, códigos de recuperación para copiar o descargar una sola vez), nuevos códigos y desactivar. Si el

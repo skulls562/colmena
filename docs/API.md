@@ -1026,7 +1026,6 @@ last_at, source:"console"|"log"|"crash-report"|"state", examples:[línea], fixes
   (por ejemplo el `player` de `whitelist_add`). Ejemplos: subir la memoria (`set_ram`, hasta tres cuartos de la RAM del equipo), bajar la distancia de vista (`view_distance`), aceptar el EULA
   (`accept_eula`, con confirmación), cambiar el puerto, reinstalar para elegir otro Java, o encender de nuevo.
 - `POST …/incidents/{incident}/dismiss` descarta uno (queda en la auditoría): vuelve a salir, de cero, solo si pasa otra vez después. El descarte se guarda en la base.
-- **Asistente de IA (M5)**: `explanation` (`{text, model?, fixes?, notices?}`) solo viene si alguien la pidió con `POST …/incidents/{incident}/explain`. El doctor vuelve a pasar sus `fixes` por el catálogo cada vez que los enseña.
 
 ### Autoencendido tras una caída
 `AutoRestart` = `{enabled, max, window_s, attempts, gave_up, last_attempt_at|null}`. **Apagado por defecto.** Si un administrador lo activa (`PUT …/autorestart`, cuerpo
@@ -1161,82 +1160,26 @@ un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplica
 `autostart?`, `tags?` y `timezone?`, como `POST /api/instances`; `software`, `mc_version` y `loader_version` los pone el pack. La tarea `modpack.install` espera a que se
 instale el servidor y luego pone el pack; su `message` final resume lo hecho. Si falla, la instancia queda con el servidor y sin el pack: bórrala y repite.
 
-## Asistente de IA de Minecraft (M5)
+## Guía para armar un servidor («Ayúdame a armarlo»)
 
-Explica errores que ninguna regla explica, contesta preguntas sobre un servidor y ayuda a armar uno nuevo. **Está apagado de fábrica** y todo lo demás
-funciona igual sin él. El modelo solo escribe texto y **propuestas de un catálogo cerrado**; nada se ejecuta hasta que una persona la aplica confirmando su efecto exacto.
+Unas preguntas cortas y Colmena propone el servidor con recetas propias; lo que existe, qué versión sirve y qué más hace falta lo dice Modrinth.
 
 | Ruta | Rol | Respuesta |
 |---|---|---|
-| `GET /api/settings/assistant` | admin | `200` AssistantSettings |
-| `PUT /api/settings/assistant` | admin | `200` AssistantSettings |
-| `POST /api/settings/assistant/test` | admin | `200` `{models:[nombre]}`: prueba la conexión guardada sin gastar tokens |
-| `GET /api/instances/{id}/minecraft/assistant/conversation` | viewer | `200` Conversation |
-| `DELETE /api/instances/{id}/minecraft/assistant/conversation` | operator | `204` |
-| `POST /api/instances/{id}/minecraft/assistant/messages` | operator | `200` `{messages:[pregunta, respuesta]}` |
-| `POST /api/instances/{id}/minecraft/assistant/cancel` | operator | `200` `{canceled}` |
-| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply` | operator (con permiso en `install` y `remove`; admin en las de `admin_only`) | `200` `{message, output:[línea], change?, task?}` |
-| `POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss` | operator | `204` |
-| `POST /api/instances/{id}/minecraft/incidents/{incident}/explain?refresh=` | operator | `200` Explanation |
-| `GET /api/minecraft/assistant/guide` | viewer | `200` `{questions:[Step], ai_ready}` |
-| `POST /api/minecraft/assistant/plans` | admin | `201` Draft |
-| `GET /api/minecraft/assistant/plans/{plan}` | admin | `200` Draft (solo quien lo pidió) |
-| `POST /api/minecraft/assistant/plans/{plan}/create` | admin | `202` `{instance, task\|null}` |
+| `GET /api/minecraft/guide` | viewer | `200` `{questions:[Step]}` |
+| `POST /api/minecraft/plans` | admin | `201` Draft |
+| `GET /api/minecraft/plans/{plan}` | admin | `200` Draft (solo quien lo pidió) |
+| `POST /api/minecraft/plans/{plan}/create` | admin | `202` `{instance, task\|null}` |
 
-### Ajustes
-`AssistantSettings` = `{enabled, provider:"ollama"|"openai"|"anthropic", url, model, allow_lan, max_tokens, timeout_s, daily_tokens, key_set, ready, missing?,
-used_today:{input_tokens, output_tokens}}`. `PUT` recibe los mismos campos hasta `daily_tokens` y `key`; los números que falten toman su valor normal (4000 tokens por
-respuesta, 300 s, 500 000 tokens al día; `daily_tokens:0` quita el tope del día). Una pregunta cortada a mitad cuenta como si se hubiera gastado entera: el servicio la cobra y no dice cuánto.
-- **La clave nunca se devuelve** ni se anota. Sin `key` se conserva la guardada; `key:""` la borra. Está atada a su proveedor y su dirección: **si cambia cualquiera de los dos y no se manda otra, se borra**.
-- **Direcciones**: vacía usa `http://127.0.0.1:11434` (Ollama) o `https://api.openai.com/v1`; la de Anthropic es fija. `openai` sirve para cualquier servicio con esa misma API (OpenRouter, LM Studio,
-  llama.cpp…). Solo Ollama puede estar en este equipo sin decirlo; para otra cosa de este equipo o de la red local hace falta `allow_lan:true`. Hacia Internet, siempre `https`. No se siguen redirecciones.
-
-### Conversación
-`Conversation` = `{messages:[Message], usage, busy, ready, missing?}`: hasta 60 mensajes por instancia, guardados en la base; se borran con ella. `missing` dice por qué no se puede preguntar.
-`Message` = `{id, role:"user"|"assistant", text, at, user?, incident?, proposals?:[Proposal], notices?:[texto], model?, usage?, system?}`. `system:true` es lo que escribe Colmena («Hecho: …») y no el modelo.
-- `POST …/messages`: `{text, incident?}`, hasta 4000 letras; `incident` es el id de un aviso del doctor. Contesta cuando el modelo termina, que en un equipo sin GPU pueden ser minutos: no le pongas un plazo corto.
-  Cortar la petición, o `POST …/cancel`, la cancela y no se guarda nada. El texto se guarda **como se mandó**, ya tapado (`[ip]`, `[secreto]`, `[carpeta]`).
-- `409 assistant_off` (apagado o sin configurar), `409 canceled`, `429 too_many_requests` (a la vez, una por instancia y tres en total; en 10 minutos, 15 por persona y 25 por instancia; o el tope de tokens del día), `503 unavailable` (el servicio falla).
-- **`text`, `detail`, `reply`, `why` y `questions` los escribe un modelo: enséñalos como texto plano**, sin interpretar HTML ni Markdown con enlaces o imágenes. Colmena quita los enlaces a sitios que no conoce. `notices` dice lo que descartó o le pareció sospechoso: enséñalo siempre.
-
-### Propuestas
-`Proposal` = `{id, kind, title, detail, command, state:"open"|"applied"|"dismissed", action?, params?, key?, value?, content?, risks?, danger, admin_only, warning?, available, why_not?}`.
-
-| `kind` | Qué hace | Ejemplo de `command` |
-|---|---|---|
-| `action` | Una acción del catálogo de [Acciones](#acciones) (`action`, `params`) | `memoria del juego: 4096 MB` |
-| `setting` | Un ajuste de `server.properties` (`key`, `value`) de una lista corta | `view-distance=8` |
-| `install` | Un plugin o mod de Modrinth con la versión exacta (`content`) y sus dependencias (`content.needs`) | `instalar Chunky 1.5.123 (modrinth fALzjamp, versión …)` |
-| `remove` | Quita algo instalado | `quitar Chunky 1.5.123 (modrinth fALzjamp)` |
-| `version` | Sube la versión de Minecraft y reinstala | `cambiar Minecraft de 26.2 a 26.3 y reinstalar el servidor` |
-
-- `content` = `{source, id, version_id?, name, version, summary?, author?, url?, downloads?, needs?}`. El modelo solo dice un nombre: el resto sale de Modrinth.
-- **Aplicar**: `POST …/apply` con `{command}` idéntico al enseñado (siempre obligatorio; si no, `409 command_mismatch`). Se vuelve a comprobar todo y sigue el mismo camino que si se hiciera a mano, con sus
-  errores y su auditoría. Una propuesta se aplica una sola vez (`409 conflict`); si falla, sigue abierta. `change` es como en `POST …/content`. Instalar o quitar puede tardar minutos.
-- **Lo que nunca se propone**: aceptar el EULA; órdenes de consola libres; archivos, rutas o direcciones; RCON, `online-mode`, permisos de operador por ajuste, paquetes de recursos; apagar la lista blanca; bajar de versión.
-- **Lo que solo se propone si la persona lo pide con una frase directa**, que empiece pidiéndolo («haz operador a Ana», «actualiza Minecraft»; una pregunta que nombre a alguien no vale, ni lo pegado de un registro o de un chat): cualquier acción sobre un jugador; anuncios, apagar,
-  reinstalar, cambiar el puerto, la versión, la hora, el tiempo o la dificultad; los ajustes que cambian el juego; un plugin o mod con menos de 20 000 descargas; y quitar uno que parezca proteger el servidor (AuthMe, LuckPerms, GriefPrevention…). Es una lista corta de frases a propósito: ante la
-  duda se descarta y `notices` lo dice, y siempre queda el panel. «Sí, hazlo» vale por lo que se dijo justo antes.
-- `install`, `remove` y `version` llevan `danger:true`: un plugin o mod es un programa. Una propuesta caduca a las 24 horas (`available:false`).
-
-### Explicar un aviso
-`Explanation` = `{text, model?, fixes?:[Fix], notices?}`. Queda también en `explanation` del incidente (en memoria, como él). Si ya la hay se devuelve sin preguntar otra vez, salvo `?refresh=true`. Sus `fixes` son `Fix`
-de [Incidentes](#incidentes): se aplican con `POST …/actions/run`. Solo propone subir la memoria, bajar la distancia de vista, guardar, encender o reiniciar; para lo demás, usa el chat con `incident`.
-
-### Guía para armar un servidor
 `Step` = `{key, label, type:"choice"|"number"|"text", options?:[{value, label, detail?}], min?, max?}`; las claves son los campos de `POST …/plans`:
-`{kind:""|"vanilla"|"plugins"|"mods"|"modpack", style:""|"survival"|"creative"|"minigames"|"technical"|"adventure", players, mc_version, text, previous?}`. Todos son opcionales. **Sin `text` decide Colmena con reglas, sin modelo**;
-con `text`, y si el asistente está encendido, el modelo sugiere nombres que Colmena busca en Modrinth. `previous` es el id de un borrador que se quiere cambiar con `text`.
+`{kind:""|"vanilla"|"plugins"|"mods", style:""|"survival"|"creative"|"minigames"|"technical"|"adventure", players, mc_version}`. Todos son opcionales.
 
-`Draft` = `{id, kind, software, software_name, mc_version, java_major, ram_mb, players, max_players, difficulty, gamemode, items:[DraftItem], dropped:[{name, reason}], modpacks:[content], reply, notes:[texto], questions:[texto],
-used_ai, model?, usage, summary, expires_at}`. `DraftItem` es un `content` con `{requested, why, origin:"colmena"|"ia", warning?}`; `requested:false` es una dependencia. Todo está comprobado para `software` y `mc_version`; lo que no sirve
-sale en `dropped`. `modpacks` son sugerencias: se instalan con `POST /api/minecraft/modpacks/preview` e `install`. Los borradores viven en memoria 2 horas y solo los ve quien los pidió.
+`Draft` = `{id, kind, software, software_name, mc_version, java_major, ram_mb, players, max_players, difficulty, gamemode, items:[DraftItem], dropped:[{name, reason}], notes:[texto], summary, expires_at}`.
+`DraftItem` es un plugin o mod (`{source, id, version_id?, name, version, summary?, author?, url?, downloads?, needs?}`) con `{requested, why}`; `requested:false` es una dependencia. Todo está comprobado para `software` y `mc_version`;
+lo que no sirve sale en `dropped`. Los borradores viven en memoria 2 horas y solo los ve quien los pidió.
 
 `POST …/plans/{plan}/create`: `{name, eula_accepted:true, items?:[id], ram_mb?, port?}`. `items` son los ids que se quedan (sin él, todos los pedidos; `[]`, ninguno); las dependencias van solas. Crea la instancia y, si hay algo que instalar, sigue en la tarea
-`assistant.plan`: lo que falle no deshace lo demás y se cuenta en su `message`. `eula_accepted` lo marca la persona: `400` sin él.
-
-### Auditoría
-`settings.assistant` (proveedor, dirección y modelo; si cambió la clave, no cuál), `minecraft.assistant.ask` y `.explain` (quién, modelo, tokens y número de propuestas; **nunca lo que se preguntó**), `.apply` (el efecto exacto), `.plan`, `.build` y `.forget`.
+`minecraft.plan`: lo que falle no deshace lo demás y se cuenta en su `message`. `eula_accepted` lo marca la persona: `400` sin él. En la auditoría queda como `minecraft.plan` y `minecraft.plan.build`.
 
 ## Acceso y túnel: portería, solicitudes y relay (M6)
 

@@ -5,20 +5,7 @@ import { RECIPES_EN, RECIPE_DEP_WHY_EN, type RecipeCatalogField } from './en.rec
 import { DOCTOR_FIXES_EN, DOCTOR_RULES_EN, FIX_WARNINGS_EN, type DiagnosticTextFn } from './en.doctor';
 import { PREFLIGHT_BY_ID_EN, PREFLIGHT_CHECKS_EN } from './en.preflight';
 import { AUDIT_FINDINGS_EN, KNOWN_ISSUES_EN } from './en.audit';
-import {
-	ASSISTANT_MESSAGES_EN,
-	ASSISTANT_MISSING_EN,
-	ASSISTANT_MISSING_FALLBACK_EN,
-	ASSISTANT_NOTICES_EN,
-	PLAN_DROPS_EN,
-	PLAN_NOTES_EN,
-	PLAN_STEPS_EN,
-	PLAN_WHY_EN,
-	PROPOSAL_WARNINGS_EN,
-	PROPOSAL_WHY_NOT_EN,
-	translateExplainNoticeEn,
-	type CodedTextFn
-} from './en.assistant';
+import { PLAN_DROPS_EN, PLAN_NOTES_EN, PLAN_STEPS_EN, PLAN_WHY_EN, type CodedTextFn } from './en.planner';
 import {
 	PERF_ADVICE_EN,
 	PERF_NOTES_EN,
@@ -306,71 +293,7 @@ function resolveCoded(spec: CodedTextFn | undefined, params: Record<string, stri
 	return (typeof spec === 'function' ? spec(params ?? {}) : spec) ?? fallback;
 }
 
-/* ---------- Asistente y guía de creación ---------- */
-
-export function tAssistantMissing(code: string | undefined, fallback: string | undefined): string {
-	if (!fallback || locale !== 'en') return fallback ?? '';
-	if (code && ASSISTANT_MISSING_EN[code]) return ASSISTANT_MISSING_EN[code];
-	return ASSISTANT_MISSING_FALLBACK_EN[fallback] ?? fallback;
-}
-
-export function tAssistantMessage(msg: { text: string; code?: string; params?: Record<string, string> }): string {
-	if (locale !== 'en' || !msg.code) return msg.text;
-	return resolveCoded(ASSISTANT_MESSAGES_EN[msg.code], msg.params, msg.text);
-}
-
-export function tAssistantNotice(
-	text: string,
-	coded?: { code?: string; params?: Record<string, string> },
-	actionTitle?: (id: string, fallback: string) => string
-): string {
-	if (!text || locale !== 'en') return text;
-	if (coded?.code && ASSISTANT_NOTICES_EN[coded.code]) {
-		const params = { ...(coded.params ?? {}) };
-		if (params.key && PROPS_EN[params.key]?.label) params.label = PROPS_EN[params.key].label;
-		if (params.action && params.title && actionTitle) params.title = actionTitle(params.action, params.title);
-		return resolveCoded(ASSISTANT_NOTICES_EN[coded.code], params, text);
-	}
-	return translateExplainNoticeEn(text);
-}
-
-export function tProposalTitle(
-	p: { kind: string; title: string; action?: string; key?: string; value?: string; content?: { name: string } },
-	actionTitle?: (id: string, fallback: string) => string
-): string {
-	if (locale !== 'en') return p.title;
-	if (p.kind === 'action' && p.action && actionTitle) return actionTitle(p.action, p.title);
-	if (p.kind === 'setting' && p.key) {
-		const lbl = PROPS_EN[p.key]?.label;
-		if (lbl) {
-			const idx = p.title.indexOf(': ');
-			return idx >= 0 ? `${lbl}${p.title.slice(idx)}` : `${lbl}: ${p.value ?? ''}`.trim();
-		}
-	}
-	if (p.kind === 'install' && p.content?.name) return `Install ${p.content.name}`;
-	if (p.kind === 'remove' && p.content?.name) return `Remove ${p.content.name}`;
-	if (p.kind === 'version' && p.value) return `Switch to Minecraft ${p.value}`;
-	return p.title;
-}
-
-export function tProposalWarning(p: { warning?: string; warning_code?: string; warning_params?: Record<string, string> }): string {
-	const raw = p.warning ?? '';
-	if (!raw || locale !== 'en') return raw;
-	if (p.warning_code && PROPOSAL_WARNINGS_EN[p.warning_code]) {
-		return resolveCoded(PROPOSAL_WARNINGS_EN[p.warning_code], p.warning_params, raw);
-	}
-	return FIX_WARNINGS_EN[raw] ?? raw;
-}
-
-export function tProposalWhyNot(
-	p: { why_not?: string; why_not_code?: string },
-	localizePhrase?: (s: string) => string
-): string {
-	const raw = p.why_not ?? '';
-	if (!raw || locale !== 'en') return raw;
-	if (p.why_not_code && PROPOSAL_WHY_NOT_EN[p.why_not_code]) return PROPOSAL_WHY_NOT_EN[p.why_not_code];
-	return localizePhrase ? localizePhrase(raw) : raw;
-}
+/* ---------- Guía de creación ---------- */
 
 export function tPlanStep<T extends { key: string; label: string; options?: { value: string; label: string; detail?: string }[] }>(step: T): T {
 	if (locale !== 'en') return step;
@@ -397,15 +320,6 @@ export function tPlanSummary(d: { software_name: string; mc_version: string; ram
 	let out = `create a ${d.software_name} ${d.mc_version} server with ${d.ram_mb} MB for ${players}`;
 	if (list.length) out += ` and install ${list.join(', ')}`;
 	return out;
-}
-
-export function tPlanReply(d: { software_name: string; mc_version: string; players: number; reply: string; used_ai: boolean }): string {
-	if (!d.reply || locale !== 'en') return d.reply;
-	const fallbackEs = `Un servidor ${d.software_name} ${d.mc_version} para ${d.players} jugadores.`;
-	if (d.reply === fallbackEs) {
-		return `A ${d.software_name} ${d.mc_version} server for ${d.players} ${d.players === 1 ? 'player' : 'players'}.`;
-	}
-	return d.reply;
 }
 
 export function tPlanWhy(item: { why: string; why_code?: string }): string {

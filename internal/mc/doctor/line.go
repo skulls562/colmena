@@ -56,7 +56,7 @@ var (
 
 const maxExample = 300
 
-// evidence deja una línea lista para enseñarse o para dársela a un asistente: sin direcciones IP y
+// evidence deja una línea lista para enseñarse: sin direcciones IP y
 // con tope de longitud. Sigue siendo un dato no confiable.
 func evidence(text string) string { return players.Sanitize(HideAddresses(text), maxExample) }
 

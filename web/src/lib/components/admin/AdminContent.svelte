@@ -72,7 +72,7 @@
 </script>
 
 {#if soon}
-	<EmptyState title={t('mc.as.soonTitle')} body={t('mc.as.soonBody')} />
+	<EmptyState title={t('mc.adm.soonTitle')} body={t('mc.adm.soonBody')} />
 {:else if error}
 	<EmptyState tone="error" title={t('admin.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if keySet === null}

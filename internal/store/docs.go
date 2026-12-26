@@ -16,8 +16,7 @@ var (
 	Backups        = Table{"backups"}
 	BackupSettings = Table{"backup_settings"}
 	Schedules      = Table{"schedules"}
-	Webhooks       = Table{"webhooks"}        // sin instancia: valen para todas
-	AssistantChats = Table{"assistant_chats"} // una por instancia, con su mismo id
+	Webhooks       = Table{"webhooks"} // sin instancia: valen para todas
 	// MinecraftUpdates es el historial de actualizaciones de cada servidor.
 	MinecraftUpdates = Table{"minecraft_updates"}
 	// MinecraftStaging son las instancias de pruebas: cada ficha es de la propia copia, con su mismo id.

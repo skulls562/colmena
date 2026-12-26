@@ -3,7 +3,7 @@ package players
 import "slices"
 
 // Arreglos que propone la comprobación previa. Se validan, se confirman y se ejecutan igual que las demás
-// acciones, pero no salen en su lista ni las conoce el asistente de IA: solo tienen sentido junto al
+// acciones, pero no salen en su lista: solo tienen sentido junto al
 // problema que resuelven, y una de ellas abre el servidor.
 const (
 	RepairAccounts  = "online_mode_on"

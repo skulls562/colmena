@@ -34,14 +34,10 @@
 | **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio |
 | **Sin estar pendiente** | Encender cuando alguien intenta entrar, avisos si algo se cae, app instalable en el móvil (PWA) |
 | **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
-| **Ayuda** | Diagnóstico de errores en lenguaje llano y asistente de IA opcional, apagado de fábrica |
+| **Ayuda** | Diagnóstico de errores en lenguaje llano, con botones para arreglarlos |
 | **Idiomas** | Español; el inglés está en curso (la interfaz ya lo tiene, faltan algunos textos) |
 
 **Gratis de verdad:** sin cuentas en la nube, suscripciones, funciones bloqueadas ni telemetría. Sin Docker.
-
-| Uso de cada servidor | Consola con acciones | Tienda de plugins y mods |
-|---|---|---|
-| ![Resumen con medidores](docs/img/resumen.png) | ![Consola](docs/img/consola.png) | ![Tienda](docs/img/tienda.png) |
 
 <sub>Capturas del modo maqueta: nombres, jugadores y direcciones son inventados.</sub>
 
@@ -119,7 +115,6 @@ Guía completa: [docs/RELAY.md](docs/RELAY.md).
 | Paper y un modpack Forge de CurseForge | Probados en Ubuntu con un jugador real en la red local |
 | Portería | Probada en Ubuntu desde otro equipo |
 | Mundos, reinicio con aviso, actualizaciones, recetas, TPS | Probado en local y a mano |
-| Asistente de IA | Probado con un Ollama local, sin uso prolongado |
 | Avisos en el dispositivo | Probados en Edge de escritorio; **sin probar en iPhone, Android ni Firefox** |
 | Instalador de Windows | **Sin probar** |
 | Encender al conectarse, mapa de portada con mundos reales, texturas originales | **Sin probar con un Minecraft real** |
@@ -141,15 +136,6 @@ Los ejecutables **no están firmados**: Windows SmartScreen puede avisar.
 - Un plugin es código: un operador con permiso para instalarlos es de total confianza.
 
 Qué protege y qué **no**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). Para reportar un fallo: [SECURITY.md](SECURITY.md).
-
-</details>
-
-<details>
-<summary><b>Asistente de IA (opcional)</b></summary>
-
-Viene **apagado** y así no hace ninguna llamada a servicios de IA. Un administrador puede conectar **su propia** clave
-(compatible con OpenAI, o Anthropic) o un **Ollama** local en *Administración → Asistente*. Lo que se envía va redactado (IP,
-rutas y contraseñas tapadas) y el modelo solo escribe texto y propuestas: no ejecuta nada por su cuenta.
 
 </details>
 

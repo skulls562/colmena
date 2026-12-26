@@ -34,14 +34,10 @@
 | **Play away from home** | Built-in Playit, Tailscale/ZeroTier, open port or your own relay |
 | **Hands off** | Wake on connection, alerts when something goes down, installable mobile app (PWA) |
 | **Windows app** | Own window and tray icon; you choose which folder or drive your servers live in |
-| **Help** | Plain-language error diagnosis and an optional AI assistant, off by default |
+| **Help** | Plain-language error diagnosis, with buttons to fix them |
 | **Languages** | Spanish; English is in progress (the interface has it, some texts are still missing) |
 
 **Really free:** no cloud accounts, subscriptions, locked features or telemetry. No Docker.
-
-| Usage per server | Console with actions | Plugin and mod store |
-|---|---|---|
-| ![Overview with gauges](docs/img/resumen.png) | ![Console](docs/img/consola.png) | ![Store](docs/img/tienda.png) |
 
 <sub>Screenshots from mock mode (Spanish interface): names, players and addresses are made up.</sub>
 
@@ -119,7 +115,6 @@ Full guide: [docs/RELAY.md](docs/RELAY.md) (Spanish).
 | Paper and a CurseForge Forge modpack | Tried on Ubuntu with a real player on the local network |
 | Gatekeeper | Tried on Ubuntu from another machine |
 | Worlds, warned restart, updates, recipes, TPS | Tried locally and by hand |
-| AI assistant | Tried with a local Ollama, not long-term |
 | Device alerts | Tried on desktop Edge; **not tried on iPhone, Android or Firefox** |
 | Windows installer | **Not tested** |
 | Wake on connection, world map covers with real worlds, original textures | **Not tried with a real Minecraft** |
@@ -142,15 +137,6 @@ Executables are **not signed**: Windows SmartScreen may warn.
 
 What it protects and what it does **not**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md) (Spanish). To report a flaw:
 [SECURITY.md](SECURITY.md).
-
-</details>
-
-<details>
-<summary><b>AI assistant (optional)</b></summary>
-
-It ships **off**, and while off it makes no call to any AI service. An administrator can connect **their own** key
-(OpenAI-compatible, or Anthropic) or a local **Ollama** under *Administration → Assistant*. What is sent is redacted (IPs,
-paths and passwords masked) and the model only writes text and proposals: it runs nothing by itself.
 
 </details>
 

@@ -1056,41 +1056,9 @@ func TestIncidentsOfUnknownInstanceAreEmpty(t *testing.T) {
 	if err := d.Dismiss(context.Background(), "no", "x"); !errors.Is(err, ErrNoIncident) {
 		t.Error(err)
 	}
-	if _, err := d.Evidence("no", "x"); !errors.Is(err, ErrNoIncident) {
-		t.Error(err)
-	}
 	st, err := d.AutoRestart(context.Background(), "no")
 	if err != nil || st.Enabled {
 		t.Errorf("%+v %v", st, err)
-	}
-}
-
-type fakeExplainer struct{ got Evidence }
-
-func (f *fakeExplainer) Explain(_ context.Context, e Evidence) (Explanation, error) {
-	f.got = e
-	return Explanation{Text: "una explicación", Model: "prueba"}, nil
-}
-
-func TestExplainerHook(t *testing.T) {
-	r := newRig(t)
-	r.start()
-	if _, err := r.d.Explain(context.Background(), "i1", "x"); err == nil {
-		t.Error("sin asistente debe decir que no está disponible")
-	}
-	ex := &fakeExplainer{}
-	r.d.SetExplainer(ex)
-	r.inst.say("[10:00:00 ERROR]: Algo raro en 203.0.113.9")
-	in := r.waitRule("error")
-	got, err := r.d.Explain(context.Background(), "i1", in.ID)
-	if err != nil || got.Text != "una explicación" {
-		t.Fatalf("%+v %v", got, err)
-	}
-	if ex.got.Software != "paper" || ex.got.Version != "1.21.11" || len(ex.got.Lines) != 1 || strings.Contains(ex.got.Lines[0], "203.0.113.9") {
-		t.Errorf("%+v", ex.got)
-	}
-	if _, err := r.d.Explain(context.Background(), "i1", "noexiste"); !errors.Is(err, ErrNoIncident) {
-		t.Error(err)
 	}
 }
 

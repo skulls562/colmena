@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/skulls562/colmena/internal/console"
-	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/template"
@@ -86,12 +85,11 @@ type Doctor struct {
 	opts Options
 	log  *slog.Logger
 
-	mu        sync.Mutex
-	watchers  map[string]*watcher
-	explainer Explainer
-	ctx       context.Context
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
+	mu       sync.Mutex
+	watchers map[string]*watcher
+	ctx      context.Context
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
 }
 
 // New crea el doctor. Hasta que se llame a Start no vigila nada.
@@ -118,13 +116,6 @@ func New(o Options) *Doctor {
 		o.MaxRestarts = defaultMaxRestarts
 	}
 	return &Doctor{opts: o, log: o.Log, watchers: map[string]*watcher{}}
-}
-
-// SetExplainer enchufa el asistente de IA (M5). Hasta entonces no hay ninguno.
-func (d *Doctor) SetExplainer(e Explainer) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.explainer = e
 }
 
 // Start empieza a vigilar en segundo plano hasta que ctx termine o se llame a Stop.
@@ -227,51 +218,6 @@ func (d *Doctor) Dismiss(ctx context.Context, id, incident string) error {
 		return ErrNoIncident
 	}
 	return w.dismiss(ctx, incident)
-}
-
-// Evidence prepara un incidente para el asistente de IA (M5): sus líneas de ejemplo y qué servidor es.
-func (d *Doctor) Evidence(id, incident string) (Evidence, error) {
-	w := d.watcher(id)
-	if w == nil {
-		return Evidence{}, ErrNoIncident
-	}
-	return w.evidence(incident)
-}
-
-// Explain pide al asistente de IA (M5) que explique un incidente y guarda lo que diga con él. Sus
-// arreglos pasan otra vez por el catálogo. Sin asistente enchufado da un error de «no disponible».
-func (d *Doctor) Explain(ctx context.Context, id, incident string) (Explanation, error) {
-	d.mu.Lock()
-	e := d.explainer
-	d.mu.Unlock()
-	if e == nil {
-		return Explanation{}, fault.Unavailable("el asistente todavía no está disponible")
-	}
-	ev, err := d.Evidence(id, incident)
-	if err != nil {
-		return Explanation{}, err
-	}
-	x, err := e.Explain(ctx, ev)
-	if err != nil {
-		return Explanation{}, err
-	}
-	return d.keep(id, incident, x)
-}
-
-// keep guarda una explicación junto a su incidente.
-func (d *Doctor) keep(id, incident string, x Explanation) (Explanation, error) {
-	w := d.watcher(id)
-	if w == nil {
-		return Explanation{}, ErrNoIncident
-	}
-	env := w.fixEnv()
-	x = x.checked(env)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if r := w.book.recs[incident]; r != nil { // pudo arreglarse mientras tanto
-		r.explanation = &x
-	}
-	return x, nil
 }
 
 // fromManager adapta el gestor de instancias de Colmena.

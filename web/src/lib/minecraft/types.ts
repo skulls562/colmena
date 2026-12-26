@@ -425,8 +425,6 @@ export interface McIncident {
 	/** Líneas del registro, sin IP. Son datos no confiables: se enseñan como texto. */
 	examples: string[];
 	fixes: McFix[];
-	/** La explicación del asistente, si ya se pidió (queda en memoria con el incidente). Texto no confiable. */
-	explanation?: AssistantExplanation;
 }
 export interface McAutoRestart {
 	enabled: boolean;
@@ -441,39 +439,8 @@ export interface McIncidents {
 	autorestart: McAutoRestart;
 }
 
-/* ---------- Asistente de IA (M5) ---------- */
-export type AssistantProvider = 'ollama' | 'openai' | 'anthropic';
-export interface AssistantUsage {
-	input_tokens: number;
-	output_tokens: number;
-}
-export interface CodedText {
-	code?: string;
-	params?: Record<string, string>;
-}
-/** Ajustes del asistente. La clave nunca viaja de vuelta: solo `key_set`. */
-export interface AssistantSettings {
-	enabled: boolean;
-	provider: AssistantProvider;
-	url: string;
-	model: string;
-	allow_lan: boolean;
-	max_tokens: number;
-	timeout_s: number;
-	/** 0 quita el tope del día. */
-	daily_tokens: number;
-	key_set: boolean;
-	ready: boolean;
-	missing?: string;
-	missing_code?: string;
-	used_today: AssistantUsage;
-}
-/** Lo que se manda en `PUT`: sin `key` se conserva la guardada; `key: ''` la borra. */
-export type AssistantSettingsBody = Pick<AssistantSettings, 'enabled' | 'provider' | 'url' | 'model' | 'allow_lan' | 'max_tokens' | 'timeout_s' | 'daily_tokens'> & { key?: string };
-
-export type AssistantProposalKind = 'action' | 'setting' | 'install' | 'remove' | 'version';
-/** Un plugin o mod de una tienda con la versión exacta que se vio. Todo texto es dato no confiable. */
-export interface AssistantContent {
+/** Algo de una tienda, con la versión exacta que se vio. */
+export interface PlanContent {
 	source: string;
 	id: string;
 	version_id?: string;
@@ -486,62 +453,10 @@ export interface AssistantContent {
 	needs?: string[];
 }
 /** Una propuesta ya validada por el servidor. Nunca se aplica sola: solo con un clic en «Aplicar» que manda `command` tal cual. */
-export interface AssistantProposal {
-	id: string;
-	kind: AssistantProposalKind;
-	title: string;
-	detail: string;
-	command: string;
-	state: 'open' | 'applied' | 'dismissed';
-	action?: string;
-	params?: Record<string, string>;
-	key?: string;
-	value?: string;
-	content?: AssistantContent;
-	danger: boolean;
-	admin_only: boolean;
-	warning?: string;
-	warning_code?: string;
-	warning_params?: Record<string, string>;
-	available: boolean;
-	why_not?: string;
-	why_not_code?: string;
-}
-export interface AssistantMessage {
-	id: string;
-	role: 'user' | 'assistant';
-	/** Lo escribió el modelo (o la persona): texto plano no confiable. Si `system`, lo escribió Colmena. */
-	text: string;
+
+export interface CodedText {
 	code?: string;
 	params?: Record<string, string>;
-	at: string;
-	user?: string;
-	incident?: string;
-	proposals?: AssistantProposal[];
-	notices?: string[];
-	notice_codes?: CodedText[];
-	model?: string;
-	usage?: AssistantUsage;
-	system?: boolean;
-}
-export interface AssistantConversation {
-	messages: AssistantMessage[];
-	usage: AssistantUsage;
-	busy: boolean;
-	ready: boolean;
-	missing?: string;
-	missing_code?: string;
-}
-export interface AssistantApplied {
-	message: string;
-	output: string[];
-	change?: ContentInstallResult;
-}
-export interface AssistantExplanation {
-	text: string;
-	model?: string;
-	fixes?: McFix[];
-	notices?: string[];
 }
 
 /** Guía para armar un servidor («Ayúdame a armarlo»). */
@@ -551,7 +466,7 @@ export interface PlanOption {
 	detail?: string;
 }
 export interface PlanStep {
-	key: 'kind' | 'style' | 'players' | 'mc_version' | 'text' | string;
+	key: 'kind' | 'style' | 'players' | 'mc_version' | string;
 	label: string;
 	type: 'choice' | 'number' | 'text';
 	options?: PlanOption[];
@@ -560,24 +475,17 @@ export interface PlanStep {
 }
 export interface PlanGuide {
 	questions: PlanStep[];
-	ai_ready: boolean;
 }
 export interface PlanAnswers {
 	kind?: string;
 	style?: string;
 	players?: number;
 	mc_version?: string;
-	text?: string;
-	previous?: string;
 }
-export interface PlanItem extends AssistantContent {
+export interface PlanItem extends PlanContent {
 	requested: boolean;
 	why: string;
 	why_code?: string;
-	origin: 'colmena' | 'ia';
-	warning?: string;
-	warning_code?: string;
-	warning_params?: Record<string, string>;
 }
 export interface PlanDraft {
 	id: string;
@@ -593,14 +501,8 @@ export interface PlanDraft {
 	gamemode: string;
 	items: PlanItem[];
 	dropped: { name: string; reason: string; code?: string; params?: Record<string, string> }[];
-	modpacks: AssistantContent[];
-	reply: string;
 	notes: string[];
 	note_codes?: CodedText[];
-	questions: string[];
-	used_ai: boolean;
-	model?: string;
-	usage: AssistantUsage;
 	summary: string;
 	expires_at: string;
 }
@@ -1094,16 +996,6 @@ export interface MinecraftBackend {
 	mcIncidents(id: string): Promise<McIncidents>;
 	mcIncidentDismiss(id: string, incident: string): Promise<void>;
 	mcAutoRestart(id: string, enabled: boolean): Promise<McAutoRestart>;
-	mcAssistantSettings(): Promise<AssistantSettings>;
-	mcAssistantSave(b: AssistantSettingsBody): Promise<AssistantSettings>;
-	mcAssistantTest(): Promise<{ models: string[] }>;
-	mcAssistant(id: string): Promise<AssistantConversation>;
-	mcAssistantAsk(id: string, text: string, incident?: string, signal?: AbortSignal): Promise<AssistantMessage[]>;
-	mcAssistantCancel(id: string): Promise<boolean>;
-	mcAssistantForget(id: string): Promise<void>;
-	mcAssistantApply(id: string, proposal: string, command: string): Promise<AssistantApplied>;
-	mcAssistantDismiss(id: string, proposal: string): Promise<void>;
-	mcIncidentExplain(id: string, incident: string, refresh?: boolean, signal?: AbortSignal): Promise<AssistantExplanation>;
 	mcPlanGuide(): Promise<PlanGuide>;
 	mcPlanDraft(a: PlanAnswers): Promise<PlanDraft>;
 	mcPlanCreate(plan: string, b: PlanCreateBody): Promise<{ instance: Instance; task: { id: string } | null }>;

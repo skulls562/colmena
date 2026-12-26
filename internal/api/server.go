@@ -16,10 +16,10 @@ import (
 	"github.com/skulls562/colmena/internal/host"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
-	"github.com/skulls562/colmena/internal/mc/assistant"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/items"
 	"github.com/skulls562/colmena/internal/mc/library"
+	"github.com/skulls562/colmena/internal/mc/planner"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/preflight"
 	"github.com/skulls562/colmena/internal/mc/restart"
@@ -54,8 +54,8 @@ type Options struct {
 	Tracker *players.Tracker
 	// Library son las tiendas de plugins, mods y modpacks.
 	Library *library.Library
-	// Assistant es el asistente de IA; si falta, se crea aquí con las demás piezas.
-	Assistant *assistant.Service
+	// Planner arma los planes de «Ayúdame a armarlo»; si falta, se crea aquí con las demás piezas.
+	Planner *planner.Service
 	// Access son la portería y el túnel.
 	Access *AccessPieces
 	// Push manda avisos a los navegadores de quien los active.
@@ -268,20 +268,10 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/minecraft/incidents", viewer, (*Server).minecraftIncidents},
 	{"POST", "/api/instances/{id}/minecraft/incidents/{incident}/dismiss", operator, (*Server).dismissIncident},
 	{"PUT", "/api/instances/{id}/minecraft/autorestart", admin, (*Server).putAutoRestart},
-	{"POST", "/api/instances/{id}/minecraft/incidents/{incident}/explain", operator, (*Server).explainIncident},
-	{"GET", "/api/instances/{id}/minecraft/assistant/conversation", viewer, (*Server).getConversation},
-	{"DELETE", "/api/instances/{id}/minecraft/assistant/conversation", operator, (*Server).deleteConversation},
-	{"POST", "/api/instances/{id}/minecraft/assistant/messages", operator, (*Server).askAssistant},
-	{"POST", "/api/instances/{id}/minecraft/assistant/cancel", operator, (*Server).cancelAssistant},
-	{"POST", "/api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply", operator, (*Server).applyProposal},
-	{"POST", "/api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss", operator, (*Server).dismissProposal},
-	{"GET", "/api/minecraft/assistant/guide", viewer, (*Server).assistantGuide},
-	{"POST", "/api/minecraft/assistant/plans", admin, (*Server).createPlan},
-	{"GET", "/api/minecraft/assistant/plans/{plan}", admin, (*Server).getPlan},
-	{"POST", "/api/minecraft/assistant/plans/{plan}/create", admin, (*Server).buildPlan},
-	{"GET", "/api/settings/assistant", admin, (*Server).getAssistant},
-	{"PUT", "/api/settings/assistant", admin, (*Server).putAssistant},
-	{"POST", "/api/settings/assistant/test", admin, (*Server).testAssistant},
+	{"GET", "/api/minecraft/guide", viewer, (*Server).planGuide},
+	{"POST", "/api/minecraft/plans", admin, (*Server).createPlan},
+	{"GET", "/api/minecraft/plans/{plan}", admin, (*Server).getPlan},
+	{"POST", "/api/minecraft/plans/{plan}/create", admin, (*Server).buildPlan},
 	{"GET", "/api/minecraft/content/sources", viewer, (*Server).contentSources},
 	{"GET", "/api/minecraft/content/search", viewer, (*Server).searchContent},
 	{"GET", "/api/minecraft/content/{source}/{content}", viewer, (*Server).contentDetail},
@@ -345,7 +335,9 @@ func New(o Options) (*Server, error) {
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}
-	s.assistantDefaults()
+	if s.Planner == nil && s.Library != nil && s.Minecraft != nil {
+		s.Planner = planner.New(planner.Options{Content: s.Library.Content, Releases: s.Minecraft.Releases})
+	}
 	s.worldDefaults()
 	s.upkeepDefaults()
 	if s.RequireConfined == nil {

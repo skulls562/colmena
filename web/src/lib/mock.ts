@@ -9,7 +9,7 @@ import { audit, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, 
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
-import { getDraft, MOCK_THINK_MS, planItemIds } from './minecraft/mockAssistant';
+import { getDraft, planItemIds } from './minecraft/mockPlanner';
 import { MOCK_PACK_MODS } from './minecraft/mockData';
 import { checkMockSeal, mockSeal } from './minecraft/mockSeal';
 import type { UploadHandle, UploadProgress } from './types';
@@ -186,18 +186,9 @@ export function mockDownload(href: string) {
 	a.remove();
 }
 
-/** La maqueta «piensa» un rato en lo que tarda un modelo; se puede cortar como un `fetch` de verdad. */
-function think(ms: number, signal?: AbortSignal | null): Promise<void> {
-	return new Promise((resolve, reject) => {
-		if (signal?.aborted) return reject(new DOMException('abortado', 'AbortError'));
-		const id = setTimeout(resolve, ms);
-		signal?.addEventListener('abort', () => (clearTimeout(id), reject(new DOMException('abortado', 'AbortError'))), { once: true });
-	});
-}
 
 export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
 	await wait(120 + Math.random() * 120);
-	if (/\/assistant\/messages$|\/explain(?:\?|$)|\/assistant\/plans$/.test(String(input)) && (init.method ?? 'GET').toUpperCase() === 'POST') await think(MOCK_THINK_MS, init.signal);
 	const url = new URL(String(input), 'http://x');
 	const path = url.pathname;
 	const method = (init.method ?? 'GET').toUpperCase();
@@ -309,7 +300,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return r.error ?? json(202, { instance: visible(r.inst), task: { id: 'mock-task', kind: 'modpack.install', state: 'running' } });
 	}
 
-	if ((m0 = /^\/api\/minecraft\/assistant\/plans\/([a-z0-9]+)\/create$/.exec(path)) && method === 'POST') {
+	if ((m0 = /^\/api\/minecraft\/plans\/([a-z0-9]+)\/create$/.exec(path)) && method === 'POST') {
 		if (user.role !== 'admin') return fail(403, 'forbidden', 'solo un administrador puede crear servidores');
 		const plan = getDraft(m0[1]);
 		if (!plan) return fail(404, 'not_found', 'ese borrador ya no existe: vuelve a pedirlo');
@@ -321,7 +312,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		if (r.error) return r.error;
 		const ids = planItemIds(plan, Array.isArray(body.items) ? body.items : undefined);
 		if (ids.length) setTimeout(() => plantContent(r.inst, ids), 6000);
-		return json(202, { instance: visible(r.inst), task: ids.length ? { id: 'mock-plan', kind: 'assistant.plan', state: 'running' } : null });
+		return json(202, { instance: visible(r.inst), task: ids.length ? { id: 'mock-plan', kind: 'minecraft.plan', state: 'running' } : null });
 	}
 
 	const m = /^\/api\/instances\/([a-z0-9]+)(?:\/(\w+))?$/.exec(path);

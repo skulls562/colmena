@@ -2,7 +2,7 @@
  * Espejo del catálogo cerrado de acciones del servidor (`internal/mc/players/catalog.go`). La interfaz real NO lo usa para
  * decidir nada: pide el catálogo con `GET …/actions` y la vista previa con `POST …/actions/preview`. Existe para la maqueta
  * (`VITE_MOCK=1`), que debe responder con las mismas formas, y para saber, sin red, si una acción pide confirmar siempre
- * (la propuesta del asistente). `tests/minecraft-actions.test.ts` comprueba que no se desvíe del archivo de Go.
+ *. `tests/minecraft-actions.test.ts` comprueba que no se desvíe del archivo de Go.
  */
 import type { McActionDef, McActionGroup, McActionKind, McParamDef } from './types';
 
@@ -70,7 +70,7 @@ export const CATALOG: readonly CatalogEntry[] = [
 ];
 
 export const catalogEntry = (id: string): CatalogEntry | undefined => CATALOG.find((a) => a.id === id);
-/** ¿Pide confirmar con cualquier valor? Sirve para la propuesta del asistente, que ya trae su comando. */
+/** Lo mínimo de una acción: si pide confirmar con cualquier valor. */
 export const actionById = (id: string): { id: string; danger: boolean } | undefined => {
 	const e = catalogEntry(id);
 	return e ? { id: e.id, danger: !!e.alwaysDanger } : undefined;

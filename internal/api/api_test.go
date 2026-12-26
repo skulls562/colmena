@@ -390,10 +390,7 @@ var operatorWrites = []string{
 	"POST /api/instances/{id}/minecraft/restart", "DELETE /api/instances/{id}/minecraft/restart", // con «update», solo un administrador
 	"POST /api/instances/{id}/minecraft/invite", "POST /api/instances/{id}/minecraft/performance/profile",
 	"POST /api/instances/{id}/minecraft/actions/run", "PUT /api/instances/{id}/minecraft/actions/preferences",
-	"POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss", "POST /api/instances/{id}/minecraft/incidents/{incident}/explain",
-	"DELETE /api/instances/{id}/minecraft/assistant/conversation", "POST /api/instances/{id}/minecraft/assistant/messages",
-	"POST /api/instances/{id}/minecraft/assistant/cancel", "POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/dismiss",
-	"POST /api/instances/{id}/minecraft/assistant/proposals/{proposal}/apply", // instalar y quitar se comprueban al aplicar
+	"POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss",
 	"POST /api/instances/{id}/access/requests/{request}/approve", "POST /api/instances/{id}/access/requests/{request}/reject",
 	"DELETE /api/instances/{id}/access/allowed/{name}", "DELETE /api/instances/{id}/access/denied/{name}", "POST /api/instances/{id}/access/invites",
 }

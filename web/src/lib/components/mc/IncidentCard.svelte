@@ -1,17 +1,12 @@
 <script lang="ts">
 	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
-	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import XCircle from 'phosphor-svelte/lib/XCircle';
-	import { onDestroy } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { errorCode, newFixes } from '#lib/minecraft/assistant.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t, tAssistantNotice, tIncident } from '#lib/i18n/index.ts';
-	import type { AssistantExplanation, McIncident } from '#lib/minecraft/types.ts';
+	import { t, tIncident } from '#lib/i18n/index.ts';
+	import type { McIncident } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
-	import AssistantText from './AssistantText.svelte';
 	import FixList from './FixList.svelte';
 
 	/**
@@ -21,34 +16,8 @@
 	 */
 	let { inst, incident, onchange, open = true }: { inst: Instance; incident: McIncident; onchange: () => void; open?: boolean } = $props();
 	let dismissing = $state(false);
-	let explaining = $state(false);
-	let explanation = $state<AssistantExplanation | null>(null);
-	let explainError = $state<string | null>(null);
-	let controller: AbortController | null = null;
 	const tone = $derived(incident.severity);
 	const text = $derived(tIncident(incident));
-	// Si el servidor ya la tenía (la pidió otra persona), se enseña sin gastar otra pregunta.
-	const shownExplanation = $derived(explanation ?? incident.explanation ?? null);
-
-	const extraFixes = $derived(newFixes(shownExplanation?.fixes, incident.fixes));
-
-	async function explain(refresh = false) {
-		if (explaining) return;
-		explaining = true;
-		explainError = null;
-		controller = new AbortController();
-		const mine = controller;
-		try {
-			explanation = await api.mcIncidentExplain(inst.id, incident.id, refresh, mine.signal);
-		} catch (e) {
-			if (!mine.signal.aborted) explainError = isSoon(e) ? t('mc.as.soonBody') : errorCode(e) === 'assistant_off' ? `${errorMessage(e)} ${can.admin ? t('mc.as.offSettings') : t('mc.as.offAskAdmin')}` : errorMessage(e);
-		} finally {
-			explaining = false;
-			controller = null;
-		}
-	}
-	const stopExplain = () => controller?.abort();
-	onDestroy(() => controller?.abort());
 	async function dismiss() {
 		dismissing = true;
 		try {
@@ -76,26 +45,6 @@
 
 	{#if incident.fixes.length}<FixList {inst} fixes={incident.fixes} label={t('mc.inc.proposed')} {onchange} />{/if}
 
-	<!-- «Explicar con IA»: solo texto y arreglos del catálogo; nada se aplica solo. -->
-	{#if can.operate || shownExplanation}
-		<div class="ai">
-			{#if shownExplanation}
-				<div class="aihead"><Sparkle size={14} /><strong>{t('mc.as.explainTitle')}</strong>{#if shownExplanation.model}<span class="dim mono">{shownExplanation.model}</span>{/if}</div>
-				<AssistantText text={shownExplanation.text} />
-				{#if shownExplanation.notices?.length}
-					<div class="note warn" role="note"><strong>{t('mc.as.notices')}</strong><ul>{#each shownExplanation.notices as n, i (i)}<li>{tAssistantNotice(n)}</li>{/each}</ul></div>
-				{/if}
-				{#if extraFixes.length}<FixList {inst} fixes={extraFixes} label={t('mc.as.aiFixes')} {onchange} />{/if}
-				{#if can.operate}<button class="btn sm ghost" disabled={explaining} onclick={() => explain(true)}>{explaining ? t('mc.as.thinking') : t('mc.as.explainAgain')}</button>{/if}
-			{:else if explaining}
-				<div class="think" role="status"><span>{t('mc.as.thinking')}</span><button class="btn sm" onclick={stopExplain}>{t('common.cancel')}</button></div>
-			{:else}
-				<button class="btn sm" onclick={() => explain()}><Sparkle size={14} />{t('mc.as.explain')}</button>
-			{/if}
-			{#if explainError}<p class="err" role="alert">{explainError}</p>{/if}
-		</div>
-	{/if}
-
 	<footer>
 		{#if incident.examples.length}
 			<details>
@@ -106,7 +55,6 @@
 		{/if}
 		<span class="acts">
 			{#if incident.rule === 'client_mod'}<a class="btn sm" href="?tab=contenido&vista=revision" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.pk.openAudit')}</a>{/if}
-			{#if can.operate}<a class="btn sm ghost" href="?tab=asistente&incidente={incident.id}" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.as.askAbout')}</a>{/if}
 			{#if can.operate}<button class="btn sm ghost" disabled={dismissing} onclick={dismiss}>{t('mc.inc.dismiss')}</button>{/if}
 		</span>
 	</footer>
@@ -163,38 +111,6 @@
 	}
 	.hint-line {
 		color: var(--text);
-	}
-	.ai {
-		display: grid;
-		gap: 8px;
-		padding: 10px 12px;
-		border-radius: var(--r-ctl);
-		background: color-mix(in srgb, var(--accent) 7%, transparent);
-	}
-	.aihead {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: 13px;
-		color: var(--accent-text);
-	}
-	.aihead strong {
-		font-weight: 500;
-	}
-	.ai .note ul {
-		list-style: disc;
-		margin: 4px 0 0;
-		padding-left: 18px;
-	}
-	.ai :global(.btn) {
-		justify-self: start;
-	}
-	.think {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		font-size: 13px;
-		color: var(--muted);
 	}
 	.acts {
 		display: flex;

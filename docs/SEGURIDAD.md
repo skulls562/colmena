@@ -45,7 +45,7 @@ Conviene tenerlo claro para no confiarse de más:
   con los [juegos confinados](#juegos-confinados-linux) y el servicio, le cuesta mucho más (a mano y con tu usuario de escritorio,
   [puede salirse](#lo-que-el-confinamiento-no-cubre)), pero no lo tomes como permiso para repartirlo.
 - **Un operador sin ese permiso** enciende, apaga, usa la consola, gestiona jugadores y hace copias en todas las instancias, pero no
-  instala, sube ni cambia archivos, tampoco con el asistente. No es una barrera perfecta: si un plugin ya instalado deja descargar o
+  instala, sube ni cambia archivos. No es una barrera perfecta: si un plugin ya instalado deja descargar o
   ejecutar cosas desde la consola del juego, podrá usarlo. El permiso empieza apagado en los operadores nuevos; los que venían de una
   versión anterior lo conservan y Colmena lo recuerda a los administradores hasta que lo confirmen o lo quiten. Quitarlo no deshace lo
   que ya instalaron.
@@ -98,13 +98,6 @@ Conviene tenerlo claro para no confiarse de más:
 - **La comprobación previa no llama a nadie** para saber tu dirección pública.
 - **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* no puede leer ni descargar
   archivos de estas instancias (`403`): los plugins guardan sus claves en sus propios archivos (el token de un bot, la contraseña de una base de datos, el secreto de un proxy), y solo un *operator* los abre. Sí ve la lista de archivos.
-- **El asistente de IA está apagado hasta que un administrador lo enciende.** Con Ollama en tu equipo nada sale de él. Con un servicio de Internet le llegan, en cada pregunta: lo que escribes, el software y la versión, unos pocos ajustes, los nombres de tus
-  plugins o mods, los avisos del doctor y hasta 40 líneas de avisos y errores de la consola. **No van** el chat, las órdenes de los jugadores, la lista de quién juega ni ningún archivo entero. Antes se tapan IP, carpetas, correos, identificadores, las claves de
-  `server.properties` y todo lo que tiene forma de clave. Es un filtro por formas conocidas: **puede escaparse algo que un plugin escriba de una manera rara**, y los nombres de jugadores que salgan en un error no se tapan. Las órdenes con contraseña (`/login`, `/register`…) no se mandan.
-- **El modelo se da por engañado.** Cualquiera que pueda escribir en la consola (un jugador con su nombre, un plugin con el suyo) puede intentar darle órdenes, y un modelo puede obedecerlas: en las pruebas con uno real pasó. Por eso no tiene herramientas ni acceso a
-  nada: lo que contesta solo puede ser texto y propuestas de una lista cerrada, comprobadas otra vez, que alguien tiene que aplicar viendo el efecto exacto. No puede proponer nada sobre un jugador si tú no lo pides con su nombre, aceptar condiciones, abrir RCON, quitar
-  la comprobación de cuentas ni la lista blanca, ni instalar nada que no esté en Modrinth; lo poco usado y lo que molesta a quien juega también hay que pedirlo. Solo reconoce unas pocas frases directas y descarta lo demás: es un filtro más, y la barrera es que tú confirmas. **El texto sí puede llevar un mal consejo**: no pegues en la consola órdenes que no entiendas, y mira autor y descargas antes de instalar algo.
-- **La clave del servicio de IA** se guarda cifrada como la de CurseForge y atada a su dirección: si alguien cambia el servicio, la clave se borra en vez de viajar a otro sitio. No se siguen redirecciones y no se conecta a tu red local salvo que un administrador lo permita.
 - Las **opciones avanzadas de Java** son una lista cerrada de formas: no admiten agentes, rutas, archivos de opciones ni órdenes.
 
 ## Portería, túnel y relay
@@ -159,7 +152,7 @@ Lo que esto **no** cubre:
   rutas de red se rechazan sin tocarlas, para no mandar tus credenciales de Windows a otro equipo.
 - Lo que alguien hubiera leído o cambiado **antes** de que se cerrara. Si tuviste los datos a la vista en un PC compartido,
   cambia las contraseñas y, con Colmena parada, borra `session.key`: crea otra y se cierran todas las sesiones. Con ella se
-  cifran la verificación en dos pasos, las claves de CurseForge o del asistente y las direcciones de los avisos (webhooks), así que tendrás que volver a escribirlas y activar otra vez los avisos en cada teléfono,
+  cifran la verificación en dos pasos, las claves de CurseForge y las direcciones de los avisos (webhooks), así que tendrás que volver a escribirlas y activar otra vez los avisos en cada teléfono,
   y a quien tuviera la verificación en dos pasos hay que quitársela antes con `colmena init --reset --disable-2fa`.
 
 ## Qué hace y qué no el aislamiento

@@ -44,7 +44,7 @@
 		type CreateDraft,
 		type CreateStep
 	} from '#lib/minecraft/create.ts';
-	import { planCreateBody, safeHref, wizardFromPlan } from '#lib/minecraft/assistant.ts';
+	import { planCreateBody, safeHref, wizardFromPlan } from '#lib/minecraft/planner.ts';
 	import { CURSEFORGE_SETTINGS_PATH } from '#lib/minecraft/curseforge.ts';
 	import { packGroups } from '#lib/minecraft/packmods.ts';
 	import type { McCreateKind, McSoftware, McVersion, ModpackHit, ModpackPreview, ModpackSource, PlanDraft } from '#lib/minecraft/types.ts';
@@ -388,7 +388,7 @@
 	async function settled(i: Instance): Promise<boolean> {
 		if (i.install.status === 'failed') return true;
 		if (i.install.status !== 'ready') return false;
-		const taskKind = plan ? 'assistant.plan' : d.kind === 'modpack' ? 'modpack.install' : '';
+		const taskKind = plan ? 'minecraft.plan' : d.kind === 'modpack' ? 'modpack.install' : '';
 		if (!taskKind) return true;
 		if (plan && plan.picked.length === 0) return true;
 		const tasks = await api.listTasks(i.id).catch(() => [] as Task[]);

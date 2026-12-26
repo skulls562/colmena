@@ -9,7 +9,6 @@
 	import House from 'phosphor-svelte/lib/House';
 	import Package from 'phosphor-svelte/lib/Package';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
-	import Sparkle from 'phosphor-svelte/lib/Sparkle';
 	import Terminal from 'phosphor-svelte/lib/Terminal';
 	import UsersThree from 'phosphor-svelte/lib/UsersThree';
 	import { onMount, type Component } from 'svelte';
@@ -27,7 +26,6 @@
 	import { can } from '#lib/stores.svelte.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
 	import type { Instance, InstanceAction } from '#lib/types.ts';
-	import McAssistant from './McAssistant.svelte';
 	import McConsole from './McConsole.svelte';
 	import McContent from './McContent.svelte';
 	import McNetwork from './McNetwork.svelte';
@@ -65,7 +63,6 @@
 		copias: Archive,
 		programador: ClockCountdown,
 		red: Broadcast,
-		asistente: Sparkle,
 		ajustes: SlidersHorizontal
 	};
 	const section = $derived(sectionFrom(page.url.searchParams.get('tab')));
@@ -154,8 +151,6 @@
 			<SchedulerTab instance={inst} />
 		{:else if section === 'red'}
 			<McNetwork {inst} />
-		{:else if section === 'asistente'}
-			<McAssistant {inst} />
 		{:else if section === 'ajustes'}
 			<McSettings {inst} />
 		{/if}

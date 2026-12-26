@@ -2,7 +2,6 @@
 	import Scene from '#lib/components/Scene.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import AdminAssistant from '#lib/components/admin/AdminAssistant.svelte';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
 	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
@@ -21,7 +20,6 @@
 		{ key: 'auditoria', label: 'admin.audit' },
 		{ key: 'avisos', label: 'admin.webhooks' },
 		{ key: 'seguridad', label: 'admin.security' },
-		{ key: 'asistente', label: 'admin.assistant' },
 		{ key: 'contenido', label: 'admin.content' },
 		{ key: 'carpetas', label: 'admin.folders' }
 	] as const satisfies readonly { key: string; label: MessageKey }[];
@@ -69,7 +67,6 @@
 			{#if section === 'usuarios'}<AdminUsers />
 			{:else if section === 'auditoria'}<AdminAudit />
 			{:else if section === 'avisos'}<AdminWebhooks />
-			{:else if section === 'asistente'}<AdminAssistant />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else if section === 'carpetas'}<AdminFolders />
 			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity />{/if}

@@ -61,3 +61,39 @@ func TestOldOperatorsKeepTheModifyPermission(t *testing.T) {
 		}
 	}
 }
+
+// Una base que tenía el asistente de IA abre igual: se van sus conversaciones, sus ajustes (con la clave) y
+// su contador, y lo demás se queda.
+func TestAssistantDataIsDroppedOnUpgrade(t *testing.T) {
+	const before = 7 // la última versión con el asistente
+	path := filepath.Join(t.TempDir(), "vieja.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range migrations[:before] {
+		if _, err := old.Exec(step); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed := `INSERT INTO settings (key, value) VALUES ('assistant.settings', '{"sealed_key":"x"}'), ('assistant.usage', '{}'), ('otro', 'sigue');`
+	if _, err := old.Exec(seed + fmt.Sprintf("PRAGMA user_version = %d", before)); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for key, want := range map[string]string{"assistant.settings": "", "assistant.usage": "", "otro": "sigue"} {
+		if got, err := s.Setting(ctx, key); err != nil || got != want {
+			t.Errorf("%s: %q %v", key, got, err)
+		}
+	}
+	var n int
+	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'assistant_chats'").Scan(&n); err != nil || n != 0 {
+		t.Errorf("la tabla sigue: %d %v", n, err)
+	}
+}

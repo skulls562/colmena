@@ -209,6 +209,10 @@ CREATE TABLE push_subscriptions (
 	seen_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);
+`, `
+-- La 1.0 sale sin asistente de IA: se borran sus conversaciones, sus ajustes (con la clave cifrada) y su contador.
+DROP TABLE assistant_chats;
+DELETE FROM settings WHERE key IN ('assistant.settings', 'assistant.usage');
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

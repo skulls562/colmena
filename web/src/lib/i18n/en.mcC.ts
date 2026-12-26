@@ -20,7 +20,6 @@ const part: Record<string, string> = {
 	'mc.nav.copias': 'Backups',
 	'mc.nav.programador': 'Scheduler',
 	'mc.nav.red': 'Network and tunnel',
-	'mc.nav.asistente': 'Assistant',
 	'mc.nav.ajustes': 'Settings',
 
 	'mc.diff.peaceful': 'Peaceful',
@@ -80,7 +79,6 @@ const part: Record<string, string> = {
 	'mc.ov.alerts': 'Alerts',
 	'mc.ov.alertsSoon': 'Alerts are coming soon: this version of Colmena does not watch the log yet. Meanwhile, check the console.',
 	'mc.ov.noAlerts': 'No alerts. If something goes wrong, it will show up here with an explanation.',
-	'mc.ov.askAssistant': 'Ask the assistant',
 
 	/* Console */
 	'mc.console.log': 'Server log',

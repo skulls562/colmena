@@ -117,15 +117,7 @@ describe('cliente de Minecraft', () => {
 	});
 	it('lo que aún no existe en el servidor llega como error 404 con estado, para mostrar «Llega pronto»', async () => {
 		const h = harness(res(404, { error: { code: 'not_found', message: 'ruta desconocida' } }));
-		await expect(h.api.mcAssistant('i1')).rejects.toMatchObject({ status: 404 });
 		await expect(h.api.mcAccess('i1')).rejects.toMatchObject({ status: 404 });
-	});
-	it('asistente: aplicar manda el comando de la propuesta; descartar no manda cuerpo', async () => {
-		const h = harness(res(200, { message: 'Hecho', output: [] }));
-		await h.api.mcAssistantApply('i1', 'p1', 'whitelist add Ana');
-		expect(JSON.parse(h.calls()[0][1].body as string)).toEqual({ command: 'whitelist add Ana' });
-		await h.api.mcAssistantDismiss('i1', 'p1');
-		expect(h.calls()[1][0]).toBe('/api/instances/i1/minecraft/assistant/proposals/p1/dismiss');
 	});
 });
 
@@ -156,11 +148,6 @@ describe('maqueta de Minecraft', () => {
 		// instalar trae las dependencias obligatorias
 		const inst = await api.mcContentInstall('k3f9x2m7qa', { source: 'modrinth', content_id: 'worldguard' }).catch((e) => e);
 		expect(inst).toMatchObject({ status: 409 });
-		// una acción no se aplica si la propuesta se cambió
-		const msgs = await api.mcAssistantAsk('k3f9x2m7qa', 'un amigo no puede entrar');
-		const prop = msgs[1].proposals![0];
-		await expect(api.mcAssistantApply('k3f9x2m7qa', prop.id, 'stop')).rejects.toMatchObject({ status: 409 });
-		expect((await api.mcAssistantApply('k3f9x2m7qa', prop.id, prop.command)).message).toContain(prop.command);
 	});
 
 	it('la maqueta sirve jugadores, catálogo, vista previa, ejecución, alertas y autoencendido con las formas reales', async () => {

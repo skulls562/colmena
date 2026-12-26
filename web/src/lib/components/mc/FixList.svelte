@@ -2,7 +2,7 @@
 	import { t, tFix, type MessageKey } from '#lib/i18n/index.ts';
 	import { localizeFixTitle, localizePhrase } from '#lib/minecraft/actionsText.en.ts';
 	import { fixBlock } from '#lib/minecraft/doctor.ts';
-	import { oneLine } from '#lib/minecraft/assistant.ts';
+	import { oneLine } from '#lib/minecraft/text.ts';
 	import { runAction } from '#lib/minecraft/runflow.svelte.ts';
 	import type { McFix } from '#lib/minecraft/types.ts';
 	import { can } from '#lib/stores.svelte.ts';
@@ -10,7 +10,7 @@
 
 	/**
 	 * Arreglos propuestos: acciones del catálogo con su comando exacto. «Aplicar» nunca ocurre solo: pasa por la vista previa del servidor y,
-	 * si es peligrosa, por la confirmación del comando. Sirve para los del doctor y para los que propone el asistente al explicar un aviso
+	 * si es peligrosa, por la confirmación del comando. Sirve para los del doctor
 	 * (el texto de esos viene de un modelo: se pinta siempre como texto plano).
 	 */
 	let { inst, fixes, label, onchange }: { inst: Instance; fixes: McFix[]; label: string; onchange: () => void } = $props();

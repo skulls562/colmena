@@ -12,8 +12,8 @@ import { checkMockSeal, mockSearchLimit, mockSeal } from './mockSeal';
 import { layoutDefaults } from './mockPrefs';
 import { CATALOG, restartKeys } from './properties';
 import { CURSEFORGE_MODPACKS, HITS, MODPACKS, SOFTWARE, SOURCES, versionsFor } from './mockData';
-import { explainIncident, handleGlobalAssistant, handleInstanceAssistant } from './mockAssistant';
-import type { AssistantMessage, ContentItem, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
+import { handlePlans } from './mockPlanner';
+import type { ContentItem, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
 /** La clave de CurseForge de la maqueta: solo si hay o no; nunca el texto. */
 let curseKey = false;
 /** Una muestra de la lista de objetos que en el servidor sale de los archivos de idioma de la versión. */
@@ -53,8 +53,6 @@ interface Store {
 	prefs: McActionPrefs;
 	dismissed: Set<string>;
 	autorestart: McAutoRestart;
-	assistant: AssistantMessage[];
-	explanations: Map<string, unknown>;
 	worldSeed: string;
 	resets: number;
 }
@@ -130,8 +128,6 @@ function store(inst: any): Store {
 			prefs: layoutDefaults(),
 			dismissed: new Set<string>(),
 			autorestart: { enabled: false, max: 3, window_s: 1800, attempts: 0, gave_up: false, last_attempt_at: null },
-			assistant: [],
-			explanations: new Map<string, unknown>(),
 			worldSeed: '-4172144997902289642',
 			resets: 0
 		};
@@ -202,8 +198,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 
 	const acc = handleAccess(c, (i) => i.id === 'p8d2n5w1zt');
 	if (acc) return acc;
-	const glob = handleGlobalAssistant(c);
-	if (glob) return glob;
+	const plans = handlePlans(c);
+	if (plans) return plans;
 	if (path === '/api/minecraft/software') return c.json(200, SOFTWARE);
 	if (path === '/api/minecraft/versions') {
 		const software = url.searchParams.get('software') ?? '';
@@ -355,7 +351,7 @@ export function handleMinecraft(c: Ctx): Response | null {
 			s.prefs = { order: [...body.order, ...ACTIONS.map((x) => x.id).filter((x) => !body.order.includes(x))], pinned: body.pinned, hidden: body.hidden };
 			return c.json(200, s.prefs);
 		}
-		if (rest === 'incidents' && method === 'GET') return c.json(200, { incidents: incidents(inst, s).map((i) => (s.explanations.has(i.id) ? { ...i, explanation: s.explanations.get(i.id) as McIncident['explanation'] } : i)), autorestart: s.autorestart });
+		if (rest === 'incidents' && method === 'GET') return c.json(200, { incidents: incidents(inst, s), autorestart: s.autorestart });
 		if ((m = /^incidents\/([^/]+)\/dismiss$/.exec(rest)) && method === 'POST') {
 			if (!operate) return denied();
 			if (!incidents(inst, s).some((i) => i.id === m![1])) return c.fail(404, 'not_found', 'esa alerta ya no está');
@@ -393,21 +389,6 @@ export function handleMinecraft(c: Ctx): Response | null {
 			}
 			return c.json(200, { command: r.p.command, output: e.kind === 'command' ? [outputFor(r.id, r.p.values)] : [] });
 		}
-		if ((m = /^incidents\/([^/]+)\/explain$/.exec(rest)) && method === 'POST') {
-			const inc = incidents(inst, s).find((x) => x.id === m![1]);
-			if (!inc) return c.fail(404, 'not_found', 'esa alerta ya no está');
-			const r = explainIncident(c, inst, inc, s.explanations.get(inc.id));
-			if (r.status === 200 && !s.explanations.has(inc.id)) r.clone().json().then((x) => s.explanations.set(inc.id, x), () => {});
-			return r;
-		}
-		const asr = handleInstanceAssistant(c, inst, s.assistant, (x) => (s.assistant = x), rest, {
-			applyEffect: (action, p) => applyEffect(c, inst, s, action, p),
-			content: () => s.content,
-			setContent: (x) => (s.content = x),
-			props: s.props,
-			toItem: (h) => toItem(h, iso())
-		});
-		if (asr) return asr;
 	}
 	return null;
 }
@@ -486,7 +467,7 @@ export function mockAudit(inst: any) {
 	return auditContent(s.content, { software: sw(inst), mc_version: mcv(inst) });
 }
 
-/** La maqueta instala al instante lo que el plan dejó marcado (el servidor real lo hace en la tarea `assistant.plan`). */
+/** La maqueta instala al instante lo que el plan dejó marcado (el servidor real lo hace en la tarea `minecraft.plan`). */
 export function plantContent(inst: any, ids: string[]): void {
 	const s = store(inst);
 	const have = new Set(s.content.map((x) => x.id));

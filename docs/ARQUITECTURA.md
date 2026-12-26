@@ -57,7 +57,7 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 | `mc/library` | Monta las tiendas y lo anterior con sus cachés y límites. |
 | `mc/players` | La gente de un servidor: lee `ops.json`, `whitelist.json`, `banned-players.json` y `usercache.json` sin fiarse de ellos, el historial de entradas y el ping de estado, y el **catálogo cerrado de acciones** (op, vetos, lista blanca, hora, clima, apagar…) con su comando exacto y su confirmación. |
 | `mc/doctor` | El vigilante de errores: lee la consola, `crash-reports/` y `logs/latest.log`, agrupa lo que ve en incidentes explicados en español con arreglos propuestos del catálogo (nunca aplicados solos) y, si se activa, vuelve a encender un servidor caído con tope de intentos. |
-| `mc/assistant` | El asistente de IA: proveedores (Ollama, compatibles con OpenAI, Anthropic), redacción de lo que sale, validación de lo que contestan, conversaciones, límites y la guía para armar un servidor. No ejecuta nada. |
+| `mc/planner` | La guía para armar un servidor: recetas propias comprobadas en Modrinth. No crea nada hasta que se aprueba. |
 | `gate` | La **portería**: abre el puerto de los jugadores mientras el servidor está encendido, deja pasar parejas de nombre y dirección aprobadas y anota las demás. `gate/mcwire` es lo mínimo del protocolo de Minecraft. |
 | `tunnel` | El cliente del túnel: emparejar, mantener la conexión con el relay y entregar cada jugador a la portería. `tunnel/link` es el protocolo y `tunnel/relay`, el servidor que usa `cmd/colmena-relay`. |
 | `files` | Explorador de archivos de una instancia: leer, editar, subir, mover, comprimir, extraer, descargar y papelera. |
@@ -97,11 +97,6 @@ Al encender, el proveedor lee ese archivo, vuelve a fijar el puerto y compone la
 `.colmena/content/history` lo que va a quitar y solo entonces mueve los archivos; si algo falla, vuelve atrás. Los 10 últimos se pueden deshacer. Corre como tarea
 de la instancia y con ella reservada, así que no coincide con un encendido ni con una copia. El juego puede escribir en su carpeta: todo lo que
 se lee de ahí se vuelve a comprobar.
-
-**Asistente de IA.** Las reglas van primero: el modelo solo entra si alguien pulsa «Explicar con IA», pregunta en el chat o describe con sus palabras el servidor que quiere. `mc/assistant` reúne lo mínimo de la instancia, lo tapa y lo manda entre
-marcas de un solo uso. Lo que vuelve no es de fiar: se lee como JSON estricto y cada sugerencia se convierte en una propuesta consultando la fuente de verdad (el catálogo de acciones, `server.properties`, Modrinth, la lista de versiones), o se descarta con
-un aviso. Las propuestas se guardan con la conversación; aplicarlas es otra petición, con su rol y su confirmación, que pasa por las mismas funciones que los botones de siempre. En la guía el modelo solo dice nombres: `content.Forecast` decide versiones y
-dependencias con las reglas de una instalación de verdad, sin descargar nada.
 
 **Cambiar un mundo.** Reiniciar o subir uno es una tarea con la instancia reservada y apagada: se comprueba todo (lo subido se extrae aparte, en `.colmena/tmp`), se hace una copia de la instancia entera con `backup.Take` y solo entonces se
 mueven carpetas, todas o ninguna. Lo que se quita se borra de verdad al final, y para volver atrás está la copia.

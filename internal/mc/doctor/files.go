@@ -26,8 +26,6 @@ const (
 	maxReportBytes = 64 << 10
 	maxLogTail     = 256 << 10
 	maxHsErrBytes  = 4 << 10
-	// maxExcerpt son las líneas de un informe que se le dan al asistente.
-	maxExcerpt = 60
 )
 
 var (
@@ -124,36 +122,6 @@ func parseCrashReport(text string) (description, exception string) {
 		break
 	}
 	return description, exception
-}
-
-// excerpt lee lo que un informe de fallo dice del fallo: la descripción y las trazas. Se para donde
-// empieza a describir el mundo y los jugadores.
-func (w *watcher) excerpt(file string) string {
-	if !reportName.MatchString(file) {
-		return ""
-	}
-	root, err := os.OpenRoot(w.inst.Dir())
-	if err != nil {
-		return ""
-	}
-	defer root.Close()
-	data, err := readHead(root, "crash-reports/"+file, maxReportBytes)
-	if err != nil {
-		return "" // se borró: quedan los ejemplos
-	}
-	var out []string
-	started := false
-	for line := range strings.Lines(string(data)) {
-		line = strings.TrimRight(line, "\r\n")
-		started = started || strings.HasPrefix(line, "Description: ")
-		if strings.HasPrefix(line, "A detailed walkthrough") || strings.HasPrefix(line, "-- ") || len(out) >= maxExcerpt {
-			break
-		}
-		if started && strings.TrimSpace(line) != "" {
-			out = append(out, evidence(line))
-		}
-	}
-	return strings.Join(out, "\n")
 }
 
 // readHsErr busca informes de fallo propios de Java (hs_err_pid*.log) en la carpeta de la instancia.

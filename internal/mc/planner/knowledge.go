@@ -1,56 +1,11 @@
-package assistant
+package planner
 
 import (
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/skulls562/colmena/internal/mc/versions"
 )
-
-// fact es algo que conviene saber al combinar software, plugins y mods. Es corto y va escrito aquí para
-// que ni el modelo ni la guía dependan de Internet ni de la memoria de nadie.
-type fact struct {
-	// kinds son las clases de servidor a las que afecta; vacío, a todas.
-	kinds []string
-	text  string
-}
-
-var facts = []fact{
-	{nil, "Un plugin y un mod son cosas distintas: los plugins (Bukkit, Spigot, Paper) los carga Paper, Purpur o Folia; los mods, un cargador (Fabric, Quilt, Forge o NeoForge). Uno no sirve en el otro."},
-	{[]string{versions.KindPlugins}, "Con plugins, los jugadores entran con el Minecraft normal: no instalan nada. Es lo más fácil para jugar con amigos."},
-	{[]string{versions.KindPlugins}, "Paper carga plugins de Bukkit, Spigot y Paper. Folia solo carga los que se hicieron para Folia. Purpur carga los de Paper."},
-	{[]string{versions.KindPlugins}, "Paper ya trae spark para medir el rendimiento: no hace falta instalarlo."},
-	{[]string{versions.KindPlugins}, "Dos plugins que hacen lo mismo se pisan: uno solo para permisos (LuckPerms), uno para órdenes básicas (EssentialsX) y uno para proteger terrenos."},
-	{[]string{versions.KindPlugins}, "Vault no hace nada solo: conecta la economía y los permisos de otros plugins. VaultUnlocked es su versión mantenida."},
-	{[]string{versions.KindMods}, "Fabric y Quilt no cargan plugins de Bukkit ni mods de Forge. Quilt carga la mayoría de los de Fabric; Fabric no carga los de Quilt."},
-	{[]string{versions.KindMods}, "Forge y NeoForge son distintos desde Minecraft 1.20.2: un mod debe decir que es para el que se usa."},
-	{[]string{versions.KindMods}, "Casi todos los mods de Fabric necesitan Fabric API. Colmena instala solas las dependencias obligatorias."},
-	{[]string{versions.KindMods}, "Los mods que añaden bloques, objetos o criaturas hacen falta en el servidor y en el juego de cada jugador, con la misma versión. Los que solo mejoran el rendimiento del servidor (Lithium, Krypton, FerriteCore, C2ME) no los necesita quien juega."},
-	{[]string{versions.KindMods}, "Son solo para el cliente, y en un servidor no hacen nada o impiden que arranque: Sodium, Iris, OptiFine, minimapas como Xaero's, Mod Menu, Dynamic FPS y los de interfaz o sonido."},
-	{[]string{versions.KindMods}, "Mezclar muchos mods sueltos falla a menudo por versiones. Un modpack ya viene probado: si se quieren más de unos 30 mods, es mejor partir de uno."},
-	{[]string{versions.KindVanilla}, "Vanilla no admite plugins ni mods. Para tenerlos hace falta otro servidor: Paper con plugins o Fabric con mods."},
-	{nil, "El Java lo decide la versión de Minecraft: 26.1 o posterior usa Java 25; de 1.20.5 a 1.21.11, Java 21; de 1.18 a 1.20.4, Java 17; 1.17, Java 16; 1.16 o anterior, Java 8. Colmena descarga el que toca."},
-	{nil, "La versión más nueva de Minecraft suele tener menos plugins y mods listos que la anterior."},
-	{nil, "Un mundo no se puede abrir con una versión de Minecraft más vieja que la que lo guardó."},
-	{nil, "«Can't keep up» quiere decir que el servidor va lento. Ayuda bajar view-distance y simulation-distance, generar el mundo antes con Chunky y quitar lo que más gasta."},
-	{nil, "Más memoria no arregla la lentitud si no falta memoria; de más, las pausas de Java se alargan. Suelen bastar 3 GB con plugins y 6 GB con mods, y algo más con muchos jugadores."},
-	{nil, "UnsupportedClassVersionError es Java demasiado viejo; NoClassDefFoundError o ClassNotFoundException con net/minecraft/client, un mod solo de cliente; NoSuchMethodError o NoSuchFieldError, un plugin o mod de otra versión."},
-	{nil, "Con la lista blanca encendida y vacía no entra nadie. Con online-mode=false cualquiera puede entrar con el nombre de otro."},
-	{nil, "Para jugadores de Bedrock (consolas, móvil) en un servidor Java hacen falta Geyser y Floodgate."},
-}
-
-// factsFor son los que importan a una clase de servidor; vacía, todos.
-func factsFor(kind string) []string {
-	out := []string{}
-	for _, f := range facts {
-		if kind == "" || len(f.kinds) == 0 || slices.Contains(f.kinds, kind) {
-			out = append(out, f.text)
-		}
-	}
-	return out
-}
 
 // Estilos de juego de la guía.
 const (
@@ -61,7 +16,7 @@ const (
 	StyleAdventure = "adventure"
 )
 
-// pick es algo que la guía propone sin preguntar a ningún modelo. slug es su nombre corto en Modrinth;
+// pick es algo que la guía propone. slug es su nombre corto en Modrinth;
 // existe de verdad (comprobado el 24-dic-2026), y al proponerlo se vuelve a mirar si sirve.
 type pick struct{ slug, code, why string }
 
@@ -144,13 +99,8 @@ func recipeFor(software, style string) []pick {
 	return list
 }
 
-// ramFor calcula la memoria del juego en MB: lo normal para su clase, un poco más por cada jugador y por
-// cada mod, y sin pasar de lo que cabe en este equipo (0 si no se sabe).
-func ramFor(kind string, players, contents, hostMB int) (mb int, note string) {
-	mb, _, _, note = ramPlan(kind, players, contents, hostMB)
-	return mb, note
-}
-
+// ramPlan calcula la memoria del juego en MB: lo normal para su clase, un poco más por cada jugador y por
+// cada mod, y sin pasar de lo que cabe en este equipo (0 si no se sabe). want es lo ideal y room lo que cabe.
 func ramPlan(kind string, players, contents, hostMB int) (mb, want, room int, note string) {
 	want = 2048
 	switch kind {
@@ -169,19 +119,4 @@ func ramPlan(kind string, players, contents, hostMB int) (mb, want, room int, no
 		return room, want, room, fmt.Sprintf("Lo ideal serían %d MB, pero en este equipo caben %d MB sin ahogarlo.", want, room)
 	}
 	return want, want, room, ""
-}
-
-func bullets(list []string) string {
-	var b strings.Builder
-	for _, x := range list {
-		b.WriteString("- " + x + "\n")
-	}
-	return b.String()
-}
-
-func megabytes(n int) string {
-	if n <= 0 {
-		return "no se sabe"
-	}
-	return strconv.Itoa(n) + " MB"
 }

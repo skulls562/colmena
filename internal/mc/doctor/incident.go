@@ -42,8 +42,6 @@ type Incident struct {
 	Examples []string `json:"examples"`
 	// Fixes son las acciones del catálogo cerrado que se proponen. Nada se aplica solo.
 	Fixes []Fix `json:"fixes"`
-	// Explanation es lo que dijo el asistente de IA (M5); falta si nadie se lo ha pedido.
-	Explanation *Explanation `json:"explanation,omitempty"`
 }
 
 // record es lo que se guarda de un incidente; el texto se compone al leerlo, con la situación de ese momento.
@@ -58,8 +56,6 @@ type record struct {
 	samples []string
 	// live marca los incidentes que dicen cómo está algo ahora: se quitan solos cuando se arregla.
 	live bool
-	// explanation es lo que dijo el asistente de IA, si alguien se lo pidió.
-	explanation *Explanation
 }
 
 func incidentID(rule, key string) string {
@@ -182,18 +178,12 @@ func (b *book) snapshot(env FixEnv) []Incident {
 func render(r *record, env FixEnv) Incident {
 	rule, _ := ruleFor(r.rule)
 	vars := r.vars
-	var said *Explanation
-	if r.explanation != nil {
-		now := r.explanation.checked(env)
-		said = &now
-	}
 	var params map[string]string
 	if len(vars) > 0 {
 		params = maps.Clone(vars)
 	}
 	return Incident{
-		Explanation: said,
-		ID:          r.id, Rule: r.rule, Severity: rule.sev,
+		ID: r.id, Rule: r.rule, Severity: rule.sev,
 		Title: fill(rule.title, vars), Detail: fill(rule.detail, vars), Hint: rule.hint, Params: params,
 		Count: r.count, FirstAt: r.first, LastAt: r.last, Source: r.source,
 		Examples: append([]string{}, r.samples...), Fixes: fixesFor(r, env),

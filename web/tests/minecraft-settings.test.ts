@@ -53,6 +53,7 @@ describe('navegación', () => {
 	it('una sección desconocida cae en el resumen', () => {
 		expect(sectionFrom('consola')).toBe('consola');
 		expect(sectionFrom('nada')).toBe('resumen');
+		expect(sectionFrom('asistente')).toBe('resumen');
 		expect(sectionFrom(null)).toBe('resumen');
 	});
 });

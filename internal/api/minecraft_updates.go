@@ -15,7 +15,6 @@ import (
 	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/store"
-	"github.com/skulls562/colmena/internal/task"
 )
 
 // upkeep son las piezas que cambian un servidor de Minecraft con marcha atrás.
@@ -489,27 +488,6 @@ func (s *Server) startProfile(w http.ResponseWriter, r *http.Request) error {
 }
 
 // ---- lo que usan otras partes ----
-
-// upgradeSafely sube la versión de Minecraft como cualquier otra actualización, con copia y marcha atrás sola.
-// Solo acepta los riesgos que ya se enseñaron en la propuesta; si faltan otros de confirmación, devuelve 409 con ellos.
-func (s *Server) upgradeSafely(r *http.Request, inst *instance.Instance, mc string, accept []string) (task.Task, error) {
-	if err := s.needUpkeep(); err != nil {
-		return task.Task{}, err
-	}
-	if inst.Online() {
-		return task.Task{}, fault.Conflict("apaga el servidor antes de cambiar su versión")
-	}
-	plan, err := s.upkeep.updates.Plan(r.Context(), inst, updates.Request{Kind: updates.Server, MCVersion: mc})
-	if err != nil {
-		return task.Task{}, upkeepError(err)
-	}
-	o := updates.RunOptions{User: currentUser(r).Username, AutoRevert: true, Accept: accept}
-	_, t, err := s.upkeep.updates.Run(r.Context(), inst, plan, o)
-	if err != nil {
-		return task.Task{}, upkeepError(err)
-	}
-	return t, nil
-}
 
 // withOutdated añade a una revisión lo que tiene versión nueva, si se pide.
 func (s *Server) withOutdated(r *http.Request, dir string, list []content.Finding) (_ []content.Finding, offline bool, err error) {

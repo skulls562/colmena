@@ -3,18 +3,18 @@
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t, tPlanDrop, tPlanNote, tPlanReply, tPlanStep, tPlanSummary, tPlanWhy, tProposalWarning, type MessageKey } from '#lib/i18n/index.ts';
-	import { defaultSelection, dependencyItems, emptyPlanForm, formatTokens, oneLine, planAnswers, planExpired, safeHref, stepByKey, totalTokens, type PlanForm } from '#lib/minecraft/assistant.ts';
+	import { t, tPlanDrop, tPlanNote, tPlanStep, tPlanSummary, tPlanWhy, type MessageKey } from '#lib/i18n/index.ts';
+	import { defaultSelection, dependencyItems, emptyPlanForm, formatCount, planAnswers, planExpired, safeHref, stepByKey, type PlanForm } from '#lib/minecraft/planner.ts';
+	import { oneLine } from '#lib/minecraft/text.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { PlanDraft, PlanGuide } from '#lib/minecraft/types.ts';
-	import { can, errorMessage } from '#lib/stores.svelte.ts';
-	import AssistantText from './AssistantText.svelte';
+	import { errorMessage } from '#lib/stores.svelte.ts';
 	import EmptyState from '../EmptyState.svelte';
 
 	/**
 	 * «Ayúdame a armarlo»: un cuestionario corto → borrador de plan (software y versión, plugins o mods verificados contra Modrinth, memoria,
-	 * ajustes) con casillas. Nada se crea aquí: «Crear con este plan» le pasa el borrador y lo marcado al asistente de creación, que sigue pidiendo
-	 * nombre, memoria, puerto y la casilla del EULA. Todo lo que dice el modelo (respuesta, motivos, dudas) se pinta como texto plano.
+	 * ajustes) con casillas. Nada se crea aquí: «Crear con este plan» le pasa el borrador y lo marcado al asistente por pasos, que sigue pidiendo
+	 * nombre, memoria, puerto y la casilla del EULA.
 	 */
 	let {
 		draft = $bindable(null),
@@ -29,7 +29,6 @@
 	let soon = $state(false);
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
-	let answer = $state('');
 
 	onMount(async () => {
 		try {
@@ -48,11 +47,10 @@
 	const styleStep = $derived(step('style'));
 	const playersStep = $derived(step('players'));
 	const versionStep = $derived(step('mc_version'));
-	const textStep = $derived(step('text'));
 	const deps = $derived(draft ? dependencyItems(draft) : []);
 	const requested = $derived(draft ? draft.items.filter((i) => i.requested) : []);
 	const expired = $derived(draft ? planExpired(draft) : false);
-	const empty = $derived(!draft?.items.length && !draft?.modpacks.length);
+	const empty = $derived(!draft?.items.length);
 
 	/** El nombre en español de un valor (modo de juego, dificultad); si no se conoce, el valor tal cual (ya viene limpio). */
 	const word = (prefix: string, v: string) => {
@@ -61,18 +59,15 @@
 		return l === key ? v : l;
 	};
 
-	async function propose(previous?: string) {
+	async function propose() {
 		if (!guide || busy) return;
 		busy = true;
 		failure = null;
 		try {
-			// Contestar las dudas del modelo es otro borrador con `previous`: el texto es lo que se contesta.
-			const f = previous ? { ...form, text: answer } : form;
-			draft = await api.mcPlanDraft(planAnswers(f, guide.ai_ready, previous));
+			draft = await api.mcPlanDraft(planAnswers(form));
 			picked = defaultSelection(draft);
-			answer = '';
 		} catch (e) {
-			failure = isSoon(e) ? t('mc.as.soonBody') : errorMessage(e);
+			failure = isSoon(e) ? t('mc.plan.soonBody') : errorMessage(e);
 		} finally {
 			busy = false;
 		}
@@ -95,7 +90,7 @@
 	</header>
 
 	{#if soon}
-		<EmptyState title={t('mc.as.soonTitle')} body={t('mc.as.soonBody')}><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
+		<EmptyState title={t('mc.plan.soonTitle')} body={t('mc.plan.soonBody')}><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
 	{:else if loadError}
 		<EmptyState tone="error" title={t('mc.cr.loadError')} body={loadError}><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
 	{:else if !guide}
@@ -140,18 +135,9 @@
 					</div>
 				{/if}
 			</div>
-			{#if textStep}
-				<div class="field">
-					<label for="pl-t">{textStep.label}</label>
-					<textarea id="pl-t" class="input" rows="3" maxlength="4000" bind:value={form.text} disabled={!guide.ai_ready} placeholder={t('mc.plan.textPh')} aria-describedby="pl-t-h"></textarea>
-					<p id="pl-t-h" class="hint">
-						{#if guide.ai_ready}{t('mc.plan.textAi')}{:else}{t('mc.plan.textNoAi')} {#if can.admin}<a class="arrow-link" href="/admin?seccion=asistente">{t('mc.as.offSettings')}</a>{/if}{/if}
-					</p>
-				</div>
-			{/if}
 			{#if failure}<p class="err" role="alert">{failure}</p>{/if}
 			<div class="row">
-				<button class="btn primary" disabled={busy}>{busy ? t('mc.as.thinking') : t('mc.plan.propose')}</button>
+				<button class="btn primary" disabled={busy}>{busy ? t('mc.plan.thinking') : t('mc.plan.propose')}</button>
 				{#if busy}<span class="dim small">{t('mc.plan.wait')}</span>{/if}
 			</div>
 		</form>
@@ -159,9 +145,6 @@
 		<!-- El borrador: tarjetas con lo que se crearía. Nada existe todavía. -->
 		<div class="draft">
 			<p class="sum">{oneLine(tPlanSummary(draft), 400)}</p>
-			{#if draft.reply}<div class="reply"><AssistantText text={tPlanReply(draft)} /></div>{/if}
-			{#if draft.used_ai}<p class="dim small">{t('mc.plan.usedAi', { model: draft.model ?? '', n: formatTokens(totalTokens(draft.usage)) })}</p>{/if}
-
 			<div class="cards">
 				<section class="card c">
 					<h3>{t('mc.plan.server')}</h3>
@@ -196,12 +179,10 @@
 										<strong>{oneLine(it.name, 80)} <span class="mono dim">{oneLine(it.version, 40)}</span></strong>
 										<span class="muted small">{oneLine(tPlanWhy(it) || it.summary, 300)}</span>
 										<span class="tags">
-											<span class="tag" data-origin={it.origin}>{it.origin === 'ia' ? t('mc.plan.fromAi') : t('mc.plan.fromColmena')}</span>
 											{#if it.author}<span class="dim small">{oneLine(it.author, 60)}</span>{/if}
-											{#if it.downloads}<span class="dim small mono">{formatTokens(it.downloads)} {t('mc.ct.downloads')}</span>{/if}
-											{#if href}<a class="arrow-link small" href={href} target="_blank" rel="noopener noreferrer nofollow">{t('mc.as.openPage')} →</a>{/if}
+											{#if it.downloads}<span class="dim small mono">{formatCount(it.downloads)} {t('mc.ct.downloads')}</span>{/if}
+											{#if href}<a class="arrow-link small" href={href} target="_blank" rel="noopener noreferrer nofollow">{t('mc.plan.openPage')} →</a>{/if}
 										</span>
-										{#if it.warning}<span class="note warn small">{tProposalWarning(it)}</span>{/if}
 									</span>
 								</label>
 							</li>
@@ -211,14 +192,6 @@
 				{/if}
 			</section>
 
-			{#if draft.modpacks.length}
-				<section aria-labelledby="pl-packs">
-					<h3 id="pl-packs">{t('mc.plan.packs')}</h3>
-					<p class="muted small">{t('mc.plan.packsHelp')}</p>
-					<ul class="packs">{#each draft.modpacks as m (m.id)}<li><strong>{oneLine(m.name, 80)}</strong>{#if m.summary} <span class="muted small">· {oneLine(m.summary, 160)}</span>{/if}</li>{/each}</ul>
-				</section>
-			{/if}
-
 			{#if draft.dropped.length}
 				<section class="note warn" aria-labelledby="pl-drop">
 					<strong id="pl-drop">{t('mc.plan.dropped')}</strong>
@@ -227,19 +200,6 @@
 			{/if}
 			{#if draft.notes.length}<ul class="notes">{#each draft.notes as n, i (i)}<li>{tPlanNote(n, draft.note_codes?.[i])}</li>{/each}</ul>{/if}
 
-			{#if draft.questions.length}
-				<section class="doubts" aria-labelledby="pl-q">
-					<strong id="pl-q">{t('mc.plan.questions')}</strong>
-					<ul>{#each draft.questions as q, i (i)}<li>{q}</li>{/each}</ul>
-					{#if guide.ai_ready}
-						<div class="field">
-							<label for="pl-a">{t('mc.plan.answer')}</label>
-							<textarea id="pl-a" class="input" rows="2" maxlength="4000" bind:value={answer} placeholder={t('mc.plan.answerPh')}></textarea>
-						</div>
-						<button class="btn sm" disabled={busy || !answer.trim()} onclick={() => propose(draft?.id)}>{busy ? t('mc.as.thinking') : t('mc.plan.update')}</button>
-					{/if}
-				</section>
-			{/if}
 			{#if failure}<p class="err" role="alert">{failure}</p>{/if}
 			{#if expired}<p class="note warn" role="alert">{t('mc.plan.expired')}</p>{/if}
 
@@ -333,12 +293,6 @@
 		grid-template-columns: 1fr 1fr;
 		gap: 14px;
 	}
-	textarea.input {
-		height: auto;
-		padding: 8px 10px;
-		resize: vertical;
-		line-height: 1.5;
-	}
 	.row {
 		display: flex;
 		align-items: center;
@@ -356,11 +310,6 @@
 		font-size: 15.5px;
 		font-weight: 500;
 		overflow-wrap: anywhere;
-	}
-	.reply {
-		padding: 10px 14px;
-		border-left: 2px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 7%, transparent);
 	}
 	.cards {
 		display: grid;
@@ -426,37 +375,17 @@
 		gap: 4px 10px;
 		align-items: center;
 	}
-	.tag {
-		font-size: 11.5px;
-		padding: 1px 7px;
-		border: 1px solid var(--edge);
-		border-radius: 10px;
-		color: var(--muted);
-	}
-	.tag[data-origin='ia'] {
-		border-color: var(--accent);
-		color: var(--accent-text);
-	}
 	.checked {
 		margin: -4px 0 8px;
 	}
 	.deps {
 		margin: 8px 0 0;
 	}
-	.packs,
 	.notes,
-	.doubts ul,
 	.note ul {
 		margin: 6px 0 0;
 		padding-left: 18px;
 		font-size: 13.5px;
-	}
-	.doubts {
-		display: grid;
-		gap: 8px;
-		padding: 12px 14px;
-		border: 1px solid var(--rule);
-		border-radius: var(--r-tile);
 	}
 	@media (max-width: 640px) {
 		.two {

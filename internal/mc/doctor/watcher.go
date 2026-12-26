@@ -321,30 +321,6 @@ func (w *watcher) snapshot() []Incident {
 	return w.book.snapshot(env)
 }
 
-func (w *watcher) evidence(incident string) (Evidence, error) {
-	env := w.fixEnv()
-	w.mu.Lock()
-	r := w.book.recs[incident]
-	var inc Incident
-	file := ""
-	if r != nil {
-		inc = render(r, env)
-		file = r.vars["file"]
-	}
-	w.mu.Unlock()
-	if r == nil {
-		return Evidence{}, ErrNoIncident
-	}
-	ev := Evidence{Instance: w.id, Incident: inc, Lines: inc.Examples}
-	if inc.Rule == "crash_report" {
-		ev.Report = w.excerpt(file)
-	}
-	if params, err := w.inst.ProviderParams(); err == nil {
-		ev.Software, ev.Version = params["software"], params["mc_version"]
-	}
-	return ev, nil
-}
-
 func dismissedKey(id string) string { return "mc.incidents." + id }
 
 func (w *watcher) loadDismissed(ctx context.Context) {

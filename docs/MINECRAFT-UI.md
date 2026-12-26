@@ -97,38 +97,9 @@ La interfaz manda `action` + `params` y **el comando exacto que mostró**; el se
 Un incidente ya viene agrupado con su `count` (la interfaz sigue agrupando solo las líneas de la consola). Cada `Fix` es una acción del catálogo de arriba con su `command` exacto: la interfaz
 la aplica con `POST …/actions/run` mandando ese `command`; el doctor nunca las aplica solo. Descartar: `POST …/incidents/{id}/dismiss` (204). Autoencendido (apagado por defecto): `PUT …/autorestart {enabled}` (admin).
 
-### Asistente (M5) — implementado; contrato completo en `docs/API.md` (sección «Asistente de IA de Minecraft (M5)»)
-| Método y ruta | Forma |
-|---|---|
-| `GET /api/instances/{id}/minecraft/assistant/conversation` | `{messages:[{id, role:"user"\|"assistant", text, at, user?, incident?, proposals?:[Proposal], notices?:[texto], model?, usage?:{input_tokens,output_tokens}, system?}], usage, busy, ready, missing?}` |
-| `DELETE …/assistant/conversation` | `204` |
-| `POST …/assistant/messages` | `{text, incident?}` (hasta 4000 caracteres) → `{messages:[la pregunta, la respuesta]}` |
-| `POST …/assistant/cancel` | `{canceled}` |
-| `POST …/assistant/proposals/{id}/apply` | `{command}` → `{message, output:[línea], change?}`. `409 command_mismatch` si el comando no es el de la propuesta. |
-| `POST …/assistant/proposals/{id}/dismiss` | `204` |
-| `POST /api/instances/{id}/minecraft/incidents/{incidente}/explain?refresh=` | `{text, model?, fixes?:[Fix], notices?}` |
-| `GET /api/minecraft/assistant/guide` | `{questions:[{key,label,type:"choice"\|"number"\|"text",options?:[{value,label,detail?}],min?,max?}], ai_ready}` |
-| `POST /api/minecraft/assistant/plans` | `{kind?,style?,players?,mc_version?,text?,previous?}` → `201` borrador `{id,software,software_name,mc_version,java_major,ram_mb,players,max_players,difficulty,gamemode,items:[…],dropped:[{name,reason}],modpacks,reply,notes,questions,used_ai,summary,expires_at,…}` |
-| `POST /api/minecraft/assistant/plans/{plan}/create` | `{name, eula_accepted:true, items?:[id], ram_mb?, port?}` → `202 {instance, task\|null}` |
-| `GET/PUT /api/settings/assistant` | `{enabled,provider,url,model,allow_lan,max_tokens,timeout_s,daily_tokens,key_set,ready,missing?,used_today}`; en `PUT`, además `key` |
-| `POST /api/settings/assistant/test` | `{models:[nombre]}` |
-
-`Proposal` = `{id, kind:"action"\|"setting"\|"install"\|"remove"\|"version", title, detail, command, state, action?, params?, key?, value?, content?:{source,id,version_id,name,version,summary?,author?,url?,downloads?,needs?}, danger, admin_only, warning?, available, why_not?}`.
-
-**Lo que cambia respecto a la maqueta (la interfaz debe ajustarse):**
-- La conversación está en `…/assistant/conversation`, no en `…/assistant`. `apply` devuelve `{message, output, change?}`, no el mensaje suelto.
-- Hay cinco clases de propuesta (`kind`), no solo acciones. La tarjeta enseña `title`, `detail`, el **`command` entero** y `warning`; en `install`, además autor, descargas, dependencias (`needs`) y enlace a la ficha. El botón «Aplicar» manda ese `command`;
-  con `danger:true` (siempre en `install`, `remove` y `version`), tras un diálogo que lo repite entero. `available:false` lo deja apagado con `why_not`, y `admin_only` se oculta a un operator.
-- **Todo lo que escribe el modelo es texto plano** (`text`, `detail`, `reply`, `why`, `questions`, y `summary` de una tienda): nada de `{@html}`, Markdown con enlaces ni imágenes. Se pueden pintar `**negritas**` y `` `código` `` si se escapan antes.
-- **`notices` se enseña siempre**, junto a la respuesta: ahí dice que se descartó una propuesta o que alguien puede estar intentando engañar al asistente.
-- Una respuesta tarda de unos segundos a minutos: estado «pensando» con botón «Cancelar» (abortar la petición basta; `…/cancel` sirve si la página se recargó y `busy` es `true`). Sin plazo propio en el `fetch`.
-- Con `ready:false`, `missing` dice qué falta; un administrador va a Ajustes. Los errores propios son `409 assistant_off`, `409 canceled` y `429 too_many_requests` (con `Retry-After` cuando se sabe).
-- «Explicar con IA» en un aviso llama a `…/explain`; sus `fixes` son los mismos `Fix` del doctor y se aplican con `…/actions/run`. «Preguntar sobre esto» abre el chat y manda `incident`.
-- Enseña los tokens (`usage`) y el modelo en pequeño bajo cada respuesta.
-
-**Guía «Ayúdame a armarlo»:** pinta `questions` tal cual llegan; el campo libre `text` solo se usa si `ai_ready` (si no, dilo). El borrador se enseña como tarjetas: servidor y versión, memoria, y cada plugin o mod con casilla (las de `requested:false` van
-con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `notes`. `questions` son dudas del modelo: contestarlas es otro `POST …/plans` con `previous`. Crear pide el nombre y **la casilla del EULA, sin marcar**. Después se sigue la tarea `assistant.plan`
-(`GET …/tasks`), que puede acabar bien con algo que no se instaló: está en su `message`. Un borrador caduca a las 2 horas (`404`: volver a pedirlo).
+### Guía «Ayúdame a armarlo» (contrato en `docs/API.md`)
+Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servidor y versión, memoria, y cada plugin o mod con casilla (las de `requested:false` van con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `notes`. Crear pide el nombre y
+**la casilla del EULA, sin marcar**. Después se sigue la tarea `minecraft.plan` (`GET …/tasks`), que puede acabar bien con algo que no se instaló: está en su `message`. Un borrador caduca a las 2 horas (`404`: volver a pedirlo).
 
 ### Acceso y túnel (M6) — implementado; contrato completo en `docs/API.md` (sección «Acceso y túnel»)
 | Método y ruta | Forma |
@@ -189,7 +160,6 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
 - **Contenido (M2), probado contra el ejecutable real**: la tienda busca en Modrinth, instalar trae las dependencias obligatorias (`requested:false`), quitar algo que otro necesita da `409` y la interfaz ofrece «Quitar igualmente» (`force`), `client_only` y `wrong_loader` ofrecen «Instalar igualmente», «Deshacer» usa `undo`/`rollback` y la revisión sale de `content/audit` (la interfaz solo recurre a su propia `auditContent` si el servidor no tiene la ruta).
 - **Modpacks**: el asistente lee el paquete con `preview` al pasar del paso «Versión» (trae `software`, `mc_version`, `recommended_ram_mb`, `scripts`) y crea con `install {token, name, variables, ports, limits, restart, tags, keep_scripts: []}`; los guiones del paquete se enseñan pero nunca se conservan. **`install.status` pasa a `ready` antes de que termine la tarea `modpack.install`** (sigue «Descargando N archivos», «Extrayendo la configuración», «Reconociendo los mods…»): la interfaz espera a esa tarea (`GET …/tasks`) antes de decir «listo». `mods` vale 0 en las búsquedas (es aproximado): no se enseña.
 - **Jugadores, acciones y alertas (M4) están conectados** y probados contra el ejecutable real (Paper 1.21.11, Windows): la interfaz pide `GET …/actions` (catálogo, disponibilidad por fase y motivo, preferencias), pide la **vista previa** del servidor al llenar el formulario, y ejecuta mandando el mismo `command` (en las peligrosas, tras un diálogo con ese texto; `danger` lo dice la vista previa, no el catálogo, por `whitelist_toggle`). Los motivos de `kick` y `ban` son la lista cerrada, el nombre acepta `^\.?[A-Za-z0-9_]{1,16}$` y no hay `ping_ms`. Las alertas salen de `GET …/incidents` (agrupadas, con gravedad, «cómo arreglarlo» y los `fixes` con su comando; «Aplicar» pasa por vista previa), con descartar y el interruptor de autoencendido (solo administrador). Un fix con `needs` (p. ej. `whitelist_add` sin jugador) se enseña desactivado: hoy no tiene formulario propio.
-- **Asistente (M5) conectado**, probado contra el ejecutable real con Ollama (gemma-4 26b): chat con historial, tokens, cancelar (abortar la petición + `…/cancel`), tarjetas de propuesta (efecto exacto, `warning` y `notices` siempre visibles; instalar, quitar y cambiar de versión siempre piden confirmar; una clase desconocida no tiene botón), Administración → Asistente (la clave nunca vuelve; «Probar conexión» usa lo guardado), «Explicar con IA» en las alertas y «Ayúdame a armarlo» en `/nuevo/minecraft`, que rellena el asistente de creación y crea con `plans/{id}/create` (la casilla del EULA la marca la persona; la tarea `assistant.plan` se espera y su `message` se enseña). Todo texto del modelo se pinta como texto plano (`web/src/lib/minecraft/assistant.ts`); lo que llega se normaliza con desconfianza. La maqueta trae casos de ataque (`[ataque html]`, `[ataque catalogo]`, `[ataque json]`, `[ataque forma]`, `[ataque limite]`).
 - Mundos sigue dando `404` en el servidor (o sin conectar) y la interfaz dice «Llega pronto» (`isSoon`); no se toca aquí.
 - **Red y túnel (M6) conectado**, probado contra el ejecutable real (Paper 1.21.11, Windows): la pestaña tiene dos vistas, **Quién entra** y **Abrir a amigos**.
   - *Quién entra*: selector de modo (`PUT …/access`, solo admin, con confirmación que dice qué cambia: reinicio, escucha solo en este equipo, lista blanca apagada), estadística, `warnings` tal cual (y el aviso del modo
@@ -207,7 +177,7 @@ con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `
 
 ## Qué verifica la maqueta
 `web/tests/minecraft-client.test.ts` comprueba que cada método del cliente pega en la ruta de esta tabla y que la maqueta responde con estas formas
-(incluido el `409 command_mismatch` y la aplicación de una propuesta).
+(incluido el `409 command_mismatch`).
 
 ## Sello del plan y límite de las tiendas (interfaz)
 - **Sello (`confirm`)**: la vista previa de contenido (`…/content/update`, `update-all` con `dry_run`), de `POST …/minecraft/updates` (`content` y `modpack`) y de `modpacks/preview` trae `confirm`. La interfaz lo guarda y lo manda al aplicar. Contenido: diálogo «Actualizar plugins y mods» (`McContentUpdate`) que enseña subidas, dependencias nuevas y saltos antes de aplicar. Si responde `409 plan_changed` (`field: confirm`) no se aplica nada: se avisa («El plan cambió desde la vista previa: revísalo de nuevo»), se vuelve a pedir la vista previa y la persona decide otra vez. Sin sello en la respuesta, se aplica sin él (como antes).
