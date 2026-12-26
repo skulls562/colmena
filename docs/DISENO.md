@@ -46,8 +46,8 @@ Contraste 4,5:1 en texto y 3:1 en controles; foco visible de 2-3 px; objetivos d
 texto alternativo; sobre el paisaje el texto va siempre encima de un velo oscuro.
 
 ## Marca y arte
-Bloque de césped + «Colmena» en Jersey 15; el mismo bloque es el icono de la PWA y de los instaladores
-(`node web/scripts/make-icons.mjs`). El logotipo «Paja» de `assets/brand/` solo queda en la cabecera de los README.
+En la interfaz, bloque de césped + «Colmena» en Jersey 15. El icono de la app, la PWA, los instaladores y los README es la
+colmena de cubos (dibujo propio, `node web/scripts/make-icons.mjs`).
 
 Los bloques y paisajes se dibujan en el navegador (`web/src/lib/art.svelte.ts`) a partir de las texturas de 16×16 de
 «Pixel-Perfection» (CC BY-SA 4.0). En el repositorio no entra nada de Mojang. Un administrador puede activar (apagado por

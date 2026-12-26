@@ -78,6 +78,7 @@ type web struct {
 func openWeb(window windows.HWND, data, panel string, dark bool, fail func(error)) (*web, error) {
 	w := &web{Chromium: edge.NewChromium(), panel: panel}
 	w.DataPath = data
+	w.AdditionalBrowserArgs = browserArgs
 	w.SetErrorCallback(fail)
 	w.SetGlobalPermission(edge.CoreWebView2PermissionStateDeny) // ni cámara, ni micrófono, ni ubicación
 	w.ProcessFailedCallback = w.crashed(time.Now(), fail)
@@ -90,6 +91,7 @@ func openWeb(window windows.HWND, data, panel string, dark bool, fail func(error
 	if err := errors.Join(w.guard(), w.settle()); err != nil {
 		return nil, err // sin los límites puestos no se abre nada
 	}
+	w.Init(pageScript)
 	if dark {
 		w.SetBackgroundColour(0x1a, 0x19, 0x18, 255)
 	} else {
@@ -99,7 +101,8 @@ func openWeb(window windows.HWND, data, panel string, dark bool, fail func(error
 	return w, nil
 }
 
-// settle quita lo que un panel no necesita.
+// settle quita lo que un panel no necesita: es un programa, no un navegador. Los atajos de editar (copiar, pegar,
+// seleccionar, deshacer) no son de los que se quitan.
 func (w *web) settle() error {
 	set, err := w.GetSettings()
 	if err != nil {
@@ -110,7 +113,10 @@ func (w *web) settle() error {
 	}
 	_ = w.PutIsPasswordAutosaveEnabled(true) // pregunta antes de guardar, como cualquier navegador
 	return errors.Join(set.PutAreDevToolsEnabled(false), set.PutAreHostObjectsAllowed(false), set.PutIsWebMessageEnabled(false),
-		set.PutIsStatusBarEnabled(false))
+		set.PutIsStatusBarEnabled(false),
+		// Con los de GetSettings y no con los de GetICoreWebView2Settings5/6: en la biblioteca esos mandan «sí» aunque se pida «no».
+		set.PutIsZoomControlEnabled(false), set.PutIsPinchZoomEnabled(false), set.PutIsSwipeNavigationEnabled(false),
+		set.PutAreBrowserAcceleratorKeysEnabled(false))
 }
 
 // guard no deja salir del panel: lo de fuera se abre en el navegador, y solo si la persona pulsó algo.
