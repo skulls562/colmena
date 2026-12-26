@@ -145,7 +145,8 @@ aparece cuando el error es de un campo concreto.
 | `PUT /api/settings/folders` | admin | `200` FolderSettings. Cuerpo `{"dir": "D:\\Servidores"}`; vacía vuelve a la de siempre |
 | `GET /api/folders?path=D:\` | admin | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
 | `GET /api/settings/updates` | admin | `200` Updates |
-| `PUT /api/settings/updates` | admin | `200` Updates. Cuerpo `{"check": false}` |
+| `PUT /api/settings/updates` | admin | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
+| `POST /api/settings/updates/apply` | admin | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
 | `GET /api/users` | admin | `200` User[] |
 | `POST /api/users` | admin | `201` User |
 | `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |

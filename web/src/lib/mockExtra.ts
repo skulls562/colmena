@@ -511,6 +511,14 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { path: full, parent: at.includes('\\') ? `${at.slice(0, at.indexOf('\\'))}\\` : '', folders: names.map((name) => ({ name, path: join(name) })) });
 	}
 	if (path === '/api/textures' || path === '/api/settings/textures') return c.json(200, { state: 'off' });
+	if (path === '/api/settings/updates/apply') {
+		const f = forbid('admin', 'actualizar Colmena');
+		if (f) return f;
+		const denied = checkProof(c, findUser(user.username)!, '', 'update.apply');
+		if (denied) return denied;
+		audit(user.username, 'update.apply', '0.2.0', 'actualizar Colmena desde el panel');
+		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, installed: '0.2.0' });
+	}
 	if (path === '/api/settings/updates') {
 		const f = forbid('admin', 'ver las versiones nuevas');
 		if (f) return f;
@@ -519,7 +527,9 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			audit(user.username, 'settings.updates', '', `avisar de versiones nuevas: ${updateCheck ? 'sí' : 'no'}`);
 		}
 		const news = { latest: '0.2.0', url: 'https://github.com/skulls562/colmena/releases/tag/v0.2.0', command: 'sudo /usr/local/bin/colmena update' };
-		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(updateCheck ? news : {}) });
+		const ask = url.searchParams.get('ask');
+		const tell = ask === 'now' || (ask !== 'no' && updateCheck);
+		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(tell ? news : {}) });
 	}
 
 	/* instancias */

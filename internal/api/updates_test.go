@@ -8,9 +8,21 @@ import (
 )
 
 type fakeUpdates struct {
-	latest string
-	err    error
-	asked  int
+	latest    string
+	err       error
+	asked     int
+	canApply  bool
+	installed string
+}
+
+func (f *fakeUpdates) Refresh(ctx context.Context) (string, error) { return f.Latest(ctx) }
+func (f *fakeUpdates) CanApply() bool                              { return f.canApply }
+func (f *fakeUpdates) Installed() string                           { return f.installed }
+func (f *fakeUpdates) Apply(context.Context) (string, error) {
+	if f.err == nil {
+		f.installed = f.latest
+	}
+	return f.installed, f.err
 }
 
 func (f *fakeUpdates) Latest(context.Context) (string, error) { f.asked++; return f.latest, f.err }
@@ -54,5 +66,36 @@ func TestUpdateNotice(t *testing.T) {
 	adm.want(200, "PUT", path, `{"check":true}`)
 	if fake.asked == 0 {
 		t.Error("encendido no preguntó")
+	}
+}
+
+func TestApplyUpdate(t *testing.T) {
+	const path = "/api/settings/updates"
+	h := setup(t, "")
+	adm := h.admin()
+	fake := &fakeUpdates{latest: "0.2.0"}
+	h.api.Updates = fake
+
+	// El menú pide la versión sin preguntar a GitHub; «Buscar» pregunta aunque el aviso esté apagado.
+	adm.want(200, "GET", path+"?ask=no", "")
+	adm.want(200, "PUT", path, `{"check":false}`)
+	fake.asked = 0
+	adm.want(200, "GET", path+"?ask=no", "")
+	if r := adm.want(200, "GET", path+"?ask=now", ""); fake.asked != 1 || !strings.Contains(r.body, `"latest":"0.2.0"`) {
+		t.Errorf("preguntó %d veces: %s", fake.asked, r.body)
+	}
+
+	proof := `{"admin_password":"` + password + `"}`
+	adm.want(415, "POST", path+"/apply", "")
+	adm.want(400, "POST", path+"/apply", `{"admin_password":"otra-cualquiera"}`)
+	adm.want(409, "POST", path+"/apply", proof)
+	fake.canApply = true
+	fake.err = errors.New("sin permiso en C:\\secreto")
+	if r := adm.want(409, "POST", path+"/apply", proof); strings.Contains(r.body, "secreto") {
+		t.Error(r.body)
+	}
+	fake.err = nil
+	if r := adm.want(200, "POST", path+"/apply", proof); !strings.Contains(r.body, `"installed":"0.2.0"`) {
+		t.Error(r.body)
 	}
 }

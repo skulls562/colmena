@@ -99,7 +99,7 @@ describe('variables de plantilla', () => {
 
 describe('fromApiUpdates', () => {
 	it('sin versión nueva no hay enlace ni orden', () => {
-		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false });
+		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false, apply: false, installed: '' });
 	});
 	it('solo enlaza a GitHub', () => {
 		const url = 'https://github.com/skulls562/colmena/releases/tag/v0.2.0';

@@ -27,6 +27,8 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.console_forbidden': 'Your role cannot send commands',
 	'api.multipart_required': 'Send files as multipart/form-data',
 	'api.no_free_port': 'No free port available near the default one',
+	'api.update_manual': 'This Colmena cannot be updated from the panel',
+	'api.update_failed': 'The update failed and nothing was changed; check the log or download the version by hand',
 	'api.plan_changed': 'What would be applied changed since you reviewed it: review it again and confirm',
 	'api.upkeep_unavailable': 'Minecraft maintenance tools are not available in this configuration',
 	'api.push_rate_limit': (p) => (p.seconds ? `Too many test notifications requested; wait ${p.seconds} s and try again` : undefined),

@@ -158,7 +158,7 @@ export function fromApiSecurity(r: Raw): Security {
 export function fromApiUpdates(r: Raw): Updates {
 	const url = str(r.url);
 	// Va a un enlace: solo la página de versiones, nunca otro esquema.
-	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed };
+	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed, apply: !!r.apply, installed: str(r.installed) };
 }
 
 export function fromApiFileEntry(r: Raw): FileEntry {

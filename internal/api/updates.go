@@ -4,18 +4,29 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
+	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/update"
 )
 
-const settingUpdateCheck = "update_check"
+const (
+	settingUpdateCheck = "update_check"
+	applyTimeout       = 10 * time.Minute
+)
 
 // Updates dice si hay una versión nueva de Colmena.
 type Updates interface {
 	// Latest es la versión nueva, o "" si no hay.
 	Latest(ctx context.Context) (string, error)
+	// Refresh es como Latest, pero pregunta ahora.
+	Refresh(ctx context.Context) (string, error)
 	// Command es la orden que la instala, o "" si no se puede con una orden.
 	Command() string
+	// CanApply indica si se puede instalar desde el panel; Apply lo hace y Installed dice lo que espera un reinicio.
+	CanApply() bool
+	Apply(ctx context.Context) (string, error)
+	Installed() string
 }
 
 type updatesView struct {
@@ -25,26 +36,63 @@ type updatesView struct {
 	URL     string `json:"url,omitempty"`
 	Command string `json:"command,omitempty"`
 	Failed  bool   `json:"failed"`
+	// Apply: se puede instalar desde el panel. Installed: versión ya puesta que espera un reinicio.
+	Apply     bool   `json:"apply,omitempty"`
+	Installed string `json:"installed,omitempty"`
 }
 
-// getUpdates pregunta a GitHub solo si alguien mira esta página y el aviso está encendido.
+// getUpdates pregunta a GitHub solo si alguien mira esta página y el aviso está encendido. Con ask=no no pregunta
+// (el menú solo quiere la versión) y con ask=now pregunta aunque esté apagado: alguien pulsó «Buscar».
 func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request) error {
 	text, err := s.Store.Setting(r.Context(), settingUpdateCheck)
 	if err != nil {
 		return err
 	}
 	v := updatesView{Check: text != "false", Current: s.Version}
-	if v.Check && s.Updates != nil {
-		latest, err := s.Updates.Latest(r.Context())
+	if s.Updates != nil {
+		v.Installed = s.Updates.Installed()
+		ask, latest := r.URL.Query().Get("ask"), ""
+		switch {
+		case ask == "now":
+			latest, err = s.Updates.Refresh(r.Context())
+		case ask != "no" && v.Check:
+			latest, err = s.Updates.Latest(r.Context())
+		}
 		if err != nil && !errors.Is(err, update.ErrNotReleased) {
 			s.Log.Warn("no se pudo saber si hay una versión nueva", "error", err)
 			v.Failed = true
 		}
 		if latest != "" {
-			v.Latest, v.URL, v.Command = latest, update.PageURL(latest), s.Updates.Command()
+			v.Latest, v.URL, v.Command, v.Apply = latest, update.PageURL(latest), s.Updates.Command(), s.Updates.CanApply()
 		}
 	}
 	s.writeJSON(w, http.StatusOK, v)
+	return nil
+}
+
+// applyUpdate cambia el programa por la versión nueva. Pide la contraseña de quien actúa.
+func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) error {
+	var in adminProof
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if err := s.confirmActor(r, in, "update.apply", ""); err != nil {
+		return err
+	}
+	if s.Updates == nil || !s.Updates.CanApply() {
+		return fault.WithCode(fault.Conflict("esta Colmena no se puede actualizar desde el panel"), "api.update_manual", nil)
+	}
+	// Descargar y probar tarda más que el plazo normal, y cerrar la página no debe cortar el cambio a medias.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(applyTimeout + time.Minute)) // falla solo si no hay plazos
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), applyTimeout)
+	defer cancel()
+	version, err := s.Updates.Apply(ctx)
+	s.audited(r, "update.apply", version, "actualizar Colmena desde el panel", err)
+	if err != nil {
+		s.Log.Error("no se pudo actualizar Colmena", "error", err)
+		return fault.WithCode(fault.Conflict("no se pudo actualizar y no se cambió nada; revisa el registro o descarga la versión a mano"), "api.update_failed", nil)
+	}
+	s.writeJSON(w, http.StatusOK, updatesView{Current: s.Version, Installed: version})
 	return nil
 }
 

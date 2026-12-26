@@ -251,6 +251,10 @@ export interface Updates {
 	/** Orden que la instala; vacía si hay que descargarla a mano. */
 	command: string;
 	failed: boolean;
+	/** Se puede instalar desde el panel. */
+	apply: boolean;
+	/** Versión ya puesta que espera un reinicio, o vacía. */
+	installed: string;
 }
 export interface AuditEntry {
 	id: number;
@@ -530,7 +534,9 @@ export interface Backend extends MinecraftBackend {
 	browseFolders(path: string): Promise<FolderList>;
 	moveInstance(id: string, dir: string): Promise<Task>;
 	openInstanceFolder(id: string): Promise<void>;
-	getUpdates(): Promise<Updates>;
+	/** `no`: solo la versión, sin preguntar a GitHub; `now`: preguntar aunque el aviso esté apagado. */
+	getUpdates(ask?: 'no' | 'now'): Promise<Updates>;
+	applyUpdate(proof: AdminProof): Promise<Updates>;
 	putUpdates(check: boolean): Promise<Updates>;
 	/* archivos */
 	listFiles(id: string, path: string): Promise<Listing>;

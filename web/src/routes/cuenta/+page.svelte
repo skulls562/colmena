@@ -1,4 +1,5 @@
 <script lang="ts">
+	import About from '#lib/components/About.svelte';
 	import Scene from '#lib/components/Scene.svelte';
 	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 	import { api, ApiError } from '#lib/api.ts';
@@ -283,9 +284,25 @@
 			</form>
 		</section>
 	{/if}
+
+	<!-- Sin menú lateral (menos de 900 px), lo de su pie está aquí. -->
+	<div class="about"><About /></div>
 </div>
 
 <style>
+	.about {
+		border: 2px solid var(--rule);
+		border-radius: var(--r-card);
+		background: var(--card);
+	}
+	.about > :global(section) {
+		border-bottom: 0;
+	}
+	@media (min-width: 900px) {
+		.about {
+			display: none;
+		}
+	}
 	.narrow {
 		max-width: 720px;
 	}

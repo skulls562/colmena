@@ -316,6 +316,7 @@ var routes = []route{
 	{"GET", "/api/folders", admin, (*Server).browseFolders},
 	{"GET", "/api/settings/updates", admin, (*Server).getUpdates},
 	{"PUT", "/api/settings/updates", admin, (*Server).putUpdates},
+	{"POST", "/api/settings/updates/apply", admin, (*Server).applyUpdate},
 	{"GET", "/api/textures", viewer, (*Server).texturesStatus},
 	{"GET", "/api/textures/{name}", viewer, (*Server).textureFile},
 	{"PUT", "/api/settings/textures", admin, (*Server).putTextures},

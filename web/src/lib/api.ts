@@ -267,7 +267,8 @@ export function createHttpBackend(
 		browseFolders: (path) => request('GET', `/api/folders?path=${enc(path)}`),
 		moveInstance: async (id, dir) => fromApiTask(await request('POST', `${inst(id)}/folder/move`, { dir })),
 		openInstanceFolder: (id) => request<void>('POST', `${inst(id)}/folder/open`),
-		getUpdates: async () => fromApiUpdates(await request('GET', '/api/settings/updates')),
+		getUpdates: async (ask) => fromApiUpdates(await request('GET', `/api/settings/updates${ask ? `?ask=${ask}` : ''}`)),
+		applyUpdate: async (proof) => fromApiUpdates(await request('POST', '/api/settings/updates/apply', proof)),
 		putUpdates: async (check) => fromApiUpdates(await request('PUT', '/api/settings/updates', { check })),
 
 		listFiles: async (id, path) => fromApiListing(await request('GET', `${inst(id)}/files?${q(path)}`)),

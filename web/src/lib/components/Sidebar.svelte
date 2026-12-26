@@ -6,6 +6,7 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import { page } from '$app/state';
+	import About from './About.svelte';
 	import Cover from './Cover.svelte';
 	import { sortInstances } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -37,6 +38,8 @@
 			</a>
 		{/each}
 	</nav>
+
+	<About />
 
 	{#if can.admin}
 		<a class="it" href="/nuevo" aria-current={path.startsWith('/nuevo') ? 'page' : undefined}><Plus size={30} /><span class="txt"><strong class="up">{t('nav.new')}</strong></span></a>

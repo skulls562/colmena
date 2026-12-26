@@ -89,6 +89,9 @@ func (u *Updater) Latest(ctx context.Context) (string, error) {
 		return "", ErrNotReleased
 	}
 	data, err := u.get(ctx, releasesURL, maxList)
+	if errors.Is(err, errMissing) {
+		return "", nil // todavía no hay nada publicado
+	}
 	if err != nil {
 		return "", fmt.Errorf("preguntar por versiones nuevas: %w", err)
 	}
@@ -183,10 +186,60 @@ func (u *Updater) Command() string {
 type Checker struct {
 	*Updater
 
-	mu     sync.Mutex
-	next   time.Time
-	latest string
-	err    error
+	mu        sync.Mutex
+	next      time.Time
+	latest    string
+	err       error
+	installed string
+
+	// applying evita dos actualizaciones a la vez: la segunda pisaría la copia de la versión anterior.
+	applying sync.Mutex
+}
+
+// Refresh pregunta ahora, sin esperar a que venza lo sabido; como mucho una vez por minuto.
+func (c *Checker) Refresh(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	wait := checkEvery
+	if c.err != nil {
+		wait = retryEvery
+	}
+	if time.Until(c.next) < wait-time.Minute {
+		c.next = time.Time{}
+	}
+	c.mu.Unlock()
+	return c.Latest(ctx)
+}
+
+// CanApply indica si este mismo proceso puede actualizarse. Solo en Windows: en Linux el servicio corre sin permiso
+// sobre el programa y la orden va con sudo.
+func (c *Checker) CanApply() bool { return c.goos == "windows" && c.Command() != "" }
+
+// Installed es la versión ya puesta en disco que espera un reinicio, o "".
+func (c *Checker) Installed() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.installed
+}
+
+// Apply instala la versión más nueva con Run, que comprueba firma, huella y arranque. Devuelve la que quedó puesta, o
+// "" si no había ninguna.
+func (c *Checker) Apply(ctx context.Context) (string, error) {
+	c.applying.Lock()
+	defer c.applying.Unlock()
+	if done := c.Installed(); done != "" {
+		return done, nil
+	}
+	version, err := c.Updater.Latest(ctx)
+	if err != nil || version == "" {
+		return "", err
+	}
+	if err := c.Run(ctx); err != nil {
+		return "", err
+	}
+	c.mu.Lock()
+	c.installed = version
+	c.mu.Unlock()
+	return version, nil
 }
 
 // Latest contesta con lo último que se supo, o pregunta si ya venció.

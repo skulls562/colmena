@@ -431,6 +431,10 @@ cuadra, no toca nada. No instala nunca una versión anterior y, desde una establ
   que uses una de las formas de abajo. Windows seguirá enseñando el número viejo en *Aplicaciones*.
 - **«Esta Colmena no lleva la clave pública»** o **«no está firmada»**: esa versión se publicó sin firma. Usa una de las formas de abajo.
 
+**Desde el panel.** Al pie del menú (en el móvil, en *Mi cuenta*), «Buscar actualizaciones». En Windows el botón «Actualizar» hace lo mismo
+que `colmena update`, tras pedir tu contraseña; si Colmena está instalada para todos los usuarios y no puede escribir su programa, falla sin
+cambiar nada: usa la orden. En Linux muestra la orden y el enlace de descarga.
+
 **El aviso.** Al abrir *Administración*, Colmena pregunta a GitHub si hay una versión más nueva y lo dice ahí, con la orden para tu equipo. Es una
 consulta normal, que como cualquier otra enseña tu dirección IP; no manda datos tuyos ni instala nada. Se apaga en
 *Administración → Seguridad*.

@@ -397,7 +397,7 @@ func TestCheckerRemembers(t *testing.T) {
 	if v, err := c.Latest(t.Context()); v != "0.2.0" || err != nil {
 		t.Fatalf("%q %v", v, err)
 	}
-	delete(g, releasesURL)
+	g.list(`no es JSON`)
 	if v, err := c.Latest(t.Context()); v != "0.2.0" || err != nil {
 		t.Errorf("volvió a preguntar: %q %v", v, err)
 	}
@@ -408,5 +408,25 @@ func TestCheckerRemembers(t *testing.T) {
 	g.list(`[{"tag_name":"v0.2.0"}]`)
 	if _, err := c.Latest(t.Context()); err == nil {
 		t.Error("tras un fallo insistió enseguida")
+	}
+}
+
+func TestCheckerApplies(t *testing.T) {
+	g := github{}
+	g.list(`[]`)
+	u, _ := updater(t, g, "0.1.0")
+	c := &Checker{Updater: u}
+	if v, err := c.Apply(t.Context()); v != "" || err != nil {
+		t.Errorf("sin nada nuevo: %q %v", v, err)
+	}
+	// Sin nada publicado (404) no es un fallo.
+	delete(g, releasesURL)
+	if v, err := c.Refresh(t.Context()); v != "" || err != nil {
+		t.Errorf("sin releases: %q %v", v, err)
+	}
+	// Una versión sin firmar no se instala.
+	g.list(`[{"tag_name":"v0.2.0"}]`)
+	if v, err := c.Apply(t.Context()); v != "" || err == nil || c.Installed() != "" {
+		t.Errorf("sin firma: %q %v", v, err)
 	}
 }
