@@ -12,8 +12,11 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ### Quitado
 - **El asistente de inteligencia artificial.** Colmena sale sin IA: fuera el chat y «Explicar con IA», sus propuestas, *Administración → Asistente* y el texto libre de «Ayúdame a armarlo», que ahora arma el plan solo con sus recetas (ya no ofrece la opción «Un modpack»: se elige al crear el servidor). Al actualizar se borran las conversaciones, los ajustes y la clave guardada del proveedor. Sus rutas de la API desaparecen; las de la guía pasan a `/api/minecraft/guide` y `/api/minecraft/plans`.
 
+### Cambiado
+- **La vista de cada servidor, más limpia.** El resumen ya no repite botones, dirección ni avisos; Ajustes muestra una línea por ajuste, lo avanzado va plegado y las explicaciones largas se abren con un «?».
+
 ### Añadido
-- **Portada nueva.** Escena de bloques por capas con el rótulo «COLMENA · by skulls». Del 1 de diciembre al 6 de enero es de noche, con nieve y luces; se puede dejar en *Automático*, *Activado* o *Apagado*. Los accesos llevan iconos propios: cabeza, cofre, mesa de trabajo y estantería. Debajo, la lista de servidores con sus botones (encender, dormir, reiniciar), versión, jugadores y dirección, y una sola barra para buscar y filtrar; los medidores quedan dentro de cada servidor.
+- **Portada nueva.** Escena de bloques por capas con el rótulo «COLMENA · by skulls». Del 1 de diciembre al 6 de enero es de noche, con nieve y luces; un botón «Navidad» la enciende o la apaga a mano. Los accesos llevan iconos propios: cabeza, cofre, mesa de trabajo y estantería. Debajo, la lista de servidores con sus botones (encender, dormir, reiniciar), versión, jugadores y dirección, y una sola barra para buscar y filtrar; los medidores quedan dentro de cada servidor.
 - **Dar cualquier objeto.** Buscador con todos los de la versión de tu servidor (nombre en español, inglés o id), o el id de un mod a mano. La lista sale de los archivos de idioma que se bajan de Mojang la primera vez; no van en Colmena. **Sin probar con una descarga real.**
 - **Reglas rápidas** en el resumen: dificultad, PvP, conservar inventario, hora, clima, mensaje a todos y copia automática diaria. **Copiar invitación** para WhatsApp o Discord.
 - **Decorar servidor** (mensaje con colores y vista previa, icono, paquete de recursos) y **portada propia** por instancia.
