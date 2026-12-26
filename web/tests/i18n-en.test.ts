@@ -13,6 +13,7 @@ const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().
 // términos técnicos iguales en ambos idiomas (Software, Plugins, Mods, Datapacks, Modpack, Vanilla) y plantillas de solo marcadores.
 const SAME_OK = new Set<string>([
 	'lang.es',
+	'rules.off', // «No» en los dos idiomas
 	'lang.en',
 	'cron.letter.6', // inicial de «sábado» y de «Saturday»: la misma letra
 	'field.cpu',

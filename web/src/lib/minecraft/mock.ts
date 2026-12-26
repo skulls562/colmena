@@ -16,6 +16,28 @@ import { explainIncident, handleGlobalAssistant, handleInstanceAssistant } from 
 import type { AssistantMessage, ContentItem, McActionPrefs, McAutoRestart, McFix, McIncident, McPlayers, McPreflightItem } from './types';
 /** La clave de CurseForge de la maqueta: solo si hay o no; nunca el texto. */
 let curseKey = false;
+/** Una muestra de la lista de objetos que en el servidor sale de los archivos de idioma de la versión. */
+const MOCK_ITEMS = {
+	state: 'ready',
+	version: '1.21.4',
+	items: (
+		[
+			['bread', 'Pan', 'Bread'],
+			['cooked_beef', 'Filete cocinado', 'Steak'],
+			['torch', 'Antorcha', 'Torch'],
+			['oak_log', 'Tronco de roble', 'Oak Log'],
+			['cobblestone', 'Roca', 'Cobblestone'],
+			['iron_ingot', 'Lingote de hierro', 'Iron Ingot'],
+			['iron_pickaxe', 'Pico de hierro', 'Iron Pickaxe'],
+			['diamond', 'Diamante', 'Diamond'],
+			['diamond_sword', 'Espada de diamante', 'Diamond Sword'],
+			['shield', 'Escudo', 'Shield'],
+			['white_bed', 'Cama blanca', 'White Bed'],
+			['elytra', 'Élitros', 'Elytra']
+		] as const
+	).map(([id, es, en]) => ({ id: `minecraft:${id}`, es, en }))
+};
+
 export function resetCurseforgeMock() {
 	curseKey = false;
 }
@@ -313,6 +335,8 @@ export function handleMinecraft(c: Ctx): Response | null {
 			const on = inst.state === 'running' ? s.players.online : [];
 			return c.json(200, { ...s.players, online: on, count: { ...s.players.count, online: on.length } });
 		}
+		if (rest === 'items' && method === 'GET') return c.json(200, MOCK_ITEMS);
+		if (rest === 'icon' && method === 'GET') return c.json(404, { error: { code: 'not_found', message: 'sin icono' } });
 		if (rest === 'actions' && method === 'GET') return c.json(200, { actions: s.prefs.order.map((id) => describe(catalogEntry(id)!, inst.state)), prefs: s.prefs });
 		if (rest === 'actions/preview' && method === 'POST') {
 			const r = prep(c, s, body);

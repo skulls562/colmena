@@ -121,6 +121,7 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcContentUpdatePreview: async (id, ids) => asPlan(await request('POST', contentUpdatePath(id, ids), { ...(ids.length ? { ids } : {}), dry_run: true })),
 		mcContentUpdate: async (id, ids, confirm) => asChange(await request('POST', contentUpdatePath(id, ids), { ...(ids.length ? { ids } : {}), ...(confirm ? { confirm } : {}) })),
 		mcPlayers: (id) => request('GET', `${inst(id)}/players`),
+		mcItems: (id) => request('GET', `${inst(id)}/items`),
 		mcActions: async (id) => {
 			const r = await request<{ actions?: never[]; prefs?: { order?: string[]; pinned?: string[]; hidden?: string[] } }>('GET', `${inst(id)}/actions`);
 			return { actions: localizeActions(arr(r, 'actions')), prefs: { order: r?.prefs?.order ?? [], pinned: r?.prefs?.pinned ?? [], hidden: r?.prefs?.hidden ?? [] } };

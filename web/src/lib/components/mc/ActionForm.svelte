@@ -8,6 +8,7 @@
 	import type { McActionDef, McActionPreview, McPlayers } from '#lib/minecraft/types.ts';
 	import { can, errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
+	import ItemPicker from './ItemPicker.svelte';
 
 	/**
 	 * El formulario de UNA acción del catálogo: pide solo los datos que faltan (`fixed` son los que ya se saben, como el jugador de
@@ -77,7 +78,7 @@
 		busy = true;
 		try {
 			if (await runAction(inst.id, action.id, params, action.title)) {
-				for (const p of shown) if (p.type === 'text' || p.type === 'player') values[p.key] = '';
+				for (const p of shown) if (p.type === 'text' || p.type === 'player' || p.type === 'item') values[p.key] = '';
 				touched = {};
 				tried = false;
 				ran?.();
@@ -98,12 +99,15 @@
 	aria-label={action.title}
 >
 	{#if !compact && action.description}<p class="desc">{action.description}</p>{/if}
+	<div class="fields">
 	{#each shown as p (p.key)}
 		{@const id = `${uid}-${p.key}`}
 		{@const err = (touched[p.key] || tried) && errors[p.key]}
 		<div class="field">
 			<label for={id}>{p.label}{#if p.optional}<span class="dim">{' · '}{t('mc.param.optional')}</span>{/if}</label>
-			{#if p.type === 'enum'}
+			{#if p.type === 'item'}
+				<ItemPicker instance={inst.id} {id} value={values[p.key]} pick={(v) => set(p.key, v)} />
+			{:else if p.type === 'enum'}
 				<select {id} class="input" value={values[p.key]} onchange={(e) => set(p.key, e.currentTarget.value)} aria-invalid={err ? 'true' : undefined}>
 					{#if p.optional}<option value="">{t('mc.param.noReason')}</option>{/if}
 					{#each p.options ?? [] as o (o)}<option value={o}>{optionLabel(p, o)}</option>{/each}
@@ -121,6 +125,8 @@
 		</div>
 	{/each}
 
+	<!-- El sitio de la vista previa está siempre reservado: nada salta al aparecer el comando. -->
+	<div class="slot">
 	{#if pv}
 		<div class="pv">
 			<span class="dim">{t('mc.pv.label')}</span>
@@ -132,6 +138,8 @@
 	{/if}
 
 	{#if blockedText}<p class="why">{blockedText}</p>{/if}
+	</div>
+	</div>
 	<div class="go">
 		{#if action.danger || pv?.danger}<span class="warnt">{t('mc.console.askFirst')}</span>{/if}
 		<button class="btn sm" class:primary={!compact} type="submit" disabled={!!blocked || busy}>{busy ? t('common.working') : t('mc.console.run')}</button>
@@ -142,6 +150,26 @@
 	.af {
 		display: grid;
 		gap: 10px;
+	}
+	/* En la ficha del jugador: los campos ruedan y «Ejecutar» queda siempre abajo, en el mismo sitio. */
+	.af.compact {
+		grid-template-rows: minmax(0, 1fr) auto;
+		height: 100%;
+	}
+	.fields {
+		display: grid;
+		gap: 10px;
+		align-content: start;
+	}
+	.compact .fields {
+		overflow-y: auto;
+		padding-right: 2px;
+	}
+	.slot {
+		display: grid;
+		gap: 6px;
+		align-content: start;
+		min-height: 58px;
 	}
 	.desc {
 		font-size: 13px;

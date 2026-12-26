@@ -29,6 +29,7 @@ export function validateParam(p: McParamDef, raw: string): ParamError | null {
 	if (!v.trim()) return p.optional ? null : 'required';
 	if (p.type === 'player') return PLAYER_RE.test(v) ? null : 'player';
 	if (p.type === 'enum') return p.options?.includes(v) ? null : 'option';
+	if (p.type === 'item') return /^([a-z0-9_.-]+:)?[a-z0-9_./-]+$/.test(v) && v.length <= 100 ? null : 'option';
 	if (p.type === 'text') return v.length <= (p.max || MAX_TEXT) && !CONTROL_RE.test(v) ? null : 'text';
 	const n = Number(v);
 	return /^[0-9]{1,6}$/.test(v) && n >= (p.min ?? 0) && n <= (p.max ?? 1e9) ? null : 'range';

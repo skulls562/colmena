@@ -1,3 +1,4 @@
+import extra from './es.extra';
 import mc from './es.mc';
 import misc from './es.misc';
 import power from './es.power';
@@ -842,7 +843,8 @@ const es = {
 	...packs,
 	...guard,
 	...misc,
-	...power
+	...power,
+	...extra
 } as const;
 
 export default es as Record<keyof typeof es, string>;

@@ -112,8 +112,13 @@
 
 	// Autoscroll inteligente: solo se pega al final si la persona no se alejó leyendo.
 	$effect(() => {
-		shown.length;
+		shown;
 		if (stick && live) scrollToEnd();
+	});
+	$effect(() => {
+		const watch = new ResizeObserver(() => stick && live && scrollToEnd());
+		watch.observe(scroller);
+		return () => watch.disconnect();
 	});
 
 	function send() {
@@ -249,9 +254,9 @@
 				</div>
 			{/each}
 		</div>
-		{#if !stick && live && unseen > 0}
+		{#if !stick && live}
 			<button class="btn sm jump" onclick={() => { stick = true; unseen = 0; scrollToEnd(); }}>
-				<ArrowLineDown size={16} />{t('console.jump', { n: unseen })}
+				<ArrowLineDown size={16} />{unseen > 0 ? t('console.jump', { n: unseen }) : t('console.toEnd')}
 			</button>
 		{/if}
 		</div>

@@ -98,7 +98,7 @@ describe('comando exacto y peligro, como el servidor', () => {
 	it('avisa de online-mode apagado y rechaza datos de más o fuera de rango', () => {
 		expect(prepare('op', { player: 'Ana' }, { offlineMode: true }).warning).toMatch(/online-mode/);
 		expect(() => prepare('give', { player: 'Ana', item: 'minecraft:bread', count: 65 })).toThrow(/entre 1 y 64/);
-		expect(() => prepare('give', { player: 'Ana', item: 'minecraft:diamond', count: 1 })).toThrow(/lista/);
+		expect(() => prepare('give', { player: 'Ana', item: 'minecraft:bread{a:1}', count: 1 })).toThrow(/id de un objeto/);
 		expect(() => prepare('op', { player: 'Ana', extra: 'x' })).toThrow(/no usa/);
 		expect(() => prepare('nope', {})).toThrow(/catálogo/);
 	});

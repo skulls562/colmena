@@ -317,7 +317,17 @@ export interface McPlayers {
 	problems: string[];
 }
 
-export type McParamType = 'player' | 'enum' | 'text' | 'int';
+export type McParamType = 'player' | 'enum' | 'text' | 'int' | 'item';
+export interface McItem {
+	id: string;
+	es: string;
+	en: string;
+}
+export interface McItems {
+	state: 'loading' | 'ready' | 'unavailable';
+	version: string;
+	items: McItem[];
+}
 /** De qué lista sale la sugerencia de un jugador. */
 export type McParamSource = 'online' | 'known' | 'ops' | 'banned' | 'whitelist';
 export interface McParamDef {
@@ -1076,6 +1086,7 @@ export interface MinecraftBackend {
 	/** Aplica la actualización; con `confirm` el servidor comprueba que el plan no cambió (`409 plan_changed`). */
 	mcContentUpdate(id: string, ids: string[], confirm?: string): Promise<ContentInstallResult>;
 	mcPlayers(id: string): Promise<McPlayers>;
+	mcItems(id: string): Promise<McItems>;
 	mcActions(id: string): Promise<McActionsView>;
 	mcActionPreview(id: string, b: McActionRequest): Promise<McActionPreview>;
 	mcRunAction(id: string, b: McActionRun): Promise<McActionResult>;

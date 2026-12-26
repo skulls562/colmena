@@ -37,18 +37,6 @@ const choice = (key: string, label: string, options: string[], labels?: Record<s
 const number = (key: string, label: string, min: number, max: number): McParamDef => ({ key, label, type: 'int', min, max });
 const reason: McParamDef = { ...choice('reason', 'Motivo', [...REASONS]), optional: true };
 
-const ITEMS: Record<string, string> = {
-	'minecraft:bread': 'Pan',
-	'minecraft:cooked_beef': 'Filete',
-	'minecraft:torch': 'Antorchas',
-	'minecraft:oak_log': 'Troncos de roble',
-	'minecraft:cobblestone': 'Piedra',
-	'minecraft:iron_ingot': 'Lingotes de hierro',
-	'minecraft:iron_pickaxe': 'Pico de hierro',
-	'minecraft:shield': 'Escudo',
-	'minecraft:white_bed': 'Cama'
-};
-
 export const CATALOG: readonly CatalogEntry[] = [
 	{ id: 'op', group: 'players', title: 'Hacer operador', kind: 'command', template: 'op {player}', phases: RUNNING, description: 'Le da permisos de operador: podrá usar todos los comandos del servidor.', params: [player('player', 'Jugador', 'known')], alwaysDanger: true, danger: () => true },
 	{ id: 'deop', group: 'players', title: 'Quitar de operador', kind: 'command', template: 'deop {player}', phases: RUNNING, description: 'Le quita los permisos de operador.', params: [player('player', 'Jugador', 'ops')] },
@@ -59,12 +47,14 @@ export const CATALOG: readonly CatalogEntry[] = [
 	{ id: 'whitelist_remove', group: 'players', title: 'Quitar de la lista blanca', kind: 'command', template: 'whitelist remove {player}', phases: RUNNING, description: 'Ese nombre ya no podrá entrar con la lista blanca encendida.', params: [player('player', 'Jugador', 'whitelist')] },
 	{ id: 'gamemode', group: 'players', title: 'Cambiar el modo de juego', kind: 'command', template: 'gamemode {mode} {player}', phases: RUNNING, description: 'Pasa a un jugador conectado a supervivencia, creativo, aventura o espectador.', params: [player('player', 'Jugador', 'online'), choice('mode', 'Modo', ['survival', 'creative', 'adventure', 'spectator'], { survival: 'Supervivencia', creative: 'Creativo', adventure: 'Aventura', spectator: 'Espectador' })] },
 	{ id: 'tp', group: 'players', title: 'Llevar a un jugador con otro', kind: 'command', template: 'tp {player} {target}', phases: RUNNING, description: 'Teletransporta a un jugador hasta donde está otro.', params: [player('player', 'Llevar a', 'online'), player('target', 'Hasta', 'online')] },
-	{ id: 'give', group: 'players', title: 'Dar objetos', kind: 'command', template: 'give {player} {item} {count}', phases: RUNNING, description: 'Da a un jugador conectado objetos de una lista corta.', params: [player('player', 'Jugador', 'online'), choice('item', 'Objeto', Object.keys(ITEMS), ITEMS), number('count', 'Cantidad', 1, 64)] },
+	{ id: 'give', group: 'players', title: 'Dar objetos', kind: 'command', template: 'give {player} {item} {count}', phases: RUNNING, description: 'Da a un jugador conectado cualquier objeto del juego (o de un mod, con su id).', params: [player('player', 'Jugador', 'online'), { key: 'item', label: 'Objeto', type: 'item' }, number('count', 'Cantidad', 1, 64)] },
 
 	{ id: 'time', group: 'world', title: 'Cambiar la hora', kind: 'command', template: 'time set {when}', phases: RUNNING, description: 'Pone la hora del día para todo el mundo.', params: [choice('when', 'Hora', ['day', 'noon', 'night', 'midnight'], { day: 'Mañana', noon: 'Mediodía', night: 'Noche', midnight: 'Medianoche' })] },
 	{ id: 'weather', group: 'world', title: 'Cambiar el tiempo', kind: 'command', template: 'weather {kind}', phases: RUNNING, description: 'Cambia el tiempo que hace.', params: [choice('kind', 'Tiempo', ['clear', 'rain', 'thunder'], { clear: 'Despejado', rain: 'Lluvia', thunder: 'Tormenta' })] },
 	{ id: 'difficulty', group: 'world', title: 'Cambiar la dificultad', kind: 'command', template: 'difficulty {level}', phases: RUNNING, description: 'Cambia la dificultad hasta que se reinicie el servidor.', params: [choice('level', 'Nivel', ['peaceful', 'easy', 'normal', 'hard'], { peaceful: 'Pacífico', easy: 'Fácil', normal: 'Normal', hard: 'Difícil' })] },
 
+	{ id: 'keep_inventory', group: 'world', title: 'Conservar el inventario al morir', kind: 'command', template: 'gamerule keepInventory {state}', phases: RUNNING, description: 'Regla del mundo: con «Sí», quien muere no pierde sus cosas.', params: [choice('state', 'Conservar', ['true', 'false'], { true: 'Sí', false: 'No' })] },
+	{ id: 'pvp', group: 'world', title: 'Daño entre jugadores (PvP)', kind: 'command', template: 'gamerule pvp {state}', phases: RUNNING, description: 'Regla del mundo desde Minecraft 1.21.9; antes es un ajuste que pide reiniciar.', params: [choice('state', 'Permitir', ['true', 'false'], { true: 'Sí', false: 'No' })] },
 	{ id: 'save', group: 'server', title: 'Guardar el mundo', kind: 'command', template: 'save-all', phases: RUNNING, description: 'Guarda en disco todo lo que ha pasado en el mundo.', params: [] },
 	{ id: 'say', group: 'server', title: 'Anunciar en el chat', kind: 'command', template: 'say {message}', phases: RUNNING, description: 'Escribe un mensaje en el chat para todos, como «[Server]».', params: [{ key: 'message', label: 'Mensaje', type: 'text', max: MAX_LINE }] },
 	{ id: 'whitelist_toggle', group: 'server', title: 'Encender o apagar la lista blanca', kind: 'command', template: 'whitelist {state}', phases: RUNNING, description: 'Con la lista encendida solo entra quien esté en ella.', params: [choice('state', 'Estado', ['on', 'off'], { on: 'Encendida', off: 'Apagada' })], danger: (v) => v.state === 'off' },
@@ -148,6 +138,7 @@ export function prepare(id: string, params: Record<string, unknown>, env: { offl
 			throw new ActionError(`${p.label}: falta este dato`, field);
 		}
 		if (p.type === 'player' && !NAME_RE.test(raw)) throw new ActionError(`${p.label}: no es un nombre de Minecraft válido`, field);
+		if (p.type === 'item' && !(/^([a-z0-9_.-]+:)?[a-z0-9_./-]+$/.test(raw) && raw.length <= 100)) throw new ActionError(`${p.label}: escribe el id de un objeto`, field);
 		if (p.type === 'enum' && !p.options?.includes(raw)) throw new ActionError(`${p.label}: elige una opción de la lista`, field);
 		if (p.type === 'int') {
 			const n = Number(raw);

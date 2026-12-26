@@ -38,6 +38,8 @@
 	const sessions = $derived(data.history.find((h) => h.name === name)?.sessions ?? []);
 	const online = $derived(data.online.find((o) => o.name === name));
 	const list = $derived(actions && valid ? playerActions(actions, st) : []);
+	let picked = $state('');
+	const current = $derived(list.find((a) => a.id === picked));
 </script>
 
 <Dialog bind:open label={t('mc.sheet.label', { name })}>
@@ -79,16 +81,18 @@
 			{:else if list.length === 0}
 				<p class="muted">{t('mc.sheet.none')}</p>
 			{:else}
-				<ul class="acts">
+				<div class="acts" role="group" aria-labelledby="sheet-a">
 					{#each list as a (a.id)}
-						<li>
-							<details>
-								<summary><span>{a.title}</span>{#if !a.available}<span class="dim small">{a.why_not}</span>{/if}</summary>
-								<div class="inner"><ActionForm {inst} action={a} players={data} fixed={{ player: name }} compact ran={changed} /></div>
-							</details>
-						</li>
+						<button type="button" class="chip" aria-pressed={picked === a.id} onclick={() => (picked = a.id)}>{a.title}</button>
 					{/each}
-				</ul>
+				</div>
+				<div class="inner">
+					{#if current}
+						{#key current.id}<ActionForm {inst} action={current} players={data} fixed={{ player: name }} compact ran={changed} />{/key}
+					{:else}
+						<p class="muted">{t('sheet.pick')}</p>
+					{/if}
+				</div>
 			{/if}
 		</section>
 
@@ -97,12 +101,14 @@
 </Dialog>
 
 <style>
+	/* Alto fijo: elegir otra acción no cambia el tamaño del panel. */
 	.box {
 		display: grid;
+		align-content: start;
 		gap: 16px;
 		padding: 22px;
-		min-width: min(440px, 86vw);
-		max-height: min(80vh, 720px);
+		width: 100%;
+		height: min(760px, calc(100dvh - 42px));
 		overflow-y: auto;
 	}
 	header {
@@ -143,37 +149,24 @@
 		margin: 0 0 8px;
 	}
 	.vis {
+		max-height: 64px;
+		overflow-y: auto;
 		display: grid;
 		gap: 4px;
 		font-size: 13px;
 	}
 	.acts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: 10px;
+	}
+	.inner {
+		height: 400px;
+		padding: 12px;
 		border: 1px solid var(--rule);
 		border-radius: var(--r-tile);
 		background: var(--well);
-		overflow: hidden;
-	}
-	.acts li {
-		border-bottom: 1px solid var(--rule);
-	}
-	.acts li:last-child {
-		border-bottom: 0;
-	}
-	summary {
-		display: flex;
-		justify-content: space-between;
-		gap: 10px;
-		align-items: center;
-		min-height: 48px;
-		padding: 6px 14px;
-		cursor: pointer;
-		font-size: 14px;
-	}
-	.small {
-		font-size: 12px;
-	}
-	.inner {
-		padding: 2px 14px 14px;
 	}
 	.row {
 		display: flex;

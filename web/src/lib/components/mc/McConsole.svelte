@@ -26,7 +26,7 @@
 	let unseen = $state(0);
 	let query = $state('');
 	let level = $state<MinLevel>('info');
-	let advanced = $state(false);
+	let view = $state<'log' | 'easy'>('log');
 	let command = $state('');
 
 	let scroller: HTMLDivElement | undefined = $state();
@@ -62,9 +62,17 @@
 		await tick();
 		if (scroller) scroller.scrollTop = scroller.scrollHeight;
 	}
+	// Depende de la lista entera, no de su tamaño: con el búfer lleno o líneas repetidas el número no cambia.
 	$effect(() => {
-		groups.length;
+		groups;
 		if (stick && !paused) toEnd();
+	});
+	// Al volver a la pestaña (estaba oculta, sin altura) vuelve al final si seguía la consola.
+	$effect(() => {
+		if (!scroller) return;
+		const watch = new ResizeObserver(() => stick && !paused && toEnd());
+		watch.observe(scroller);
+		return () => watch.disconnect();
 	});
 	function onScroll() {
 		if (!scroller) return;
@@ -113,7 +121,11 @@
 
 <div class="conwrap">
 <IncidentsPanel {inst} variant="strip" />
-<div class="con">
+<div class="views" role="group" aria-label={t('console.tab')}>
+	<button type="button" class="chip" aria-pressed={view === 'log'} onclick={() => (view = 'log')}>{t('console.tab')}</button>
+	<button type="button" class="chip" aria-pressed={view === 'easy'} onclick={() => (view = 'easy')}>{t('console.easyTab')}</button>
+</div>
+<div class="con" hidden={view !== 'log'}>
 	<section class="log card" aria-label={t('mc.console.log')}>
 		<div class="bar" role="toolbar" aria-label={t('console.tools')}>
 			<input class="input" type="search" bind:value={query} placeholder={t('mc.console.search')} aria-label={t('mc.console.search')} autocomplete="off" spellcheck="false" />
@@ -149,29 +161,20 @@
 					</div>
 				{/each}
 			</div>
-			{#if !stick && unseen > 0 && !paused}
-				<button class="btn sm jump" onclick={() => { stick = true; unseen = 0; toEnd(); }}><ArrowLineDown size={16} />{t('console.jump', { n: unseen })}</button>
+			{#if !stick && !paused}
+				<button class="btn sm jump" onclick={() => { stick = true; unseen = 0; toEnd(); }}><ArrowLineDown size={16} />{unseen > 0 ? t('console.jump', { n: unseen }) : t('console.toEnd')}</button>
 			{/if}
 		</div>
 		{#if paused}<p class="note pausednote" role="status">{t('console.pausedNote')}</p>{/if}
+		<form class="raw" onsubmit={(e) => { e.preventDefault(); sendRaw(); }}>
+			<span class="prompt mono" aria-hidden="true">&gt;</span>
+			<input class="input mono" bind:value={command} disabled={!canSend} aria-label={t('console.command')} placeholder={canSend ? t('console.commandHint') : t('console.notRunning')} autocomplete="off" autocapitalize="off" spellcheck="false" />
+			<button class="btn sm primary" type="submit" disabled={!canSend || !command.trim()}>{t('console.send')}</button>
+		</form>
 		<div class="foot dim"><span>{status === 'open' ? t('console.connected') : status === 'closed' ? t('console.closed') : t('console.reconnecting')}</span><span class="mono">{t('mc.console.shown', { n: groups.length })}</span></div>
 	</section>
-
-	<div class="side">
-		<McActionsPanel {inst} />
-		<div class="adv">
-			<label class="check"><input type="checkbox" bind:checked={advanced} />{t('mc.console.advanced')}</label>
-			{#if advanced}
-				<p class="hint">{t('mc.console.advancedHelp')}</p>
-				<form class="raw" onsubmit={(e) => { e.preventDefault(); sendRaw(); }}>
-					<span class="prompt mono" aria-hidden="true">&gt;</span>
-					<input class="input mono" bind:value={command} disabled={!canSend} aria-label={t('console.command')} placeholder={canSend ? t('console.commandHint') : t('console.notRunning')} autocomplete="off" autocapitalize="off" spellcheck="false" />
-					<button class="btn sm primary" type="submit" disabled={!canSend || !command.trim()}>{t('console.send')}</button>
-				</form>
-			{/if}
-		</div>
-	</div>
 </div>
+{#if view === 'easy'}<McActionsPanel {inst} />{/if}
 </div>
 
 <style>
@@ -179,22 +182,22 @@
 		display: grid;
 		gap: 16px;
 	}
+	.con[hidden] {
+		display: none;
+	}
 	.con {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 340px;
-		gap: 20px;
-		align-items: start;
+		grid-template-columns: minmax(0, 1fr);
 	}
-	@media (max-width: 1080px) {
-		.con {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	.views {
+		display: flex;
+		gap: 6px;
 	}
 	/* Refero 3e257a00-4df3-4d5e-8064-68d8835a8e8f – Lovable «Logs» (patrón, no código): barra con búsqueda y filtros arriba, filas
 	   con marca de nivel discreta, contador «N registros» al pie. Se reduce el color: solo avisos y errores tienen tono. */
 	.log {
 		display: grid;
-		grid-template-rows: auto 1fr auto;
+		align-content: start;
 		min-width: 0;
 		overflow: hidden;
 	}
@@ -313,21 +316,13 @@
 		border-top: 1px solid var(--rule);
 		font-size: 12px;
 	}
-	.side {
-		display: grid;
-		gap: 16px;
-		min-width: 0;
-		align-content: start;
-	}
-	.adv {
-		display: grid;
-		gap: 8px;
-	}
 	.raw {
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		gap: 6px;
 		align-items: center;
+		padding: 8px 14px;
+		border-top: 1px solid var(--rule);
 	}
 	.prompt {
 		color: var(--dim);

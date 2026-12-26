@@ -32,26 +32,11 @@ export const ACTIONS_EN: Record<string, ActionText> = {
 	tp: { title: 'Teleport a player to another', description: 'Teleports a player to where another one is.', params: { player: { label: 'Teleport' }, target: { label: 'To' } } },
 	give: {
 		title: 'Give items',
-		description: 'Gives a connected player items from a short list.',
-		params: {
-			player: PLAYER,
-			item: {
-				label: 'Item',
-				labels: {
-					'minecraft:bread': 'Bread',
-					'minecraft:cooked_beef': 'Steak',
-					'minecraft:torch': 'Torches',
-					'minecraft:oak_log': 'Oak logs',
-					'minecraft:cobblestone': 'Cobblestone',
-					'minecraft:iron_ingot': 'Iron ingots',
-					'minecraft:iron_pickaxe': 'Iron pickaxe',
-					'minecraft:shield': 'Shield',
-					'minecraft:white_bed': 'Bed'
-				}
-			},
-			count: { label: 'Amount' }
-		}
+		description: 'Gives a connected player any item in the game (or from a mod, by its id).',
+		params: { player: PLAYER, item: { label: 'Item' }, count: { label: 'Amount' } }
 	},
+	keep_inventory: { title: 'Keep inventory on death', description: 'World rule: with “Yes”, whoever dies keeps their things.', params: { state: { label: 'Keep', labels: { true: 'Yes', false: 'No' } } } },
+	pvp: { title: 'Player versus player (PvP)', description: 'World rule since Minecraft 1.21.9; before that it is a setting that needs a restart.', params: { state: { label: 'Allow', labels: { true: 'Yes', false: 'No' } } } },
 	time: { title: 'Change the time', description: 'Sets the time of day for the whole world.', params: { when: { label: 'Time', labels: { day: 'Morning', noon: 'Noon', night: 'Night', midnight: 'Midnight' } } } },
 	weather: { title: 'Change the weather', description: 'Changes the current weather.', params: { kind: { label: 'Weather', labels: { clear: 'Clear', rain: 'Rain', thunder: 'Thunderstorm' } } } },
 	difficulty: {
