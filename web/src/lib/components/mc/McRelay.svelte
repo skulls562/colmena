@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import CaretRight from 'phosphor-svelte/lib/CaretRight';
 	import Copy from 'phosphor-svelte/lib/Copy';
@@ -129,7 +130,7 @@
 	</summary>
 
 	<div class="body">
-		<p class="honest">{t('mc.net.rl.honest')}</p>
+		<div class="shead"><span>{t('mc.net.rl.short')}</span><Help topic={t('mc.net.rl.short')} text={t('mc.net.rl.honest')} /></div>
 		<a class="btn sm ext" href={DOCS} target="_blank" rel="noopener noreferrer">{t('mc.net.rl.docs')}<ArrowSquareOut size={14} /></a>
 
 		{#if !can.admin}
@@ -242,11 +243,6 @@
 	}
 	.body > * {
 		max-width: 100%;
-	}
-	.honest {
-		font-size: 14px;
-		color: var(--muted);
-		max-width: 62ch;
 	}
 	.ext {
 		text-decoration: none;

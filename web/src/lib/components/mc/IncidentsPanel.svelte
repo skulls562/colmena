@@ -14,7 +14,7 @@
 	 * Las alertas del doctor de errores. `card` (Resumen) enseña las más graves y manda a la consola por el resto; `strip` (consola)
 	 * es una franja plegable que no aparece si no hay nada que decir.
 	 */
-	let { inst, variant, limit = 2 }: { inst: Instance; variant: 'card' | 'strip'; limit?: number } = $props();
+	let { inst, variant, limit = 2, emptyText }: { inst: Instance; variant: 'card' | 'strip'; limit?: number; emptyText?: string } = $props();
 
 	let list = $state<McIncident[]>([]);
 	let auto = $state<McAutoRestart | null>(null);
@@ -67,7 +67,7 @@
 	{:else}
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
 		{#if list.length === 0}
-			<p class="muted small">{t('mc.ov.noAlerts')}</p>
+			<p class="muted small">{emptyText || t('mc.ov.noAlerts')}</p>
 		{:else}
 			{@render cards()}
 			{#if list.length > shown.length}

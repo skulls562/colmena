@@ -17,8 +17,7 @@
 	import SchedulerTab from '#lib/components/SchedulerTab.svelte';
 	import SettingsTab from '#lib/components/SettingsTab.svelte';
 	import { actionsFor } from '#lib/filters.ts';
-	import { formatLimit, formatMb } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+		import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { can, errorMessage, instances, runAction, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { restoring } from '#lib/tasks.ts';
@@ -130,20 +129,13 @@
 		{#snippet meta()}
 			<span class="mono muted">{inst.template_name}</span>
 			{#each inst.ports as p (p.key)}<span class="mono muted" title={p.label}>:{p.port}/{p.protocol === 'both' ? 'tcp+udp' : p.protocol}</span>{/each}
-			{#if inst.state === 'running'}
-				<span class="mono muted">{inst.players}{inst.players_max ? `/${inst.players_max}` : ''} {t('unit.players')}</span>
-				<span class="mono muted">{Math.round(inst.cpu)}% CPU</span>
-				<span class="mono muted">{formatMb(inst.ram_mb)}{inst.ram_max_mb ? `/${formatMb(inst.ram_max_mb)}` : ''}</span>
-			{:else}
-				<span class="mono muted">{t('field.ramLimit', { size: formatLimit(inst.limits.ram_mb, t('common.noLimit')) })}</span>
-			{/if}
 		{/snippet}
 	</InstanceHeader>
 
 	{#key inst.id}
 	<div class="page body">
 		<InstanceNotices {inst} {restoringNow} />
-		<div class="usage"><Meters instance={inst} /></div>
+		<div class="usage"><Meters instance={inst} compact /></div>
 
 		<div class="tabs" role="tablist" aria-label={t('detail.sections')}>
 			{#each TABS as x, i (x.key)}

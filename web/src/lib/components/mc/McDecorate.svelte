@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -96,8 +97,7 @@
 		{#each STYLES as [c, label] (c)}<button type="button" class="chip" disabled={!can.operate} onclick={() => code(c)}>{t(label)}</button>{/each}
 	</div>
 
-	<h3>{t('decor.icon')}</h3>
-	<p class="hint">{t('decor.iconHelp')}</p>
+	<div class="shead"><h3>{t('decor.icon')}</h3><Help topic={t('decor.icon')} text={t('decor.iconHelp')} /></div>
 	<div class="tools">
 		<!-- Solo sirve para saber si hay icono. -->
 		<img class="sr-only" src="{icon}?v={stamp}" alt="" onload={() => (hasIcon = true)} onerror={() => (hasIcon = false)} />

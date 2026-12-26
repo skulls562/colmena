@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
 	import Check from 'phosphor-svelte/lib/Check';
 	import Download from 'phosphor-svelte/lib/Download';
@@ -242,9 +243,11 @@
 							{/each}
 						</select>
 					</div>
-					<label class="check"><input type="checkbox" bind:checked={onlyCompatible} />{t('mc.ct.onlyCompatible')}</label>
-					<p class="hint">{t('mc.ct.compatHelp', { software, version })}</p>
-					<p class="hint fine">{t('mc.ct.poweredBy')}</p>
+					<div class="shead">
+						<label class="check"><input type="checkbox" bind:checked={onlyCompatible} />{t('mc.ct.onlyCompatible')}</label>
+						<Help topic={t('mc.ct.onlyCompatible')}><p>{t('mc.ct.compatHelp', { software, version })}</p><p>{t('mc.ct.poweredBy')}</p></Help>
+					</div>
+
 				</aside>
 
 				<div class="results" aria-busy={searching}>
@@ -419,9 +422,6 @@
 	@media (max-width: 900px) {
 		.filters {
 			position: static;
-		}
-		.fine {
-			display: none;
 		}
 	}
 	.sbox {

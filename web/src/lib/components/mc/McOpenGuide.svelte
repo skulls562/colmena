@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import ShieldWarning from 'phosphor-svelte/lib/ShieldWarning';
 	import { api } from '#lib/api.ts';
@@ -39,8 +40,7 @@
 
 <section class="block" aria-labelledby="n-open">
 	<div class="head">
-		<h3 id="n-open">{t('mc.net.openH')}</h3>
-		<p class="hint">{t('mc.net.openHelp')}</p>
+		<div class="shead"><h3 id="n-open">{t('mc.net.openH')}</h3><Help topic={t('mc.net.openH')} text={t('mc.net.openHelp')} /></div>
 	</div>
 
 	<NetTabs
@@ -67,7 +67,7 @@
 				{#each steps('mc.net.g.home', 5) as k (k)}<li>{t(k, { port })}</li>{/each}
 			</ol>
 			<p class="hint">{t('mc.net.g.homeOnly')}</p>
-			<p class="hint">{t('mc.net.g.homeCgnat')}</p>
+			<div class="shead"><span class="hint">{t('mc.net.g.more')}</span><Help topic={t('mc.net.g.more')}><p>{t('mc.net.g.homeCgnat')}</p><p>{t('mc.net.g.foot')}</p></Help></div>
 		{:else if way === 'playit'}
 			<p>{t('mc.net.g.playitIntro')}</p>
 			<div class="note bad warnbox" role="note">
@@ -107,10 +107,9 @@
 			<ol>
 				{#each steps('mc.net.g.vpn', 3) as k (k)}<li>{t(k, { port })}</li>{/each}
 			</ol>
-			<p class="hint">{t('mc.net.g.vpnNote')}</p>
+			<div class="shead"><span class="hint">{t('mc.net.g.more')}</span><Help topic={t('mc.net.g.more')}><p>{t('mc.net.g.vpnNote')}</p><p>{t('mc.net.g.foot')}</p></Help></div>
 			<a class="btn sm ext" href="https://tailscale.com/download" target="_blank" rel="noopener noreferrer">{t('mc.net.g.vpnLinkA')}<ArrowSquareOut size={14} /></a>
 		{/if}
-		<p class="hint foot">{t('mc.net.g.foot')}</p>
 	</div>
 </section>
 
@@ -177,8 +176,5 @@
 		gap: 8px;
 		align-items: center;
 		flex-wrap: wrap;
-	}
-	.foot {
-		margin-top: 4px;
 	}
 </style>

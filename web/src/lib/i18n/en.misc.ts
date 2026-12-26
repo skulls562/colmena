@@ -1,5 +1,6 @@
 const misc: Record<string, string> = {
 	'season.label': 'Christmas',
+	'help.about': 'Help: {topic}',
 	'lib.allStates': 'All states',
 	'lib.tagsShort': 'Tags',
 	'lib.copyAddress': 'Copy address',
@@ -8,7 +9,7 @@ const misc: Record<string, string> = {
 	'meter.disk': 'Disk',
 	'meter.tight': 'Near the limit',
 	'meter.full': 'At the limit',
-	'playit.intro': 'Colmena downloads the official Playit program, verifies it and keeps it running. The account is yours: you create it and approve the link on their website.',
+	'playit.intro': 'A public address without opening ports. The Playit account is yours.',
 	'playit.connect': 'Connect with Playit',
 	'playit.approve': 'Open this link, sign in to your Playit account (or create one) and approve the agent.',
 	'playit.open': 'Approve on playit.gg',

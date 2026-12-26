@@ -214,7 +214,7 @@ const es = {
 	'settings.autostart': 'Iniciar al arrancar Colmena',
 	'settings.autostartHelp': 'Se enciende sola cuando arranca el programa.',
 	'settings.adminOnly': 'Solo una persona administradora puede cambiar estos ajustes.',
-	'settings.stopFirst': 'Para cambiar puertos, límites u opciones del juego, apaga primero la instancia. El nombre y las etiquetas se pueden editar siempre.',
+	'settings.stopFirst': 'Apaga la instancia para cambiar puertos, límites y opciones.',
 	'settings.stopFirstDelete': 'Apaga la instancia antes de eliminarla.',
 	'settings.fixErrors': 'Revisa los campos marcados.',
 	'settings.portHelp': 'Entre 1024 y 65535. Cada instancia necesita uno distinto.',
@@ -455,7 +455,7 @@ const es = {
 	'trash.emptyBody': 'Se borra todo lo que hay en ella para siempre. No se puede deshacer.',
 	'trash.emptyGo': 'Vaciar para siempre',
 
-	'backups.lead': 'Copias del mundo y de la configuración. Con la instancia encendida se pide antes al juego que guarde, si su plantilla sabe hacerlo.',
+	'backups.lead': 'Copias del mundo y de la configuración.',
 	'backups.create': 'Crear copia',
 	'backups.createLead': 'Se copia todo lo que no esté excluido en los ajustes. Sigues pudiendo usar la instancia.',
 	'backups.createLeadHot': 'La instancia está encendida: Colmena le pedirá al juego que guarde antes de copiar.',
@@ -576,7 +576,7 @@ const es = {
 	'step.hint.restart': 'Apaga y vuelve a encender.',
 	'step.hint.backup': 'Hace una copia antes de seguir con el paso siguiente.',
 
-	'sched.lead': 'Reinicios, copias y comandos a la hora que quieras. Cada paso espera a que el anterior termine de verdad.',
+	'sched.lead': 'Reinicios, copias y comandos a la hora que quieras. Cada paso espera al anterior.',
 	'sched.view': 'Vista',
 	'sched.viewWeek': 'Semana',
 	'sched.viewList': 'Lista',

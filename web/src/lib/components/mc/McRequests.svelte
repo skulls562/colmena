@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import Check from 'phosphor-svelte/lib/Check';
 	import Warning from 'phosphor-svelte/lib/Warning';
 	import X from 'phosphor-svelte/lib/X';
@@ -53,8 +54,11 @@
 
 <section class="block" aria-labelledby="n-req">
 	<div class="head">
-		<h3 id="n-req">{t('mc.net.reqH')}{#if requests.length}<span class="count mono">{t('mc.net.reqCount', { n: requests.length })}</span>{/if}</h3>
-		<p class="hint">{access.mode === 'gate' ? t('mc.net.reqHelp') : t('mc.net.reqNotGate')}</p>
+		<div class="shead">
+					<h3 id="n-req">{t('mc.net.reqH')}{#if requests.length}<span class="count mono">{t('mc.net.reqCount', { n: requests.length })}</span>{/if}</h3>
+					<Help topic={t('mc.net.reqH')} text={t('mc.net.reqHelp')} />
+				</div>
+				{#if access.mode !== 'gate'}<p class="hint">{t('mc.net.reqNotGate')}</p>{/if}
 	</div>
 
 	{#if requests.length === 0}

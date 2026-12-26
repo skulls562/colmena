@@ -30,7 +30,7 @@ const part: Record<string, string> = {
 	'trash.emptyBody': 'Everything in it is permanently deleted. This cannot be undone.',
 	'trash.emptyGo': 'Empty permanently',
 
-	'backups.lead': 'Backups of the world and the configuration. If the instance is running, the game is first asked to save, provided its template supports it.',
+	'backups.lead': 'Backups of the world and settings.',
 	'backups.create': 'Create backup',
 	'backups.createLead': 'Everything not excluded in the settings is copied. You can keep using the instance meanwhile.',
 	'backups.createLeadHot': 'The instance is running: Colmena will ask the game to save before copying.',
@@ -151,7 +151,7 @@ const part: Record<string, string> = {
 	'step.hint.restart': 'Stops it and starts it again.',
 	'step.hint.backup': 'Makes a backup before moving on to the next step.',
 
-	'sched.lead': 'Restarts, backups and commands at the time you choose. Each step waits for the previous one to actually finish.',
+	'sched.lead': 'Restarts, backups and commands whenever you like. Each step waits for the previous one.',
 	'sched.view': 'View',
 	'sched.viewWeek': 'Week',
 	'sched.viewList': 'List',

@@ -2,6 +2,7 @@
 // descripción de horarios cron e intervalos. Se mezclan en es.ts.
 const misc = {
 	'season.label': 'Navidad',
+	'help.about': 'Ayuda: {topic}',
 	'lib.allStates': 'Todos los estados',
 	'lib.tagsShort': 'Etiquetas',
 	'lib.copyAddress': 'Copiar dirección',
@@ -10,7 +11,7 @@ const misc = {
 	'meter.disk': 'Disco',
 	'meter.tight': 'Cerca del límite',
 	'meter.full': 'Al límite',
-	'playit.intro': 'Colmena baja el programa oficial de Playit, lo comprueba y lo mantiene en marcha. La cuenta es tuya: la creas tú y apruebas el enlace en su web.',
+	'playit.intro': 'Dirección pública sin abrir puertos. La cuenta de Playit es tuya.',
 	'playit.connect': 'Conectar con Playit',
 	'playit.approve': 'Abre este enlace, entra con tu cuenta de Playit (o créala) y aprueba el agente.',
 	'playit.open': 'Aprobar en playit.gg',

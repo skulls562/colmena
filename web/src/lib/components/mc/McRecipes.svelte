@@ -1,5 +1,6 @@
 <!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
@@ -129,7 +130,7 @@
 	<EmptyState title={t('mc.rec.empty', { software })} body={t('mc.rec.lead')} />
 {:else}
 	<div class="rec">
-		<p class="hint">{t('mc.rec.lead')}</p>
+		<div class="shead"><h3>{t('mc.ct.recipes')}</h3><Help topic={t('mc.ct.recipes')} text={t('mc.rec.lead')} /></div>
 		<McTaskLive tasks={active} />
 
 		{#if preview}

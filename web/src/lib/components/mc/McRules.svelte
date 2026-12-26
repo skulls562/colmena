@@ -9,7 +9,8 @@
 	import type { Instance, Schedule } from '#lib/types.ts';
 
 	/** Reglas rápidas, mensaje a todos y copia diaria. Las órdenes pasan por el mismo catálogo de acciones de siempre. */
-	let { inst }: { inst: Instance } = $props();
+	/** `bare`: sin marco ni título, para meterlo dentro de una tarjeta plegable. */
+	let { inst, bare = false }: { inst: Instance; bare?: boolean } = $props();
 
 	let values = $state<McProperties>({});
 	let message = $state('');
@@ -82,8 +83,7 @@
 	const off = $derived(busy || !can.operate);
 </script>
 
-<section class="rules" aria-labelledby="rules-h">
-	<h3 id="rules-h">{t('rules.title')}</h3>
+<section class="rules" class:bare aria-label={t('rules.title')}>
 	<p class="hint">{running ? t('rules.instant') : t('rules.needOn')}</p>
 
 	<div class="rule" role="group" aria-labelledby="r-diff">
@@ -143,6 +143,11 @@
 		border: 1px solid var(--rule);
 		border-radius: var(--r-card);
 		background: var(--card);
+	}
+	.bare {
+		padding: 0;
+		border: 0;
+		background: none;
 	}
 	.rule {
 		display: flex;

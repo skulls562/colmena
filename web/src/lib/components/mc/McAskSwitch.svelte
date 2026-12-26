@@ -3,6 +3,7 @@
 	// entrar a cualquiera que tenga la dirección.
 	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
 	import { api } from '#lib/api.ts';
+	import Help from '../Help.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import type { McAccess } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, runAction, toast } from '#lib/stores.svelte.ts';
@@ -46,12 +47,16 @@
 
 {#if access}
 	<section class="asksw" aria-label={t('ask.label')}>
-		<label class="check">
-			<input type="checkbox" role="switch" checked={access.mode === 'gate'} disabled={!can.admin || saving} onchange={(e) => toggle(e.currentTarget)} />
-			<strong>{t('ask.label')}</strong>
-		</label>
-		<p class="hint">{access.mode === 'gate' ? t('ask.on') : access.mode === 'whitelist' ? t('mc.net.mode.whitelist.help') : t('ask.off')}</p>
-		{#if !can.admin}<p class="hint">{t('mc.net.onlyAdmin')}</p>{/if}
+		<div class="shead">
+			<label class="check">
+				<input type="checkbox" role="switch" checked={access.mode === 'gate'} disabled={!can.admin || saving} onchange={(e) => toggle(e.currentTarget)} />
+				<strong>{t('ask.label')}</strong>
+			</label>
+			<Help topic={t('ask.label')}>
+				<p>{access.mode === 'gate' ? t('ask.on') : access.mode === 'whitelist' ? t('mc.net.mode.whitelist.help') : t('ask.off')}</p>
+				{#if !can.admin}<p>{t('mc.net.onlyAdmin')}</p>{/if}
+			</Help>
+		</div>
 		{#if outside}<p class="note warn">{t('ask.risk')}</p>{/if}
 		{#if access.restart_required}
 			<div class="note warn restart" role="status">

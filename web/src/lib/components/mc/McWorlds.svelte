@@ -1,5 +1,6 @@
 <!-- Refero 96a95e41-7c23-4cf7-85fd-2485e62dbe26 (Linear): fondo atenuado del <dialog>, en Dialog.svelte; botones .btn de Axiom 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 en app.css. Sin otro bloque copiado. -->
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
 	import Trash from 'phosphor-svelte/lib/Trash';
@@ -252,9 +253,8 @@
 		{#if !fallback}
 			<form class="seedbox" onsubmit={saveSeed}>
 				<div class="field">
-					<label for="next-seed">{t('mc.wd.nextSeed')}</label>
+					<div class="shead"><label for="next-seed">{t('mc.wd.nextSeed')}</label><Help topic={t('mc.wd.nextSeed')} text={t('mc.wd.nextSeedHelp')} /></div>
 					<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.operate} />
-					<p class="hint">{t('mc.wd.nextSeedHelp')}</p>
 				</div>
 				<button class="btn sm" type="submit" disabled={!can.operate || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
 			</form>
@@ -347,8 +347,7 @@
 				<div class="acts">
 					<div class="act">
 						<div class="actinfo">
-							<strong>{t('mc.wd.upload')}</strong>
-							<p class="hint">{t('mc.wd.uploadHelp')}</p>
+							<div class="shead"><strong>{t('mc.wd.upload')}</strong><Help topic={t('mc.wd.upload')} text={t('mc.wd.uploadHelp')} /></div>
 							{#if !fallback}
 								<div class="opts">
 									<label class="check"><input type="checkbox" bind:checked={uploadActivate} /><span>{t('mc.wd.uploadActivate')}</span></label>
@@ -368,7 +367,7 @@
 					</div>
 
 					<div class="act">
-						<div><strong>{t('mc.wd.download')}</strong><p class="hint">{t('wd.downloadHot')}</p></div>
+						<div class="shead"><strong>{t('mc.wd.download')}</strong><Help topic={t('mc.wd.download')} text={t('wd.downloadHot')} /></div>
 						<button class="btn sm" disabled={fallback || !(stopped || inst.state === 'running') || !can.operate || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
 							<DownloadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.downloadBtn')}
 						</button>

@@ -15,6 +15,7 @@
 		act,
 		ask,
 		restoringNow,
+		noAddress = false,
 		meta
 	}: {
 		inst: Instance;
@@ -23,6 +24,7 @@
 		act: (a: InstanceAction) => void | Promise<void>;
 		ask: (a: InstanceAction) => void;
 		restoringNow: boolean;
+		noAddress?: boolean;
 		meta: Snippet;
 	} = $props();
 
@@ -35,7 +37,7 @@
 	<h1>{inst.name}</h1>
 </header>
 
-<Playbar instance={inst} stop={!!a?.stop} {disabled} ontoggle={() => (a?.stop ? ask('stop') : act('start'))} onaction={(x) => (x === 'start' ? act(x) : ask(x))} busy={busy !== null} restoring={restoringNow}>
+<Playbar instance={inst} stop={!!a?.stop} {disabled} ontoggle={() => (a?.stop ? ask('stop') : act('start'))} onaction={(x) => (x === 'start' ? act(x) : ask(x))} busy={busy !== null}	restoring={restoringNow} {noAddress}>
 	<div class="info">
 		<p class="meta">{@render meta()}</p>
 	</div>

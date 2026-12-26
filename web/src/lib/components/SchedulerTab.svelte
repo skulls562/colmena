@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import CalendarBlank from 'phosphor-svelte/lib/CalendarBlank';
 	import ListBullets from 'phosphor-svelte/lib/ListBullets';
 	import Play from 'phosphor-svelte/lib/Play';
@@ -14,7 +15,7 @@
 	import ScheduleWizard from './ScheduleWizard.svelte';
 	import WeekGrid from './WeekGrid.svelte';
 
-	let { instance }: { instance: Instance } = $props();
+	let { instance, titled = true }: { instance: Instance; titled?: boolean } = $props();
 	const id = $derived(instance.id);
 	const role = $derived(session.user?.role);
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
@@ -138,10 +139,10 @@
 </script>
 
 <div class="head">
-	<div>
-		<h2>{t('tab.scheduler')}</h2>
-		<p class="muted lead">{t('sched.lead')}</p>
-	</div>
+	<div class="shead" class:push={!titled}>
+		<h2 class:sr-only={!titled}>{t('tab.scheduler')}</h2>
+			<Help topic={t('tab.scheduler')} text={t('sched.lead')} />
+		</div>
 	<div class="tools">
 		<div class="seg" role="group" aria-label={t('sched.view')}>
 			<button class="btn sm" class:on={view === 'week'} aria-pressed={view === 'week'} onclick={() => (view = 'week')}><CalendarBlank size={16} />{t('sched.viewWeek')}</button>
@@ -241,11 +242,6 @@
 		gap: 12px 24px;
 		flex-wrap: wrap;
 		margin-bottom: 12px;
-	}
-	.lead {
-		font-size: 14px;
-		max-width: 60ch;
-		margin-top: 2px;
 	}
 	.tools {
 		display: flex;

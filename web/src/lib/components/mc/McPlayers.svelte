@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import { onMount } from 'svelte';
 	import McAskSwitch from './McAskSwitch.svelte';
 	import { api } from '#lib/api.ts';
@@ -180,8 +181,7 @@
 			{#if view === 'whitelist'}
 				<div class="toggle">
 					<div>
-						<strong>{data.whitelist_enabled ? t('mc.pl.wlOn') : t('mc.pl.wlOff')}</strong>
-						<p class="hint">{t('mc.pl.wlHelp')}</p>
+						<div class="shead"><strong>{data.whitelist_enabled ? t('mc.pl.wlOn') : t('mc.pl.wlOff')}</strong><Help topic={t('mc.pl.whitelist')} text={t('mc.pl.wlHelp')} /></div>
 					</div>
 					<button class="btn sm" disabled={!canAct} onclick={() => go('whitelist_toggle', { state: data!.whitelist_enabled ? 'off' : 'on' }, t('mc.act.whitelist_toggle'))}>{data.whitelist_enabled ? t('mc.pl.wlTurnOff') : t('mc.pl.wlTurnOn')}</button>
 				</div>

@@ -1,5 +1,6 @@
 <!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { getLocale, t, tSavedError, tStagingWarning, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
@@ -181,7 +182,7 @@
 	</div>
 {:else}
 	<div class="st">
-		<p class="hint">{t('mc.st.lead')}</p>
+		<div class="shead"><h3>{t('mc.set.staging')}</h3><Help topic={t('mc.set.staging')} text={t('mc.st.lead')} /></div>
 		{#if !can.admin}<p class="note">{t('mc.st.adminOnly')}</p>{/if}
 
 		<McTaskLive tasks={active} />

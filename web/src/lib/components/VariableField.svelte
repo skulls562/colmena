@@ -2,6 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { validateVariable } from '#lib/variables.ts';
 	import type { TemplateVariable } from '#lib/types.ts';
+	import Help from './Help.svelte';
 	import McVersionSelect from './mc/McVersionSelect.svelte';
 
 	let {
@@ -11,8 +12,9 @@
 		secretSet = false,
 		disabled = false,
 		idPrefix = 'v',
-		software
-	}: { variable: TemplateVariable; value: unknown; show?: boolean; secretSet?: boolean; disabled?: boolean; idPrefix?: string; software?: string } = $props();
+		software,
+		compact = false
+	}: { variable: TemplateVariable; value: unknown; show?: boolean; secretSet?: boolean; disabled?: boolean; idPrefix?: string;	software?: string; compact?: boolean } = $props();
 
 	const id = $derived(`${idPrefix}-${variable.key}`);
 	const err = $derived(show ? validateVariable(variable, value) : null);
@@ -28,8 +30,12 @@
 			<span class="box" aria-hidden="true"></span>
 			<span>{variable.label}</span>
 		</label>
+		{#if compact && help}<Help topic={variable.label} text={help} />{/if}
 	{:else}
-		<label for={id}>{variable.label}{#if variable.required}<span class="req" aria-hidden="true"> *</span>{/if}</label>
+		<div class="shead">
+			<label for={id}>{variable.label}{#if variable.required}<span class="req" aria-hidden="true"> *</span>{/if}</label>
+			{#if compact && help}<Help topic={variable.label} text={help} />{/if}
+		</div>
 		{#if software && variable.key === 'mc_version'}
 			<McVersionSelect {id} {software} bind:value {disabled} describedby="{id}-h" />
 		{:else if variable.type === 'enum'}
@@ -47,7 +53,7 @@
 			<input {id} class="input" bind:value {disabled} autocomplete="off" aria-invalid={errText ? 'true' : undefined} aria-describedby="{id}-h" />
 		{/if}
 	{/if}
-	<p class={errText ? 'err' : 'hint'} id="{id}-h" aria-live="polite">{errText ?? help}</p>
+	<p class={errText ? 'err' : 'hint'} id="{id}-h" aria-live="polite">{errText ?? (compact ? '' : help)}</p>
 </div>
 
 <style>

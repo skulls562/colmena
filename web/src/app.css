@@ -807,3 +807,23 @@ textarea.input {
 		animation: none;
 	}
 }
+
+/* Cabecera de sección o etiqueta con su «?» al lado: mismo patrón en todas las pestañas de una instancia. */
+.shead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.shead > h2,
+.shead > h3,
+.shead > h4 {
+	margin: 0;
+}
+/* Sin título a la vista, el «?» se arrima a los botones de la derecha. */
+.head > .shead.push {
+	margin-left: auto;
+}
+.shead > .end {
+	margin-left: auto;
+}

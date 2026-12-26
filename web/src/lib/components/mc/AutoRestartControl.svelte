@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
+	import Help from '../Help.svelte';
 	import { relativeTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { autoRestartState, windowMinutes } from '#lib/minecraft/doctor.ts';
@@ -30,12 +31,12 @@
 
 <section class="ar" aria-labelledby="{uid}-h">
 	<div class="head">
-		<div>
+		<div class="shead">
 			<p class="title" id="{uid}-h">{t('mc.ar.title')}</p>
-			<p class="hint" id="{uid}-d">{t('mc.ar.help', { max: status.max, min: mins })}</p>
+			<Help topic={t('mc.ar.title')} text={t('mc.ar.help', { max: status.max, min: mins })} />
 		</div>
 		<label class="check" for="{uid}-s">
-			<input id="{uid}-s" type="checkbox" role="switch" checked={status.enabled} disabled={!can.admin || busy} aria-describedby="{uid}-d {uid}-st" onchange={(e) => change(e.currentTarget.checked)} />
+			<input id="{uid}-s" type="checkbox" role="switch" checked={status.enabled} disabled={!can.admin || busy}	aria-describedby="{uid}-st" onchange={(e) => change(e.currentTarget.checked)} />
 			<span>{status.enabled ? t('mc.ar.on') : t('mc.ar.off')}</span>
 		</label>
 	</div>
@@ -64,9 +65,11 @@
 	.title {
 		font-size: 14px;
 		font-weight: 500;
-		margin: 0 0 2px;
 	}
 	.hint {
+		margin: 0;
+	}
+	.title {
 		margin: 0;
 	}
 	.state {

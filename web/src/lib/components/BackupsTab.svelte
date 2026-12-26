@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import Check from 'phosphor-svelte/lib/Check';
 	import PushPin from 'phosphor-svelte/lib/PushPin';
 	import Warning from 'phosphor-svelte/lib/Warning';
@@ -19,7 +20,7 @@
 	import RestoreDialog from './RestoreDialog.svelte';
 	import TaskStrip from './TaskStrip.svelte';
 
-	let { instance, watcher }: { instance: Instance; watcher: TaskWatcher | null } = $props();
+	let { instance, watcher, titled = true }: { instance: Instance; watcher: TaskWatcher | null; titled?: boolean } = $props();
 	const id = $derived(instance.id);
 	const role = $derived(session.user?.role);
 
@@ -114,15 +115,18 @@
 </script>
 
 <div class="head">
-	<div>
-		<h2>{t('tab.backups')}</h2>
-		<p class="muted lead">{t('backups.lead')}</p>
-	</div>
+	<div class="shead" class:push={!titled}>
+		<h2 class:sr-only={!titled}>{t('tab.backups')}</h2>
+			<Help topic={t('tab.backups')}>
+				<p>{t('backups.lead')}</p>
+				{#if instance.state === 'running'}<p>{tpl?.saves_before_backup ? t('backups.hotNote') : t('backups.hotNoteNo')}</p>{/if}
+			</Help>
+		</div>
 	<button class="btn primary" disabled={!createPerm.ok} title={createPerm.reason} onclick={() => (create = true)}>{t('backups.create')}</button>
 </div>
 
 {#if !createPerm.ok}<p class="note perm" role="note">{createPerm.reason}</p>{/if}
-{#if instance.state === 'running'}<p class="note perm" role="note">{tpl?.saves_before_backup ? t('backups.hotNote') : t('backups.hotNoteNo')}</p>{/if}
+{#if instance.state === 'running' && !tpl?.saves_before_backup}<p class="note perm" role="note">{t('backups.hotNoteNo')}</p>{/if}
 
 <TaskStrip {tasks} oncancel={cancel} ondismiss={(x) => (hidden = new Set([...hidden, x.id]))} />
 
@@ -227,11 +231,6 @@
 		gap: 12px 24px;
 		flex-wrap: wrap;
 		margin-bottom: 12px;
-	}
-	.lead {
-		font-size: 14px;
-		max-width: 60ch;
-		margin-top: 2px;
 	}
 	.perm {
 		margin-bottom: 12px;

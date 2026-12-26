@@ -14,6 +14,7 @@
 	import McStaging from './McStaging.svelte';
 	import McUpdates from './McUpdates.svelte';
 	import McDecorate from './McDecorate.svelte';
+	import Help from '../Help.svelte';
 	import { page } from '$app/state';
 
 	let { inst }: { inst: Instance } = $props();
@@ -95,7 +96,6 @@
 {:else if mode === 'instance'}
 	<div class="set">
 		<div class="top">{@render modes()}</div>
-		<p class="hint">{t('mc.set.instanceHelp')}</p>
 		{#key inst.id}<SettingsTab instance={inst} />{/key}
 	</div>
 {:else if mode === 'updates'}
@@ -120,7 +120,6 @@
 				<div class="sbox"><MagnifyingGlass size={16} /><input class="input" type="search" bind:value={query} placeholder={t('mc.set.search')} aria-label={t('mc.set.search')} autocomplete="off" /></div>
 			{/if}
 		</div>
-		<p class="hint">{mode === 'simple' ? t('mc.set.simpleHelp') : t('mc.set.advancedHelp')}</p>
 		{#if !can.operate}<p class="note">{t('mc.set.viewerNote')}</p>{/if}
 		{#if pendingRestart.length && changed.length === 0}
 			<p class="note warn" role="status">{t('mc.set.restartPending', { keys: pendingRestart.join(', ') })}</p>
@@ -129,16 +128,24 @@
 		{#if !rows.length}
 			<EmptyState title={t('mc.set.noMatch')} body={t('console.noMatch')}><button class="btn" onclick={() => (query = '')}>{t('mc.set.clear')}</button></EmptyState>
 		{:else}
-			{#each grouped as grp (grp.g)}
-				<section class="group" aria-labelledby="g-{grp.g}">
-					{#if mode === 'advanced' || grouped.length > 1}<h3 id="g-{grp.g}">{t(`mc.set.group.${grp.g}` as MessageKey)}</h3>{/if}
-					<ul class="rows">
-						{#each grp.rows as r (r.def.key)}
-							{@render row(r)}
-						{/each}
-					</ul>
-				</section>
-			{/each}
+			{#each grouped as grp, gi (grp.g)}
+					{#if mode === 'advanced'}
+						<!-- En avanzado los grupos van plegados; buscando, o con cambios o errores dentro, se abren solos. -->
+						<details class="group" open={gi === 0 || !!query.trim() || grp.rows.some((r) => changed.includes(r.def.key) || errText(r.def.key))}>
+							<summary><h3>{t(`mc.set.group.${grp.g}` as MessageKey)}</h3><span class="mono dim">{grp.rows.length}</span></summary>
+							<ul class="rows">
+								{#each grp.rows as r (r.def.key)}{@render row(r)}{/each}
+							</ul>
+						</details>
+					{:else}
+						<section class="group" aria-labelledby="g-{grp.g}">
+							{#if grouped.length > 1}<h3 id="g-{grp.g}">{t(`mc.set.group.${grp.g}` as MessageKey)}</h3>{/if}
+							<ul class="rows">
+								{#each grp.rows as r (r.def.key)}{@render row(r)}{/each}
+							</ul>
+						</section>
+					{/if}
+				{/each}
 		{/if}
 	</div>
 
@@ -165,6 +172,9 @@
 		<button class="btn" class:on={mode === 'staging'} aria-pressed={mode === 'staging'} onclick={() => (mode = 'staging')}>{t('mc.set.staging')}</button>
 		<button class="btn" class:on={mode === 'instance'} aria-pressed={mode === 'instance'} onclick={() => (mode = 'instance')}>{t('mc.set.instance')}</button>
 	</div>
+	{#if mode === 'simple' || mode === 'advanced' || mode === 'instance'}
+		<Help topic={t(`mc.set.${mode}` as MessageKey)} text={t(`mc.set.${mode}Help` as MessageKey)} />
+	{/if}
 {/snippet}
 
 {#snippet row(r: PropRow)}
@@ -172,10 +182,16 @@
 	{@const id = `p-${k.replace(/[^a-z0-9]/gi, '-')}`}
 	<li class="prow" class:chg={changed.includes(k)}>
 		<div class="ptxt">
-			<label for={id}>{r.def.label}</label>
-			<p class="hint"><span class="mono">{k}</span>{#if r.def.help}{' · '}{r.def.help}{/if}</p>
-			{#if r.def.locked}<p class="hint">{r.def.lockedReason || t('mc.set.lockedHelp')}</p>{/if}
-			{#if r.def.restart}<span class="rst">{t('mc.set.restart')}</span>{/if}
+			<div class="shead">
+				<label for={id}>{r.def.label}</label>
+				<Help topic={r.def.label}>
+					{#if r.def.help}<p>{r.def.help}</p>{/if}
+					{#if r.def.locked}<p>{r.def.lockedReason || t('mc.set.lockedHelp')}</p>{/if}
+					<p class="mono dim">{k}</p>
+				</Help>
+				{#if r.def.restart}<span class="rst">{t('mc.set.restart')}</span>{/if}
+			</div>
+			{#if k === 'online-mode' && draft[k] === 'false'}<p class="warnt">{t('mc.set.offlineRisk')}</p>{/if}
 			{#if errText(k)}<p class="err" id="{id}-e" role="alert">{errText(k)}</p>{/if}
 		</div>
 		<div class="pin">
@@ -210,6 +226,19 @@
 		flex-wrap: wrap;
 		align-items: center;
 	}
+	/* En el móvil, los seis modos en tres columnas en vez de en filas desiguales. */
+	@media (max-width: 640px) {
+		.top .seg {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			width: 100%;
+		}
+		.top .seg .btn {
+			padding-inline: 4px;
+			min-width: 0;
+			font-size: 15px;
+		}
+	}
 	.sbox {
 		position: relative;
 		flex: 1 1 220px;
@@ -231,6 +260,24 @@
 		color: var(--muted);
 		margin: 8px 0 8px;
 	}
+	.group summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		min-height: 44px;
+		padding: 0 14px;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-tile);
+		background: var(--card);
+		cursor: pointer;
+	}
+	.group summary h3 {
+		margin: 0;
+	}
+	.group[open] summary {
+		margin-bottom: 6px;
+	}
 	.rows {
 		border: 1px solid var(--rule);
 		border-radius: var(--r-tile);
@@ -242,7 +289,7 @@
 		grid-template-columns: minmax(0, 1fr) minmax(150px, 240px);
 		gap: 16px;
 		align-items: center;
-		padding: 12px 16px;
+		padding: 8px 14px;
 		border-bottom: 1px solid var(--rule);
 	}
 	.prow:last-child {
@@ -254,8 +301,11 @@
 	}
 	@media (max-width: 640px) {
 		.prow {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 8px;
+		}
+		.pin .input {
+			max-width: 150px;
 		}
 	}
 	.ptxt {
@@ -266,9 +316,6 @@
 		font-size: 14px;
 		font-weight: 500;
 	}
-	.hint {
-		font-size: 12.5px;
-	}
 	.rst {
 		justify-self: start;
 		font-size: 11.5px;
@@ -276,9 +323,8 @@
 		border: 1px solid color-mix(in srgb, var(--warn-text) 35%, transparent);
 		border-radius: 4px;
 		padding: 0 6px;
-		margin-top: 2px;
-	}
-	.pin {
+		}
+		.pin {
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;

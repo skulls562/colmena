@@ -24,6 +24,7 @@
 		onaction,
 		busy = false,
 		restoring = false,
+		noAddress = false,
 		children
 	}: {
 		instance: Instance;
@@ -33,6 +34,7 @@
 		onaction: (a: InstanceAction) => void;
 		busy?: boolean;
 		restoring?: boolean;
+		noAddress?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -89,7 +91,7 @@
 	</div>
 	<div class="now">
 		<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />
-		{#if address}
+		{#if address && !noAddress}
 			{#if main}<span class="where">{t(`mc.ov.addr.${main.k}` as MessageKey)}</span>{/if}
 			<span class="addr"><span class="mono">{address}</span><button type="button" class="btn sm ghost icon" onclick={copy} aria-label={t('common.copy')} title={t('common.copy')}><Copy size={18} /></button></span>
 			{#if local}<span class="where">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}

@@ -1,5 +1,6 @@
 <!-- Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 (Axiom): .card «Raised card», .btn de consola y las curvas --ease, todo de app.css. Sin otro bloque copiado. -->
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
@@ -151,7 +152,7 @@
 	<div class="skeleton" style="height:200px"></div>
 {:else}
 	<div class="up">
-		<p class="hint">{t('mc.up.lead')}</p>
+		<div class="shead"><h3>{t('mc.set.updates')}</h3><Help topic={t('mc.set.updates')} text={t('mc.up.lead')} /></div>
 		{#if !can.admin}<p class="note">{t('mc.up.adminOnly')}</p>{/if}
 
 		<McTaskLive tasks={active} />
@@ -165,8 +166,7 @@
 
 		<div class="grid2">
 			<section class="card box">
-				<h3>{t('mc.up.contentTitle')}</h3>
-				<p class="hint">{t('mc.up.contentHelp')}</p>
+				<div class="shead"><h3>{t('mc.up.contentTitle')}</h3><Help topic={t('mc.up.contentTitle')} text={t('mc.up.contentHelp')} /></div>
 				{#if can.operate && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
 				<button class="btn sm" disabled={!can.modify || previewing} onclick={() => askPreview({ kind: 'content' })}>
 					{t('mc.up.previewBtn')}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { coverStamp, sendImage } from '#lib/images.svelte.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
@@ -25,9 +26,9 @@
 
 {#if can.admin}
 	<section class="card cover-card" aria-labelledby="cv-h">
-		<h2 id="cv-h">{t('cover.title')}</h2>
+		<div class="shead"><h2 id="cv-h">{t('cover.title')}</h2><Help topic={t('cover.title')} text={t('cover.help')} /></div>
 		<div class="shot"><Cover {instance} /></div>
-		<p class="hint">{t('cover.help')}</p>
+
 		<div class="row">
 			<label class="btn sm">
 				{t('decor.upload')}

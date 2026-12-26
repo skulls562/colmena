@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import { api } from '#lib/api.ts';
 	import { formatExclude, parseExclude, retentionVictims, settingsDiff, validateSettings } from '#lib/backups.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -48,25 +49,25 @@
 <form class="card form" onsubmit={save} novalidate aria-label={t('backups.settings')}>
 	<div class="grid">
 		<div class="field">
-			<label for="bk-keep">{t('backups.keep')}</label>
-			<input id="bk-keep" class="input" type="number" min="0" inputmode="numeric" bind:value={keep} aria-invalid={show && errs.keep ? 'true' : undefined} aria-describedby="bk-keep-h" />
-			<p id="bk-keep-h" class={show && errs.keep ? 'err' : 'hint'}>{show && errs.keep ? t('backups.keepErr') : t('backups.keepHelp')}</p>
+			<div class="shead"><label for="bk-keep">{t('backups.keep')}</label><Help topic={t('backups.keep')} text={t('backups.keepHelp')} /></div>
+			<input id="bk-keep" class="input" type="number" min="0" inputmode="numeric" bind:value={keep} aria-invalid={show && errs.keep ? 'true' : undefined} aria-describedby={show && errs.keep ? 'bk-keep-h' : undefined} />
+			{#if show && errs.keep}<p id="bk-keep-h" class="err">{t('backups.keepErr')}</p>{/if}
 			{#if victims > 0}<p class="note warn">{t('backups.willDelete', { n: victims })}</p>{/if}
 		</div>
 		<div class="field">
-			<label for="bk-free">{t('backups.minFree')}</label>
-			<input id="bk-free" class="input" type="number" min="0" inputmode="numeric" bind:value={minFree} aria-invalid={show && errs.min_free ? 'true' : undefined} aria-describedby="bk-free-h" />
-			<p id="bk-free-h" class={show && errs.min_free ? 'err' : 'hint'}>{show && errs.min_free ? t('backups.minFreeErr') : t('backups.minFreeHelp')}</p>
+			<div class="shead"><label for="bk-free">{t('backups.minFree')}</label><Help topic={t('backups.minFree')} text={t('backups.minFreeHelp')} /></div>
+			<input id="bk-free" class="input" type="number" min="0" inputmode="numeric" bind:value={minFree} aria-invalid={show && errs.min_free ? 'true' : undefined} aria-describedby={show && errs.min_free ? 'bk-free-h' : undefined} />
+			{#if show && errs.min_free}<p id="bk-free-h" class="err">{t('backups.minFreeErr')}</p>{/if}
 		</div>
 		<div class="field wide">
-			<label for="bk-dir">{t('backups.dir')}</label>
-			<input id="bk-dir" class="input mono" bind:value={dir} placeholder={t('backups.dirPlaceholder')} autocomplete="off" spellcheck="false" aria-invalid={show && errs.dir ? 'true' : undefined} aria-describedby="bk-dir-h" />
-			<p id="bk-dir-h" class={show && errs.dir ? 'err' : 'hint'}>{show && errs.dir ? t('backups.dirErr') : t('backups.dirHelp')}</p>
+			<div class="shead"><label for="bk-dir">{t('backups.dir')}</label><Help topic={t('backups.dir')} text={t('backups.dirHelp')} /></div>
+			<input id="bk-dir" class="input mono" bind:value={dir} placeholder={t('backups.dirPlaceholder')} autocomplete="off" spellcheck="false" aria-invalid={show && errs.dir ? 'true' : undefined} aria-describedby={show && errs.dir ? 'bk-dir-h' : undefined} />
+			{#if show && errs.dir}<p id="bk-dir-h" class="err">{t('backups.dirErr')}</p>{/if}
 		</div>
 		<div class="field wide">
-			<label for="bk-ex">{t('backups.exclude')}</label>
-			<textarea id="bk-ex" class="input mono" rows="4" bind:value={exclude} spellcheck="false" placeholder="mapas/**&#10;*.log" aria-invalid={show && errs.exclude ? 'true' : undefined} aria-describedby="bk-ex-h"></textarea>
-			<p id="bk-ex-h" class={show && errs.exclude ? 'err' : 'hint'}>{show && errs.exclude ? t('backups.excludeErr') : t('backups.excludeHelp')}</p>
+			<div class="shead"><label for="bk-ex">{t('backups.exclude')}</label><Help topic={t('backups.exclude')} text={t('backups.excludeHelp')} /></div>
+			<textarea id="bk-ex" class="input mono" rows="4" bind:value={exclude} spellcheck="false" placeholder="mapas/**&#10;*.log" aria-invalid={show && errs.exclude ? 'true' : undefined} aria-describedby={show && errs.exclude ? 'bk-ex-h' : undefined}></textarea>
+			{#if show && errs.exclude}<p id="bk-ex-h" class="err">{t('backups.excludeErr')}</p>{/if}
 		</div>
 	</div>
 	{#if error}<p class="err" role="alert">{error}</p>{/if}

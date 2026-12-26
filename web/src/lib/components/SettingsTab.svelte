@@ -9,6 +9,7 @@
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { BackupFailed, backupAndWait, reinstallChange, reinstallPatch, softwareName, type ReinstallChange } from '#lib/minecraft/reinstall.ts';
 	import { taskPercent } from '#lib/tasks.ts';
+	import Help from './Help.svelte';
 	import McReinstallDialog from './mc/McReinstallDialog.svelte';
 	import PlayitCard from './PlayitCard.svelte';
 	import FolderCard from './FolderCard.svelte';
@@ -231,25 +232,24 @@
 	{#if show('name')}
 		<div class="row">
 			<div class="field">
-				<label for="s-name">{t('settings.name')}</label>
-				<input id="s-name" class="input" bind:value={name} disabled={!editable} aria-invalid={showErrors && nameErr ? 'true' : undefined} aria-describedby="s-name-h" maxlength="60" />
-				<p class={showErrors && nameErr ? 'err' : 'hint'} id="s-name-h">{showErrors && nameErr ? nameErr : t('settings.nameHelp')}</p>
+				<div class="shead"><label for="s-name">{t('settings.name')}</label><Help topic={t('settings.name')} text={t('settings.nameHelp')} /></div>
+				<input id="s-name" class="input" bind:value={name} disabled={!editable} aria-invalid={showErrors && nameErr ? 'true' : undefined} aria-describedby={showErrors && nameErr ? 's-name-h' : undefined} maxlength="60" />
+				{#if showErrors && nameErr}<p class="err" id="s-name-h">{nameErr}</p>{/if}
 			</div>
 		</div>
 	{/if}
 	{#if show('tags')}
 		<div class="row">
 			<div class="field">
-				<label for="s-tags">{t('settings.tags')}</label>
-				<input id="s-tags" class="input" bind:value={tags} disabled={!editable} aria-describedby="s-tags-h" />
-				<p class="hint" id="s-tags-h">{t('settings.tagsHelp')}</p>
+				<div class="shead"><label for="s-tags">{t('settings.tags')}</label><Help topic={t('settings.tags')} text={t('settings.tagsHelp')} /></div>
+				<input id="s-tags" class="input" bind:value={tags} disabled={!editable}	/>
 			</div>
 		</div>
 	{/if}
 	{#each tpl?.variables ?? [] as v (v.key)}
 		{#if show(`var:${v.key}`)}
 			<div class="row">
-				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)} idPrefix="s-var" software={instance.template === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
+				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)}	idPrefix="s-var" compact software={instance.template === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
 			</div>
 		{/if}
 	{/each}
@@ -257,9 +257,9 @@
 		{#if show(`port:${p.key}`)}
 			<div class="row">
 				<div class="field">
-					<label for="s-port-{p.key}">{p.label}</label>
-					<input id="s-port-{p.key}" class="input mono" type="number" inputmode="numeric" bind:value={ports[p.key]} disabled={locked} aria-invalid={showErrors && portErr(ports[p.key]) ? 'true' : undefined} aria-describedby="s-port-{p.key}-h" />
-					<p class={showErrors && portErr(ports[p.key]) ? 'err' : 'hint'} id="s-port-{p.key}-h">{(showErrors && portErr(ports[p.key])) || t('settings.portHelp')}</p>
+					<div class="shead"><label for="s-port-{p.key}">{p.label}</label><Help topic={p.label} text={t('settings.portHelp')} /></div>
+					<input id="s-port-{p.key}" class="input mono" type="number" inputmode="numeric" bind:value={ports[p.key]} disabled={locked} aria-invalid={showErrors && portErr(ports[p.key]) ? 'true' : undefined} aria-describedby={showErrors && portErr(ports[p.key]) ? `s-port-${p.key}-h` : undefined} />
+					{#if showErrors && portErr(ports[p.key])}<p class="err" id="s-port-{p.key}-h">{portErr(ports[p.key])}</p>{/if}
 				</div>
 			</div>
 		{/if}
@@ -267,25 +267,28 @@
 	{#if show('ram')}
 		<div class="row">
 			<div class="field">
-				<label for="s-ram">{t('settings.ram')}</label>
-				<input id="s-ram" class="input mono" type="number" inputmode="numeric" step="256" bind:value={ram} disabled={locked} aria-invalid={showErrors && ramErr ? 'true' : undefined} aria-describedby="s-ram-h" />
-				<p class={showErrors && ramErr ? 'err' : 'hint'} id="s-ram-h">{(showErrors && ramErr) || t('settings.ramHelp')}</p>
+				<div class="shead"><label for="s-ram">{t('settings.ram')}</label><Help topic={t('settings.ram')} text={t('settings.ramHelp')} /></div>
+				<input id="s-ram" class="input mono" type="number" inputmode="numeric" step="256" bind:value={ram} disabled={locked} aria-invalid={showErrors && ramErr ? 'true' : undefined} aria-describedby={showErrors && ramErr ? 's-ram-h' : undefined} />
+				{#if showErrors && ramErr}<p class="err" id="s-ram-h">{ramErr}</p>{/if}
 			</div>
 		</div>
 	{/if}
 	{#if show('cpu')}
 		<div class="row">
 			<div class="field">
-				<label for="s-cpu">{t('settings.cpu')}</label>
-				<input id="s-cpu" class="input mono" type="number" inputmode="numeric" bind:value={cpu} disabled={locked} aria-invalid={showErrors && cpuErr ? 'true' : undefined} aria-describedby="s-cpu-h" />
-				<p class={showErrors && cpuErr ? 'err' : 'hint'} id="s-cpu-h">{(showErrors && cpuErr) || t('settings.cpuHelp')}</p>
+				<div class="shead"><label for="s-cpu">{t('settings.cpu')}</label><Help topic={t('settings.cpu')} text={t('settings.cpuHelp')} /></div>
+				<input id="s-cpu" class="input mono" type="number" inputmode="numeric" bind:value={cpu} disabled={locked} aria-invalid={showErrors && cpuErr ? 'true' : undefined} aria-describedby={showErrors && cpuErr ? 's-cpu-h' : undefined} />
+				{#if showErrors && cpuErr}<p class="err" id="s-cpu-h">{cpuErr}</p>{/if}
 			</div>
 		</div>
 	{/if}
 	{#if show('restart')}
 		<fieldset class="row fs" disabled={locked}>
 			<legend>{t('settings.restart')}</legend>
-			<label class="inline"><input type="checkbox" bind:checked={restart.enabled} /> {t('settings.restartOn')}</label>
+			<div class="shead">
+				<label class="inline"><input type="checkbox" bind:checked={restart.enabled} /> {t('settings.restartOn')}</label>
+				<Help topic={t('settings.restart')} text={t('settings.restartHelp')} />
+			</div>
 			<div class="two">
 				<div class="field">
 					<label for="s-att">{t('settings.attempts')}</label>
@@ -296,13 +299,14 @@
 					<input id="s-del" class="input mono" type="number" min="1" max="3600" bind:value={restart.delay_s} disabled={!restart.enabled} />
 				</div>
 			</div>
-			<p class="hint">{t('settings.restartHelp')}</p>
 		</fieldset>
 	{/if}
 	{#if show('autostart')}
 		<div class="row">
-			<label class="inline"><input type="checkbox" bind:checked={autostart} disabled={!editable} aria-describedby="s-auto-h" /> {t('settings.autostart')}</label>
-			<p class="hint" id="s-auto-h">{t('settings.autostartHelp')}</p>
+			<div class="shead">
+					<label class="inline"><input type="checkbox" bind:checked={autostart} disabled={!editable} /> {t('settings.autostart')}</label>
+					<Help topic={t('settings.autostart')} text={t('settings.autostartHelp')} />
+				</div>
 		</div>
 	{/if}
 
@@ -325,7 +329,7 @@
 	<section class="card danger-zone" aria-labelledby="ra">
 		<div>
 			<h2 id="ra">{t('mc.re.again')}</h2>
-			<p class="muted">{stopped ? t('mc.re.againBody') : t('mc.re.stopFirst')}</p>
+			{#if stopped}<p class="muted">{t('mc.re.againBody')}</p>{/if}
 		</div>
 		<button class="btn" disabled={!stopped || saving} onclick={() => (askAgain = true)}>{t('mc.re.again')}</button>
 	</section>
@@ -413,7 +417,7 @@
 		max-width: 1040px;
 	}
 	.row {
-		padding: 16px;
+		padding: 12px 14px;
 	}
 	.fs {
 		border-width: 0;

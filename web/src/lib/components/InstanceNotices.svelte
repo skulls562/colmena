@@ -4,7 +4,8 @@
 	import { can, errorMessage, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 
-	let { inst, restoringNow = false }: { inst: Instance; restoringNow?: boolean } = $props();
+	/** `noCrash`: el Resumen ya explica la caída en sus alertas; aquí no se repite. */
+		let { inst, restoringNow = false, noCrash = false }: { inst: Instance; restoringNow?: boolean; noCrash?: boolean } = $props();
 	const installing = $derived(inst.install.status === 'pending' || inst.install.status === 'installing');
 
 	async function retryInstall() {
@@ -26,7 +27,7 @@
 		{#if inst.install.status === 'failed' && can.admin}<button class="btn" onclick={retryInstall}>{t('install.retry')}</button>{/if}
 	</section>
 {/if}
-{#if inst.state === 'crashed' && (inst.last_error || inst.exit_code !== null)}
+{#if !noCrash && inst.state === 'crashed' && (inst.last_error || inst.exit_code !== null)}
 	{@const instErr = tInstanceError(inst)}
 	<section class="notice bad" role="alert">
 		<div>

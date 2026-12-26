@@ -109,8 +109,9 @@ const part: Record<string, string> = {
 	'mc.set.simple': 'Simple',
 	'mc.set.advanced': 'Advanced',
 	'mc.set.instance': 'Instance',
-	'mc.set.instanceHelp': 'Name, port, memory, automatic restart and deleting the server. Game settings are under Simple and Advanced.',
+	'mc.set.instanceHelp': 'Name, port, memory, restart and delete.',
 	'mc.set.simpleHelp': 'The settings almost everyone changes.',
+	'mc.set.offlineRisk': 'Without official accounts, anyone can use your name.',
 	'mc.set.advancedHelp': 'Everything server.properties reads. Anything marked “requires restart” only applies on startup.',
 	'mc.set.search': 'Search for a setting',
 	'mc.set.viewerNote': 'Your role can only view the settings.',
@@ -305,7 +306,7 @@ const part: Record<string, string> = {
 	'mc.re.backupFailed': 'The backup did not finish, so nothing was changed.',
 	'mc.re.saving': 'Saving the change…',
 	'mc.re.started': 'Reinstalling the server.',
-	'mc.re.stopFirst': 'To change software or version, and for ports, limits or game options, stop the server first. Name and tags can always be edited.',
+	'mc.re.stopFirst': 'Stop the server to change version, ports and limits.',
 	'mc.ct.andMore': 'and {n} more'
 };
 export default part;

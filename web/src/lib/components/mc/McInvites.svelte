@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import Copy from 'phosphor-svelte/lib/Copy';
 	import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
 	import { api } from '#lib/api.ts';
@@ -48,8 +49,7 @@
 
 <section class="block" aria-labelledby="n-inv">
 	<div class="head">
-		<h3 id="n-inv">{t('mc.net.invH')}</h3>
-		<p class="hint">{t('mc.net.invHelp')}</p>
+		<div class="shead"><h3 id="n-inv">{t('mc.net.invH')}</h3><Help topic={t('mc.net.invH')} text={t('mc.net.invHelp')} /></div>
 		{#if access.mode !== 'gate'}<p class="hint">{t('mc.net.invGateHint')}</p>{/if}
 	</div>
 

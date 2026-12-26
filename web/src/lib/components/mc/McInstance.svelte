@@ -95,7 +95,7 @@
 
 </script>
 
-<InstanceHeader {inst} {a} {busy} {act} {ask} {restoringNow}>
+<InstanceHeader {inst} {a} {busy} {act} {ask} {restoringNow} noAddress={section === 'resumen'}>
 	{#snippet meta()}<span class="mono dim">{software} {version}</span>{/snippet}
 </InstanceHeader>
 
@@ -121,7 +121,7 @@
 	</aside>
 
 	<section class="stage" aria-label={label(section)}>
-		<InstanceNotices {inst} {restoringNow} />
+		<InstanceNotices {inst} {restoringNow} noCrash={section === 'resumen'} />
 		{#if restartProblem}
 			<section class="note bad restartbad" role="alert">
 				<div>
@@ -136,7 +136,7 @@
 		<!-- La consola sigue montada: no pierde el búfer ni la conexión al cambiar de sección, y mantiene vivas las métricas. -->
 		<div hidden={section !== 'consola'}><McConsole {inst} /></div>
 		{#if section === 'resumen'}
-			<McOverview {inst} {a} {busy} {act} {ask} {restoringNow} />
+			<McOverview {inst} />
 		{:else if section === 'jugadores'}
 			<McPlayers {inst} />
 		{:else if section === 'contenido'}
@@ -146,9 +146,9 @@
 		{:else if section === 'archivos'}
 			<FilesTab instance={inst} {watcher} />
 		{:else if section === 'copias'}
-			<BackupsTab instance={inst} {watcher} />
+			<BackupsTab instance={inst} {watcher} titled={false} />
 		{:else if section === 'programador'}
-			<SchedulerTab instance={inst} />
+			<SchedulerTab instance={inst} titled={false} />
 		{:else if section === 'red'}
 			<McNetwork {inst} />
 		{:else if section === 'ajustes'}

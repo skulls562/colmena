@@ -204,7 +204,7 @@ const part: Record<string, string> = {
 	'settings.autostart': 'Start when Colmena starts',
 	'settings.autostartHelp': 'It starts on its own when the program launches.',
 	'settings.adminOnly': 'Only an administrator can change these settings.',
-	'settings.stopFirst': 'To change ports, limits or game options, stop the instance first. The name and tags can always be edited.',
+	'settings.stopFirst': 'Stop the instance to change ports, limits and options.',
 	'settings.stopFirstDelete': 'Stop the instance before deleting it.',
 	'settings.fixErrors': 'Check the highlighted fields.',
 	'settings.portHelp': 'Between 1024 and 65535. Each instance needs a different one.',

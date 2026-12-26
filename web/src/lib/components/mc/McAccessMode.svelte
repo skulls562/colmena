@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from '../Help.svelte';
 	import ArrowClockwise from 'phosphor-svelte/lib/ArrowClockwise';
 	import Door from 'phosphor-svelte/lib/Door';
 	import Globe from 'phosphor-svelte/lib/Globe';
@@ -84,8 +85,7 @@
 
 <section class="block" aria-labelledby="n-mode">
 	<div class="head">
-		<h3 id="n-mode">{t('mc.net.modeH')}</h3>
-		<p class="hint">{t('mc.net.modeHelp')}</p>
+		<div class="shead"><h3 id="n-mode">{t('mc.net.modeH')}</h3><Help topic={t('mc.net.modeH')} text={t('mc.net.modeHelp')} /></div>
 	</div>
 
 	<div class="modes" role="group" aria-labelledby="n-mode">
@@ -105,11 +105,11 @@
 	{#if access.mode === 'gate' && access.real_ip_supported}
 		<div class="realip">
 			<div>
-				<p id="n-realip">{t('mc.net.realIp')}</p>
-				<p class="hint" id="n-realip-d">{t('mc.net.realIpHelp')}</p>
+				<div class="shead"><p id="n-realip">{t('mc.net.realIp')}</p><Help topic={t('mc.net.realIp')} text={t('mc.net.realIpHelp')} /></div>
+				{#if access.real_ip}<p class="hint">{t('mc.net.realIpRisk')}</p>{/if}
 			</div>
 			<label class="check">
-				<input type="checkbox" role="switch" checked={access.real_ip} disabled={!can.admin || savingIp} aria-labelledby="n-realip" aria-describedby="n-realip-d" onchange={(e) => setRealIp(e.currentTarget)} />
+				<input type="checkbox" role="switch" checked={access.real_ip} disabled={!can.admin || savingIp} aria-labelledby="n-realip" onchange={(e) => setRealIp(e.currentTarget)} />
 				<span>{access.real_ip ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
 			</label>
 		</div>
@@ -117,11 +117,10 @@
 
 	<div class="realip">
 		<div>
-			<p id="n-wake">{t('mc.net.wake')}</p>
-			<p class="hint" id="n-wake-d">{t('mc.net.wakeHelp')}</p>
+			<div class="shead"><p id="n-wake">{t('mc.net.wake')}</p><Help topic={t('mc.net.wake')} text={t('mc.net.wakeHelp')} /></div>
 		</div>
 		<label class="check">
-			<input type="checkbox" role="switch" checked={access.wake?.on} disabled={!can.admin || savingWake} aria-labelledby="n-wake" aria-describedby="n-wake-d" onchange={(e) => { const box = e.currentTarget; setWake(box.checked, undefined, () => (box.checked = !box.checked)); }} />
+			<input type="checkbox" role="switch" checked={access.wake?.on} disabled={!can.admin || savingWake} aria-labelledby="n-wake" onchange={(e) => { const box = e.currentTarget; setWake(box.checked, undefined, () => (box.checked = !box.checked)); }} />
 			<span>{access.wake?.on ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
 		</label>
 		{#if access.wake?.on}
