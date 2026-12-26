@@ -2,9 +2,6 @@
 // descripción de horarios cron e intervalos. Se mezclan en es.ts.
 const misc = {
 	'season.label': 'Navidad',
-	'season.auto': 'Automático',
-	'season.on': 'Activado',
-	'season.off': 'Apagado',
 	'lib.allStates': 'Todos los estados',
 	'lib.tagsShort': 'Etiquetas',
 	'lib.copyAddress': 'Copiar dirección',

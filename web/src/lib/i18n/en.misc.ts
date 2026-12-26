@@ -1,8 +1,5 @@
 const misc: Record<string, string> = {
 	'season.label': 'Christmas',
-	'season.auto': 'Automatic',
-	'season.on': 'On',
-	'season.off': 'Off',
 	'lib.allStates': 'All states',
 	'lib.tagsShort': 'Tags',
 	'lib.copyAddress': 'Copy address',

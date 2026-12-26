@@ -24,8 +24,8 @@
 	const night = $derived(winter(pref, new Date()));
 	const prefKey = () => `colmena.season.${session.user?.id ?? ''}`;
 
-	function setPref(v: string) {
-		pref = seasonPref(v);
+	function setPref(v: SeasonPref) {
+		pref = v;
 		localStorage.setItem(prefKey(), pref);
 	}
 	onMount(() => {
@@ -154,15 +154,10 @@
 		<h1 class="plate"><span class="sr-only">{'Colmena '}</span>by skulls</h1>
 	</div>
 
-	<label class="season">
+	<button type="button" class="season" aria-pressed={night} onclick={() => setPref(night ? 'off' : 'on')}>
 		<Snowflake size={16} weight="bold" />
 		<span>{t('season.label')}</span>
-		<select value={pref} onchange={(e) => setPref(e.currentTarget.value)}>
-			<option value="auto">{t('season.auto')}</option>
-			<option value="on">{t('season.on')}</option>
-			<option value="off">{t('season.off')}</option>
-		</select>
-	</label>
+	</button>
 </div>
 
 <style>
@@ -230,24 +225,24 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding: 2px 4px 2px 10px;
+		min-height: 34px;
+		padding: 0 12px;
 		background: rgb(10 12 22 / 0.82);
 		border: 2px solid #140d07;
 		border-radius: 3px;
-		color: #fff;
-		font-size: 12px;
-	}
-	.season select {
-		min-height: 30px;
-		border: 0;
-		background: #1c2033;
-		color: #fff;
+		color: #b9bfd3;
 		font-size: 12px;
 		font-weight: 700;
 		cursor: pointer;
 	}
+	/* Encendido: relleno verde y letra blanca (no solo color: el botón se ve hundido). */
+	.season[aria-pressed='true'] {
+		background: var(--accent-fill);
+		box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.3);
+		color: #fff;
+	}
 	@media (pointer: coarse) {
-		.season select {
+		.season {
 			min-height: 44px;
 		}
 	}
@@ -262,13 +257,6 @@
 		.season {
 			bottom: 40px;
 			left: 6px;
-		}
-		.season span {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
