@@ -65,6 +65,10 @@
 	.notice.bad {
 		border-left-color: var(--bad);
 	}
+	.notice > div {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 	.notice p {
 		font-size: 13px;
 		margin-top: 2px;

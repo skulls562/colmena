@@ -23,6 +23,8 @@
 <style>
 	.task {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		gap: 6px;
 	}
 	.small {

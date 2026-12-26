@@ -200,6 +200,8 @@
 			busy['undo'] = false;
 		}
 	}
+	/** Con cientos de mods, el botón nombra los primeros y cuenta el resto. */
+	const shortList = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} ${t('mc.ct.andMore', { n: names.length - 3 })}` : names.join(', '));
 	const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 	const reasonText = (h: ContentHit) => {
 		const c = compatibility(h, ctx);
@@ -301,10 +303,11 @@
 			{:else}
 				<div class="ihead">
 					<p class="muted">{t('mc.ct.installedCount', { n: installed.length })}</p>
-					{#if undo}<button class="btn ghost" disabled={!can.modify || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: undo.names.join(', ') })}</button>{/if}
+					{#if undo}<button class="btn ghost" disabled={!can.modify || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: shortList(undo.names) })}</button>{/if}
 					<button class="btn" disabled={!updatable.length || !can.modify || busy['*']} onclick={() => update([])}><ArrowUp size={16} />{updatable.length ? t('mc.ct.updateAll', { n: updatable.length }) : t('mc.ct.allCurrent')}</button>
 				</div>
-				<ul class="rows">
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (una lista con barra propia tiene que poder recorrerse con el teclado) -->
+				<ul class="rows" tabindex="0" aria-label={t('mc.ct.installed')}>
 					{#each installed as i (i.id)}
 						<li class="irow">
 							<div class="iwho">
@@ -366,9 +369,17 @@
 />
 
 <style>
+	/* minmax(0, 1fr) y `anywhere`: un nombre de archivo larguísimo se parte en vez de ensanchar la página. */
 	.ct {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 16px;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.ihead .btn {
+		max-width: 100%;
+		white-space: normal;
 	}
 	.seg {
 		flex-wrap: wrap;
@@ -458,6 +469,7 @@
 	}
 	.hhead {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: baseline;
 		gap: 8px;
@@ -512,7 +524,8 @@
 		border: 1px solid var(--rule);
 		border-radius: var(--r-tile);
 		background: var(--well);
-		overflow: hidden;
+		max-height: min(70vh, 720px);
+		overflow-y: auto;
 	}
 	.irow {
 		display: flex;
@@ -537,6 +550,7 @@
 	}
 	.irt {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 6px;
 	}
 	.audit-intro {
@@ -558,6 +572,10 @@
 		background: var(--card);
 		display: grid;
 		gap: 4px;
+	}
+	.finds li p.mono {
+		max-height: 120px;
+		overflow-y: auto;
 	}
 	.finds li[data-sev='bad'] {
 		border-left-color: var(--bad);

@@ -280,6 +280,8 @@
 <style>
 	.up {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		gap: 16px;
 		max-width: 820px;
 	}
@@ -331,7 +333,8 @@
 		border: 1px solid var(--rule);
 		border-radius: var(--r-tile);
 		background: var(--well);
-		overflow: hidden;
+		max-height: min(50vh, 480px);
+		overflow-y: auto;
 	}
 	.chg li,
 	.rows li {
@@ -350,6 +353,7 @@
 	}
 	.uinfo {
 		display: grid;
+		min-width: 0;
 		gap: 2px;
 	}
 	.uinfo strong {

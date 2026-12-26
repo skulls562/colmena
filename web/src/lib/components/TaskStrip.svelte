@@ -56,6 +56,8 @@
 	.item {
 		display: grid;
 		gap: 8px;
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		padding: 10px 12px;
 		border: 1px solid var(--rule);
 		border-left: 3px solid var(--accent);

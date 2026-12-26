@@ -128,6 +128,8 @@
 <style>
 	.box {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		gap: 14px;
 		padding: 22px;
 	}
@@ -141,7 +143,8 @@
 		border: 1px solid var(--rule);
 		border-radius: var(--r-tile);
 		background: var(--well);
-		overflow: hidden;
+		max-height: 34vh;
+		overflow-y: auto;
 	}
 	.chg li,
 	.skip li {
