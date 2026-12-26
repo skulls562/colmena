@@ -2,6 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { validateVariable } from '#lib/variables.ts';
 	import type { TemplateVariable } from '#lib/types.ts';
+	import McVersionSelect from './mc/McVersionSelect.svelte';
 
 	let {
 		variable,
@@ -9,8 +10,9 @@
 		show = false,
 		secretSet = false,
 		disabled = false,
-		idPrefix = 'v'
-	}: { variable: TemplateVariable; value: unknown; show?: boolean; secretSet?: boolean; disabled?: boolean; idPrefix?: string } = $props();
+		idPrefix = 'v',
+		software
+	}: { variable: TemplateVariable; value: unknown; show?: boolean; secretSet?: boolean; disabled?: boolean; idPrefix?: string; software?: string } = $props();
 
 	const id = $derived(`${idPrefix}-${variable.key}`);
 	const err = $derived(show ? validateVariable(variable, value) : null);
@@ -28,7 +30,9 @@
 		</label>
 	{:else}
 		<label for={id}>{variable.label}{#if variable.required}<span class="req" aria-hidden="true"> *</span>{/if}</label>
-		{#if variable.type === 'enum'}
+		{#if software && variable.key === 'mc_version'}
+			<McVersionSelect {id} {software} bind:value {disabled} describedby="{id}-h" />
+		{:else if variable.type === 'enum'}
 			<select {id} class="input" bind:value {disabled} aria-describedby="{id}-h">
 				{#each variable.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
 			</select>

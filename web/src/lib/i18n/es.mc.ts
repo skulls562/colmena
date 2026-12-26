@@ -1231,6 +1231,24 @@ const mc = {
 	'mc.cr.err.port.taken': 'Otro servidor ya usa ese puerto.',
 	'mc.cr.err.players.range': 'Entre 1 y 500 jugadores.',
 	'mc.cr.err.motd.long': 'Máximo 59 caracteres.',
-	'mc.cr.err.eula.required': 'Tienes que aceptar el EULA para crear el servidor.'
+	'mc.cr.err.eula.required': 'Tienes que aceptar el EULA para crear el servidor.',
+	'var.versionLatest': 'La estable más nueva al instalar (latest)',
+	'mc.re.newest': 'la más reciente',
+	'mc.re.missing': 'no disponible para este software',
+	'mc.re.title': '¿Seguro que quieres cambiar de {from} a {to}?',
+	'mc.re.body': 'El servidor se reinstala solo. El mundo y tus archivos siguen en la carpeta.',
+	'mc.re.losesMods': 'Los mods de {from} no funcionan en {to}. Un mundo con bloques u objetos de mods puede perderlos al abrirse.',
+	'mc.re.losesPlugins': 'Los plugins de {from} dejan de funcionar en {to} y el Nether y el End pueden empezar de cero.',
+	'mc.re.upgrade': 'Un mundo abierto con una versión nueva no vuelve a una vieja. Revisa que tus mods o plugins sirvan para ella.',
+	'mc.re.downgrade': 'Estás bajando de versión: si el mundo ya se usó, la instalación se rechaza para no estropearlo.',
+	'mc.re.backup': 'Hacer una copia de seguridad antes (recomendado)',
+	'mc.re.confirm': 'Cambiar y reinstalar',
+	'mc.re.backupName': 'Antes de cambiar {from}',
+	'mc.re.backingUp': 'Haciendo la copia antes de cambiar…',
+	'mc.re.backupFailed': 'La copia no se completó, así que no se cambió nada.',
+	'mc.re.saving': 'Guardando el cambio…',
+	'mc.re.started': 'Reinstalando el servidor.',
+	'mc.re.stopFirst': 'Para cambiar de software o de versión, y para puertos, límites u opciones del juego, apaga primero el servidor. El nombre y las etiquetas se pueden editar siempre.',
+	'mc.ct.andMore': 'y {n} más'
 } as const;
 export default mc;

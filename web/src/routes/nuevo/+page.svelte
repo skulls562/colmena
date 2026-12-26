@@ -9,6 +9,7 @@
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import VariableField from '#lib/components/VariableField.svelte';
 	import { formatMb, parseTags } from '#lib/format.ts';
+	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { t, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, instances, loadTemplates, templates, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -291,14 +292,14 @@
 							<p class={ramErr ? 'err' : 'hint'}>{ramErr ?? t('wizard.ramHelp')}</p>
 						</div>
 						{#each required as v (v.key)}
-							<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} idPrefix="w-var" />
+							<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} idPrefix="w-var" software={tpl?.id === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
 						{/each}
 						{#if optional.length}
 							<details class="more">
 								<summary>{t('wizard.more', { n: optional.length })}</summary>
 								<div class="morebody">
 									{#each optional as v (v.key)}
-										<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} idPrefix="w-var" />
+										<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} idPrefix="w-var" software={tpl?.id === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
 									{/each}
 								</div>
 							</details>

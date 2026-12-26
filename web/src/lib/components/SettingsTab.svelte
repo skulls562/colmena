@@ -7,6 +7,9 @@
 	import type { Instance, PatchInstanceBody } from '#lib/types.ts';
 	import { coerceVariables, validateVariable } from '#lib/variables.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
+	import { BackupFailed, backupAndWait, reinstallChange, reinstallPatch, softwareName, type ReinstallChange } from '#lib/minecraft/reinstall.ts';
+	import { taskPercent } from '#lib/tasks.ts';
+	import McReinstallDialog from './mc/McReinstallDialog.svelte';
 	import PlayitCard from './PlayitCard.svelte';
 	import FolderCard from './FolderCard.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -93,7 +96,14 @@
 	);
 	const show = (id: string) => visible.has(id);
 	const wideGrid = $derived(advanced || q.trim() !== '');
-	const lockHint = $derived(!editable ? t('settings.adminOnly') : !stopped ? t('settings.stopFirst') : '');
+	const lockHint = $derived(!editable ? t('settings.adminOnly') : !stopped ? t(instance.template === MC_TEMPLATE ? 'mc.re.stopFirst' : 'settings.stopFirst') : '');
+
+	// Cambiar el software o la versión del juego se confirma y reinstala solo; lo demás se guarda sin más.
+	let change = $state<ReinstallChange | null>(null);
+	let askReinstall = $state(false);
+	let progress = $state('');
+	/** Se guardó el cambio pero no llegó a pedirse la instalación: queda un botón para pedirla. */
+	let pendingInstall = $state(false);
 
 	async function save(e: Event) {
 		e.preventDefault();
@@ -102,13 +112,67 @@
 		saving = true;
 		error = null;
 		try {
-			upsertInstance(await api.patchInstance(instance.id, patch));
+			if (instance.template === MC_TEMPLATE && (patch.variables?.software !== undefined || patch.variables?.mc_version !== undefined)) {
+				const installed = await api.mcOverview(instance.id).then((o) => o.software.mc_version, () => '');
+				change = reinstallChange(instance, patch, installed);
+				if (change) {
+					askReinstall = true;
+					return;
+				}
+			}
+			await store(patch);
 			toast(t('settings.saved'));
-			showErrors = false;
 		} catch (err) {
 			error = errorMessage(err);
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function store(body: PatchInstanceBody) {
+		upsertInstance(await api.patchInstance(instance.id, body));
+		showErrors = false;
+	}
+
+	async function reinstall(backup: boolean) {
+		if (!change || saving) return;
+		const body = reinstallPatch(instance, patch, change);
+		const name = t('mc.re.backupName', { from: `${softwareName(change.from.software)} ${change.from.version}` }).slice(0, 60);
+		saving = true;
+		error = null;
+		try {
+			if (backup) {
+				progress = t('mc.re.backingUp');
+				await backupAndWait(api, instance.id, name, (task) => (progress = `${t('mc.re.backingUp')} ${taskPercent(task) ?? 0} %`));
+			}
+			progress = t('mc.re.saving');
+			await store(body);
+			if (body.variables && 'mc_version' in body.variables) vars.mc_version = body.variables.mc_version;
+			if (body.variables && 'loader_version' in body.variables) vars.loader_version = body.variables.loader_version ?? '';
+			await install();
+		} catch (err) {
+			error = err instanceof BackupFailed ? t('mc.re.backupFailed') : errorMessage(err);
+		} finally {
+			progress = '';
+			saving = false;
+		}
+	}
+
+	async function install() {
+		pendingInstall = true;
+		upsertInstance(await api.instanceAction(instance.id, 'install'));
+		pendingInstall = false;
+		toast(t('mc.re.started'));
+		// El avance y, si falla, el botón de reintentar salen en el aviso de arriba.
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
+
+	async function retry() {
+		error = null;
+		try {
+			await install();
+		} catch (err) {
+			error = errorMessage(err);
 		}
 	}
 
@@ -166,7 +230,7 @@
 	{#each tpl?.variables ?? [] as v (v.key)}
 		{#if show(`var:${v.key}`)}
 			<div class="row">
-				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)} idPrefix="s-var" />
+				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)} idPrefix="s-var" software={instance.template === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
 			</div>
 		{/if}
 	{/each}
@@ -225,7 +289,9 @@
 
 	</div>
 
+	{#if progress}<p class="note" role="status">{progress}</p>{/if}
 	{#if error}<p class="err pad" role="alert">{error}</p>{/if}
+	{#if pendingInstall && error && can.admin}<p><button type="button" class="btn" onclick={retry}>{t('install.retry')}</button></p>{/if}
 	<div class="actions">
 		<button class="btn primary" type="submit" disabled={!dirty || saving || !editable}>{saving ? t('common.saving') : t('common.save')}</button>
 		{#if showErrors && anyError}<span class="err" role="alert">{t('settings.fixErrors')}</span>
@@ -244,6 +310,8 @@
 		<button class="btn danger" disabled={!stopped} onclick={() => (askDelete = true)}>{t('settings.delete')}</button>
 	</section>
 {/if}
+
+<McReinstallDialog bind:open={askReinstall} {change} onconfirm={reinstall} />
 
 <ConfirmDialog
 	bind:open={askDelete}

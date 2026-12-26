@@ -416,6 +416,24 @@ const part: Record<string, string> = {
 	'mc.cr.err.port.taken': 'Another server already uses that port.',
 	'mc.cr.err.players.range': 'Between 1 and 500 players.',
 	'mc.cr.err.motd.long': 'Maximum 59 characters.',
-	'mc.cr.err.eula.required': 'You must accept the EULA to create the server.'
+	'mc.cr.err.eula.required': 'You must accept the EULA to create the server.',
+	'var.versionLatest': 'Newest stable at install time (latest)',
+	'mc.re.newest': 'newest',
+	'mc.re.missing': 'not available for this software',
+	'mc.re.title': 'Change from {from} to {to}?',
+	'mc.re.body': 'The server reinstalls by itself. The world and your files stay in the folder.',
+	'mc.re.losesMods': '{from} mods do not work on {to}. A world with modded blocks or items may lose them when opened.',
+	'mc.re.losesPlugins': '{from} plugins stop working on {to}, and the Nether and End may start from scratch.',
+	'mc.re.upgrade': 'A world opened with a newer version cannot go back. Check that your mods or plugins support it.',
+	'mc.re.downgrade': 'You are going down a version: if the world was already used, the install is refused so it is not damaged.',
+	'mc.re.backup': 'Make a backup first (recommended)',
+	'mc.re.confirm': 'Change and reinstall',
+	'mc.re.backupName': 'Before changing {from}',
+	'mc.re.backingUp': 'Making the backup before changing…',
+	'mc.re.backupFailed': 'The backup did not finish, so nothing was changed.',
+	'mc.re.saving': 'Saving the change…',
+	'mc.re.started': 'Reinstalling the server.',
+	'mc.re.stopFirst': 'To change software or version, and for ports, limits or game options, stop the server first. Name and tags can always be edited.',
+	'mc.ct.andMore': 'and {n} more'
 };
 export default part;
