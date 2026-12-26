@@ -440,3 +440,37 @@ func TestAccessPiecesAreNotForOtherGames(t *testing.T) {
 	adm.want(404, "DELETE", "/api/instances/"+id+"/access/allowed/x", "")
 	adm.want(404, "POST", "/api/instances/"+id+"/access/requests/x/approve", "")
 }
+
+func TestOperatorCannotEnableWakeViaSleep(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.minecraft()
+	op := h.member(adm, "opera", store.RoleOperator)
+	inst, err := h.api.Manager.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	op.want(403, "POST", "/api/instances/"+id+"/sleep", "")
+	if v := adm.access(id); v.Wake.On || inst.Asleep() {
+		t.Fatalf("un operador activó wake o durmió sin permiso: wake=%+v asleep=%v", v.Wake, inst.Asleep())
+	}
+
+	// Una vez que un administrador activa wake, un operador sí puede dormir la instancia.
+	adm.want(200, "PUT", "/api/instances/"+id+"/access/wake", `{"on":true,"idle_minutes":10}`)
+	adm.want(202, "POST", "/api/instances/"+id+"/stop", "")
+	if inst.Asleep() {
+		t.Fatal("tras apagar a mano no debe seguir dormida")
+	}
+	op.want(202, "POST", "/api/instances/"+id+"/sleep", "")
+	if v := adm.access(id); !v.Wake.On || v.Wake.IdleMinutes != 10 || !inst.Asleep() {
+		t.Errorf("el operador debía poder dormir con wake ya activo: wake=%+v asleep=%v", v.Wake, inst.Asleep())
+	}
+
+	// Un administrador puede activar wake directamente con sleep.
+	adm.want(200, "PUT", "/api/instances/"+id+"/access/wake", `{"on":false}`)
+	adm.want(202, "POST", "/api/instances/"+id+"/sleep", "")
+	if v := adm.access(id); !v.Wake.On || !inst.Asleep() {
+		t.Errorf("el administrador debía poder activar wake con sleep: wake=%+v asleep=%v", v.Wake, inst.Asleep())
+	}
+}

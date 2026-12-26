@@ -21,10 +21,15 @@ describe('tareas', () => {
 		expect(taskPercent({ done: 300, total: 200 })).toBe(100);
 		expect(taskPercent({ done: 5, total: 0 })).toBeNull();
 	});
-	it('cancelar una restauración exige administrador', () => {
-		expect(canCancel(mk({ kind: 'file.copy' }), 'operator')).toBe(true);
-		expect(canCancel(mk({ kind: 'file.copy' }), 'viewer')).toBe(false);
-		expect(canCancel(mk({ kind: 'backup_restore' }), 'operator')).toBe(false);
+	it('cancelar exige el mismo permiso que la tarea', () => {
+		expect(canCancel(mk({ kind: 'backup' }), 'operator')).toBe(true);
+		expect(canCancel(mk({ kind: 'file.copy' }), 'operator')).toBe(false);
+		expect(canCancel(mk({ kind: 'file.copy' }), 'operator', true)).toBe(true);
+		expect(canCancel(mk({ kind: 'file.copy' }), 'viewer', true)).toBe(false);
+		expect(canCancel(mk({ kind: 'backup_restore' }), 'operator', true)).toBe(false);
+		expect(canCancel(mk({ kind: 'file.empty_trash' }), 'operator', true)).toBe(false);
+		expect(canCancel(mk({ kind: 'minecraft.staging' }), 'operator', true)).toBe(false);
+		expect(canCancel(mk({ kind: 'world.reset' }), 'operator', true)).toBe(false);
 		expect(canCancel(mk({ kind: 'backup_restore' }), 'admin')).toBe(true);
 		expect(canCancel(mk({ status: 'done' }), 'admin')).toBe(false);
 	});

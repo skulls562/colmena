@@ -217,6 +217,12 @@ func (s *Server) deleteInstance(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) sleepInstance(w http.ResponseWriter, r *http.Request) error {
+	return action("sleep", func(m *instance.Manager, id string) (instance.View, error) {
+		return m.Sleep(id, currentUser(r).Role.AtLeast(store.RoleAdmin))
+	})(s, w, r)
+}
+
 // action crea la función de una orden de ciclo de vida y la deja en la auditoría.
 func action(name string, do func(*instance.Manager, string) (instance.View, error)) func(*Server, http.ResponseWriter, *http.Request) error {
 	return func(s *Server, w http.ResponseWriter, r *http.Request) error {

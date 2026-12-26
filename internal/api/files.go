@@ -17,6 +17,7 @@ import (
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/props"
+	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/netguard"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
@@ -524,17 +525,45 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// cancelAccess indica el nivel mínimo para cancelar cada clase de tarea; lo desconocido exige admin.
+func (s *Server) cancelAccess(ctx context.Context, id string, t task.Task) access {
+	switch t.Kind {
+	case "backup", "backup_verify", "minecraft.profile":
+		return operator
+	case "file.copy", "file.compress", "file.extract", "file.fetch",
+		"content.install", "content.upload", "content.remove", "content.update", "content.rollback":
+		return editor
+	case updates.TaskKind:
+		if s.upkeep.updates != nil {
+			if u, err := s.upkeep.updates.Get(ctx, id, t.Ref); err == nil && (u.Kind == updates.Content || u.Kind == updates.Recipe) {
+				return editor
+			}
+		}
+		return admin
+	default:
+		return admin
+	}
+}
+
 func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) error {
 	id, taskID := r.PathValue("id"), r.PathValue("task")
 	t, err := s.Tasks.Get(id, taskID)
 	if err != nil {
 		return err
 	}
-	if (t.Kind == "backup_restore" || t.Kind == taskMove) && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return errForbidden
+	user := currentUser(r)
+	switch s.cancelAccess(r.Context(), id, t) {
+	case admin:
+		if !user.Role.AtLeast(store.RoleAdmin) {
+			return errForbidden
+		}
+	case editor:
+		if !user.CanModify() {
+			return errNoModify
+		}
 	}
 	err = s.Tasks.Cancel(id, taskID)
-	s.record(r, currentUser(r).Username, "task.cancel", id, t.Kind, err)
+	s.record(r, user.Username, "task.cancel", id, t.Kind, err)
 	if err != nil {
 		return err
 	}

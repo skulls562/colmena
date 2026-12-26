@@ -389,3 +389,44 @@ func TestSlowTransfersOutliveServerTimeouts(t *testing.T) {
 		t.Error(r.body)
 	}
 }
+
+func TestCancelTaskEnforcesTaskRole(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	op := h.member(adm, "opera", store.RoleOperator)
+	ed := h.editor(adm, "edita")
+
+	startBlocking := func(kind string) task.Task {
+		t.Helper()
+		tk, err := h.api.Tasks.Start(task.Spec{
+			Instance: id, Kind: kind, User: "admin",
+			Run: func(ctx context.Context, _ *task.Progress) error {
+				<-ctx.Done()
+				return ctx.Err()
+			},
+		})
+		if err != nil {
+			t.Fatalf("iniciar tarea %s: %v", kind, err)
+		}
+		return tk
+	}
+	cancelURL := func(taskID string) string { return "/api/instances/" + id + "/tasks/" + taskID + "/cancel" }
+
+	for _, kind := range []string{"backup_restore", taskMove, "file.empty_trash", "world.reset", "world.upload", "minecraft.update", "minecraft.update.revert", "minecraft.staging", "modpack.install", "minecraft.plan"} {
+		tk := startBlocking(kind)
+		op.want(403, "POST", cancelURL(tk.ID), "")
+		ed.want(403, "POST", cancelURL(tk.ID), "")
+		adm.want(204, "POST", cancelURL(tk.ID), "")
+		_ = h.api.Tasks.Wait(ctx, id, tk.ID)
+	}
+
+	tk := startBlocking("file.copy")
+	op.want(403, "POST", cancelURL(tk.ID), "")
+	ed.want(204, "POST", cancelURL(tk.ID), "")
+	_ = h.api.Tasks.Wait(ctx, id, tk.ID)
+
+	tk = startBlocking("backup")
+	op.want(204, "POST", cancelURL(tk.ID), "")
+	_ = h.api.Tasks.Wait(ctx, id, tk.ID)
+}

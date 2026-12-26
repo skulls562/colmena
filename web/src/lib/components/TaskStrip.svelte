@@ -27,7 +27,7 @@
 						{:else}{statusLabel(task.status)}{/if}
 					</span>
 					<span class="end">
-						{#if canCancel(task, session.user?.role)}
+						{#if canCancel(task, session.user?.role, session.user?.can_modify)}
 							<button class="btn sm" onclick={() => oncancel(task)}>{t('common.cancel')}</button>
 						{:else if isActive(task) && task.kind === 'backup_restore'}
 							<span class="dim why">{t('task.restoreAdmin')}</span>

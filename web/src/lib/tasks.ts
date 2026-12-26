@@ -17,10 +17,25 @@ export function taskPercent(t: Pick<Task, 'done' | 'total'>): number | null {
 	return Math.max(0, Math.min(100, Math.round((t.done / t.total) * 100)));
 }
 
-/** Cancelar una restauración o una mudanza es cosa de administradores; el resto, de operadores. */
-export function canCancel(task: Pick<Task, 'kind' | 'status'>, role: Role | undefined): boolean {
+const OPERATOR_CANCEL = new Set(['backup', 'backup_verify', 'minecraft.profile']);
+const EDITOR_CANCEL = new Set([
+	'file.copy',
+	'file.compress',
+	'file.extract',
+	'file.fetch',
+	'content.install',
+	'content.upload',
+	'content.remove',
+	'content.update',
+	'content.rollback'
+]);
+
+/** Cancelar una tarea exige el mismo permiso que iniciarla; lo desconocido exige administrador. */
+export function canCancel(task: Pick<Task, 'kind' | 'status'>, role: Role | undefined, canModify = false): boolean {
 	if (!isActive(task)) return false;
-	return hasRole(role, task.kind === 'backup_restore' || task.kind === 'instance.move' ? 'admin' : 'operator');
+	if (OPERATOR_CANCEL.has(task.kind)) return hasRole(role, 'operator');
+	if (EDITOR_CANCEL.has(task.kind)) return hasRole(role, 'admin') || (hasRole(role, 'operator') && canModify);
+	return hasRole(role, 'admin');
 }
 
 export const finishedStatus = (s: TaskStatus) => s === 'done' || s === 'failed' || s === 'canceled';

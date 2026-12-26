@@ -118,3 +118,26 @@ func TestOpenProtects(t *testing.T) {
 		t.Errorf("el dueño no puede borrar: %v", err)
 	}
 }
+
+func TestOnlyOursAndOpenProtectNewDataDirs(t *testing.T) {
+	dir := t.TempDir()
+	openToEveryone(t, dir)
+	write(t, filepath.Join(dir, "covers", "a.png"), "png")
+	write(t, filepath.Join(dir, "items", "26.3.json"), "[]")
+	write(t, filepath.Join(dir, "playit", "a", "playit.toml"), "secret_key = \"x\"\n")
+	if err := onlyOurs(dir); err != nil {
+		t.Fatalf("carpetas propias rechazadas por onlyOurs: %v", err)
+	}
+	var out bytes.Buffer
+	c, err := open(dir, slog.New(slog.NewTextHandler(&out, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.store.Close()
+	if c.warning != "" || out.Len() != 0 {
+		t.Errorf("aviso %q, registro %s", c.warning, out.String())
+	}
+	if !closedToOthers(t, dir) {
+		t.Error("la carpeta de datos quedó abierta al tener covers/items/playit")
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/server"
 	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/store"
@@ -273,4 +274,57 @@ func TestViewersDoNotSeeMinecraftSecrets(t *testing.T) {
 	}
 	viewer.want(403, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"x"}}`)
 	h.member(adm, "opera", store.RoleOperator).want(200, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"x"}}`)
+}
+
+func TestOperatorCannotChangeSecurityOrNetworkProperties(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.minecraft()
+	base := "/api/instances/" + id
+	adm.want(200, "PUT", base+"/minecraft/properties", `{"properties":{"server-ip":"127.0.0.1","rcon.password":"secreta","white-list":"true"}}`)
+
+	op := h.member(adm, "opera", store.RoleOperator)
+	var p propertiesView
+	op.want(200, "GET", base+"/minecraft/properties", "").into(t, &p)
+	for _, key := range []string{"online-mode", "white-list", "server-ip", "enable-rcon", "rcon.password", "management-server-enabled"} {
+		i := slices.IndexFunc(p.Settings, func(s settingView) bool { return s.Key == key })
+		if i < 0 || p.Settings[i].Locked == "" {
+			t.Errorf("%s debía salir bloqueado para un operador: %+v", key, p.Settings[max(0, i)])
+		}
+	}
+	for _, payload := range []string{
+		`{"properties":{"online-mode":"false"}}`,
+		`{"properties":{"white-list":"false"}}`,
+		`{"properties":{"enable-rcon":"true"}}`,
+		`{"properties":{"rcon.password":"secreta"}}`,
+		`{"properties":{"rcon.password":"otra"}}`,
+		`{"properties":{"management-server-enabled":"true"}}`,
+		`{"properties":{"server-ip":""}}`,
+	} {
+		op.want(403, "PUT", base+"/minecraft/properties", payload)
+	}
+	// Los arreglos rápidos que tocan seguridad/acceso tampoco los puede ejecutar un operador.
+	for action, cmd := range map[string]string{
+		players.RepairWhitelist: "white-list=false",
+		players.RepairAccounts:  "online-mode=true",
+		players.RepairProxies:   "prevent-proxy-connections=false",
+	} {
+		op.want(403, "POST", base+"/minecraft/actions/run", fmt.Sprintf(`{"action":%q,"params":{},"command":%q}`, action, cmd))
+	}
+	// Cambiar ajustes normales sigue funcionando, incluso enviando claves admin sin cambios.
+	op.want(200, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"Bienvenidos","online-mode":"true","server-ip":"127.0.0.1"}}`)
+
+	inst, err := h.api.Manager.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(inst.Dir(), "server.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, "server-ip=127.0.0.1") || strings.Contains(text, "white-list=false") ||
+		strings.Contains(text, "online-mode=false") || strings.Contains(text, "enable-rcon=true") {
+		t.Errorf("server.properties cambió sin permiso:\n%s", text)
+	}
 }

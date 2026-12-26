@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,6 +189,39 @@ func TestLimiterMemoryIsBounded(t *testing.T) {
 	}
 	if len(l.seen) > maxTrackedCount+2 {
 		t.Errorf("%d entradas", len(l.seen))
+	}
+}
+
+func TestLoginGlobalAccountLimitAndIPv6Rotation(t *testing.T) {
+	s, now := service(t)
+	_, _ = s.Setup(ctx, "admin", password)
+	for i := range maxPerAccountGlobal {
+		ip := fmt.Sprintf("2001:db8:1:%x::1", i+1)
+		if _, err := s.Login(ctx, ip, "admin", "mala mala mala", ""); !errors.Is(err, ErrCredentials) {
+			t.Fatalf("intento %d (%s): %v", i, ip, err)
+		}
+	}
+	// Inundar seen con miles de IPs no debe expulsar el contador global de una cuenta real.
+	for i := range maxTrackedCount + 2000 {
+		s.limiter.take(fmt.Sprintf("10.%d.%d.%d", (i>>16)&255, (i>>8)&255, i&255), fmt.Sprintf("u%d", i), *now)
+	}
+	var te *ThrottledError
+	if _, err := s.Login(ctx, "198.51.100.99", "admin", password, ""); !errors.As(err, &te) {
+		t.Errorf("el tope global de cuenta se eludió o fue expulsado: %v", err)
+	}
+	// Un usuario inexistente también tiene el mismo tope global (sin oráculo de existencia).
+	for i := range maxPerAccountGlobal {
+		ip := fmt.Sprintf("192.0.2.%d", i+1)
+		if _, err := s.Login(ctx, ip, "fantasma", "mala mala mala", ""); !errors.Is(err, ErrCredentials) {
+			t.Fatalf("inexistente %d: %v", i, err)
+		}
+	}
+	if _, err := s.Login(ctx, "198.51.100.100", "fantasma", "mala mala mala", ""); !errors.As(err, &te) {
+		t.Errorf("usuario inexistente debía limitarse igual: %v", err)
+	}
+	*now = now.Add(attemptWindow)
+	if _, err := s.Login(ctx, "198.51.100.99", "admin", password, ""); err != nil {
+		t.Errorf("pasada la ventana debía poder entrar: %v", err)
 	}
 }
 

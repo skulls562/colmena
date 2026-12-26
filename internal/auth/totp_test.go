@@ -3,6 +3,7 @@ package auth
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -135,6 +136,28 @@ func TestSecondFactorAttemptsAreLimitedAcrossAddresses(t *testing.T) {
 	*now = now.Add(attemptWindow)
 	if _, err := s.Login(ctx, "99.0.0.1", "admin", password, code()); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestTOTPLimitSurvivesIPFlood(t *testing.T) {
+	s, now, _, code, _ := enrolled(t)
+	for i := range maxPerFactor {
+		ip := fmt.Sprintf("192.0.2.%d", i+1)
+		if _, err := s.Login(ctx, ip, "admin", password, "000000"); !errors.Is(err, ErrBadCode) {
+			t.Fatalf("intento TOTP %d: %v", i, err)
+		}
+	}
+	// Inundar seen por encima de maxTrackedCount para forzar el recorte en sweep.
+	for i := range maxTrackedCount + 2000 {
+		s.limiter.take(fmt.Sprintf("10.%d.%d.%d", (i>>16)&255, (i>>8)&255, i&255), fmt.Sprintf("flood%d", i), *now)
+	}
+	var te *ThrottledError
+	if _, err := s.Login(ctx, "198.51.100.77", "admin", password, code()); !errors.As(err, &te) {
+		t.Errorf("el límite TOTP fue expulsado por la avalancha de IPs: %v", err)
+	}
+	*now = now.Add(attemptWindow)
+	if _, err := s.Login(ctx, "198.51.100.77", "admin", password, code()); err != nil {
+		t.Errorf("tras vencer la ventana debía entrar: %v", err)
 	}
 }
 
