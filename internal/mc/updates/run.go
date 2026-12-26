@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,7 +64,8 @@ func (e *Engine) begin(ctx context.Context, inst *instance.Instance, plan *Plan,
 		return none(err)
 	}
 	u := Update{
-		ID: task.NewID(), Kind: plan.Kind, Title: shorten(plan.Title), Status: Running, Phase: PhaseCopy, AutoRevert: o.AutoRevert, Changes: plan.Changes,
+		ID: task.NewID(), Kind: plan.Kind, Title: shorten(plan.Title), TitleCode: plan.TitleCode, TitleParams: plan.TitleParams,
+		Status: Running, Phase: PhaseCopy, AutoRevert: o.AutoRevert, Changes: plan.Changes,
 		Accepted: append([]string{}, o.Accept...), User: o.User, CreatedAt: now(), Before: before, instance: inst.ID(),
 	}
 	if err := e.save(ctx, u); err != nil {
@@ -186,6 +188,7 @@ func (j *job) run(ctx context.Context, p *task.Progress) error {
 	}
 	copied, err := e.Backups.Take(ctx, j.inst, backup.Request{Name: "Antes de: " + shortTitle(j.u.Title), Reason: backup.ReasonPreUpdate, User: j.u.User}, p)
 	if err != nil {
+		j.u.ErrorCode = "update.copy_failed"
 		return errors.Join(j.resume(), fmt.Errorf("copia previa: %w", asFault("no se cambió nada porque falló la copia previa", err)))
 	}
 	defer e.Backups.Hold(copied.ID)()
@@ -229,6 +232,7 @@ func (j *job) apply(ctx context.Context, p *task.Progress) error {
 	}
 	if !j.plan.Partial {
 		j.u.Changed = false
+		j.u.ErrorCode = "update.apply_failed"
 		return errors.Join(asFault("no se cambió nada", err), j.resume())
 	}
 	return j.back(ctx, p, asFault("no se pudo hacer el cambio", err))
@@ -240,6 +244,7 @@ func (j *job) failed(ctx context.Context, p *task.Progress, check Check) error {
 	if j.u.AutoRevert {
 		return j.back(ctx, p, why)
 	}
+	j.u.ErrorCode = "update.check_failed"
 	// Se deja apagado: encendido podría seguir estropeando el mundo.
 	if err := j.stop(context.WithoutCancel(ctx)); err != nil {
 		j.e.Log.Warn("apagar un servidor que no arrancó bien", "instance", j.inst.ID(), "error", err)
@@ -252,6 +257,7 @@ func (j *job) failed(ctx context.Context, p *task.Progress, check Check) error {
 func (j *job) back(ctx context.Context, p *task.Progress, why error) error {
 	ctx = context.WithoutCancel(ctx)
 	if err := j.restore(ctx, p, systemUser); err != nil {
+		j.u.ErrorCode = "update.revert_failed"
 		return errors.Join(fault.Conflict("%s. Además, no se pudo volver a la copia: %s", fault.Text(why), fault.Text(err)), err)
 	}
 	check := newCheck()
@@ -262,6 +268,7 @@ func (j *job) back(ctx context.Context, p *task.Progress, why error) error {
 		j.let()
 	}
 	j.u.RevertCheck = &check
+	j.u.ErrorCode = "update.auto_reverted"
 	p.Message("Se volvió a la copia de antes: el servidor está como estaba.")
 	return fault.Conflict("%s. Se volvió a la copia de antes", fault.Text(why))
 }
@@ -334,26 +341,30 @@ func (j *job) check(ctx context.Context, p *task.Progress) Check {
 	out.Ready, out.Seconds = err == nil, int(time.Since(began)/time.Second)
 	switch {
 	case ctx.Err() != nil:
-		out.Error = "se canceló la comprobación"
+		out.Error, out.ErrorCode = "se canceló la comprobación", "check.canceled"
 		return out
 	case errors.Is(err, context.DeadlineExceeded):
-		out.Error = fmt.Sprintf("en %d minutos no terminó de arrancar", int(j.e.Ready/time.Minute))
+		mins := int(j.e.Ready / time.Minute)
+		out.Error = fmt.Sprintf("en %d minutos no terminó de arrancar", mins)
+		out.ErrorCode, out.ErrorParams = "check.timeout", map[string]string{"minutes": strconv.Itoa(mins)}
 	case err != nil:
-		out.Error = "se cerró antes de terminar de arrancar"
+		out.Error, out.ErrorCode = "se cerró antes de terminar de arrancar", "check.exited"
 		if last := j.inst.View().LastError; last != "" {
-			out.Error += ": " + shorten(last)
+			short := shorten(last)
+			out.Error += ": " + short
+			out.ErrorParams = map[string]string{"last": short}
 		}
 	}
 	p.Step("Comprobando que todo va bien", 0)
 	if stopped := j.watch(ctx, out.Ready); stopped && out.Error == "" {
-		out.Error = "arrancó, pero se cerró enseguida"
+		out.Error, out.ErrorCode, out.ErrorParams = "arrancó, pero se cerró enseguida", "check.crashed_after_start", nil
 	}
 	if ctx.Err() != nil {
-		out.Error = "se canceló la comprobación"
+		out.Error, out.ErrorCode, out.ErrorParams = "se canceló la comprobación", "check.canceled", nil
 	}
 	for _, i := range j.e.Incidents(j.inst.ID()) {
 		if grave(i) && !j.known[i.ID] && !i.LastAt.Before(began) && len(out.Incidents) < maxItems {
-			out.Incidents = append(out.Incidents, Incident{i.ID, i.Rule, i.Title, i.Detail, i.Hint})
+			out.Incidents = append(out.Incidents, Incident{ID: i.ID, Rule: i.Rule, Title: i.Title, Detail: i.Detail, Hint: i.Hint, Params: i.Params})
 		}
 	}
 	if out.OK = out.Error == "" && len(out.Incidents) == 0; !out.OK {
@@ -427,7 +438,7 @@ func (j *job) finish(err error) {
 	if err != nil {
 		j.u.Error = shortenTo(fault.Text(err), 4*maxDetail)
 		if errors.Is(err, context.Canceled) {
-			j.u.Error = "se canceló"
+			j.u.Error, j.u.ErrorCode = "se canceló", "update.canceled"
 		}
 		if j.u.Status == Running || j.u.Status == Reverting {
 			j.u.Status = Failed
@@ -492,7 +503,7 @@ func (j *job) revert(ctx context.Context, p *task.Progress) error {
 		}
 		return err
 	}
-	j.u.Error = ""
+	j.u.Error, j.u.ErrorCode, j.u.ErrorParams = "", "", nil
 	check := j.check(ctx, p)
 	j.u.RevertCheck = &check
 	if !stay {
@@ -501,6 +512,7 @@ func (j *job) revert(ctx context.Context, p *task.Progress) error {
 		}
 	}
 	if !check.OK {
+		j.u.ErrorCode = "update.revert_check_failed"
 		return fault.Conflict("se volvió a la copia de antes, pero el servidor no arranca bien: %s", check.reason())
 	}
 	p.Message("El servidor está como antes del cambio, y arranca bien.")
@@ -528,7 +540,7 @@ func (e *Engine) Recover(ctx context.Context) (resume func()) {
 		}
 		at := now()
 		cut := u.Phase
-		u.Error, u.FinishedAt = "Colmena se cerró antes de terminar", &at
+		u.Error, u.ErrorCode, u.FinishedAt = "Colmena se cerró antes de terminar", "update.interrupted", &at
 		if cut == PhaseApply || cut == PhaseRevert {
 			inst.SetInstalled(interrupted) // ni se enciende ni se instala encima de algo a medias
 			if u.AutoRevert || cut == PhaseRevert {

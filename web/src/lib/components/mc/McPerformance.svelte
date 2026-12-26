@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { focusHeading } from '#lib/focus.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tPerfAdvice, tPerfNote, tPerfTitle, tPerfUploadNotice, tUpdateNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { safeSparkLink } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome, type Follower } from '#lib/minecraft/taskFollow.ts';
@@ -72,7 +72,7 @@
 		const fresh = task.status === 'done' ? perf?.reports.find((r) => r.id === task.ref) : undefined;
 		if (fresh) {
 			freshReport = fresh.id;
-			reportNote = t('mc.pf.reportReady', { title: fresh.title || t(`mc.pf.state.${fresh.state}` as MessageKey) });
+			reportNote = t('mc.pf.reportReady', { title: tPerfTitle(fresh) || t(`mc.pf.state.${fresh.state}` as MessageKey) });
 		}
 		if (task.status === 'failed') {
 			reportNote = t('mc.pf.reportFailed', { error: task.error });
@@ -164,7 +164,7 @@
 			<div class="sum">
 				<div>
 					<strong class="spark">{t(`mc.pf.spark.${perf.spark}` as MessageKey)}</strong>
-					{#if perf.note}<p class="hint">{perf.note}</p>{/if}
+					{#if perf.note}<p class="hint">{tPerfNote(perf)}</p>{/if}
 				</div>
 				<div class="nums mono">
 					{#if perf.tps !== null}<span>TPS {perf.tps.toFixed(1)}</span>{/if}
@@ -175,13 +175,14 @@
 			{#if perf.spark === 'missing' && can.modify}
 				{#if sparkPreview}
 					<div class="note warn" aria-live="polite">
-						<strong>{sparkPreview.title}</strong>
+						<strong>{tUpdateTitle(sparkPreview)}</strong>
 						<p>{t('mc.pf.installWarn')}</p>
-						{#each sparkPreview.notes as n, i (i)}<p>{n}</p>{/each}
+						{#each sparkPreview.notes as n, i (i)}<p>{tUpdateNote(n, sparkPreview.note_codes?.[i])}</p>{/each}
 						{#each sparkPreview.risks as risk (risk.id)}
+							{@const rk = tUpdateRisk(risk)}
 							<div class="note {risk.level === 'blocked' ? 'bad' : risk.level === 'confirm' ? 'warn' : ''}">
-								<strong>{risk.title}</strong>
-								<p>{risk.detail}</p>
+								<strong>{rk.title}</strong>
+								<p>{rk.detail}</p>
 								{#if risk.items.length}<p class="mono small">{risk.items.join(', ')}</p>{/if}
 								{#if risk.level === 'confirm'}
 									<label class="check rchk"><input type="checkbox" bind:checked={sparkAccepted[risk.id]} /><span>{t('mc.rec.riskAccept')}</span></label>
@@ -212,7 +213,7 @@
 				</label>
 				{#if share}
 					<div class="note warn">
-						<p>{perf.upload_notice}</p>
+						<p>{tPerfUploadNotice(perf.upload_notice)}</p>
 						<label class="check rchk"><input type="checkbox" bind:checked={acceptUpload} /><span>{t('mc.pf.acceptUpload')}</span></label>
 					</div>
 				{/if}
@@ -233,7 +234,7 @@
 							{@const link = safeSparkLink(r.link)}
 							<li class:fresh={r.id === freshReport}>
 								<div class="rhead">
-									<strong>{r.title || t(`mc.pf.state.${r.state}` as MessageKey)}</strong>
+									<strong>{tPerfTitle(r) || t(`mc.pf.state.${r.state}` as MessageKey)}</strong>
 									<span class="st" data-st={r.state}>{t(`mc.pf.state.${r.state}` as MessageKey)}</span>
 								</div>
 								<p class="dim small mono">
@@ -242,7 +243,7 @@
 									{#if r.ticks} · p95 {r.ticks.p95.toFixed(1)} ms{/if}
 									{#if r.memory} · {r.memory.used_mb}/{r.memory.max_mb} MB{/if}
 								</p>
-								{#each r.advice as a, i (i)}<p class="hint">{a}</p>{/each}
+								{#each r.advice as a, i (i)}<p class="hint">{tPerfAdvice(a, r.advice_codes?.[i])}</p>{/each}
 								<div class="rlinks">
 									{#if r.file}<span class="mono dim small">{t('mc.pf.file')}: {r.file}</span>{/if}
 									{#if link}<a class="btn sm ghost" href={link} target="_blank" rel="noopener noreferrer">{t('mc.pf.openLink')}</a>{/if}

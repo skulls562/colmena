@@ -11,9 +11,18 @@ import (
 
 // answer es lo que se acepta de un modelo en el chat.
 type answer struct {
-	reply     string
-	proposals []suggestion
-	notices   []string
+	reply       string
+	proposals   []suggestion
+	notices     []string
+	noticeCodes []CodedText
+}
+
+func (a *answer) addNotice(text, code string) {
+	if slices.Contains(a.notices, text) {
+		return
+	}
+	a.notices = append(a.notices, text)
+	a.noticeCodes = append(a.noticeCodes, CodedText{Code: code})
 }
 
 // suggestion es una propuesta tal como la escribe el modelo, sin comprobar.
@@ -120,24 +129,22 @@ func extract(reply string) (map[string]json.RawMessage, bool) {
 func readAnswer(r Reply) answer {
 	out := answer{notices: []string{}}
 	if r.Cut {
-		out.notices = append(out.notices, noticeCut)
+		out.addNotice(noticeCut, "notice.cut")
 	}
 	object, ok := extract(r.Text)
 	if raw, there := object["reply"]; !ok || !there || json.Unmarshal(raw, &out.reply) != nil {
 		out.reply = plainReply(r.Text)
-		out.notices = append(out.notices, noticeFormat)
+		out.addNotice(noticeFormat, "notice.format")
 		return out
 	}
 	var list []json.RawMessage
 	if raw, there := object["proposals"]; there && json.Unmarshal(raw, &list) != nil {
-		out.notices = append(out.notices, noticeProposal)
+		out.addNotice(noticeProposal, "notice.proposal")
 	}
 	for _, raw := range list[:min(len(list), 4*maxProposals)] { // el resto no se iba a enseñar
 		var x suggestion
 		if strict(raw, &x) != nil {
-			if !slices.Contains(out.notices, noticeProposal) {
-				out.notices = append(out.notices, noticeProposal)
-			}
+			out.addNotice(noticeProposal, "notice.proposal")
 			continue
 		}
 		out.proposals = append(out.proposals, x)

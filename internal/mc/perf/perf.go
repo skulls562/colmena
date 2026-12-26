@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +55,12 @@ const (
 	SparkUnavailable = "unavailable" // no hay para este servidor
 )
 
+// CodedText identifica un aviso o consejo para mostrarlo en otro idioma.
+type CodedText struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // Report es una medida terminada. Su JSON es parte del contrato de la API.
 type Report struct {
 	ID string `json:"id"`
@@ -65,11 +72,15 @@ type Report struct {
 	Numbers
 	Players int `json:"players"`
 	// State es ok, warn o bad.
-	State  string   `json:"state"`
-	Title  string   `json:"title"`
-	Advice []string `json:"advice"`
+	State       string            `json:"state"`
+	Title       string            `json:"title"`
+	TitleCode   string            `json:"title_code,omitempty"`
+	TitleParams map[string]string `json:"title_params,omitempty"`
+	Advice      []string          `json:"advice"`
+	AdviceCodes []CodedText       `json:"advice_codes,omitempty"`
 	// Incidents son los avisos de rendimiento del doctor durante la medida.
-	Incidents []string `json:"incidents"`
+	Incidents     []string `json:"incidents"`
+	IncidentRules []string `json:"incident_rules,omitempty"`
 	// File es el perfil guardado en la instancia y Link, dónde se subió, si se pidió.
 	File string `json:"file"`
 	Link string `json:"link"`
@@ -79,11 +90,13 @@ type Report struct {
 type Status struct {
 	Spark string `json:"spark"`
 	// Note explica Spark.
-	Note    string   `json:"note"`
-	Online  bool     `json:"online"`
-	TPS     *float64 `json:"tps"`
-	MSPT    *float64 `json:"mspt"`
-	Reports []Report `json:"reports"`
+	Note       string            `json:"note"`
+	NoteCode   string            `json:"note_code,omitempty"`
+	NoteParams map[string]string `json:"note_params,omitempty"`
+	Online     bool              `json:"online"`
+	TPS        *float64          `json:"tps"`
+	MSPT       *float64          `json:"mspt"`
+	Reports    []Report          `json:"reports"`
 	// UploadNotice hay que enseñarlo antes de pedir una medida con share.
 	UploadNotice string `json:"upload_notice"`
 }
@@ -172,36 +185,37 @@ func (s *Service) drop(dir, name string) {
 }
 
 // spark dice cómo está spark en un servidor.
-func (s *Service) spark(ctx context.Context, dir string) (state, note string, err error) {
+func (s *Service) spark(ctx context.Context, dir string) (state, note, code string, params map[string]string, err error) {
 	now, err := server.Installation(dir)
 	if err != nil {
-		return "", "", fault.Conflict("%v", err)
+		return "", "", "", nil, fault.Conflict("%v", err)
 	}
 	sw, _ := versions.Find(now.Software)
 	switch {
 	case sw.Kind == versions.KindVanilla:
-		return SparkUnavailable, "El servidor oficial no admite plugins ni mods: Colmena mide lo que puede desde fuera.", nil
+		return SparkUnavailable, "El servidor oficial no admite plugins ni mods: Colmena mide lo que puede desde fuera.", "spark.vanilla", nil, nil
 	case sw.Kind == versions.KindPlugins && versions.Compare(now.MCVersion, bundledSince) >= 0:
-		return SparkBundled, sw.Name + " ya lo trae: no hay que instalar nada.", nil
+		return SparkBundled, sw.Name + " ya lo trae: no hay que instalar nada.", "spark.bundled", map[string]string{"software": sw.Name}, nil
 	}
 	items, _, _, err := s.Content.List(ctx, dir, false)
 	if err != nil {
-		return "", "", err
+		return "", "", "", nil, err
 	}
 	if _, ok := content.Installed(items, modrinth.ID, sparkID, sparkName); ok {
-		return SparkInstalled, "Está instalado.", nil
+		return SparkInstalled, "Está instalado.", "spark.installed", nil, nil
 	}
 	if sw.Kind == versions.KindPlugins {
-		return SparkUnavailable, "Para " + sw.Name + " " + now.MCVersion + " spark no está en Modrinth: descárgalo de spark.lucko.me y súbelo en Plugins.", nil
+		return SparkUnavailable, "Para " + sw.Name + " " + now.MCVersion + " spark no está en Modrinth: descárgalo de spark.lucko.me y súbelo en Plugins.",
+			"spark.plugins_manual", map[string]string{"software": sw.Name, "mc": now.MCVersion}, nil
 	}
-	return SparkMissing, "Se instala desde Modrinth con un clic.", nil
+	return SparkMissing, "Se instala desde Modrinth con un clic.", "spark.missing", nil, nil
 }
 
 // Status dice cómo está spark, los últimos números y las medidas guardadas.
 func (s *Service) Status(ctx context.Context, inst *instance.Instance) (Status, error) {
 	out := Status{Online: inst.View().State == instance.StateRunning, UploadNotice: UploadNotice}
 	var err error
-	if out.Spark, out.Note, err = s.spark(ctx, inst.Dir()); err != nil {
+	if out.Spark, out.Note, out.NoteCode, out.NoteParams, err = s.spark(ctx, inst.Dir()); err != nil {
 		return Status{}, err
 	}
 	if now, err := server.Installation(inst.Dir()); err == nil && s.Ticks != nil {
@@ -214,7 +228,7 @@ func (s *Service) Status(ctx context.Context, inst *instance.Instance) (Status, 
 
 // Plan prepara instalar spark. Se hace con updates.Engine, como cualquier otro cambio.
 func (s *Service) Plan(ctx context.Context, inst *instance.Instance) (*updates.Plan, error) {
-	state, note, err := s.spark(ctx, inst.Dir())
+	state, note, _, _, err := s.spark(ctx, inst.Dir())
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +250,7 @@ func (s *Service) Plan(ctx context.Context, inst *instance.Instance) (*updates.P
 	if len(seen.Picks) == 0 {
 		return nil, fault.Conflict("spark no tiene ninguna versión para %s", t.Name())
 	}
-	p := &updates.Plan{Preview: updates.Preview{Kind: updates.Content, Title: "Instalar spark", Notes: seen.Warnings}}
+	p := &updates.Plan{Preview: updates.Preview{Kind: updates.Content, Title: "Instalar spark", TitleCode: "perf.install_spark", Notes: seen.Warnings}}
 	for _, f := range seen.Picks {
 		p.Changes = append(p.Changes, updates.Change{Action: updates.ActionAdd, Name: f.Project.Name, To: f.Version.Number})
 	}
@@ -271,7 +285,7 @@ func (s *Service) Profile(ctx context.Context, inst *instance.Instance, r Reques
 	if inst.View().State != instance.StateRunning {
 		return task.Task{}, fault.Conflict("enciende el servidor antes: solo se puede medir en marcha")
 	}
-	state, _, err := s.spark(ctx, inst.Dir())
+	state, _, _, _, err := s.spark(ctx, inst.Dir())
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -547,50 +561,58 @@ func (s *Service) judge(id string, r *Report) {
 	for _, i := range s.Incidents(id) {
 		if slices.Contains(slowRules, i.Rule) && !i.LastAt.Before(r.At) {
 			r.Incidents = append(r.Incidents, i.Title)
+			r.IncidentRules = append(r.IncidentRules, i.Rule)
 		}
 	}
-	r.State, r.Title = stateOK, "El servidor va fluido"
-	worse := func(state, title string) { // manda lo peor y, a igualdad, lo primero
+	r.State, r.Title, r.TitleCode = stateOK, "El servidor va fluido", "perf.ok"
+	worse := func(state, title, code string, params map[string]string) { // manda lo peor y, a igualdad, lo primero
 		if r.State == stateOK || r.State == stateWarn && state == stateBad {
-			r.State, r.Title = state, title
+			r.State, r.Title, r.TitleCode, r.TitleParams = state, title, code, params
 		}
 	}
-	advise := func(format string, args ...any) { r.Advice = append(r.Advice, fmt.Sprintf(format, args...)) }
+	advise := func(code string, params map[string]string, format string, args ...any) {
+		r.Advice = append(r.Advice, fmt.Sprintf(format, args...))
+		r.AdviceCodes = append(r.AdviceCodes, CodedText{Code: code, Params: params})
+	}
 	ticks := r.Ticks1m
 	if r.TPS == nil && ticks == nil {
-		worse(stateWarn, "No se pudo medir la fluidez")
-		advise("Este servidor no dice sus TPS: solo se midieron la CPU y la memoria.")
+		worse(stateWarn, "No se pudo medir la fluidez", "perf.no_tps", nil)
+		advise("advice.no_tps", nil, "Este servidor no dice sus TPS: solo se midieron la CPU y la memoria.")
 	}
 	if t := r.TPS; t != nil && t.Last1m < tpsFine {
+		tps := fmt.Sprintf("%.1f", t.Last1m)
 		if t.Last1m < tpsPoor {
-			worse(stateBad, fmt.Sprintf("Va con retraso: %.1f TPS de 20", t.Last1m))
+			worse(stateBad, fmt.Sprintf("Va con retraso: %.1f TPS de 20", t.Last1m), "perf.tps_bad", map[string]string{"tps": tps})
 		} else {
-			worse(stateWarn, fmt.Sprintf("Va algo justo: %.1f TPS de 20", t.Last1m))
+			worse(stateWarn, fmt.Sprintf("Va algo justo: %.1f TPS de 20", t.Last1m), "perf.tps_warn", map[string]string{"tps": tps})
 		}
-		advise("Baja la distancia de simulación y de vista en Ajustes: es lo que más se nota.")
+		advise("advice.lower_distance", nil, "Baja la distancia de simulación y de vista en Ajustes: es lo que más se nota.")
 	}
 	if ticks != nil && max(ticks.Median, ticks.P95) >= tickTight {
-		if max(ticks.Median, ticks.P95) >= tickFull {
-			worse(stateBad, fmt.Sprintf("Le cuesta seguir el ritmo: hay ciclos de %.0f ms", max(ticks.Median, ticks.P95)))
+		worst := max(ticks.Median, ticks.P95)
+		if worst >= tickFull {
+			ms := fmt.Sprintf("%.0f", worst)
+			worse(stateBad, fmt.Sprintf("Le cuesta seguir el ritmo: hay ciclos de %.0f ms", worst), "perf.tick_bad", map[string]string{"ms": ms})
 		} else {
-			worse(stateWarn, "Queda poco margen antes de ir con retraso")
+			worse(stateWarn, "Queda poco margen antes de ir con retraso", "perf.tick_warn", nil)
 		}
 	}
 	if ticks != nil && ticks.Max >= spike {
-		advise("Hubo un tirón de %.0f ms. Si se repite al explorar, genera el mapa por adelantado con Chunky; si no, abre el perfil para ver qué lo causó.", ticks.Max)
-		worse(stateWarn, "Va bien, pero con algún tirón")
+		ms := fmt.Sprintf("%.0f", ticks.Max)
+		advise("advice.spike", map[string]string{"ms": ms}, "Hubo un tirón de %.0f ms. Si se repite al explorar, genera el mapa por adelantado con Chunky; si no, abre el perfil para ver qué lo causó.", ticks.Max)
+		worse(stateWarn, "Va bien, pero con algún tirón", "perf.spike", nil)
 	}
 	if m := r.Memory; m != nil && m.Percent >= memoryHigh {
-		worse(stateWarn, "Queda poca memoria libre")
-		advise("El juego usa %d de %d MB. Si no baja sola en unos minutos, súbele la memoria en Ajustes.", m.UsedMB, m.MaxMB)
+		worse(stateWarn, "Queda poca memoria libre", "perf.memory", nil)
+		advise("advice.memory", map[string]string{"used": strconv.Itoa(m.UsedMB), "max": strconv.Itoa(m.MaxMB)}, "El juego usa %d de %d MB. Si no baja sola en unos minutos, súbele la memoria en Ajustes.", m.UsedMB, m.MaxMB)
 	}
 	for _, c := range r.Collector {
 		if c.AvgMS >= pauseLong && c.Collections > 0 && c.Name != "G1 Concurrent GC" { // esa no para el juego
-			worse(stateWarn, "Java para el juego para limpiar memoria")
-			advise("Cada limpieza de memoria dura %.0f ms de media (%s). Suele faltar memoria, o sobrar demasiada.", c.AvgMS, c.Name)
+			worse(stateWarn, "Java para el juego para limpiar memoria", "perf.gc", nil)
+			advise("advice.gc", map[string]string{"ms": fmt.Sprintf("%.0f", c.AvgMS), "name": c.Name}, "Cada limpieza de memoria dura %.0f ms de media (%s). Suele faltar memoria, o sobrar demasiada.", c.AvgMS, c.Name)
 		}
 	}
 	if r.File != "" {
-		advise("Para ver qué plugin o mod gasta más, descarga el perfil y ábrelo en la web de spark (spark.lucko.me).")
+		advise("advice.open_profile", nil, "Para ver qué plugin o mod gasta más, descarga el perfil y ábrelo en la web de spark (spark.lucko.me).")
 	}
 }

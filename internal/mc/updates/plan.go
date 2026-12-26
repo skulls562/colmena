@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -106,6 +107,7 @@ func (e *Engine) Plan(ctx context.Context, inst *instance.Instance, r Request) (
 func (e *Engine) Complete(inst *instance.Instance, p *Plan) *Plan {
 	out := *p
 	out.Changes, out.Notes = append([]Change{}, p.Changes...), append([]string{}, p.Notes...)
+	out.NoteCodes = slices.Clone(p.NoteCodes)
 	out.Risks = append([]Risk{}, p.Risks...)
 	v := inst.View()
 	players := len(v.Players)
@@ -115,7 +117,8 @@ func (e *Engine) Complete(inst *instance.Instance, p *Plan) *Plan {
 	switch {
 	case players > 0:
 		out.Risks = append(out.Risks, Risk{ID: "players_online", Level: Confirm, Title: "Hay gente jugando",
-			Detail: fmt.Sprintf("Hay %d dentro y el servidor se apaga mientras dura el cambio. Avísales antes.", players), Items: slices.Clone(v.Players)})
+			Detail: fmt.Sprintf("Hay %d dentro y el servidor se apaga mientras dura el cambio. Avísales antes.", players), Items: slices.Clone(v.Players),
+			Params: map[string]string{"n": strconv.Itoa(players)}})
 	case inst.Online():
 		out.Risks = append(out.Risks, Risk{ID: "restart", Level: Info, Title: "El servidor se apagará unos minutos", Detail: "Al terminar se queda encendido, como estaba."})
 	}
@@ -133,9 +136,16 @@ func (e *Engine) planContent(ctx context.Context, inst *instance.Instance, r Req
 	if err != nil {
 		return nil, err
 	}
-	p := &Plan{Preview: Preview{Kind: Content, Title: "Actualizar " + count(len(out.Updates), "plugin o mod", "plugins o mods"), Changes: contentChanges(out), Notes: skipped(out)}}
+	notes, noteCodes := skipped(out)
+	p := &Plan{Preview: Preview{
+		Kind: Content, Title: "Actualizar " + count(len(out.Updates), "plugin o mod", "plugins o mods"),
+		TitleCode: "content.many", TitleParams: map[string]string{"n": strconv.Itoa(len(out.Updates))},
+		Changes: contentChanges(out), Notes: notes, NoteCodes: noteCodes,
+	}}
 	if len(out.Updates) == 1 {
 		p.Title = "Actualizar " + out.Updates[0].Item.Name + " a " + out.Updates[0].To.Number
+		p.TitleCode = "content.one"
+		p.TitleParams = map[string]string{"name": out.Updates[0].Item.Name, "to": out.Updates[0].To.Number}
 	}
 	p.Apply = func(ctx context.Context, w *Work) ([]Change, error) {
 		done, err := e.Content.Update(ctx, w.Place, r.IDs, false, w.Progress)
@@ -155,12 +165,14 @@ func contentChanges(r content.UpdateResult) []Change {
 	return out
 }
 
-func skipped(r content.UpdateResult) []string {
+func skipped(r content.UpdateResult) ([]string, []NoteCode) {
 	var out []string
+	var codes []NoteCode
 	for _, s := range r.Skipped {
 		out = append(out, "«"+s.Name+"» se queda como está: "+s.Reason)
+		codes = append(codes, NoteCode{Code: "note.skipped", Params: map[string]string{"name": s.Name, "reason": s.Reason}})
 	}
-	return out
+	return out, codes
 }
 
 func count(n int, one, many string) string {
@@ -193,14 +205,18 @@ func (e *Engine) planServer(ctx context.Context, inst *instance.Instance, r Requ
 		return nil, err
 	}
 	sw, _ := versions.Find(have.Software)
-	p := &Plan{Partial: true, Preview: Preview{Kind: Server, Title: "Pasar a " + sw.Name + " " + rel.MCVersion, Risks: ServerRisks(inst.Dir(), have, rel)}}
+	p := &Plan{Partial: true, Preview: Preview{
+		Kind: Server, Title: "Pasar a " + sw.Name + " " + rel.MCVersion,
+		TitleCode: "server.version", TitleParams: map[string]string{"software": sw.Name, "mc": rel.MCVersion},
+		Risks: ServerRisks(inst.Dir(), have, rel),
+	}}
 	if rel.MCVersion == have.MCVersion && rel.Build == have.Build {
-		p.Notes = append(p.Notes, "El servidor ya está en "+sw.Name+" "+Label(have.MCVersion, have.Build)+".")
+		p.AddNote("El servidor ya está en "+sw.Name+" "+Label(have.MCVersion, have.Build)+".", "note.already_on", map[string]string{"software": sw.Name, "version": Label(have.MCVersion, have.Build)})
 		return p, nil
 	}
 	p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: Label(have.MCVersion, have.Build), To: Label(rel.MCVersion, rel.Build)})
 	if rel.JavaMajor != have.JavaMajor {
-		p.Notes = append(p.Notes, fmt.Sprintf("Pasa de Java %d a Java %d; Colmena lo descarga si falta.", have.JavaMajor, rel.JavaMajor))
+		p.AddNote(fmt.Sprintf("Pasa de Java %d a Java %d; Colmena lo descarga si falta.", have.JavaMajor, rel.JavaMajor), "note.java_change", map[string]string{"from": strconv.Itoa(have.JavaMajor), "to": strconv.Itoa(rel.JavaMajor)})
 	}
 	stuck, err := e.contentFor(ctx, inst.Dir(), have, rel, r.RemoveStuck, p)
 	if err != nil {
@@ -241,13 +257,16 @@ func ServerRisks(dir string, have server.Installed, rel versions.Release) []Risk
 	switch order := versions.Compare(rel.MCVersion, have.MCVersion); {
 	case order < 0 && world:
 		return []Risk{{ID: "world_downgrade", Level: Blocked, Title: "El mundo es de una versión más nueva",
-			Detail: fmt.Sprintf("Ya se usó con Minecraft %s y abrirlo con %s lo estropearía. Restaura una copia de antes o crea otro servidor con un mundo nuevo.", have.MCVersion, rel.MCVersion)}}
+			Detail: fmt.Sprintf("Ya se usó con Minecraft %s y abrirlo con %s lo estropearía. Restaura una copia de antes o crea otro servidor con un mundo nuevo.", have.MCVersion, rel.MCVersion),
+			Params: map[string]string{"have": have.MCVersion, "to": rel.MCVersion}}}
 	case order > 0 && world:
 		return []Risk{{ID: "world_upgrade", Level: Confirm, Title: "El mundo se convierte a la versión nueva",
-			Detail: fmt.Sprintf("Al abrirlo con Minecraft %s ya no se puede volver a %s, salvo con la copia que se hace antes. Tus jugadores tendrán que usar la %s.", rel.MCVersion, have.MCVersion, rel.MCVersion)}}
+			Detail: fmt.Sprintf("Al abrirlo con Minecraft %s ya no se puede volver a %s, salvo con la copia que se hace antes. Tus jugadores tendrán que usar la %s.", rel.MCVersion, have.MCVersion, rel.MCVersion),
+			Params: map[string]string{"have": have.MCVersion, "to": rel.MCVersion}}}
 	case order == 0 && versions.Compare(rel.Build, have.Build) < 0:
 		return []Risk{{ID: "older_build", Level: Confirm, Title: "Es una versión anterior a la que tienes",
-			Detail: fmt.Sprintf("Pasas de %s a %s: algún plugin o mod puede pedir la que tienes ahora.", have.Build, rel.Build)}}
+			Detail: fmt.Sprintf("Pasas de %s a %s: algún plugin o mod puede pedir la que tienes ahora.", have.Build, rel.Build),
+			Params: map[string]string{"have": have.Build, "to": rel.Build}}}
 	}
 	return nil
 }
@@ -270,7 +289,8 @@ func (e *Engine) contentFor(ctx context.Context, dir string, have server.Install
 	p.Changes = append(p.Changes, contentChanges(out.UpdateResult)...)
 	if pack := content.PackOf(dir); pack != nil {
 		p.Risks = append(p.Risks, Risk{ID: "modpack_drift", Level: Confirm, Title: "Este servidor sale de un modpack",
-			Detail: "Cambiar la versión a mano lo separa de «" + pack.Name + "»: sus mods y su configuración son para la de antes. Lo normal es instalar la versión nueva del modpack."})
+			Detail: "Cambiar la versión a mano lo separa de «" + pack.Name + "»: sus mods y su configuración son para la de antes. Lo normal es instalar la versión nueva del modpack.",
+			Params: map[string]string{"pack": pack.Name}})
 	}
 	if len(out.Unknown) > 0 {
 		p.Risks = append(p.Risks, Risk{ID: "content_unknown", Level: Info, Title: "No se sabe si todo sirve", Items: itemNames(out.Unknown),
@@ -284,7 +304,8 @@ func (e *Engine) contentFor(ctx context.Context, dir string, have server.Install
 		if t.Kind == content.Mod {
 			detail = "No tienen versión para Minecraft " + rel.MCVersion + " y se quedan como están. Con mods, lo normal es que el servidor no arranque: puedes esperar o quitarlos."
 		}
-		p.Risks = append(p.Risks, Risk{ID: "content_without_version", Level: Confirm, Title: count(len(out.Stuck), "plugin o mod no tiene", "plugins o mods no tienen") + " versión nueva", Detail: detail, Items: itemNames(out.Stuck)})
+		p.Risks = append(p.Risks, Risk{ID: "content_without_version", Level: Confirm, Title: count(len(out.Stuck), "plugin o mod no tiene", "plugins o mods no tienen") + " versión nueva", Detail: detail, Items: itemNames(out.Stuck),
+			Params: map[string]string{"n": strconv.Itoa(len(out.Stuck)), "mc": rel.MCVersion, "kind": string(t.Kind)}})
 		return nil, nil
 	}
 	var files []string
@@ -345,8 +366,11 @@ func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have ser
 		return nil, err
 	}
 	sw, _ := versions.Find(have.Software)
-	p := &Plan{Partial: true, Close: pack.Close, Preview: Preview{Kind: Modpack, Title: strings.TrimSpace("Instalar " + look.Name + " " + look.Version), Token: look.Token,
-		Risks: ServerRisks(inst.Dir(), have, rel)}}
+	p := &Plan{Partial: true, Close: pack.Close, Preview: Preview{
+		Kind: Modpack, Title: strings.TrimSpace("Instalar " + look.Name + " " + look.Version),
+		TitleCode: "modpack.install", TitleParams: map[string]string{"name": look.Name, "version": look.Version},
+		Token: look.Token, Risks: ServerRisks(inst.Dir(), have, rel),
+	}}
 	serverMoves := rel.MCVersion != have.MCVersion || rel.Build != have.Build
 	if serverMoves {
 		p.Changes = append(p.Changes, Change{Action: ActionUpdate, Name: sw.Name, From: Label(have.MCVersion, have.Build), To: Label(rel.MCVersion, rel.Build)})
@@ -372,12 +396,14 @@ func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have ser
 		p.Risks = append(p.Risks, Risk{ID: "client_left_out", Level: Info, Title: "Los mods que son solo de cliente no se instalan", Items: names,
 			Detail: "En un servidor no hacen nada o lo hacen caer. Al descargar los demás puede aparecer alguno más; la lista final queda en Plugins y mods → Revisión."})
 	}
-	p.Notes = append(p.Notes, look.Warnings...)
+	for _, w := range look.Warnings {
+		p.AddNote(w, "", nil)
+	}
 	if len(look.Scripts) > 0 {
-		p.Notes = append(p.Notes, "Trae programas o guiones: no se instalan.")
+		p.AddNote("Trae programas o guiones: no se instalan.", "note.scripts_skipped", nil)
 	}
 	for _, m := range look.Manual {
-		p.Notes = append(p.Notes, "«"+m.Name+"» hay que descargarlo a mano: su autor no deja que lo haga un programa.")
+		p.AddNote("«"+m.Name+"» hay que descargarlo a mano: su autor no deja que lo haga un programa.", "note.manual_download", map[string]string{"name": m.Name})
 	}
 	p.Apply = func(ctx context.Context, w *Work) ([]Change, error) {
 		done := []Change{}

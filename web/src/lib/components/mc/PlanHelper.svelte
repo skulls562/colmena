@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tPlanDrop, tPlanNote, tPlanReply, tPlanStep, tPlanSummary, tPlanWhy, tProposalWarning, type MessageKey } from '#lib/i18n/index.ts';
 	import { defaultSelection, dependencyItems, emptyPlanForm, formatTokens, oneLine, planAnswers, planExpired, safeHref, stepByKey, totalTokens, type PlanForm } from '#lib/minecraft/assistant.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { PlanDraft, PlanGuide } from '#lib/minecraft/types.ts';
@@ -40,11 +40,15 @@
 		}
 	});
 
-	const kindStep = $derived(guide ? stepByKey(guide.questions, 'kind') : undefined);
-	const styleStep = $derived(guide ? stepByKey(guide.questions, 'style') : undefined);
-	const playersStep = $derived(guide ? stepByKey(guide.questions, 'players') : undefined);
-	const versionStep = $derived(guide ? stepByKey(guide.questions, 'mc_version') : undefined);
-	const textStep = $derived(guide ? stepByKey(guide.questions, 'text') : undefined);
+	const step = (k: string) => {
+		const s = guide ? stepByKey(guide.questions, k) : undefined;
+		return s ? tPlanStep(s) : undefined;
+	};
+	const kindStep = $derived(step('kind'));
+	const styleStep = $derived(step('style'));
+	const playersStep = $derived(step('players'));
+	const versionStep = $derived(step('mc_version'));
+	const textStep = $derived(step('text'));
 	const deps = $derived(draft ? dependencyItems(draft) : []);
 	const requested = $derived(draft ? draft.items.filter((i) => i.requested) : []);
 	const expired = $derived(draft ? planExpired(draft) : false);
@@ -154,8 +158,8 @@
 	{:else}
 		<!-- El borrador: tarjetas con lo que se crearía. Nada existe todavía. -->
 		<div class="draft">
-			<p class="sum">{oneLine(draft.summary, 400)}</p>
-			{#if draft.reply}<div class="reply"><AssistantText text={draft.reply} /></div>{/if}
+			<p class="sum">{oneLine(tPlanSummary(draft), 400)}</p>
+			{#if draft.reply}<div class="reply"><AssistantText text={tPlanReply(draft)} /></div>{/if}
 			{#if draft.used_ai}<p class="dim small">{t('mc.plan.usedAi', { model: draft.model ?? '', n: formatTokens(totalTokens(draft.usage)) })}</p>{/if}
 
 			<div class="cards">
@@ -190,14 +194,14 @@
 									<input type="checkbox" checked={picked.includes(it.id)} onchange={(e) => toggle(it.id, e.currentTarget.checked)} />
 									<span class="itxt">
 										<strong>{oneLine(it.name, 80)} <span class="mono dim">{oneLine(it.version, 40)}</span></strong>
-										<span class="muted small">{oneLine(it.why || it.summary, 300)}</span>
+										<span class="muted small">{oneLine(tPlanWhy(it) || it.summary, 300)}</span>
 										<span class="tags">
 											<span class="tag" data-origin={it.origin}>{it.origin === 'ia' ? t('mc.plan.fromAi') : t('mc.plan.fromColmena')}</span>
 											{#if it.author}<span class="dim small">{oneLine(it.author, 60)}</span>{/if}
 											{#if it.downloads}<span class="dim small mono">{formatTokens(it.downloads)} {t('mc.ct.downloads')}</span>{/if}
 											{#if href}<a class="arrow-link small" href={href} target="_blank" rel="noopener noreferrer nofollow">{t('mc.as.openPage')} →</a>{/if}
 										</span>
-										{#if it.warning}<span class="note warn small">{it.warning}</span>{/if}
+										{#if it.warning}<span class="note warn small">{tProposalWarning(it)}</span>{/if}
 									</span>
 								</label>
 							</li>
@@ -218,10 +222,10 @@
 			{#if draft.dropped.length}
 				<section class="note warn" aria-labelledby="pl-drop">
 					<strong id="pl-drop">{t('mc.plan.dropped')}</strong>
-					<ul>{#each draft.dropped as x, i (i)}<li><strong>{x.name}</strong>: {x.reason}</li>{/each}</ul>
+					<ul>{#each draft.dropped as x, i (i)}<li><strong>{x.name}</strong>: {tPlanDrop(x)}</li>{/each}</ul>
 				</section>
 			{/if}
-			{#if draft.notes.length}<ul class="notes">{#each draft.notes as n, i (i)}<li>{n}</li>{/each}</ul>{/if}
+			{#if draft.notes.length}<ul class="notes">{#each draft.notes as n, i (i)}<li>{tPlanNote(n, draft.note_codes?.[i])}</li>{/each}</ul>{/if}
 
 			{#if draft.questions.length}
 				<section class="doubts" aria-labelledby="pl-q">

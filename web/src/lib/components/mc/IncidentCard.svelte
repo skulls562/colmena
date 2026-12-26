@@ -7,7 +7,7 @@
 	import { errorCode, newFixes } from '#lib/minecraft/assistant.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t, tIncident } from '#lib/i18n/index.ts';
+	import { t, tAssistantNotice, tIncident } from '#lib/i18n/index.ts';
 	import type { AssistantExplanation, McIncident } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -83,7 +83,7 @@
 				<div class="aihead"><Sparkle size={14} /><strong>{t('mc.as.explainTitle')}</strong>{#if shownExplanation.model}<span class="dim mono">{shownExplanation.model}</span>{/if}</div>
 				<AssistantText text={shownExplanation.text} />
 				{#if shownExplanation.notices?.length}
-					<div class="note warn" role="note"><strong>{t('mc.as.notices')}</strong><ul>{#each shownExplanation.notices as n, i (i)}<li>{n}</li>{/each}</ul></div>
+					<div class="note warn" role="note"><strong>{t('mc.as.notices')}</strong><ul>{#each shownExplanation.notices as n, i (i)}<li>{tAssistantNotice(n)}</li>{/each}</ul></div>
 				{/if}
 				{#if extraFixes.length}<FixList {inst} fixes={extraFixes} label={t('mc.as.aiFixes')} {onchange} />{/if}
 				{#if can.operate}<button class="btn sm ghost" disabled={explaining} onclick={() => explain(true)}>{explaining ? t('mc.as.thinking') : t('mc.as.explainAgain')}</button>{/if}

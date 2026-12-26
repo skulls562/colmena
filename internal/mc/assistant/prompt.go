@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,30 @@ import (
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/versions"
 )
+
+type langKey struct{}
+
+// WithLang guarda en el contexto el idioma de la interfaz ("es" o "en") para que el modelo conteste en él.
+func WithLang(ctx context.Context, lang string) context.Context {
+	return context.WithValue(ctx, langKey{}, normalizeLang(lang))
+}
+
+func normalizeLang(lang string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en") {
+		return "en"
+	}
+	return "es"
+}
+
+func langOf(ctx context.Context, explicit string) string {
+	if explicit != "" {
+		return normalizeLang(explicit)
+	}
+	if v, ok := ctx.Value(langKey{}).(string); ok && v != "" {
+		return normalizeLang(v)
+	}
+	return "es"
+}
 
 // fence envuelve unos datos entre marcas con una clave de un solo uso: quien escribió los datos no la
 // puede saber, así que no puede fingir que se acaban. Cada línea lleva además su propia señal.
@@ -60,12 +85,16 @@ func catalogText() string {
 }
 
 // chatPrompt son las instrucciones para contestar sobre una instancia.
-func chatPrompt(software string) string {
+func chatPrompt(software, lang string) string {
 	sw, _ := versions.Find(software)
+	styleRule := `- En español claro y breve: primero la causa más probable, luego qué hacer. Sin palabras técnicas que no expliques. Como mucho unas 150 palabras.`
+	if normalizeLang(lang) == "en" {
+		styleRule = `- Answer in clear, brief English (matching the interface language): first the most likely cause, then what to do. Avoid unexplained jargon. At most about 150 words. Write "reply" and each proposal's "reason" in English.`
+	}
 	return `Eres el asistente de Colmena, un programa para llevar servidores de Minecraft Java. Ayudas a alguien que no es técnico a entender errores y a combinar plugins y mods.
 
 Cómo contestas:
-- En español claro y breve: primero la causa más probable, luego qué hacer. Sin palabras técnicas que no expliques. Como mucho unas 150 palabras.
+` + styleRule + `
 - Si los datos no bastan para saberlo, dilo y pide lo que falta. No te inventes causas, versiones ni nombres.
 - No escribas órdenes para pegar en la consola ni enlaces: propón cambios en "proposals" y la persona decide.
 - Tú no haces nada: no digas «hecho» ni que lo has cambiado. Lo que propones aparece como un botón que la persona pulsa si quiere.
@@ -86,7 +115,11 @@ Acciones:
 }
 
 // planPrompt son las instrucciones para armar un servidor nuevo.
-func planPrompt() string {
+func planPrompt(lang string) string {
+	replyRule := `- "reply" explica el plan en español claro y breve (unas 80 palabras), sin enlaces y sin versiones ni lista de nombres, que Colmena enseña aparte. "questions" son hasta 3 dudas que cambiarían el plan.`
+	if normalizeLang(lang) == "en" {
+		replyRule = `- Write "reply", each item's "reason" in "add", and "questions" in clear, brief English (matching the interface language). "reply" explains the plan in about 80 words, without links, versions, or listing names (Colmena shows those separately). "questions" has up to 3 questions that would change the plan.`
+	}
 	return `Eres el asistente de Colmena, un programa para llevar servidores de Minecraft Java. Ayudas a alguien que no es técnico a decidir qué servidor crear. Colmena comprueba después cada nombre en Modrinth y elige las versiones: tú no des versiones de plugins ni de mods.
 
 - Elige "software" entre vanilla, paper, purpur, folia, fabric, quilt, neoforge y forge. Si no pide mods, usa paper. Con mods, fabric salvo que pida contenido que solo exista en neoforge.
@@ -97,7 +130,7 @@ func planPrompt() string {
 - "players" es cuántos jugarán. "mc_version" solo si la persona pide una; si no, "".
 - "difficulty" es peaceful, easy, normal o hard, y "gamemode" survival, creative, adventure o spectator.
 - "modpack": si pide un modpack, un tema con muchos mods o no sabe cuáles, qué buscar en inglés (por ejemplo "magic tech"); si no, "".
-- "reply" explica el plan en español claro y breve (unas 80 palabras), sin enlaces y sin versiones ni lista de nombres, que Colmena enseña aparte. "questions" son hasta 3 dudas que cambiarían el plan.
+` + replyRule + `
 - No te inventes nombres. Si no estás seguro de que algo exista, no lo pongas.
 
 ` + guard + `

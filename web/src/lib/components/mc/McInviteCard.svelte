@@ -4,7 +4,7 @@
 	import ShareNetwork from 'phosphor-svelte/lib/ShareNetwork';
 	import { api } from '#lib/api.ts';
 	import { focusHeading } from '#lib/focus.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tInviteCard, type MessageKey } from '#lib/i18n/index.ts';
 	import { INVITE_HOURS, INVITE_LABEL_MAX, inviteLabel } from '#lib/minecraft/access.ts';
 	import { clearInvite } from '#lib/minecraft/guards.ts';
 	import type { McInviteCard } from '#lib/minecraft/types.ts';
@@ -65,6 +65,7 @@
 
 	const canCode = $derived(card?.mode === 'gate' && card?.scope === 'internet' && can.operate);
 	const scopeLabel = $derived(card ? t(`mc.ic.scope.${['internet', 'playit', 'tailscale'].includes(card.scope) ? card.scope : 'local'}` as MessageKey) : '');
+	const shown = $derived(card ? tInviteCard(card) : null);
 </script>
 
 <Dialog bind:open label={t('mc.ic.title')}>
@@ -83,7 +84,7 @@
 					<p class="dim small">{scopeLabel} · {card.software} {card.mc_version}</p>
 					<p class="mono addr" dir="ltr">{card.address}</p>
 					<div class="btns">
-						<button class="btn sm primary" onclick={() => copy(card!.text, t('mc.ic.textCopied'))}><ShareNetwork size={16} />{t('mc.ic.copyText')}</button>
+						<button class="btn sm primary" onclick={() => copy(shown!.text, t('mc.ic.textCopied'))}><ShareNetwork size={16} />{t('mc.ic.copyText')}</button>
 						<button class="btn sm" onclick={() => copy(card!.address)}><Copy size={16} />{t('mc.ic.copyAddr')}</button>
 					</div>
 					{#if card.mods}
@@ -93,20 +94,20 @@
 				<div class="qr"><QrCode value={card.address} label={t('mc.ov.qr')} /></div>
 			</div>
 
-			{#if card.steps.length}
+			{#if shown?.steps.length}
 				<div class="sec">
 					<h3>{t('mc.ic.steps')}</h3>
 					<ol>
-						{#each card.steps as s, idx (idx)}<li>{s}</li>{/each}
+						{#each shown.steps as s, idx (idx)}<li>{s}</li>{/each}
 					</ol>
 				</div>
 			{/if}
 
-			{#if card.warnings.length}
+			{#if shown?.warnings.length}
 				<div class="note warn">
 					<strong>{t('mc.ic.warnings')}</strong>
 					<ul>
-						{#each card.warnings as w, idx (idx)}<li>{w}</li>{/each}
+						{#each shown.warnings as w, idx (idx)}<li>{w}</li>{/each}
 					</ul>
 				</div>
 			{/if}

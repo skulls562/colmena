@@ -63,69 +63,69 @@ const (
 
 // pick es algo que la guía propone sin preguntar a ningún modelo. slug es su nombre corto en Modrinth;
 // existe de verdad (comprobado el 24-dic-2026), y al proponerlo se vuelve a mirar si sirve.
-type pick struct{ slug, why string }
+type pick struct{ slug, code, why string }
 
 var recipes = map[string]map[string][]pick{
 	versions.KindPlugins: {
 		StyleSurvival: {
-			{"essentialsx", "Órdenes básicas: /home, /tpa, /spawn, avisos y economía sencilla."},
-			{"luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
-			{"coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
-			{"griefprevention", "Cada jugador protege su terreno con una pala."},
-			{"chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
+			{"essentialsx", "recipe.essentialsx", "Órdenes básicas: /home, /tpa, /spawn, avisos y economía sencilla."},
+			{"luckperms", "recipe.luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
+			{"coreprotect", "recipe.coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
+			{"griefprevention", "recipe.griefprevention", "Cada jugador protege su terreno con una pala."},
+			{"chunky", "recipe.chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
 		},
 		StyleCreative: {
-			{"worldedit", "Construir a lo grande: copiar, pegar y rellenar zonas."},
-			{"worldguard", "Protege zonas para que nadie las toque."},
-			{"luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
-			{"coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
+			{"worldedit", "recipe.worldedit_build", "Construir a lo grande: copiar, pegar y rellenar zonas."},
+			{"worldguard", "recipe.worldguard_creative", "Protege zonas para que nadie las toque."},
+			{"luckperms", "recipe.luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
+			{"coreprotect", "recipe.coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
 		},
 		StyleMinigames: {
-			{"multiverse-core", "Varios mundos en un mismo servidor: uno por juego."},
-			{"luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
-			{"worldguard", "Protege la sala de espera y pone reglas por zona."},
-			{"worldedit", "Para preparar los mapas."},
-			{"decentholograms", "Textos flotantes para guiar a los jugadores."},
+			{"multiverse-core", "recipe.multiverse_core", "Varios mundos en un mismo servidor: uno por juego."},
+			{"luckperms", "recipe.luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
+			{"worldguard", "recipe.worldguard_minigames", "Protege la sala de espera y pone reglas por zona."},
+			{"worldedit", "recipe.worldedit_maps", "Para preparar los mapas."},
+			{"decentholograms", "recipe.decentholograms", "Textos flotantes para guiar a los jugadores."},
 		},
 		StyleTechnical: {
-			{"chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
-			{"coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
-			{"luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
+			{"chunky", "recipe.chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
+			{"coreprotect", "recipe.coreprotect", "Registra quién pone y rompe cada bloque y deja deshacer destrozos."},
+			{"luckperms", "recipe.luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
 		},
 		StyleAdventure: {
-			{"essentialsx", "Órdenes básicas: /home, /tpa, /spawn, avisos y economía sencilla."},
-			{"luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
-			{"worldguard", "Protege pueblos y mazmorras y pone reglas por zona."},
-			{"bluemap", "Un mapa del mundo en el navegador."},
+			{"essentialsx", "recipe.essentialsx", "Órdenes básicas: /home, /tpa, /spawn, avisos y economía sencilla."},
+			{"luckperms", "recipe.luckperms", "Decide qué puede hacer cada jugador sin darle operador."},
+			{"worldguard", "recipe.worldguard_adventure", "Protege pueblos y mazmorras y pone reglas por zona."},
+			{"bluemap", "recipe.bluemap", "Un mapa del mundo en el navegador."},
 		},
 	},
 	versions.KindMods: {
 		StyleSurvival: {
-			{"fabric-api", "La base que piden casi todos los mods de Fabric."},
-			{"lithium", "El servidor va más ligero sin cambiar el juego."},
-			{"ferrite-core", "Gasta menos memoria."},
-			{"chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
+			{"fabric-api", "recipe.fabric_api", "La base que piden casi todos los mods de Fabric."},
+			{"lithium", "recipe.lithium", "El servidor va más ligero sin cambiar el juego."},
+			{"ferrite-core", "recipe.ferrite_core", "Gasta menos memoria."},
+			{"chunky", "recipe.chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
 		},
 		StyleCreative: {
-			{"fabric-api", "La base que piden casi todos los mods de Fabric."},
-			{"lithium", "El servidor va más ligero sin cambiar el juego."},
-			{"worldedit", "Construir a lo grande: copiar, pegar y rellenar zonas."},
+			{"fabric-api", "recipe.fabric_api", "La base que piden casi todos los mods de Fabric."},
+			{"lithium", "recipe.lithium", "El servidor va más ligero sin cambiar el juego."},
+			{"worldedit", "recipe.worldedit_build", "Construir a lo grande: copiar, pegar y rellenar zonas."},
 		},
 		StyleMinigames: {
-			{"fabric-api", "La base que piden casi todos los mods de Fabric."},
-			{"lithium", "El servidor va más ligero sin cambiar el juego."},
+			{"fabric-api", "recipe.fabric_api", "La base que piden casi todos los mods de Fabric."},
+			{"lithium", "recipe.lithium", "El servidor va más ligero sin cambiar el juego."},
 		},
 		StyleTechnical: {
-			{"fabric-api", "La base que piden casi todos los mods de Fabric."},
-			{"carpet", "Herramientas para granjas y redstone: contadores, reglas y jugadores de prueba."},
-			{"lithium", "El servidor va más ligero sin cambiar el juego."},
-			{"spark", "Dice qué está frenando el servidor."},
+			{"fabric-api", "recipe.fabric_api", "La base que piden casi todos los mods de Fabric."},
+			{"carpet", "recipe.carpet", "Herramientas para granjas y redstone: contadores, reglas y jugadores de prueba."},
+			{"lithium", "recipe.lithium", "El servidor va más ligero sin cambiar el juego."},
+			{"spark", "recipe.spark", "Dice qué está frenando el servidor."},
 		},
 		StyleAdventure: {
-			{"fabric-api", "La base que piden casi todos los mods de Fabric."},
-			{"terralith", "Paisajes nuevos sin que los jugadores instalen nada."},
-			{"lithium", "El servidor va más ligero sin cambiar el juego."},
-			{"chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
+			{"fabric-api", "recipe.fabric_api", "La base que piden casi todos los mods de Fabric."},
+			{"terralith", "recipe.terralith", "Paisajes nuevos sin que los jugadores instalen nada."},
+			{"lithium", "recipe.lithium", "El servidor va más ligero sin cambiar el juego."},
+			{"chunky", "recipe.chunky", "Genera el mundo por adelantado para que no vaya a tirones al explorar."},
 		},
 	},
 }
@@ -147,7 +147,12 @@ func recipeFor(software, style string) []pick {
 // ramFor calcula la memoria del juego en MB: lo normal para su clase, un poco más por cada jugador y por
 // cada mod, y sin pasar de lo que cabe en este equipo (0 si no se sabe).
 func ramFor(kind string, players, contents, hostMB int) (mb int, note string) {
-	want := 2048
+	mb, _, _, note = ramPlan(kind, players, contents, hostMB)
+	return mb, note
+}
+
+func ramPlan(kind string, players, contents, hostMB int) (mb, want, room int, note string) {
+	want = 2048
 	switch kind {
 	case versions.KindPlugins:
 		want = 3072
@@ -157,13 +162,13 @@ func ramFor(kind string, players, contents, hostMB int) (mb int, note string) {
 	want += 100 * max(0, players-10)
 	want = (want + 511) / 512 * 512
 	if hostMB <= 0 {
-		return want, ""
+		return want, want, 0, ""
 	}
-	room := max(1024, (hostMB*3/5*4/5)/512*512)
+	room = max(1024, (hostMB*3/5*4/5)/512*512)
 	if want > room {
-		return room, fmt.Sprintf("Lo ideal serían %d MB, pero en este equipo caben %d MB sin ahogarlo.", want, room)
+		return room, want, room, fmt.Sprintf("Lo ideal serían %d MB, pero en este equipo caben %d MB sin ahogarlo.", want, room)
 	}
-	return want, ""
+	return want, want, room, ""
 }
 
 func bullets(list []string) string {

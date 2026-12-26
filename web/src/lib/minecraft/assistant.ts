@@ -6,8 +6,9 @@
  * confiable. Aquí solo se convierte en segmentos de texto; la interfaz los pinta como texto (Svelte los escapa) y nunca como HTML,
  * ni como enlace, ni como algo que se ejecute. Lo único que hace algo es un clic en «Aplicar» sobre una propuesta que el servidor ya validó.
  */
+import { getLocale } from '../i18n';
 import type { CreateDraft } from './create';
-import type { AssistantContent, AssistantExplanation, AssistantMessage, AssistantProposal, AssistantSettings, AssistantSettingsBody, AssistantUsage, McFix, PlanAnswers, PlanDraft, PlanItem, PlanStep } from './types';
+import type { AssistantContent, AssistantExplanation, AssistantMessage, AssistantProposal, AssistantSettings, AssistantSettingsBody, AssistantUsage, CodedText, McFix, PlanAnswers, PlanDraft, PlanItem, PlanStep } from './types';
 
 /* ---------- Texto no confiable ---------- */
 
@@ -117,10 +118,14 @@ export const contentLabel = (c: AssistantContent): string => `${oneLine(c.name, 
 
 export const totalTokens = (u: AssistantUsage | undefined | null): number => (u ? (u.input_tokens || 0) + (u.output_tokens || 0) : 0);
 
-/** 1234 → «1,2 mil»; 1 200 000 → «1,2 M». Siempre un número corto para la barra pequeña. */
+/** 1234 → «1,2 mil» (en: «1.2k»); 1 200 000 → «1,2 M» (en: «1.2M»). Siempre un número corto para la barra pequeña. */
 export function formatTokens(n: number): string {
 	if (!Number.isFinite(n) || n <= 0) return '0';
 	if (n < 1000) return String(Math.round(n));
+	if (getLocale() === 'en') {
+		if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
+		return `${(n / 1_000_000).toFixed(1)}M`;
+	}
 	if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace('.', ',')} mil`;
 	return `${(n / 1_000_000).toFixed(1).replace('.', ',')} M`;
 }
@@ -151,6 +156,16 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const str = (v: unknown, max = 4000): string => (typeof v === 'string' ? cleanText(v).slice(0, max) : '');
 const nat = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const strList = (v: unknown, max = 20): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => cleanText(x).slice(0, 500)).slice(0, max) : []);
+const strMap = (v: unknown): Record<string, string> | undefined =>
+	isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string' || typeof x === 'number').map(([k, x]) => [k.slice(0, 40), cleanText(String(x)).slice(0, 300)])) : undefined;
+const codedList = (v: unknown, max = 20): CodedText[] | undefined =>
+	Array.isArray(v)
+		? v.slice(0, max).map((x) => {
+				if (!isObj(x)) return {};
+				const p = strMap(x.params);
+				return { ...(typeof x.code === 'string' && x.code ? { code: x.code.slice(0, 80) } : {}), ...(p ? { params: p } : {}) };
+			})
+		: undefined;
 const KINDS = new Set<string>(['action', 'setting', 'install', 'remove', 'version']);
 
 export const normalizeUsage = (v: unknown): AssistantUsage => ({ input_tokens: isObj(v) ? nat(v.input_tokens) : 0, output_tokens: isObj(v) ? nat(v.output_tokens) : 0 });
@@ -197,8 +212,11 @@ export function normalizeProposal(v: unknown): AssistantProposal | null {
 		danger: v.danger === true,
 		admin_only: v.admin_only === true,
 		...(typeof v.warning === 'string' && v.warning ? { warning: str(v.warning, 800) } : {}),
+		...(typeof v.warning_code === 'string' && v.warning_code ? { warning_code: v.warning_code.slice(0, 80) } : {}),
+		...(strMap(v.warning_params) ? { warning_params: strMap(v.warning_params) } : {}),
 		available: v.available !== false,
-		...(typeof v.why_not === 'string' ? { why_not: str(v.why_not, 300) } : {})
+		...(typeof v.why_not === 'string' ? { why_not: str(v.why_not, 300) } : {}),
+		...(typeof v.why_not_code === 'string' && v.why_not_code ? { why_not_code: v.why_not_code.slice(0, 80) } : {})
 	};
 }
 
@@ -206,15 +224,20 @@ export function normalizeMessage(v: unknown): AssistantMessage | null {
 	if (!isObj(v) || typeof v.id !== 'string' || !v.id) return null;
 	const proposals = Array.isArray(v.proposals) ? v.proposals.map(normalizeProposal).filter((p): p is AssistantProposal => p !== null) : [];
 	const notices = strList(v.notices);
+	const notice_codes = codedList(v.notice_codes);
+	const params = strMap(v.params);
 	return {
 		id: v.id.slice(0, 80),
 		role: v.role === 'user' ? 'user' : 'assistant',
 		text: str(v.text),
+		...(typeof v.code === 'string' && v.code ? { code: v.code.slice(0, 80) } : {}),
+		...(params ? { params } : {}),
 		at: typeof v.at === 'string' ? v.at : '',
 		...(typeof v.user === 'string' ? { user: oneLine(v.user, 60) } : {}),
 		...(typeof v.incident === 'string' ? { incident: v.incident.slice(0, 80) } : {}),
 		...(proposals.length ? { proposals } : {}),
 		...(notices.length ? { notices } : {}),
+		...(notice_codes?.length ? { notice_codes } : {}),
 		...(typeof v.model === 'string' ? { model: oneLine(v.model, 80) } : {}),
 		...(isObj(v.usage) ? { usage: normalizeUsage(v.usage) } : {}),
 		...(v.system === true ? { system: true } : {})
@@ -255,9 +278,33 @@ export function normalizeDraft(v: unknown): PlanDraft | null {
 	const items: PlanItem[] = (Array.isArray(v.items) ? v.items : []).flatMap((x) => {
 		const c = normalizeContent(x);
 		if (!c || !isObj(x) || !c.id) return [];
-		return [{ ...c, requested: x.requested !== false, why: str(x.why, 400), origin: x.origin === 'ia' ? ('ia' as const) : ('colmena' as const), ...(typeof x.warning === 'string' && x.warning ? { warning: str(x.warning, 300) } : {}) }];
+		const wp = strMap(x.warning_params);
+		return [
+			{
+				...c,
+				requested: x.requested !== false,
+				why: str(x.why, 400),
+				...(typeof x.why_code === 'string' && x.why_code ? { why_code: x.why_code.slice(0, 80) } : {}),
+				origin: x.origin === 'ia' ? ('ia' as const) : ('colmena' as const),
+				...(typeof x.warning === 'string' && x.warning ? { warning: str(x.warning, 300) } : {}),
+				...(typeof x.warning_code === 'string' && x.warning_code ? { warning_code: x.warning_code.slice(0, 80) } : {}),
+				...(wp ? { warning_params: wp } : {})
+			}
+		];
 	});
-	const dropped = (Array.isArray(v.dropped) ? v.dropped : []).flatMap((x) => (isObj(x) && typeof x.name === 'string' ? [{ name: oneLine(x.name, 80), reason: str(x.reason, 300) }] : []));
+	const dropped = (Array.isArray(v.dropped) ? v.dropped : []).flatMap((x) => {
+		if (!isObj(x) || typeof x.name !== 'string') return [];
+		const p = strMap(x.params);
+		return [
+			{
+				name: oneLine(x.name, 80),
+				reason: str(x.reason, 300),
+				...(typeof x.code === 'string' && x.code ? { code: x.code.slice(0, 80) } : {}),
+				...(p ? { params: p } : {})
+			}
+		];
+	});
+	const note_codes = codedList(v.note_codes);
 	return {
 		id: v.id.slice(0, 80),
 		kind: str(v.kind, 20),
@@ -275,6 +322,7 @@ export function normalizeDraft(v: unknown): PlanDraft | null {
 		modpacks: (Array.isArray(v.modpacks) ? v.modpacks : []).flatMap((x) => normalizeContent(x) ?? []),
 		reply: str(v.reply, 2000),
 		notes: strList(v.notes),
+		...(note_codes?.length ? { note_codes } : {}),
 		questions: strList(v.questions),
 		used_ai: v.used_ai === true,
 		...(typeof v.model === 'string' ? { model: oneLine(v.model, 80) } : {}),
@@ -442,7 +490,9 @@ export const planExpired = (d: PlanDraft, now = Date.now()): boolean => {
 
 /** Las vías del asistente de creación que el borrador rellena: el tipo sale de la lista de software (el borrador no tiene una clase más fiable). */
 export function wizardFromPlan(base: CreateDraft, d: PlanDraft, kind: CreateDraft['kind']): CreateDraft {
-	const name = base.name.trim() ? base.name : `Mi servidor ${oneLine(d.software_name, 30)}`.trim();
+	const sw = oneLine(d.software_name, 30);
+	const fallbackName = getLocale() === 'en' ? (sw ? `My ${sw} server` : 'My server') : `Mi servidor ${sw}`.trim();
+	const name = base.name.trim() ? base.name : fallbackName;
 	const difficulty = (['peaceful', 'easy', 'normal', 'hard'] as const).find((x) => x === d.difficulty) ?? base.difficulty;
 	const gamemode = (['survival', 'creative', 'adventure'] as const).find((x) => x === d.gamemode) ?? base.gamemode;
 	return { ...base, kind, software: d.software, version: d.mc_version, name, ram_mb: d.ram_mb || base.ram_mb, max_players: d.max_players || base.max_players, difficulty, gamemode };

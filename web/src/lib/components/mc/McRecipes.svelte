@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
-	import { t, tRecipe, tRecipeNote, tRecipeWhy, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tRecipe, tRecipeNote, tRecipeWhy, tUpdateRisk, type MessageKey } from '#lib/i18n/index.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McRecipe, McRecipePreview } from '#lib/minecraft/types.ts';
@@ -163,9 +163,10 @@
 				{#each preview.warnings as w, i (i)}<p class="note warn">{w}</p>{/each}
 
 				{#each preview.risks as risk (risk.id)}
+					{@const rk = tUpdateRisk(risk)}
 					<div class="note {risk.level === 'blocked' ? 'bad' : risk.level === 'confirm' ? 'warn' : ''}">
-						<strong>{risk.title}</strong>
-						<p>{risk.detail}</p>
+						<strong>{rk.title}</strong>
+						<p>{rk.detail}</p>
 						{#if risk.items.length}<p class="mono small">{risk.items.join(', ')}</p>{/if}
 						{#if risk.level === 'confirm'}
 							<label class="check rchk"><input type="checkbox" bind:checked={accepted[risk.id]} /><span>{t('mc.rec.riskAccept')}</span></label>

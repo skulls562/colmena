@@ -437,6 +437,10 @@ export interface AssistantUsage {
 	input_tokens: number;
 	output_tokens: number;
 }
+export interface CodedText {
+	code?: string;
+	params?: Record<string, string>;
+}
 /** Ajustes del asistente. La clave nunca viaja de vuelta: solo `key_set`. */
 export interface AssistantSettings {
 	enabled: boolean;
@@ -451,6 +455,7 @@ export interface AssistantSettings {
 	key_set: boolean;
 	ready: boolean;
 	missing?: string;
+	missing_code?: string;
 	used_today: AssistantUsage;
 }
 /** Lo que se manda en `PUT`: sin `key` se conserva la guardada; `key: ''` la borra. */
@@ -486,19 +491,25 @@ export interface AssistantProposal {
 	danger: boolean;
 	admin_only: boolean;
 	warning?: string;
+	warning_code?: string;
+	warning_params?: Record<string, string>;
 	available: boolean;
 	why_not?: string;
+	why_not_code?: string;
 }
 export interface AssistantMessage {
 	id: string;
 	role: 'user' | 'assistant';
 	/** Lo escribió el modelo (o la persona): texto plano no confiable. Si `system`, lo escribió Colmena. */
 	text: string;
+	code?: string;
+	params?: Record<string, string>;
 	at: string;
 	user?: string;
 	incident?: string;
 	proposals?: AssistantProposal[];
 	notices?: string[];
+	notice_codes?: CodedText[];
 	model?: string;
 	usage?: AssistantUsage;
 	system?: boolean;
@@ -509,6 +520,7 @@ export interface AssistantConversation {
 	busy: boolean;
 	ready: boolean;
 	missing?: string;
+	missing_code?: string;
 }
 export interface AssistantApplied {
 	message: string;
@@ -551,8 +563,11 @@ export interface PlanAnswers {
 export interface PlanItem extends AssistantContent {
 	requested: boolean;
 	why: string;
+	why_code?: string;
 	origin: 'colmena' | 'ia';
 	warning?: string;
+	warning_code?: string;
+	warning_params?: Record<string, string>;
 }
 export interface PlanDraft {
 	id: string;
@@ -567,10 +582,11 @@ export interface PlanDraft {
 	difficulty: string;
 	gamemode: string;
 	items: PlanItem[];
-	dropped: { name: string; reason: string }[];
+	dropped: { name: string; reason: string; code?: string; params?: Record<string, string> }[];
 	modpacks: AssistantContent[];
 	reply: string;
 	notes: string[];
+	note_codes?: CodedText[];
 	questions: string[];
 	used_ai: boolean;
 	model?: string;
@@ -630,6 +646,7 @@ export interface McAccess {
 	wake?: McWake;
 	/** Avisos para enseñar tal cual. */
 	warnings: string[];
+	warning_codes?: string[];
 }
 export interface McWake {
 	on: boolean;
@@ -796,8 +813,10 @@ export interface McInviteCard {
 	mods?: string;
 	invite: McInviteCardCode | null;
 	steps: string[];
+	step_codes?: string[];
 	text: string;
 	warnings: string[];
+	warning_codes?: string[];
 }
 
 /* ---------- Actualizaciones seguras, staging, recetas y rendimiento (M7b; docs/API.md) ---------- */
@@ -817,13 +836,17 @@ export interface McUpdateRisk {
 	title: string;
 	detail: string;
 	items: string[];
+	params?: Record<string, string>;
 }
 export interface McUpdatePreview {
 	kind: McUpdateKind;
 	title: string;
+	title_code?: string;
+	title_params?: Record<string, string>;
 	changes: McUpdateChange[];
 	risks: McUpdateRisk[];
 	notes: string[];
+	note_codes?: CodedText[];
 	blocked: boolean;
 	token?: string;
 	/** Sello del plan (contenido y modpacks): se manda al aplicar para comprobar que sigue siendo el mismo. */
@@ -833,14 +856,18 @@ export interface McUpdateCheck {
 	ok: boolean;
 	ready: boolean;
 	seconds: number;
-	incidents: { id: string; rule: string; title: string; detail: string; hint?: string }[];
+	incidents: { id: string; rule: string; title: string; detail: string; hint?: string; params?: Record<string, string> }[];
 	findings: AuditFinding[];
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 }
 export interface McUpdateEntry {
 	id: string;
 	kind: McUpdateKind;
 	title: string;
+	title_code?: string;
+	title_params?: Record<string, string>;
 	status: McUpdateStatus;
 	phase: string;
 	auto_revert: boolean;
@@ -849,6 +876,8 @@ export interface McUpdateEntry {
 	backup_id: string;
 	check: McUpdateCheck | null;
 	error: string;
+	error_code?: string;
+	error_params?: Record<string, string>;
 	user: string;
 	created_at: string;
 	finished_at: string | null;
@@ -860,6 +889,8 @@ export interface McUpdateEntry {
 	task: string;
 	revertible: boolean;
 	revert_note: string;
+	revert_code?: string;
+	revert_params?: Record<string, string>;
 }
 export interface McUpdatesView {
 	current: { software: string; mc_version: string; build: string } | null;
@@ -900,6 +931,7 @@ export interface McStagingCopy {
 	mc_version: string;
 	build: string;
 	warnings: string[];
+	warning_codes?: CodedText[];
 	user: string;
 	created_at: string;
 	promoted_at: string | null;
@@ -972,14 +1004,20 @@ export interface McPerfReport {
 	players: number;
 	state: 'ok' | 'warn' | 'bad' | string;
 	title: string;
+	title_code?: string;
+	title_params?: Record<string, string>;
 	advice: string[];
+	advice_codes?: CodedText[];
 	incidents: string[];
+	incident_rules?: string[];
 	file: string;
 	link: string;
 }
 export interface McPerformanceView {
 	spark: 'bundled' | 'installed' | 'missing' | 'unavailable' | string;
 	note: string;
+	note_code?: string;
+	note_params?: Record<string, string>;
 	online: boolean;
 	tps: number | null;
 	mspt: number | null;

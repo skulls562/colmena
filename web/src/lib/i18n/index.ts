@@ -5,12 +5,42 @@ import { RECIPES_EN, RECIPE_DEP_WHY_EN, type RecipeCatalogField } from './en.rec
 import { DOCTOR_FIXES_EN, DOCTOR_RULES_EN, FIX_WARNINGS_EN, type DiagnosticTextFn } from './en.doctor';
 import { PREFLIGHT_BY_ID_EN, PREFLIGHT_CHECKS_EN } from './en.preflight';
 import { AUDIT_FINDINGS_EN, KNOWN_ISSUES_EN } from './en.audit';
+import {
+	ASSISTANT_MESSAGES_EN,
+	ASSISTANT_MISSING_EN,
+	ASSISTANT_MISSING_FALLBACK_EN,
+	ASSISTANT_NOTICES_EN,
+	PLAN_DROPS_EN,
+	PLAN_NOTES_EN,
+	PLAN_STEPS_EN,
+	PLAN_WHY_EN,
+	PROPOSAL_WARNINGS_EN,
+	PROPOSAL_WHY_NOT_EN,
+	translateExplainNoticeEn,
+	type CodedTextFn
+} from './en.assistant';
+import {
+	PERF_ADVICE_EN,
+	PERF_NOTES_EN,
+	PERF_TITLES_EN,
+	PERF_UPLOAD_NOTICE_EN,
+	STAGING_WARNINGS_EN,
+	TASK_STEPS_EN,
+	UPDATE_CHECK_ERRORS_EN,
+	UPDATE_ERRORS_EN,
+	UPDATE_NOTES_EN,
+	UPDATE_REVERT_EN,
+	UPDATE_RISKS_EN,
+	UPDATE_TITLES_EN
+} from './en.upkeep';
+import { ACCESS_WARNINGS_EN, buildInviteStepsEn, buildInviteTextEn, INVITE_WARNINGS_EN, type InviteCardInput } from './en.invite';
 
 export type { PropCatalogField, PropCatalogText } from './en.catalog';
 export type { RecipeCatalogField, RecipeCatalogText } from './en.recipes';
 export type { DoctorFixText, DoctorRuleText } from './en.doctor';
 export type { PreflightCheckText } from './en.preflight';
 export type { AuditFindingText } from './en.audit';
+export type { InviteCardInput } from './en.invite';
 
 export type MessageKey = keyof typeof es;
 type Dict = Partial<Record<MessageKey, string>>;
@@ -252,4 +282,260 @@ export function tFinding(finding: {
 		detail: resolveDiag(spec.detail, p, finding.detail),
 		...(finding.fix !== undefined ? { fix: resolveDiag(spec.fix, p, finding.fix) } : {})
 	};
+}
+
+function resolveCoded(spec: CodedTextFn | undefined, params: Record<string, string> | undefined, fallback: string): string {
+	if (!spec) return fallback;
+	return (typeof spec === 'function' ? spec(params ?? {}) : spec) ?? fallback;
+}
+
+/* ---------- Asistente y guía de creación ---------- */
+
+export function tAssistantMissing(code: string | undefined, fallback: string | undefined): string {
+	if (!fallback || locale !== 'en') return fallback ?? '';
+	if (code && ASSISTANT_MISSING_EN[code]) return ASSISTANT_MISSING_EN[code];
+	return ASSISTANT_MISSING_FALLBACK_EN[fallback] ?? fallback;
+}
+
+export function tAssistantMessage(msg: { text: string; code?: string; params?: Record<string, string> }): string {
+	if (locale !== 'en' || !msg.code) return msg.text;
+	return resolveCoded(ASSISTANT_MESSAGES_EN[msg.code], msg.params, msg.text);
+}
+
+export function tAssistantNotice(
+	text: string,
+	coded?: { code?: string; params?: Record<string, string> },
+	actionTitle?: (id: string, fallback: string) => string
+): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && ASSISTANT_NOTICES_EN[coded.code]) {
+		const params = { ...(coded.params ?? {}) };
+		if (params.key && PROPS_EN[params.key]?.label) params.label = PROPS_EN[params.key].label;
+		if (params.action && params.title && actionTitle) params.title = actionTitle(params.action, params.title);
+		return resolveCoded(ASSISTANT_NOTICES_EN[coded.code], params, text);
+	}
+	return translateExplainNoticeEn(text);
+}
+
+export function tProposalTitle(
+	p: { kind: string; title: string; action?: string; key?: string; value?: string; content?: { name: string } },
+	actionTitle?: (id: string, fallback: string) => string
+): string {
+	if (locale !== 'en') return p.title;
+	if (p.kind === 'action' && p.action && actionTitle) return actionTitle(p.action, p.title);
+	if (p.kind === 'setting' && p.key) {
+		const lbl = PROPS_EN[p.key]?.label;
+		if (lbl) {
+			const idx = p.title.indexOf(': ');
+			return idx >= 0 ? `${lbl}${p.title.slice(idx)}` : `${lbl}: ${p.value ?? ''}`.trim();
+		}
+	}
+	if (p.kind === 'install' && p.content?.name) return `Install ${p.content.name}`;
+	if (p.kind === 'remove' && p.content?.name) return `Remove ${p.content.name}`;
+	if (p.kind === 'version' && p.value) return `Switch to Minecraft ${p.value}`;
+	return p.title;
+}
+
+export function tProposalWarning(p: { warning?: string; warning_code?: string; warning_params?: Record<string, string> }): string {
+	const raw = p.warning ?? '';
+	if (!raw || locale !== 'en') return raw;
+	if (p.warning_code && PROPOSAL_WARNINGS_EN[p.warning_code]) {
+		return resolveCoded(PROPOSAL_WARNINGS_EN[p.warning_code], p.warning_params, raw);
+	}
+	return FIX_WARNINGS_EN[raw] ?? raw;
+}
+
+export function tProposalWhyNot(
+	p: { why_not?: string; why_not_code?: string },
+	localizePhrase?: (s: string) => string
+): string {
+	const raw = p.why_not ?? '';
+	if (!raw || locale !== 'en') return raw;
+	if (p.why_not_code && PROPOSAL_WHY_NOT_EN[p.why_not_code]) return PROPOSAL_WHY_NOT_EN[p.why_not_code];
+	return localizePhrase ? localizePhrase(raw) : raw;
+}
+
+export function tPlanStep<T extends { key: string; label: string; options?: { value: string; label: string; detail?: string }[] }>(step: T): T {
+	if (locale !== 'en') return step;
+	const spec = PLAN_STEPS_EN[step.key];
+	if (!spec) return step;
+	return {
+		...step,
+		label: spec.label,
+		...(step.options
+			? {
+					options: step.options.map((o) => {
+						const ov = spec.options?.[o.value];
+						return ov ? { ...o, label: ov.label, ...(o.detail !== undefined ? { detail: ov.detail ?? o.detail } : {}) } : o;
+					})
+				}
+			: {})
+	};
+}
+
+export function tPlanSummary(d: { software_name: string; mc_version: string; ram_mb: number; max_players: number; items: { name: string; version: string }[]; summary: string }): string {
+	if (locale !== 'en') return d.summary;
+	const list = d.items.map((x) => `${x.name} ${x.version}`.trim()).filter(Boolean);
+	const players = d.max_players === 1 ? '1 player' : `${d.max_players} players`;
+	let out = `create a ${d.software_name} ${d.mc_version} server with ${d.ram_mb} MB for ${players}`;
+	if (list.length) out += ` and install ${list.join(', ')}`;
+	return out;
+}
+
+export function tPlanReply(d: { software_name: string; mc_version: string; players: number; reply: string; used_ai: boolean }): string {
+	if (!d.reply || locale !== 'en') return d.reply;
+	const fallbackEs = `Un servidor ${d.software_name} ${d.mc_version} para ${d.players} jugadores.`;
+	if (d.reply === fallbackEs) {
+		return `A ${d.software_name} ${d.mc_version} server for ${d.players} ${d.players === 1 ? 'player' : 'players'}.`;
+	}
+	return d.reply;
+}
+
+export function tPlanWhy(item: { why: string; why_code?: string }): string {
+	if (!item.why || locale !== 'en') return item.why;
+	return (item.why_code && PLAN_WHY_EN[item.why_code]) || item.why;
+}
+
+export function tPlanNote(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && PLAN_NOTES_EN[coded.code]) return resolveCoded(PLAN_NOTES_EN[coded.code], coded.params, text);
+	return text;
+}
+
+export function tPlanDrop(drop: { name: string; reason: string; code?: string; params?: Record<string, string> }): string {
+	if (!drop.reason || locale !== 'en') return drop.reason;
+	if (drop.code && PLAN_DROPS_EN[drop.code]) return resolveCoded(PLAN_DROPS_EN[drop.code], drop.params, drop.reason);
+	return drop.reason;
+}
+
+/* ---------- Actualizaciones, staging y rendimiento ---------- */
+
+export function tUpdateTitle(u: { title: string; title_code?: string; title_params?: Record<string, string> }): string {
+	if (!u.title || locale !== 'en') return u.title;
+	if (u.title_code && UPDATE_TITLES_EN[u.title_code]) return resolveCoded(UPDATE_TITLES_EN[u.title_code], u.title_params, u.title);
+	if (u.title === 'Instalar spark') return 'Install spark';
+	if (u.title.startsWith('Receta: ')) {
+		const rawName = u.title.slice('Receta: '.length);
+		return `Recipe: ${rawName}`;
+	}
+	return u.title;
+}
+
+export function tUpdateRisk(risk: { id: string; title: string; detail: string; params?: Record<string, string> }): { title: string; detail: string } {
+	if (locale !== 'en') return { title: risk.title, detail: risk.detail };
+	const spec = UPDATE_RISKS_EN[risk.id];
+	if (!spec) return { title: risk.title, detail: risk.detail };
+	return {
+		title: resolveCoded(spec.title, risk.params, risk.title),
+		detail: resolveCoded(spec.detail, risk.params, risk.detail)
+	};
+}
+
+export function tUpdateNote(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && UPDATE_NOTES_EN[coded.code]) return resolveCoded(UPDATE_NOTES_EN[coded.code], coded.params, text);
+	return text;
+}
+
+export function tUpdateChange(c: { name: string; detail?: string }): { name: string; detail?: string } {
+	if (locale !== 'en') return { name: c.name, detail: c.detail };
+	const name = c.name === 'Mundo' ? 'World' : c.name;
+	let detail = c.detail;
+	if (detail === 'lo necesita otro') detail = 'required by another';
+	else if (detail === 'el de la copia sustituye al de aquí') detail = 'the copy’s world replaces this one';
+	else if (detail?.startsWith('sin versión para ')) detail = `no version for ${detail.slice('sin versión para '.length)}`;
+	else if (detail) {
+		const files = /^(\d+) archivos?$/.exec(detail);
+		if (files) detail = `${files[1]} ${files[1] === '1' ? 'file' : 'files'}`;
+	}
+	return { name, detail };
+}
+
+export function tUpdateRevertNote(u: { revert_note: string; revert_code?: string; revert_params?: Record<string, string> }): string {
+	if (!u.revert_note || locale !== 'en') return u.revert_note;
+	if (u.revert_code && UPDATE_REVERT_EN[u.revert_code]) return resolveCoded(UPDATE_REVERT_EN[u.revert_code], u.revert_params, u.revert_note);
+	return u.revert_note;
+}
+
+function tCheckReason(check: { error: string; error_code?: string; error_params?: Record<string, string>; incidents?: { rule: string; title: string; detail: string; hint?: string; params?: Record<string, string> }[]; findings?: { id: string; code: string; title: string; detail: string; fix?: string; params?: Record<string, string> }[] } | null | undefined): string {
+	if (!check) return '';
+	const parts: string[] = [];
+	if (check.error) {
+		parts.push(check.error_code && UPDATE_CHECK_ERRORS_EN[check.error_code] ? resolveCoded(UPDATE_CHECK_ERRORS_EN[check.error_code], check.error_params, check.error) : check.error);
+	}
+	for (const inc of (check.incidents ?? []).slice(0, 3)) parts.push(tIncident(inc).title);
+	for (const f of (check.findings ?? []).slice(0, 3)) parts.push(tFinding(f).title);
+	return parts.join('; ');
+}
+
+export function tUpdateError(u: {
+	error: string;
+	error_code?: string;
+	check?: { error: string; error_code?: string; error_params?: Record<string, string>; incidents?: { rule: string; title: string; detail: string; hint?: string; params?: Record<string, string> }[]; findings?: { id: string; code: string; title: string; detail: string; fix?: string; params?: Record<string, string> }[] } | null;
+	revert_check?: { error: string; error_code?: string; error_params?: Record<string, string>; incidents?: { rule: string; title: string; detail: string; hint?: string; params?: Record<string, string> }[]; findings?: { id: string; code: string; title: string; detail: string; fix?: string; params?: Record<string, string> }[] } | null;
+}): string {
+	if (!u.error || locale !== 'en') return u.error;
+	const base = u.error_code ? UPDATE_ERRORS_EN[u.error_code] : undefined;
+	if (!base) return u.error;
+	if (u.error_code === 'update.check_failed' || u.error_code === 'update.auto_reverted') {
+		const why = tCheckReason(u.check);
+		return why ? `${base}: ${why}` : base;
+	}
+	if (u.error_code === 'update.revert_check_failed') {
+		const why = tCheckReason(u.revert_check);
+		return why ? `${base}: ${why}` : base;
+	}
+	return base;
+}
+
+export function tStagingWarning(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && STAGING_WARNINGS_EN[coded.code]) return resolveCoded(STAGING_WARNINGS_EN[coded.code], coded.params, text);
+	return text;
+}
+
+export function tPerfNote(p: { note: string; note_code?: string; note_params?: Record<string, string> }): string {
+	if (!p.note || locale !== 'en') return p.note;
+	if (p.note_code && PERF_NOTES_EN[p.note_code]) return resolveCoded(PERF_NOTES_EN[p.note_code], p.note_params, p.note);
+	return p.note;
+}
+
+export function tPerfUploadNotice(fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return PERF_UPLOAD_NOTICE_EN;
+}
+
+export function tPerfTitle(r: { title: string; title_code?: string; title_params?: Record<string, string> }): string {
+	if (!r.title || locale !== 'en') return r.title;
+	if (r.title_code && PERF_TITLES_EN[r.title_code]) return resolveCoded(PERF_TITLES_EN[r.title_code], r.title_params, r.title);
+	return r.title;
+}
+
+export function tPerfAdvice(text: string, coded?: { code?: string; params?: Record<string, string> }): string {
+	if (!text || locale !== 'en') return text;
+	if (coded?.code && PERF_ADVICE_EN[coded.code]) return resolveCoded(PERF_ADVICE_EN[coded.code], coded.params, text);
+	return text;
+}
+
+export function tTaskStep(step: string): string {
+	if (!step || locale !== 'en') return step;
+	return TASK_STEPS_EN[step] ?? step;
+}
+
+/* ---------- Acceso e invitación ---------- */
+
+export function tAccessWarning(text: string, code?: string): string {
+	if (!text || locale !== 'en') return text;
+	return (code && ACCESS_WARNINGS_EN[code]) || text;
+}
+
+export function tInviteCard(card: InviteCardInput): { steps: string[]; text: string; warnings: string[] } {
+	if (locale !== 'en') return { steps: card.steps, text: card.text, warnings: card.warnings };
+	const steps = buildInviteStepsEn(card);
+	const text = buildInviteTextEn(card, steps);
+	const warnings = card.warnings.map((w, i) => {
+		const code = card.warning_codes?.[i];
+		return (code && INVITE_WARNINGS_EN[code]) || w;
+	});
+	return { steps, text, warnings };
 }

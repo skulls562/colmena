@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tProposalTitle, tProposalWarning, tProposalWhyNot, type MessageKey } from '#lib/i18n/index.ts';
+	import { localizePhrase, tAction } from '#lib/minecraft/actionsText.en.ts';
 	import { contentLabel, errorCode, KIND_KEYS, needsConfirm, oneLine, proposalBlock, safeHref, formatTokens } from '#lib/minecraft/assistant.ts';
 	import type { AssistantApplied, AssistantProposal } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
@@ -20,8 +21,9 @@
 	let confirm = $state(false);
 	const block = $derived(proposalBlock(p, { operate: can.operate, modify: can.modify, admin: can.admin }));
 	const href = $derived(safeHref(p.content?.url));
+	const title = $derived(oneLine(tProposalTitle(p, (id, fb) => tAction(id, 'title', fb)), 200));
 	/** Aviso fijo de Colmena (no del modelo) cuando el servidor no mandó uno: un plugin o mod es un programa; cambiar de versión reinstala. */
-	const warning = $derived(p.warning || (p.kind === 'install' ? t('mc.as.warnInstall') : p.kind === 'version' ? t('mc.as.warnVersion') : ''));
+	const warning = $derived(tProposalWarning(p) || (p.kind === 'install' ? t('mc.as.warnInstall') : p.kind === 'version' ? t('mc.as.warnVersion') : ''));
 	const stateText = $derived(p.state === 'applied' ? t('mc.as.applied') : p.state === 'dismissed' ? t('mc.as.dismissed') : t('mc.as.proposal'));
 	const kindText = $derived(t((KIND_KEYS[p.kind] ?? 'mc.as.kind.unknown') as MessageKey));
 	const reason = $derived(
@@ -32,7 +34,7 @@
 			: block?.kind === 'admin'
 				? t('mc.act.adminOnly')
 				: block?.kind === 'unavailable'
-					? block.why || t('mc.action.notNow')
+					? tProposalWhyNot(p, localizePhrase) || block.why || t('mc.action.notNow')
 					: block?.kind === 'unknown'
 						? t('mc.as.unknownKind')
 						: ''
@@ -69,12 +71,12 @@
 
 <!-- Refero afd725f0-1182-48bc-be7a-7e643412f1a9 – Lightdash «Article pull quote»: fondo de acento al 8 % sobre el lienzo y franja de 2 px a la
      izquierda; aquí marca «propuesta» (acento), «aplicada» (verde) o «peligrosa» (ámbar), no «hecho». -->
-<section class="prop" data-state={p.state} data-danger={needsConfirm(p) || undefined} aria-label={oneLine(p.title, 120)}>
+<section class="prop" data-state={p.state} data-danger={needsConfirm(p) || undefined} aria-label={title.slice(0, 120)}>
 	<div class="pt">
 		<span class="kind">{kindText}</span>
 		<span class="tagp">{stateText}</span>
 	</div>
-	<strong class="title">{oneLine(p.title, 200)}</strong>
+	<strong class="title">{title}</strong>
 	{#if p.detail}<div class="detail"><AssistantText text={p.detail} /></div>{/if}
 
 	{#if p.content}
@@ -103,7 +105,7 @@
 
 <CommandConfirm
 	bind:open={confirm}
-	title={oneLine(p.title, 120)}
+	title={title.slice(0, 120)}
 	command={p.command}
 	{warning}
 	confirmLabel={t('mc.as.apply')}

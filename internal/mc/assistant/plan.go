@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,12 @@ import (
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/versions"
 )
+
+// CodedText acompaña a un texto fijo o con variables para traducirlo por identificador en la interfaz.
+type CodedText struct {
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+}
 
 const (
 	draftLife = 2 * time.Hour
@@ -83,6 +90,8 @@ type Answers struct {
 	Text      string `json:"text"`
 	// Previous es el borrador que se quiere cambiar con Text.
 	Previous string `json:"previous"`
+	// Lang es el idioma de la interfaz ("es" o "en") para las respuestas del modelo.
+	Lang string `json:"lang,omitempty"`
 }
 
 // Draft es un plan para crear un servidor. No crea nada: hay que aprobarlo.
@@ -106,11 +115,12 @@ type Draft struct {
 	Modpacks []ContentRef `json:"modpacks"`
 	Reply    string       `json:"reply"`
 	// Notes son avisos y consejos de Colmena, y Questions, dudas que cambiarían el plan.
-	Notes     []string `json:"notes"`
-	Questions []string `json:"questions"`
-	UsedAI    bool     `json:"used_ai"`
-	Model     string   `json:"model,omitempty"`
-	Usage     Usage    `json:"usage"`
+	Notes     []string    `json:"notes"`
+	NoteCodes []CodedText `json:"note_codes,omitempty"`
+	Questions []string    `json:"questions"`
+	UsedAI    bool        `json:"used_ai"`
+	Model     string      `json:"model,omitempty"`
+	Usage     Usage       `json:"usage"`
 	// Summary cuenta en una frase lo que se crearía.
 	Summary string    `json:"summary"`
 	Expires time.Time `json:"expires_at"`
@@ -119,21 +129,38 @@ type Draft struct {
 	answers Answers
 }
 
+func (d *Draft) addNote(text, code string, params map[string]string) {
+	if code != "" {
+		for len(d.NoteCodes) < len(d.Notes) {
+			d.NoteCodes = append(d.NoteCodes, CodedText{})
+		}
+		d.NoteCodes = append(d.NoteCodes, CodedText{Code: code, Params: params})
+	} else if len(d.NoteCodes) > 0 {
+		d.NoteCodes = append(d.NoteCodes, CodedText{})
+	}
+	d.Notes = append(d.Notes, text)
+}
+
 // DraftItem es un plugin o mod de un borrador.
 type DraftItem struct {
 	ContentRef
 	// Requested es false si solo viene porque otro lo necesita.
 	Requested bool   `json:"requested"`
 	Why       string `json:"why"`
+	WhyCode   string `json:"why_code,omitempty"`
 	// Origin dice quién lo propone: «colmena» o «ia».
-	Origin  string `json:"origin"`
-	Warning string `json:"warning,omitempty"`
+	Origin        string            `json:"origin"`
+	Warning       string            `json:"warning,omitempty"`
+	WarningCode   string            `json:"warning_code,omitempty"`
+	WarningParams map[string]string `json:"warning_params,omitempty"`
 }
 
 // DraftDrop es algo que se quedó fuera.
 type DraftDrop struct {
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	Name   string            `json:"name"`
+	Reason string            `json:"reason"`
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 func (a Answers) clean() (Answers, error) {
@@ -168,7 +195,7 @@ type idea struct {
 
 // wish es un contenido que se quiere. slug es exacto (sale de Colmena o de un borrador anterior); name lo
 // escribió un modelo y hay que buscarlo.
-type wish struct{ slug, name, why, origin string }
+type wish struct{ slug, name, why, whyCode, origin string }
 
 // byRules decide sin ningún modelo.
 func byRules(a Answers) idea {
@@ -188,7 +215,7 @@ func byRules(a Answers) idea {
 func recipeWishes(software, style string) []wish {
 	var out []wish
 	for _, p := range recipeFor(software, style) {
-		out = append(out, wish{slug: p.slug, why: p.why, origin: "colmena"})
+		out = append(out, wish{slug: p.slug, why: p.why, whyCode: p.code, origin: "colmena"})
 	}
 	return out
 }
@@ -235,7 +262,7 @@ func wishesOf(d Draft) []wish {
 	var out []wish
 	for _, x := range d.Items {
 		if x.Requested {
-			out = append(out, wish{slug: x.ID, name: x.Name, why: x.Why, origin: x.Origin})
+			out = append(out, wish{slug: x.ID, name: x.Name, why: x.Why, whyCode: x.WhyCode, origin: x.Origin})
 		}
 	}
 	return out
@@ -258,7 +285,7 @@ func (s *Service) consult(ctx context.Context, user string, a Answers, i *idea, 
 	}
 	fmt.Fprintf(&b, "Lista de Colmena (software %s): %s.\n", i.software, cmp.Or(strings.Join(have, ", "), "vacía"))
 	fmt.Fprintf(&b, "Memoria del equipo: %s.\n\nLO QUE PIDE LA PERSONA:\n%s", megabytes(s.o.HostRAMMB()), red.hide(a.Text))
-	r, err := s.chat(ctx, Request{System: planPrompt(), Turns: []Turn{{User, b.String()}}, Schema: planSchema})
+	r, err := s.chat(ctx, Request{System: planPrompt(langOf(ctx, a.Lang)), Turns: []Turn{{User, b.String()}}, Schema: planSchema})
 	d.Usage = r.Usage
 	if err != nil {
 		return s.without(err, d)
@@ -266,7 +293,7 @@ func (s *Service) consult(ctx context.Context, user string, a Answers, i *idea, 
 	d.UsedAI, d.Model = true, r.Model
 	out, ok := readPlan(r)
 	if !ok {
-		d.Notes = append(d.Notes, "El modelo no contestó con el formato acordado: este plan sale de las reglas de Colmena.")
+		d.addNote("El modelo no contestó con el formato acordado: este plan sale de las reglas de Colmena.", "plan.bad_format", nil)
 		return nil
 	}
 	i.merge(a, out)
@@ -278,7 +305,8 @@ func (s *Service) without(err error, d *Draft) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	d.Notes = append(d.Notes, "No se usó la IA y el plan sale de las reglas de Colmena: "+strings.TrimSuffix(reasonOf(err), ".")+".")
+	reason := strings.TrimSuffix(reasonOf(err), ".")
+	d.addNote("No se usó la IA y el plan sale de las reglas de Colmena: "+reason+".", "plan.no_ai", map[string]string{"reason": reason})
 	return nil
 }
 
@@ -351,18 +379,19 @@ func (s *Service) settle(ctx context.Context, i idea, d *Draft) error {
 		s.modpacks(ctx, i.modpack, d)
 	}
 	d.JavaMajor = versions.JavaFor(d.MCVersion)
+	var wantRAM, roomRAM int
 	var note string
-	if d.RAMMB, note = ramFor(sw.Kind, d.Players, len(d.Items), s.o.HostRAMMB()); note != "" {
-		d.Notes = append(d.Notes, note)
+	if d.RAMMB, wantRAM, roomRAM, note = ramPlan(sw.Kind, d.Players, len(d.Items), s.o.HostRAMMB()); note != "" {
+		d.addNote(note, "plan.ram_capped", map[string]string{"want": strconv.Itoa(wantRAM), "room": strconv.Itoa(roomRAM)})
 	}
 	switch {
 	case sw.Kind == versions.KindMods && len(d.Items) > 0:
-		d.Notes = append(d.Notes, "Si algún mod añade bloques, objetos o criaturas, cada jugador tiene que instalarlo también en su juego, con la misma versión.")
+		d.addNote("Si algún mod añade bloques, objetos o criaturas, cada jugador tiene que instalarlo también en su juego, con la misma versión.", "plan.mods_client", nil)
 	case sw.Kind == versions.KindPlugins:
-		d.Notes = append(d.Notes, "Tus amigos entran con el Minecraft normal, sin instalar nada, si tienen la versión "+d.MCVersion+".")
+		d.addNote("Tus amigos entran con el Minecraft normal, sin instalar nada, si tienen la versión "+d.MCVersion+".", "plan.plugins_vanilla", map[string]string{"mc": d.MCVersion})
 	}
 	if sw.Experimental {
-		d.Notes = append(d.Notes, sw.Name+" es experimental: puede dar más problemas.")
+		d.addNote(sw.Name+" es experimental: puede dar más problemas.", "plan.experimental", map[string]string{"software": sw.Name})
 	}
 	if d.Reply == "" {
 		d.Reply = fmt.Sprintf("Un servidor %s %s para %d jugadores.", sw.Name, d.MCVersion, d.Players)
@@ -420,7 +449,7 @@ func (s *Service) lookup(ctx context.Context, sw versions.Software, i idea, d *D
 		}
 		switch {
 		case !ok:
-			d.Dropped = append(d.Dropped, DraftDrop{cmp.Or(w.name, w.slug), "No se encontró en Modrinth para " + sw.Name + "."})
+			d.Dropped = append(d.Dropped, DraftDrop{Name: cmp.Or(w.name, w.slug), Reason: "No se encontró en Modrinth para " + sw.Name + ".", Code: "drop.not_found", Params: map[string]string{"software": sw.Name}})
 		case !slices.ContainsFunc(out, func(c chosen) bool { return c.project.ID == p.ID }):
 			out = append(out, chosen{w, p})
 		}
@@ -432,7 +461,8 @@ func (s *Service) offline(ctx context.Context, err error, d *Draft) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	d.Notes = append(d.Notes, "No se pudo consultar Modrinth ("+strings.TrimSuffix(reasonOf(err), ".")+"): el plan va sin plugins ni mods. Podrás añadirlos después desde la tienda.")
+	reason := strings.TrimSuffix(reasonOf(err), ".")
+	d.addNote("No se pudo consultar Modrinth ("+reason+"): el plan va sin plugins ni mods. Podrás añadirlos después desde la tienda.", "plan.modrinth_offline", map[string]string{"reason": reason})
 	return nil
 }
 
@@ -485,7 +515,7 @@ func (s *Service) pickVersion(ctx context.Context, sw versions.Software, wanted 
 		}
 	}
 	if best != stable[0] {
-		d.Notes = append(d.Notes, "Se eligió Minecraft "+best+" y no "+stable[0]+" porque todavía no todo lo de la lista funciona en la más nueva.")
+		d.addNote("Se eligió Minecraft "+best+" y no "+stable[0]+" porque todavía no todo lo de la lista funciona en la más nueva.", "plan.older_mc", map[string]string{"best": best, "latest": stable[0]})
 	}
 	return best, nil
 }
@@ -505,12 +535,12 @@ func (s *Service) fill(ctx context.Context, sw versions.Software, list []chosen,
 		return s.offline(ctx, err, d)
 	}
 	for _, p := range plan.Picks {
-		item := DraftItem{ContentRef: refOf(p, ""), Requested: p.Requested, Why: "Lo necesita otro de la lista.", Origin: "colmena"}
+		item := DraftItem{ContentRef: refOf(p, ""), Requested: p.Requested, Why: "Lo necesita otro de la lista.", WhyCode: "dependency", Origin: "colmena"}
 		if n := slices.IndexFunc(list, func(c chosen) bool { return c.project.ID == p.Project.ID }); n >= 0 {
 			c := list[n]
-			item.Why, item.Origin, item.Author = c.why, c.origin, cmp.Or(item.Author, players.Sanitize(c.project.Author, 40))
+			item.Why, item.WhyCode, item.Origin, item.Author = c.why, c.whyCode, c.origin, cmp.Or(item.Author, players.Sanitize(c.project.Author, 40))
 			if c.name != "" && c.origin == "ia" {
-				item.Warning = doubt(t, c.name, item.ContentRef)
+				item.Warning, item.WarningCode, item.WarningParams = doubtCode(t, c.name, item.ContentRef)
 			}
 		}
 		for _, dep := range p.Version.Dependencies {
@@ -521,10 +551,10 @@ func (s *Service) fill(ctx context.Context, sw versions.Software, list []chosen,
 		d.Items = append(d.Items, item)
 	}
 	for _, x := range plan.Skipped {
-		d.Dropped = append(d.Dropped, DraftDrop{players.Sanitize(x.Name, 60), players.Sanitize(x.Reason, 200)})
+		d.Dropped = append(d.Dropped, DraftDrop{Name: players.Sanitize(x.Name, 60), Reason: players.Sanitize(x.Reason, 200)})
 	}
 	for _, w := range plan.Warnings {
-		d.Notes = append(d.Notes, players.Sanitize(w, 300))
+		d.addNote(players.Sanitize(w, 300), "", nil)
 	}
 	return nil
 }
@@ -534,13 +564,13 @@ func (s *Service) modpacks(ctx context.Context, query string, d *Draft) {
 	letters := []rune(players.Sanitize(query, 100))
 	got, err := s.o.Content.Search(ctx, modrinth.ID, content.Query{Kind: content.Modpack, Text: string(letters)})
 	if err != nil {
-		d.Notes = append(d.Notes, "No se pudieron buscar modpacks ahora; hay un buscador al crear el servidor.")
+		d.addNote("No se pudieron buscar modpacks ahora; hay un buscador al crear el servidor.", "plan.modpacks_failed", nil)
 		return
 	}
 	for _, h := range got.Hits[:min(len(got.Hits), 5)] {
 		d.Modpacks = append(d.Modpacks, refOf(content.Foreseen{Project: h.Project, Version: h.Latest}, h.Author))
 	}
-	d.Notes = append(d.Notes, "Un modpack trae su propio servidor, su versión y sus mods: si eliges uno, se instala en lugar de este plan.")
+	d.addNote("Un modpack trae su propio servidor, su versión y sus mods: si eliges uno, se instala en lugar de este plan.", "plan.modpack_replaces", nil)
 }
 
 // ---- borradores guardados ----

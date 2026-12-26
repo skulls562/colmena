@@ -4,7 +4,7 @@
 	import { api } from '#lib/api.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tUpdateChange, tUpdateError, tUpdateNote, tUpdateRevertNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { revertConfirmation } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, hasUpdateInFlight, updateOutcome } from '#lib/minecraft/taskFollow.ts';
@@ -48,7 +48,13 @@
 	const confirmRisks = $derived((preview?.risks ?? []).filter((r) => r.level === 'confirm'));
 	const allAccepted = $derived(confirmRisks.every((r) => accepted[r.id]));
 	const revertAsk = $derived(
-		reverting.entry ? revertConfirmation(reverting.entry, inst.name, t('mc.up.revertBody')) : { head: '', body: t('mc.up.revertBody'), requireText: '' }
+		reverting.entry
+			? revertConfirmation(
+					{ ...reverting.entry, title: tUpdateTitle(reverting.entry), revert_note: tUpdateRevertNote(reverting.entry) },
+					inst.name,
+					t('mc.up.revertBody')
+				)
+			: { head: '', body: t('mc.up.revertBody'), requireText: '' }
 	);
 
 	async function load() {
@@ -189,9 +195,10 @@
 		</div>
 
 		{#if preview}
-			<section class="card pv" aria-label={preview.title} aria-live="polite">
+			{@const pvTitle = tUpdateTitle(preview)}
+			<section class="card pv" aria-label={pvTitle} aria-live="polite">
 				<div class="pvhead">
-					<h3>{preview.title}</h3>
+					<h3>{pvTitle}</h3>
 					<button class="btn sm tall ghost" onclick={() => (preview = null)}>{t('mc.rec.closePreview')}</button>
 				</div>
 				{#if preview.changes.length}
@@ -199,19 +206,21 @@
 						<h4 class="sub">{t('mc.up.changes')}</h4>
 						<ul class="chg">
 							{#each preview.changes as c, i (i)}
+								{@const ch = tUpdateChange(c)}
 								<li>
-									<strong>{c.name}</strong>
+									<strong>{ch.name}</strong>
 									<span class="mono dim small">{c.from ? `${c.from} → ` : ''}{c.to ?? c.action}</span>
 								</li>
 							{/each}
 						</ul>
 					</div>
 				{/if}
-				{#each preview.notes as n, i (i)}<p class="hint">{n}</p>{/each}
+				{#each preview.notes as n, i (i)}<p class="hint">{tUpdateNote(n, preview.note_codes?.[i])}</p>{/each}
 				{#each preview.risks as risk (risk.id)}
+					{@const rk = tUpdateRisk(risk)}
 					<div class="note {risk.level === 'blocked' ? 'bad' : risk.level === 'confirm' ? 'warn' : ''}">
-						<strong>{risk.title}</strong>
-						<p>{risk.detail}</p>
+						<strong>{rk.title}</strong>
+						<p>{rk.detail}</p>
 						{#if risk.items.length}<p class="mono small">{risk.items.join(', ')}</p>{/if}
 						{#if risk.level === 'confirm'}
 							<label class="check rchk"><input type="checkbox" bind:checked={accepted[risk.id]} /><span>{t('mc.rec.riskAccept')}</span></label>
@@ -233,17 +242,20 @@
 			{:else}
 				<ul class="rows">
 					{#each view.updates as u (u.id)}
+						{@const uTitle = tUpdateTitle(u)}
+						{@const uErr = tUpdateError(u)}
+						{@const uRevert = tUpdateRevertNote(u)}
 						<li>
 							<div class="uinfo">
-								<strong>{u.title}</strong>
+								<strong>{uTitle}</strong>
 								<span class="dim small">
 									{t(`mc.up.st.${u.status}` as MessageKey)} · {relativeTime(u.created_at)} · {u.user}
 									{#if u.check}
 										· {u.check.ok ? t('mc.up.checkOk', { s: u.check.seconds }) : t('mc.up.checkFail', { s: u.check.seconds })}
 									{/if}
 								</span>
-								{#if u.error}<span class="err small">{u.error}</span>{/if}
-								{#if u.revert_note}<span class="hint">{u.revert_note}</span>{/if}
+								{#if uErr}<span class="err small">{uErr}</span>{/if}
+								{#if uRevert}<span class="hint">{uRevert}</span>{/if}
 							</div>
 							{#if u.revertible && can.admin}
 								<button class="btn sm tall danger" onclick={() => (reverting = { open: true, entry: u })}>{t('mc.up.revert')}</button>
@@ -257,7 +269,7 @@
 
 	<ConfirmDialog
 		bind:open={reverting.open}
-		title={t('mc.up.revertTitle', { title: reverting.entry?.title ?? '' })}
+		title={t('mc.up.revertTitle', { title: reverting.entry ? tUpdateTitle(reverting.entry) : '' })}
 		body={revertAsk.body}
 		requireText={revertAsk.requireText}
 		confirmLabel={t('mc.up.revert')}

@@ -5,7 +5,7 @@
 	import ListChecks from 'phosphor-svelte/lib/ListChecks';
 	import type { Component } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tAccessWarning, type MessageKey } from '#lib/i18n/index.ts';
 	import { ACCESS_MODES, hasOfflineWarning, modeChanges } from '#lib/minecraft/access.ts';
 	import type { McAccess, McAccessMode } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, runAction, toast } from '#lib/stores.svelte.ts';
@@ -145,7 +145,7 @@
 		</div>
 	{/if}
 	{#if access.offline_mode && !hasOfflineWarning(access.warnings)}<p class="note warn">{t('mc.net.offlineWarn')}</p>{/if}
-	{#each access.warnings as w (w)}<p class="note warn">{w}</p>{/each}
+	{#each access.warnings as w, i (w)}<p class="note warn">{tAccessWarning(w, access.warning_codes?.[i])}</p>{/each}
 </section>
 
 <ConfirmDialog

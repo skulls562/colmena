@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -150,6 +151,14 @@ func (s *Server) cancelAssistant(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// requestLang lee el idioma de la interfaz desde Accept-Language (es por defecto).
+func requestLang(r *http.Request) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Accept-Language"))), "en") {
+		return "en"
+	}
+	return "es"
+}
+
 func (s *Server) askAssistant(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Text string `json:"text"`
@@ -163,7 +172,8 @@ func (s *Server) askAssistant(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	q := assistant.Question{User: currentUser(r).Username, Instance: inst.ID(), Text: in.Text}
+	lang := requestLang(r)
+	q := assistant.Question{User: currentUser(r).Username, Instance: inst.ID(), Text: in.Text, Lang: lang}
 	if in.Incident != "" {
 		ev, err := s.Doctor.Evidence(inst.ID(), in.Incident)
 		if err != nil {
@@ -172,7 +182,7 @@ func (s *Server) askAssistant(w http.ResponseWriter, r *http.Request) error {
 		q.Evidence = &ev
 	}
 	patient(w, assistantPatience)
-	messages, err := s.Assistant.Ask(r.Context(), q)
+	messages, err := s.Assistant.Ask(assistant.WithLang(r.Context(), lang), q)
 	// Quién preguntó y cuánto gastó, sin lo que dijo.
 	detail := ""
 	if n := len(messages); err == nil && n > 0 {
@@ -208,7 +218,7 @@ func (s *Server) explainIncident(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer done()
 	patient(w, assistantPatience)
-	x, err := s.Doctor.Explain(ctx, inst.ID(), incident)
+	x, err := s.Doctor.Explain(assistant.WithLang(ctx, requestLang(r)), inst.ID(), incident)
 	s.audited(r, "minecraft.assistant.explain", inst.ID(), shorten(x.Model), err)
 	if err != nil {
 		return assistantError(w, err)
@@ -389,8 +399,9 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
+	in.Lang = cmp.Or(in.Lang, requestLang(r))
 	patient(w, assistantPatience)
-	d, err := s.Assistant.Plan(r.Context(), currentUser(r).Username, in)
+	d, err := s.Assistant.Plan(assistant.WithLang(r.Context(), in.Lang), currentUser(r).Username, in)
 	detail := ""
 	if err == nil && d.UsedAI {
 		detail = fmt.Sprintf("%s, %d tokens", d.Model, d.Usage.Input+d.Usage.Output)

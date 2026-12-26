@@ -46,10 +46,12 @@ type inviteCard struct {
 	// Invite es el código recién creado; null al pedir la ficha sin crear ninguno.
 	Invite *codeView `json:"invite"`
 	// Steps son las instrucciones para el amigo y Text, lo mismo listo para pegar en un chat.
-	Steps []string `json:"steps"`
-	Text  string   `json:"text"`
+	Steps     []string `json:"steps"`
+	StepCodes []string `json:"step_codes,omitempty"`
+	Text      string   `json:"text"`
 	// Warnings son para quien invita, no para compartir.
-	Warnings []string `json:"warnings"`
+	Warnings     []string `json:"warnings"`
+	WarningCodes []string `json:"warning_codes,omitempty"`
 }
 
 func (s *Server) getInvite(w http.ResponseWriter, r *http.Request) error {
@@ -110,7 +112,12 @@ func (s *Server) inviteCard(r *http.Request) (inviteCard, error) {
 		return inviteCard{}, err
 	}
 	c := inviteCard{Name: inst.View().Name, Edition: "java", Software: sum.Installed.Software, MCVersion: sum.Installed.MCVersion,
-		LocalAddress: strings.TrimSuffix(sum.Address, defaultPort), Scope: scopeLocal, Mode: access.Mode, OfflineMode: access.OfflineMode, Warnings: access.Warnings}
+		LocalAddress: strings.TrimSuffix(sum.Address, defaultPort), Scope: scopeLocal, Mode: access.Mode, OfflineMode: access.OfflineMode,
+		Warnings: append([]string{}, access.Warnings...), WarningCodes: append([]string{}, access.WarningCodes...)}
+	addWarn := func(text, code string) {
+		c.Warnings = append(c.Warnings, text)
+		c.WarningCodes = append(c.WarningCodes, code)
+	}
 	if loader, ok := isModded(c.Software); ok {
 		c.Mods = loader
 	}
@@ -118,7 +125,7 @@ func (s *Server) inviteCard(r *http.Request) (inviteCard, error) {
 	if access.Tunnel.Enabled && access.Tunnel.Address != nil {
 		c.Address, c.Scope = *access.Tunnel.Address, scopeInternet
 		if !access.Tunnel.Open {
-			c.Warnings = append(c.Warnings, "El túnel no está abierto ahora mismo: la dirección funcionará cuando el servidor esté encendido y el túnel, conectado.")
+			addWarn("El túnel no está abierto ahora mismo: la dirección funcionará cuando el servidor esté encendido y el túnel, conectado.", "invite.tunnel_closed")
 		}
 	} else {
 		// Sin túnel propio, la que sirve desde fuera: primero la de Playit (no pide instalar nada) y luego la de Tailscale.
@@ -129,25 +136,26 @@ func (s *Server) inviteCard(r *http.Request) (inviteCard, error) {
 		switch {
 		case playit != "":
 			c.Address, c.Scope = playit, scopePlayit
-			c.Warnings = append(c.Warnings, "La dirección de Playit solo funciona con el programa de Playit abierto en este equipo.")
+			addWarn("La dirección de Playit solo funciona con el programa de Playit abierto en este equipo.", "invite.playit")
 		case tailscale != "":
 			c.Address, c.Scope = tailscale, scopeTailscale
-			c.Warnings = append(c.Warnings, "La dirección de Tailscale solo les sirve a quienes compartas este equipo desde Tailscale.")
+			addWarn("La dirección de Tailscale solo les sirve a quienes compartas este equipo desde Tailscale.", "invite.tailscale")
 		default:
-			c.Warnings = append(c.Warnings, localWarning(sum.Address))
+			text, code := localWarning(sum.Address)
+			addWarn(text, code)
 		}
 	}
 	if access.RestartRequired {
-		c.Warnings = append(c.Warnings, "Cambiaste quién puede entrar: vale desde el próximo reinicio.")
+		addWarn("Cambiaste quién puede entrar: vale desde el próximo reinicio.", "invite.restart_required")
 	}
 	return c, nil
 }
 
-func localWarning(address string) string {
+func localWarning(address string) (string, string) {
 	if a, err := netip.ParseAddrPort(address); err != nil || a.Addr().IsLoopback() {
-		return "Esa dirección solo sirve en este equipo."
+		return "Esa dirección solo sirve en este equipo.", "invite.loopback"
 	}
-	return "Esa dirección solo sirve en tu misma red (la wifi de casa). Para amigos de fuera, publica el servidor con el túnel o reenvía el puerto en tu router y dales tu dirección pública."
+	return "Esa dirección solo sirve en tu misma red (la wifi de casa). Para amigos de fuera, publica el servidor con el túnel o reenvía el puerto en tu router y dales tu dirección pública.", "invite.local"
 }
 
 // written redacta las instrucciones. Salen de aquí y de los datos de la ficha: nada de lo que escriba un
@@ -157,22 +165,27 @@ func (c inviteCard) written() inviteCard {
 	if c.MCVersion != "" {
 		game += " " + c.MCVersion
 	}
-	c.Steps = []string{}
+	c.Steps, c.StepCodes = []string{}, []string{}
+	addStep := func(text, code string) {
+		c.Steps = append(c.Steps, text)
+		c.StepCodes = append(c.StepCodes, code)
+	}
 	if c.Mods != "" {
-		c.Steps = append(c.Steps, "Instala "+c.Mods+" y los mismos mods que el servidor: pídemelos.")
+		addStep("Instala "+c.Mods+" y los mismos mods que el servidor: pídemelos.", "mods")
 	}
 	if c.Scope == scopeTailscale {
-		c.Steps = append(c.Steps, "Instala Tailscale, entra con tu cuenta y acepta la invitación que te mande.")
+		addStep("Instala Tailscale, entra con tu cuenta y acepta la invitación que te mande.", "tailscale")
 	}
-	c.Steps = append(c.Steps, game+" y entra en Multijugador.", "Pulsa «Añadir servidor» y pon esta dirección: "+c.Address)
+	addStep(game+" y entra en Multijugador.", "open_game")
+	addStep("Pulsa «Añadir servidor» y pon esta dirección: "+c.Address, "add_server")
 	switch c.Mode {
 	case modeGate:
-		c.Steps = append(c.Steps, "La primera vez saldrá «Servidor privado»: es normal. Avísame, te doy paso y vuelve a entrar.")
+		addStep("La primera vez saldrá «Servidor privado»: es normal. Avísame, te doy paso y vuelve a entrar.", "gate")
 	case modeWhitelist:
-		c.Steps = append(c.Steps, "Dime antes tu nombre exacto de Minecraft para añadirte a la lista.")
+		addStep("Dime antes tu nombre exacto de Minecraft para añadirte a la lista.", "whitelist")
 	}
 	if !c.OfflineMode {
-		c.Steps = append(c.Steps, "Hace falta una cuenta comprada de Minecraft Java.")
+		addStep("Hace falta una cuenta comprada de Minecraft Java.", "purchased_account")
 	}
 	var b strings.Builder
 	b.WriteString("Te invito a mi servidor de Minecraft «" + c.Name + "».\n")

@@ -58,6 +58,12 @@ const (
 	Failed   State = "failed"
 )
 
+// WarningCode identifica un aviso de un plugin externo para mostrarlo en otro idioma.
+type WarningCode struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // Copy es una instancia de pruebas. Su JSON es parte del contrato de la API.
 type Copy struct {
 	// ID es el de la instancia de pruebas, que se usa como cualquier otra.
@@ -73,21 +79,23 @@ type Copy struct {
 	MCVersion string `json:"mc_version"`
 	Build     string `json:"build"`
 	// Warnings son los plugins que pueden actuar fuera de la copia, como un bot de Discord.
-	Warnings  []string  `json:"warnings"`
-	User      string    `json:"user"`
-	CreatedAt time.Time `json:"created_at"`
+	Warnings     []string      `json:"warnings"`
+	WarningCodes []WarningCode `json:"warning_codes,omitempty"`
+	User         string        `json:"user"`
+	CreatedAt    time.Time     `json:"created_at"`
 	// Promoted es cuándo se llevaron sus cambios a la original por última vez.
 	Promoted *time.Time `json:"promoted_at"`
 }
 
 // note es lo que se guarda de una copia.
 type note struct {
-	Source    string     `json:"source"`
-	Network   bool       `json:"network"`
-	Warnings  []string   `json:"warnings"`
-	User      string     `json:"user"`
-	CreatedAt time.Time  `json:"created_at"`
-	Promoted  *time.Time `json:"promoted_at"`
+	Source       string        `json:"source"`
+	Network      bool          `json:"network"`
+	Warnings     []string      `json:"warnings"`
+	WarningCodes []WarningCode `json:"warning_codes,omitempty"`
+	User         string        `json:"user"`
+	CreatedAt    time.Time     `json:"created_at"`
+	Promoted     *time.Time    `json:"promoted_at"`
 	// Base es lo que había al copiar: con ello se sabe qué cambió después en cada lado.
 	Base      []content.Mark `json:"base"`
 	MCVersion string         `json:"mc_version"`
@@ -185,7 +193,9 @@ func (s *Service) List(ctx context.Context, source string) ([]Copy, error) {
 func view(inst *instance.Instance, n note) Copy {
 	v := inst.View()
 	c := Copy{
-		ID: v.ID, Name: v.Name, State: Ready, Online: inst.Online(), Network: n.Network, Warnings: append([]string{}, n.Warnings...), User: n.User, CreatedAt: n.CreatedAt, Promoted: n.Promoted,
+		ID: v.ID, Name: v.Name, State: Ready, Online: inst.Online(), Network: n.Network,
+		Warnings: append([]string{}, n.Warnings...), WarningCodes: slices.Clone(n.WarningCodes),
+		User: n.User, CreatedAt: n.CreatedAt, Promoted: n.Promoted,
 	}
 	for _, p := range v.Ports {
 		if p.Key == "game" {
@@ -327,7 +337,7 @@ func (s *Service) fill(ctx context.Context, src, inst *instance.Instance, n note
 			return err
 		}
 	}
-	n.Warnings = outsiders(n.Base)
+	n.Warnings, n.WarningCodes = outsiders(n.Base)
 	p.Message("La instancia de pruebas está lista. Enciéndela cuando quieras.")
 	return s.save(ctx, n)
 }
@@ -352,29 +362,31 @@ func folderSize(ctx context.Context, dir string) (int64, error) {
 }
 
 // known son plugins y mods que actúan fuera del servidor: en una copia harían lo mismo que en la original.
-var known = []struct{ name, does string }{
-	{"DiscordSRV", "escribe en tu Discord con el mismo bot"},
-	{"Votifier", "recibe votos en un puerto propio"},
-	{"NuVotifier", "recibe votos en un puerto propio"},
-	{"Geyser", "abre el puerto de Bedrock, que ya usa la original"},
-	{"Dynmap", "abre su página web en el mismo puerto"},
-	{"BlueMap", "abre su página web en el mismo puerto"},
-	{"squaremap", "abre su página web en el mismo puerto"},
-	{"Pl3xMap", "abre su página web en el mismo puerto"},
-	{"Plan", "abre su página web y puede compartir base de datos"},
-	{"Simple Voice Chat", "abre un puerto de voz propio"},
-	{"LuckPerms", "si usa MySQL u otra base de datos externa, cambia la de verdad"},
-	{"CoreProtect", "si usa MySQL, escribe en la base de datos de verdad"},
+var known = []struct{ name, does, code string }{
+	{"DiscordSRV", "escribe en tu Discord con el mismo bot", "outsider.discord"},
+	{"Votifier", "recibe votos en un puerto propio", "outsider.votifier"},
+	{"NuVotifier", "recibe votos en un puerto propio", "outsider.votifier"},
+	{"Geyser", "abre el puerto de Bedrock, que ya usa la original", "outsider.geyser"},
+	{"Dynmap", "abre su página web en el mismo puerto", "outsider.webmap"},
+	{"BlueMap", "abre su página web en el mismo puerto", "outsider.webmap"},
+	{"squaremap", "abre su página web en el mismo puerto", "outsider.webmap"},
+	{"Pl3xMap", "abre su página web en el mismo puerto", "outsider.webmap"},
+	{"Plan", "abre su página web y puede compartir base de datos", "outsider.plan"},
+	{"Simple Voice Chat", "abre un puerto de voz propio", "outsider.voice"},
+	{"LuckPerms", "si usa MySQL u otra base de datos externa, cambia la de verdad", "outsider.luckperms"},
+	{"CoreProtect", "si usa MySQL, escribe en la base de datos de verdad", "outsider.coreprotect"},
 }
 
-func outsiders(list []content.Mark) []string {
+func outsiders(list []content.Mark) ([]string, []WarningCode) {
 	out := []string{}
+	var codes []WarningCode
 	for _, k := range known {
 		if slices.ContainsFunc(list, func(m content.Mark) bool { return content.Same(m.Name, k.name) }) {
 			out = append(out, "«"+k.name+"» "+k.does+".")
+			codes = append(codes, WarningCode{Code: k.code, Params: map[string]string{"name": k.name}})
 		}
 	}
-	return out
+	return out, codes
 }
 
 // find busca una copia de una instancia.

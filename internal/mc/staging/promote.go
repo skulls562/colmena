@@ -55,7 +55,10 @@ func (s *Service) Plan(ctx context.Context, dst *instance.Instance, id string, i
 	if theirs.Software != mine.Software {
 		return nil, fault.Conflict("la instancia de pruebas usa otro software que esta")
 	}
-	p := &updates.Plan{Partial: true, Preview: updates.Preview{Kind: updates.Promote, Title: "Pasar lo probado en «" + copied.View().Name + "»"}}
+	p := &updates.Plan{Partial: true, Preview: updates.Preview{
+		Kind: updates.Promote, Title: "Pasar lo probado en «" + copied.View().Name + "»",
+		TitleCode: "staging.promote", TitleParams: map[string]string{"name": copied.View().Name},
+	}}
 	if !wasStarted(copied.Dir()) {
 		p.Risks = append(p.Risks, updates.Risk{ID: "never_started", Level: updates.Confirm, Title: "La copia no se ha encendido nunca",
 			Detail: "No se sabe si lo que cambiaste en ella funciona. Enciéndela y entra antes de pasarlo."})
@@ -80,11 +83,13 @@ func (s *Service) Plan(ctx context.Context, dst *instance.Instance, id string, i
 		}
 	}
 	if in.World {
+		at := n.CreatedAt.Format("2006-01-02 15:04")
 		p.Changes = append(p.Changes, updates.Change{Action: updates.ActionUpdate, Name: "Mundo", Detail: "el de la copia sustituye al de aquí"})
 		p.Risks = append(p.Risks, updates.Risk{ID: "world_replaced", Level: updates.Confirm, Title: "Se pierde lo que se jugó desde la copia",
-			Detail: "El mundo de este servidor se cambia por el de la instancia de pruebas, hecha el " + n.CreatedAt.Format("2006-01-02 15:04") + " UTC. Lo construido desde entonces solo quedará en la copia previa."})
+			Detail: "El mundo de este servidor se cambia por el de la instancia de pruebas, hecha el " + at + " UTC. Lo construido desde entonces solo quedará en la copia previa.",
+			Params: map[string]string{"at": at}})
 	}
-	p.Notes = append(p.Notes, "Los ajustes que cambiaste en la copia (server.properties y la configuración de los plugins) no se pasan.")
+	p.AddNote("Los ajustes que cambiaste en la copia (server.properties y la configuración de los plugins) no se pasan.", "note.staging_settings", nil)
 	p.Apply = func(ctx context.Context, w *updates.Work) ([]updates.Change, error) {
 		return p.Changes, s.carry(ctx, w, copied, n, rel, plugins, in.World)
 	}

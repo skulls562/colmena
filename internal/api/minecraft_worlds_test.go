@@ -374,7 +374,9 @@ func TestInviteTexts(t *testing.T) {
 	if c.Text != want || len(c.Steps) != 4 {
 		t.Errorf("%s", c.Text)
 	}
-	if !strings.Contains(localWarning("127.0.0.1:1"), "este equipo") || !strings.Contains(localWarning("192.168.1.2:1"), "misma red") {
+	loop, _ := localWarning("127.0.0.1:1")
+	lan, _ := localWarning("192.168.1.2:1")
+	if !strings.Contains(loop, "este equipo") || !strings.Contains(lan, "misma red") {
 		t.Error("avisos")
 	}
 }

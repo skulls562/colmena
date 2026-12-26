@@ -1,6 +1,6 @@
 <!-- Refero: sin bloque copiado (usa .progress y .note de app.css). -->
 <script lang="ts">
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tTaskStep } from '#lib/i18n/index.ts';
 	import { taskPercent } from '#lib/tasks.ts';
 	import type { Task } from '#lib/types.ts';
 
@@ -13,7 +13,7 @@
 	{#each tasks as task (task.id)}
 		{@const pct = taskPercent(task)}
 		<div class="note task">
-			<p>{t('mc.task.live', { step: task.step || t('mc.task.working') })}</p>
+			<p>{t('mc.task.live', { step: tTaskStep(task.step) || t('mc.task.working') })}</p>
 			<div class="progress" aria-hidden="true"><i style="width:{pct ?? 8}%"></i></div>
 			{#if pct !== null}<span class="mono small">{pct} %</span>{/if}
 		</div>

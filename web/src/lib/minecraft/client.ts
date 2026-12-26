@@ -145,7 +145,14 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcAssistantTest: async () => ({ models: arr<string>(await request('POST', '/api/settings/assistant/test'), 'models') }),
 		mcAssistant: async (id) => {
 			const r = await request<Partial<AssistantConversation>>('GET', `${inst(id)}/assistant/conversation`);
-			return { messages: normalizeMessages(r?.messages), usage: normalizeUsage(r?.usage), busy: !!r?.busy, ready: !!r?.ready, missing: typeof r?.missing === 'string' ? cleanText(r.missing).slice(0, 300) : undefined };
+			return {
+				messages: normalizeMessages(r?.messages),
+				usage: normalizeUsage(r?.usage),
+				busy: !!r?.busy,
+				ready: !!r?.ready,
+				missing: typeof r?.missing === 'string' ? cleanText(r.missing).slice(0, 300) : undefined,
+				...(typeof r?.missing_code === 'string' && r.missing_code ? { missing_code: r.missing_code.slice(0, 80) } : {})
+			};
 		},
 		// Sin plazo propio: en un equipo sin GPU una respuesta tarda minutos. Se corta con la señal (o con `…/cancel` tras recargar).
 		mcAssistantAsk: async (id, text, incident, signal) => {

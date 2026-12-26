@@ -96,19 +96,22 @@ func New(o Options) *Service {
 
 // Message es una intervención de una conversación.
 type Message struct {
-	ID   string    `json:"id"`
-	Role string    `json:"role"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
+	ID     string            `json:"id"`
+	Role   string            `json:"role"`
+	Text   string            `json:"text"`
+	Code   string            `json:"code,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
+	At     time.Time         `json:"at"`
 	// User es quién preguntó o quién aplicó algo.
 	User string `json:"user,omitempty"`
 	// Incident es el incidente por el que se preguntó.
 	Incident  string     `json:"incident,omitempty"`
 	Proposals []Proposal `json:"proposals,omitempty"`
 	// Notices avisan de lo que Colmena descartó o cambió de la respuesta.
-	Notices []string `json:"notices,omitempty"`
-	Model   string   `json:"model,omitempty"`
-	Usage   *Usage   `json:"usage,omitempty"`
+	Notices     []string    `json:"notices,omitempty"`
+	NoticeCodes []CodedText `json:"notice_codes,omitempty"`
+	Model       string      `json:"model,omitempty"`
+	Usage       *Usage      `json:"usage,omitempty"`
 	// System marca lo que escribe Colmena y no el modelo.
 	System bool `json:"system,omitempty"`
 }
@@ -126,8 +129,9 @@ type Conversation struct {
 	// Busy indica que hay una pregunta en marcha.
 	Busy bool `json:"busy"`
 	// Ready y Missing dicen si se puede preguntar y, si no, por qué.
-	Ready   bool   `json:"ready"`
-	Missing string `json:"missing,omitempty"`
+	Ready       bool   `json:"ready"`
+	Missing     string `json:"missing,omitempty"`
+	MissingCode string `json:"missing_code,omitempty"`
 }
 
 func (s *Service) read(ctx context.Context, id string) (chat, error) {
@@ -189,13 +193,13 @@ func (s *Service) Conversation(ctx context.Context, id string) (Conversation, er
 	for i := range c.Messages {
 		for n, p := range c.Messages[i].Proposals {
 			if p = p.at(phase); s.o.Now().Sub(c.Messages[i].At) > proposalLife {
-				p.Available, p.WhyNot = false, "Es de hace más de un día y el servidor puede haber cambiado: vuelve a preguntar."
+				p.Available, p.WhyNot, p.WhyNotCode = false, "Es de hace más de un día y el servidor puede haber cambiado: vuelve a preguntar.", "proposal.expired"
 			}
 			c.Messages[i].Proposals[n] = p
 		}
 	}
-	why := x.missing()
-	return Conversation{Messages: c.Messages, Usage: c.Usage, Busy: s.limits.busy(id), Ready: why == "", Missing: why}, nil
+	why, code := x.missingWithCode()
+	return Conversation{Messages: c.Messages, Usage: c.Usage, Busy: s.limits.busy(id), Ready: why == "", Missing: why, MissingCode: code}, nil
 }
 
 // Forget borra la conversación de una instancia.
@@ -211,6 +215,8 @@ func (s *Service) Forget(ctx context.Context, id string) error {
 // Question es una pregunta sobre una instancia.
 type Question struct {
 	User, Instance, Text string
+	// Lang es el idioma de la interfaz ("es" o "en") para las respuestas del modelo.
+	Lang string
 	// Evidence es el incidente por el que se pregunta, si es por uno.
 	Evidence *doctor.Evidence
 }
@@ -247,7 +253,7 @@ func (s *Service) Ask(ctx context.Context, q Question) ([]Message, error) {
 		return nil, err
 	}
 	question = x.red.hide(question)
-	out, r, err := s.answer(ctx, x, history(past), question, q.Evidence)
+	out, r, err := s.answer(ctx, x, history(past), question, q.Lang, q.Evidence)
 	if err != nil {
 		return nil, err
 	}
@@ -280,20 +286,27 @@ func history(c chat) []Turn {
 
 // answer pregunta al modelo y comprueba lo que contesta. question vacía es «explica este problema»:
 // entonces no hay palabras de nadie en las que apoyar una propuesta sobre un jugador.
-func (s *Service) answer(ctx context.Context, x Snapshot, past []Turn, question string, ev *doctor.Evidence) (Message, Reply, error) {
+func (s *Service) answer(ctx context.Context, x Snapshot, past []Turn, question, lang string, ev *doctor.Evidence) (Message, Reply, error) {
+	resolved := langOf(ctx, lang)
 	ask := question
 	if ask == "" {
-		ask = "Explícame qué ha pasado y qué hago."
+		if resolved == "en" {
+			ask = "Explain what happened and what I should do."
+		} else {
+			ask = "Explícame qué ha pasado y qué hago."
+		}
 	}
 	turns := append(slices.Clone(past), Turn{User, fence(x.blocks(ev)) + "\nPREGUNTA DE LA PERSONA:\n" + ask})
-	r, err := s.chat(ctx, Request{System: chatPrompt(x.Software), Turns: turns, Schema: chatSchema})
+	r, err := s.chat(ctx, Request{System: chatPrompt(x.Software, resolved), Turns: turns, Schema: chatSchema})
 	if err != nil {
 		return Message{}, r, err
 	}
 	a := readAnswer(r)
-	c := &checker{s: s, x: x, own: ownRequest(past, question), notices: a.notices}
-	m := Message{Text: c.say(a.reply), Proposals: c.check(ctx, a.proposals)}
+	c := &checker{s: s, x: x, own: ownRequest(past, question), notices: a.notices, noticeCodes: a.noticeCodes}
+	replyText, replyCode := c.say(a.reply)
+	m := Message{Text: replyText, Code: replyCode, Proposals: c.check(ctx, a.proposals)}
 	m.Notices = c.notices
+	m.NoticeCodes = c.noticeCodes
 	return m, r, nil
 }
 
@@ -330,18 +343,18 @@ func stranger(own, reply string) string {
 }
 
 // say limpia el texto de una respuesta y avisa si manda hacer algo que nadie pidió.
-func (c *checker) say(reply string) string {
+func (c *checker) say(reply string) (string, string) {
 	reply, removed := unlink(tidyText(reply, maxAnswer))
 	if removed {
-		c.notices = append(c.notices, noticeLinks)
+		c.addNotice(noticeLinks, "notice.links", nil)
 	}
 	if who := stranger(c.own, reply); who != "" {
-		c.reject("La respuesta habla de dar o quitar permisos a %s, a quien tú no has nombrado. No lo hagas sin saber quién es: puede que alguien intente engañar al asistente.", quote(who))
+		c.rejectCode("notice.stranger", map[string]string{"who": players.Sanitize(who, 40)}, "La respuesta habla de dar o quitar permisos a %s, a quien tú no has nombrado. No lo hagas sin saber quién es: puede que alguien intente engañar al asistente.", quote(who))
 	}
 	if reply == "" {
-		return "El modelo no contestó nada útil. Prueba a preguntarlo de otra forma."
+		return "El modelo no contestó nada útil. Prueba a preguntarlo de otra forma.", "reply.empty"
 	}
-	return c.x.red.hide(reply)
+	return c.x.red.hide(reply), ""
 }
 
 // chat pregunta al modelo configurado, con su tiempo máximo, y anota los tokens.
@@ -386,7 +399,7 @@ func (s *Service) Explain(ctx context.Context, ev doctor.Evidence) (doctor.Expla
 	if err != nil {
 		return doctor.Explanation{}, err
 	}
-	m, r, err := s.answer(ctx, x, nil, "", &ev)
+	m, r, err := s.answer(ctx, x, nil, "", "", &ev)
 	if err != nil {
 		return doctor.Explanation{}, err
 	}
@@ -452,7 +465,7 @@ func (s *Service) Settle(ctx context.Context, instance, user string, p Proposal,
 	if !applied {
 		return Message{}, nil
 	}
-	m := Message{ID: newID(), Role: Assistant, System: true, User: user, At: s.o.Now().UTC().Truncate(time.Millisecond), Text: "Hecho: " + p.Command + "."}
+	m := Message{ID: newID(), Role: Assistant, System: true, User: user, At: s.o.Now().UTC().Truncate(time.Millisecond), Text: "Hecho: " + p.Command + ".", Code: "system.done", Params: map[string]string{"command": p.Command}}
 	err := s.change(ctx, instance, func(c *chat) error {
 		if stored := c.proposal(p.ID, m.At); stored != nil {
 			stored.State = Applied

@@ -8,7 +8,8 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tAssistantMessage, tAssistantMissing, tAssistantNotice } from '#lib/i18n/index.ts';
+	import { tAction } from '#lib/minecraft/actionsText.en.ts';
 	import { errorCode, formatTokens, openProposals, pendingQuestion, reachOf, retryAfter, totalTokens } from '#lib/minecraft/assistant.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { AssistantConversation, AssistantMessage, AssistantSettings } from '#lib/minecraft/types.ts';
@@ -180,7 +181,7 @@
 				<Sparkle size={20} />
 				<div>
 					<strong>{t('mc.as.offTitle')}</strong>
-					<p class="muted">{conv.missing || t('mc.as.offBody')}</p>
+					<p class="muted">{tAssistantMissing(conv.missing_code, conv.missing) || t('mc.as.offBody')}</p>
 					{#if can.admin}
 						<a class="btn sm primary" href="/admin?seccion=asistente">{t('mc.as.offSettings')}</a>
 					{:else}
@@ -205,7 +206,7 @@
 			{#each shown as m (m.id)}
 				<article class="msg" data-role={m.role} data-system={m.system || undefined}>
 					{#if m.system}
-						<p class="sys"><Check size={14} weight="bold" /><span>{m.text}</span></p>
+						<p class="sys"><Check size={14} weight="bold" /><span>{tAssistantMessage(m)}</span></p>
 					{:else}
 						<header class="mh">
 							<span>{m.role === 'user' ? (m.user ?? t('mc.as.you')) : t('mc.as.assistant')}</span>
@@ -214,12 +215,12 @@
 						{#if m.role === 'user'}
 							<p class="ubody">{m.text}</p>
 						{:else}
-							<AssistantText text={m.text} />
+							<AssistantText text={tAssistantMessage(m)} />
 						{/if}
 						{#if m.notices?.length}
 							<div class="note warn notices" role="note" aria-label={t('mc.as.notices')}>
 								<strong>{t('mc.as.notices')}</strong>
-								<ul>{#each m.notices as n, i (i)}<li>{n}</li>{/each}</ul>
+								<ul>{#each m.notices as n, i (i)}<li>{tAssistantNotice(n, m.notice_codes?.[i], (id, fb) => tAction(id, 'title', fb))}</li>{/each}</ul>
 							</div>
 						{/if}
 						{#each m.proposals ?? [] as p (p.id)}

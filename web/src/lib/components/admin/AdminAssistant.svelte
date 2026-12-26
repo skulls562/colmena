@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tAssistantMissing, type MessageKey } from '#lib/i18n/index.ts';
 	import {
 		budgetShare,
 		formatTokens,
@@ -119,7 +119,7 @@
 
 		<div class="status" data-ok={saved.ready || undefined} role="status">
 			<strong>{saved.ready ? t('mc.as.set.ready') : saved.enabled ? t('mc.as.set.notReady') : t('mc.as.set.off')}</strong>
-			{#if !saved.ready && saved.missing}<span class="dim">{saved.missing}</span>{/if}
+			{#if !saved.ready && saved.missing}<span class="dim">{tAssistantMissing(saved.missing_code, saved.missing)}</span>{/if}
 		</div>
 
 		<label class="check big"><input type="checkbox" bind:checked={f.enabled} />{t('mc.as.set.enable')}</label>

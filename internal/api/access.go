@@ -160,7 +160,8 @@ type accessView struct {
 	// Wake es «encender cuando alguien intenta entrar».
 	Wake instance.Wake `json:"wake"`
 	// Warnings es lo que conviene saber de esta combinación, para enseñarlo tal cual.
-	Warnings []string `json:"warnings"`
+	Warnings     []string `json:"warnings"`
+	WarningCodes []string `json:"warning_codes,omitempty"`
 }
 
 func (s *Server) getAccess(w http.ResponseWriter, r *http.Request) error {
@@ -223,28 +224,29 @@ func (s *Server) viewAccess(r *http.Request) (accessView, error) {
 	if v.Tailscale, v.Playit, err = s.outsideAddresses(ctx, id, now.Port); err != nil {
 		return accessView{}, err
 	}
-	v.Warnings = accessWarnings(v)
+	v.Warnings, v.WarningCodes = accessWarnings(v)
 	return v, nil
 }
 
-func accessWarnings(v accessView) []string {
-	out := []string{}
+func accessWarnings(v accessView) ([]string, []string) {
+	out, codes := []string{}, []string{}
+	add := func(text, code string) { out, codes = append(out, text), append(codes, code) }
 	switch {
 	case v.OfflineMode && v.Mode == modeGate:
-		out = append(out, "Este servidor no comprueba las cuentas de Minecraft: el nombre se puede falsificar y lo que de verdad decide es la dirección desde la que se conecta cada uno. Aprueba solo a quien sepas que está pidiendo entrar.")
+		add("Este servidor no comprueba las cuentas de Minecraft: el nombre se puede falsificar y lo que de verdad decide es la dirección desde la que se conecta cada uno. Aprueba solo a quien sepas que está pidiendo entrar.", "access.offline_gate")
 	case v.OfflineMode:
-		out = append(out, "Este servidor no comprueba las cuentas de Minecraft: cualquiera puede entrar con el nombre de otro, también con el de un operador. Usa la portería o enciende «Comprobar cuentas de Minecraft».")
+		add("Este servidor no comprueba las cuentas de Minecraft: cualquiera puede entrar con el nombre de otro, también con el de un operador. Usa la portería o enciende «Comprobar cuentas de Minecraft».", "access.offline")
 	}
 	if v.Mode == modeOpen && v.Tunnel.Enabled {
-		out = append(out, "Está publicado en Internet sin filtro: entra cualquiera que sepa la dirección.")
+		add("Está publicado en Internet sin filtro: entra cualquiera que sepa la dirección.", "access.open_internet")
 	}
 	if (v.Tunnel.Enabled || v.Mode == modeGate) && (!v.RealIP || v.RestartRequired) {
-		out = append(out, "Para el juego, quien pasa por Colmena viene de 127.0.0.1: no vetes por dirección desde el juego (ban-ip) o echarás a todos. Quita el acceso desde aquí.")
+		add("Para el juego, quien pasa por Colmena viene de 127.0.0.1: no vetes por dirección desde el juego (ban-ip) o echarás a todos. Quita el acceso desde aquí.", "access.no_real_ip")
 	}
 	if v.Wake.On && v.OfflineMode && v.Mode != modeGate {
-		out = append(out, "«Encender al entrar» no funciona sin portería mientras no se comprueben las cuentas de Minecraft: cualquiera podría falsificar un nombre para encenderlo.")
+		add("«Encender al entrar» no funciona sin portería mientras no se comprueben las cuentas de Minecraft: cualquiera podría falsificar un nombre para encenderlo.", "access.wake_offline")
 	}
-	return out
+	return out, codes
 }
 
 // accessPending dice si el servidor en marcha usa todavía un acceso distinto del elegido.

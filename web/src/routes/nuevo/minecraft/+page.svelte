@@ -19,7 +19,7 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import { type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
-	import { t, tSoftware, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tPlanSummary, tSoftware, type MessageKey } from '#lib/i18n/index.ts';
 	import {
 		accessProperties,
 		buildCreateBody,
@@ -822,7 +822,7 @@
 				{/if}
 
 				{#if plan && !created && step !== 'kind'}
-					<p class="note planbar" role="status"><Sparkle size={14} /> <span>{t('mc.plan.active', { summary: plan.draft.summary, n: plan.picked.length })}</span> <button class="btn sm ghost" onclick={dropPlan}>{t('mc.plan.drop')}</button></p>
+					<p class="note planbar" role="status"><Sparkle size={14} /> <span>{t('mc.plan.active', { summary: tPlanSummary(plan.draft), n: plan.picked.length })}</span> <button class="btn sm ghost" onclick={dropPlan}>{t('mc.plan.drop')}</button></p>
 				{/if}
 
 				{#if !created && !(step === 'kind' && helperOpen)}

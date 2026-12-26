@@ -80,9 +80,10 @@ type SettingsView struct {
 	Settings
 	KeySet bool `json:"key_set"`
 	// Ready indica que se puede preguntar; si no, Missing dice por qué.
-	Ready     bool   `json:"ready"`
-	Missing   string `json:"missing,omitempty"`
-	UsedToday Usage  `json:"used_today"`
+	Ready       bool   `json:"ready"`
+	Missing     string `json:"missing,omitempty"`
+	MissingCode string `json:"missing_code,omitempty"`
+	UsedToday   Usage  `json:"used_today"`
 }
 
 // saved es lo que se guarda. Sealed es la clave cifrada.
@@ -229,21 +230,26 @@ func (s *Service) load(ctx context.Context) (saved, error) {
 
 // missing dice qué falta para poder preguntar; vacío si nada.
 func (s saved) missing() string {
+	why, _ := s.missingWithCode()
+	return why
+}
+
+func (s saved) missingWithCode() (string, string) {
 	switch {
 	case !s.Enabled:
-		return "El asistente está apagado; un administrador puede encenderlo en Ajustes."
+		return "El asistente está apagado; un administrador puede encenderlo en Ajustes.", "missing.disabled"
 	case s.Model == "":
-		return "Falta elegir el modelo en los ajustes del asistente."
+		return "Falta elegir el modelo en los ajustes del asistente.", "missing.model"
 	case s.Provider == Anthropic && s.Sealed == "":
-		return "Falta la clave de Anthropic en los ajustes del asistente."
+		return "Falta la clave de Anthropic en los ajustes del asistente.", "missing.anthropic_key"
 	}
-	return ""
+	return "", ""
 }
 
 func (s *Service) view(ctx context.Context, x saved) (SettingsView, error) {
 	used, err := s.usedToday(ctx)
-	why := x.missing()
-	return SettingsView{Settings: x.Settings, KeySet: x.Sealed != "", Ready: why == "", Missing: why, UsedToday: used}, err
+	why, code := x.missingWithCode()
+	return SettingsView{Settings: x.Settings, KeySet: x.Sealed != "", Ready: why == "", Missing: why, MissingCode: code, UsedToday: used}, err
 }
 
 // Settings devuelve los ajustes, sin la clave.

@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import { getLocale, t, tStagingWarning, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { parseStagingPort } from '#lib/minecraft/guards.ts';
 	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
@@ -72,7 +72,7 @@
 		try {
 			view = await api.mcStagingList(inst.id);
 			if (view.copies.some((c) => c.state === 'creating')) follower.poke();
-			if (!name) name = `${inst.name} (pruebas)`;
+			if (!name) name = `${inst.name} (${getLocale() === 'en' ? 'staging' : 'pruebas'})`;
 			soon = false;
 			error = null;
 		} catch (e) {
@@ -220,16 +220,18 @@
 		{#if asking && !preview}<div class="skeleton" style="height:96px" role="status" aria-label={t('common.loading')}></div>{/if}
 
 		{#if promoteCopy && preview}
-			<section class="card box" aria-live="polite" aria-label={preview.title}>
+			{@const pvTitle = tUpdateTitle(preview)}
+			<section class="card box" aria-live="polite" aria-label={pvTitle}>
 				<div class="phead">
-					<h3>{preview.title}</h3>
+					<h3>{pvTitle}</h3>
 					<button class="btn sm tall ghost" onclick={() => { askSeq++; promoteCopy = null; preview = null; }}>{t('mc.rec.closePreview')}</button>
 				</div>
 				<label class="check"><input type="checkbox" bind:checked={includeWorld} onchange={() => askPromote(promoteCopy!)} /><span>{t('mc.st.promoteWorld')}</span></label>
 				{#each preview.risks as risk (risk.id)}
+					{@const rk = tUpdateRisk(risk)}
 					<div class="note {risk.level === 'blocked' ? 'bad' : risk.level === 'confirm' ? 'warn' : ''}">
-						<strong>{risk.title}</strong>
-						<p>{risk.detail}</p>
+						<strong>{rk.title}</strong>
+						<p>{rk.detail}</p>
 						{#if risk.level === 'confirm'}
 							<label class="check rchk"><input type="checkbox" bind:checked={accepted[risk.id]} /><span>{t('mc.rec.riskAccept')}</span></label>
 						{/if}
@@ -252,7 +254,7 @@
 							<strong>{c.name}</strong>
 							<span class="dim small mono">{t(`mc.st.state.${c.state}` as MessageKey)} · {c.software} {c.mc_version} · :{c.port}</span>
 							{#if c.error}<span class="err small">{c.error}</span>{/if}
-							{#each c.warnings as w, i (i)}<span class="warnt">{w}</span>{/each}
+							{#each c.warnings as w, i (i)}<span class="warnt">{tStagingWarning(w, c.warning_codes?.[i])}</span>{/each}
 						</div>
 						<div class="acts">
 							<a class="btn sm ghost" href="/i/{c.id}">{t('mc.st.open')}</a>

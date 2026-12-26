@@ -23,6 +23,7 @@ import {
 	fromApiWebhook
 } from './model';
 import { ApiError } from './errors';
+import { getLocale } from './i18n';
 import { createMinecraftClient } from './minecraft/client';
 import { parseServerMessage } from './protocol';
 import type {
@@ -158,7 +159,10 @@ export function createHttpBackend(
 			res = await fetchFn(base + path, {
 				method,
 				credentials: 'same-origin',
-				headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+				headers:
+					body === undefined
+						? { Accept: 'application/json', 'Accept-Language': getLocale() }
+						: { Accept: 'application/json', 'Accept-Language': getLocale(), 'Content-Type': 'application/json' },
 				body: body === undefined ? undefined : JSON.stringify(body),
 				signal
 			});

@@ -43,7 +43,8 @@ export function normalizeAccess(v: unknown): McAccess {
 		tailscale: asStr(o.tailscale),
 		playit: asStr(o.playit),
 		wake: { on: (o.wake as McAccess['wake'])?.on === true, idle_minutes: Math.max(0, asNum((o.wake as McAccess['wake'])?.idle_minutes, 15)) },
-		warnings: Array.isArray(o.warnings) ? o.warnings.filter((w): w is string => typeof w === 'string' && w !== '') : []
+		warnings: Array.isArray(o.warnings) ? o.warnings.filter((w): w is string => typeof w === 'string' && w !== '') : [],
+		...(Array.isArray(o.warning_codes) ? { warning_codes: o.warning_codes.filter((w): w is string => typeof w === 'string') } : {})
 	};
 }
 

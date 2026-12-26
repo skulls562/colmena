@@ -90,35 +90,52 @@ const (
 	Blocked Level = "blocked" // no se puede aceptar
 )
 
+// NoteCode identifica una nota de un cambio para mostrarla en otro idioma.
+type NoteCode struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // Risk es algo que hay que saber antes de cambiar.
 type Risk struct {
-	ID     string   `json:"id"`
-	Level  Level    `json:"level"`
-	Title  string   `json:"title"`
-	Detail string   `json:"detail"`
-	Items  []string `json:"items"`
+	ID     string            `json:"id"`
+	Level  Level             `json:"level"`
+	Title  string            `json:"title"`
+	Detail string            `json:"detail"`
+	Items  []string          `json:"items"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 // Preview es lo que haría un cambio. Su JSON es parte del contrato de la API.
 type Preview struct {
-	Kind    Kind     `json:"kind"`
-	Title   string   `json:"title"`
-	Changes []Change `json:"changes"`
-	Risks   []Risk   `json:"risks"`
-	Notes   []string `json:"notes"`
+	Kind        Kind              `json:"kind"`
+	Title       string            `json:"title"`
+	TitleCode   string            `json:"title_code,omitempty"`
+	TitleParams map[string]string `json:"title_params,omitempty"`
+	Changes     []Change          `json:"changes"`
+	Risks       []Risk            `json:"risks"`
+	Notes       []string          `json:"notes"`
+	NoteCodes   []NoteCode        `json:"note_codes,omitempty"`
 	// Blocked indica que no se puede hacer: lo dice un riesgo de ese nivel.
 	Blocked bool `json:"blocked"`
 	// Token identifica el modpack ya descargado, para no bajarlo otra vez.
 	Token string `json:"token,omitempty"`
 }
 
+// AddNote añade una nota con su código para traducción.
+func (p *Preview) AddNote(text, code string, params map[string]string) {
+	p.Notes = append(p.Notes, text)
+	p.NoteCodes = append(p.NoteCodes, NoteCode{Code: code, Params: params})
+}
+
 // Incident es un aviso grave del doctor durante la comprobación.
 type Incident struct {
-	ID     string `json:"id"`
-	Rule   string `json:"rule"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
-	Hint   string `json:"hint,omitempty"`
+	ID     string            `json:"id"`
+	Rule   string            `json:"rule"`
+	Title  string            `json:"title"`
+	Detail string            `json:"detail"`
+	Hint   string            `json:"hint,omitempty"`
+	Params map[string]string `json:"params,omitempty"`
 }
 
 // Check es el resultado de encender el servidor para ver si va.
@@ -129,8 +146,10 @@ type Check struct {
 	Seconds   int        `json:"seconds"`
 	Incidents []Incident `json:"incidents"`
 	// Findings es lo que la revisión de plugins y mods ve mal, si no arrancó: suele ser la causa.
-	Findings []content.Finding `json:"findings"`
-	Error    string            `json:"error"`
+	Findings    []content.Finding `json:"findings"`
+	Error       string            `json:"error"`
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
 }
 
 // Before es cómo estaba el servidor, para poder volver.
@@ -145,22 +164,26 @@ type Before struct {
 
 // Update es un cambio hecho o en marcha. Su JSON es parte del contrato de la API.
 type Update struct {
-	ID         string     `json:"id"`
-	Kind       Kind       `json:"kind"`
-	Title      string     `json:"title"`
-	Status     Status     `json:"status"`
-	Phase      Phase      `json:"phase"`
-	AutoRevert bool       `json:"auto_revert"`
-	Changes    []Change   `json:"changes"`
-	Accepted   []string   `json:"accepted"`
-	BackupID   string     `json:"backup_id"`
-	Check      *Check     `json:"check"`
-	Error      string     `json:"error"`
-	User       string     `json:"user"`
-	CreatedAt  time.Time  `json:"created_at"`
-	FinishedAt *time.Time `json:"finished_at"`
-	RevertedAt *time.Time `json:"reverted_at"`
-	RevertedBy string     `json:"reverted_by"`
+	ID          string            `json:"id"`
+	Kind        Kind              `json:"kind"`
+	Title       string            `json:"title"`
+	TitleCode   string            `json:"title_code,omitempty"`
+	TitleParams map[string]string `json:"title_params,omitempty"`
+	Status      Status            `json:"status"`
+	Phase       Phase             `json:"phase"`
+	AutoRevert  bool              `json:"auto_revert"`
+	Changes     []Change          `json:"changes"`
+	Accepted    []string          `json:"accepted"`
+	BackupID    string            `json:"backup_id"`
+	Check       *Check            `json:"check"`
+	Error       string            `json:"error"`
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
+	User        string            `json:"user"`
+	CreatedAt   time.Time         `json:"created_at"`
+	FinishedAt  *time.Time        `json:"finished_at"`
+	RevertedAt  *time.Time        `json:"reverted_at"`
+	RevertedBy  string            `json:"reverted_by"`
 	// RevertCheck es la comprobación después de volver atrás.
 	RevertCheck *Check `json:"revert_check"`
 	Before      Before `json:"before"`
@@ -168,9 +191,11 @@ type Update struct {
 	Changed bool `json:"changed"`
 	// Task es la tarea que lo está haciendo o deshaciendo, vacía si ninguna. Se calcula al leerlo, como lo de
 	// después. Revertible indica que se puede volver atrás ahora y RevertNote, qué se pierde o por qué no.
-	Task       string `json:"task"`
-	Revertible bool   `json:"revertible"`
-	RevertNote string `json:"revert_note"`
+	Task         string            `json:"task"`
+	Revertible   bool              `json:"revertible"`
+	RevertNote   string            `json:"revert_note"`
+	RevertCode   string            `json:"revert_code,omitempty"`
+	RevertParams map[string]string `json:"revert_params,omitempty"`
 
 	instance string
 }
@@ -278,7 +303,7 @@ func (e *Engine) List(ctx context.Context, id string) ([]Update, error) {
 	newest := true // solo se deshace el último que cambió algo
 	for i := range list {
 		u := &list[i]
-		u.Revertible, u.RevertNote = u.revertible(copies, newest)
+		u.Revertible, u.RevertNote, u.RevertCode, u.RevertParams = u.revertible(copies, newest)
 		if u.Changed && u.Status != Reverted {
 			newest = false
 		}
@@ -289,22 +314,23 @@ func (e *Engine) List(ctx context.Context, id string) ([]Update, error) {
 	return list, nil
 }
 
-func (u Update) revertible(copies []backup.Backup, newest bool) (bool, string) {
+func (u Update) revertible(copies []backup.Backup, newest bool) (bool, string, string, map[string]string) {
 	switch {
 	case u.Status == Running || u.Status == Reverting:
-		return false, "Todavía está en marcha."
+		return false, "Todavía está en marcha.", "revert.running", nil
 	case u.Status == Reverted:
-		return false, "Ya se volvió atrás."
+		return false, "Ya se volvió atrás.", "revert.already", nil
 	case !u.Changed:
-		return false, "No llegó a cambiar nada."
+		return false, "No llegó a cambiar nada.", "revert.unchanged", nil
 	case !newest:
-		return false, "Hay cambios posteriores: deshaz antes esos, o restaura la copia desde Copias."
+		return false, "Hay cambios posteriores: deshaz antes esos, o restaura la copia desde Copias.", "revert.not_newest", nil
 	}
 	i := slices.IndexFunc(copies, func(b backup.Backup) bool { return b.ID == u.BackupID })
 	if i < 0 || copies[i].Status != backup.StatusReady {
-		return false, "La copia de antes ya no está."
+		return false, "La copia de antes ya no está.", "revert.no_backup", nil
 	}
-	return true, "El servidor vuelve a como estaba el " + u.CreatedAt.Format("2006-01-02 15:04") + " UTC, también el mundo: se pierde lo que se haya jugado desde entonces. Antes se guarda una copia de lo que hay ahora."
+	at := u.CreatedAt.Format("2006-01-02 15:04")
+	return true, "El servidor vuelve a como estaba el " + at + " UTC, también el mundo: se pierde lo que se haya jugado desde entonces. Antes se guarda una copia de lo que hay ahora.", "revert.ready", map[string]string{"at": at}
 }
 
 // Get busca un cambio de una instancia.
