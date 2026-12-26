@@ -524,7 +524,7 @@ func (m *Manager) Start(id string) (View, error) {
 
 // Stop la apaga de forma limpia; si no responde a tiempo, la fuerza.
 func (m *Manager) Stop(id string) (View, error) {
-	return m.act(id, func(i *Instance) error { return i.requestStop(false) })
+	return m.act(id, (*Instance).turnOff)
 }
 
 // Restart la apaga y la vuelve a encender (o la enciende si estaba apagada).

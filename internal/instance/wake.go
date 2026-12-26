@@ -58,7 +58,7 @@ func (m *Manager) SetWake(ctx context.Context, id string, w Wake) error {
 		return conflict("esta instancia no admite encenderse al entrar")
 	}
 	cfg := i.cfg
-	cfg.Wake = w
+	cfg.Wake, cfg.Off = w, false
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	if err := m.save(ctx, i.id, cfg, i.createdAt, now); err != nil {
 		return err
@@ -76,7 +76,7 @@ func (m *Manager) SetWake(ctx context.Context, id string, w Wake) error {
 func (i *Instance) resleep() {
 	i.unsleep()
 	port, ok := i.tpl.GatePort()
-	if !ok || !i.cfg.Wake.On || i.m.opts.Sleepers == nil || i.deleted || i.m.closing.Load() ||
+	if !ok || !i.cfg.Wake.On || i.cfg.Off || i.m.opts.Sleepers == nil || i.deleted || i.m.closing.Load() ||
 		!i.idle() || i.state != StateStopped || i.cfg.Install.Status != InstallReady || i.broken != "" {
 		return
 	}
@@ -131,6 +131,7 @@ func (m *Manager) Sleep(id string) (View, error) {
 func (i *Instance) fallAsleep() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	i.setOff(false)
 	if i.run != nil {
 		return i.requestStopLocked(false) // onExit deja el puerto atendido
 	}
@@ -143,6 +144,39 @@ func (i *Instance) fallAsleep() error {
 	if i.sleep == nil {
 		return conflict("no se pudo dejar el puerto atendido; mira la consola")
 	}
+	return nil
+}
+
+// setOff recuerda si la apagó una persona. Llamar con mu.
+func (i *Instance) setOff(off bool) {
+	if i.cfg.Off == off {
+		return
+	}
+	i.cfg.Off = off
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if err := i.m.save(ctx, i.id, i.cfg, i.createdAt, i.updatedAt); err != nil {
+		i.m.log.Error("guardar el apagado", "instance", i.id, "error", err)
+	}
+}
+
+// turnOff es el botón Apagar: la deja detenida, no dormida, aunque «encender al entrar» esté activo.
+func (i *Instance) turnOff() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	switch {
+	case i.deleted:
+		return errNotFound
+	case i.run != nil:
+		i.setOff(true)
+		return i.requestStopLocked(false)
+	case i.cancelRetry():
+		i.setState(StateStopped)
+	case i.sleep == nil:
+		return conflict("la instancia ya está apagada")
+	}
+	i.setOff(true)
+	i.unsleep()
 	return nil
 }
 

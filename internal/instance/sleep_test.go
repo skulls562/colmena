@@ -54,3 +54,32 @@ func TestSleepNeedsSupport(t *testing.T) {
 		t.Error("debería fallar")
 	}
 }
+
+func TestStopStaysStoppedWithWakeOn(t *testing.T) {
+	f := setup(t)
+	f.opts.Installer.Register(template.MinecraftServer, &fakeMinecraft{exe: f.opts.Exe})
+	f.opts.Doors = (&doorman{}).do
+	var listening atomic.Int32
+	f.opts.Sleepers = func(Door, Waker) (func(), error) {
+		listening.Add(1)
+		return func() { listening.Add(-1) }, nil
+	}
+	id := f.minecraft()
+	if _, err := f.Sleep(id); err != nil {
+		t.Fatal(err)
+	}
+	// Apagar una dormida la deja detenida.
+	if v, err := f.Stop(id); err != nil || v.Asleep || listening.Load() != 0 {
+		t.Fatalf("apagar dormida: %v %+v", err, v)
+	}
+	if _, err := f.Start(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Stop(id); err != nil {
+		t.Fatal(err)
+	}
+	f.until(id, "detenida", func(v View) bool { return v.State == StateStopped })
+	if v := f.view(id); v.Asleep || listening.Load() != 0 {
+		t.Errorf("quedó escuchando: %+v", v)
+	}
+}

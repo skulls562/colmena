@@ -75,6 +75,7 @@ func (i *Instance) startLocked(manual bool) error {
 	i.cancelRetry()
 	if manual {
 		i.attempt = 0
+		i.setOff(false)
 	}
 	return i.launch()
 }
@@ -472,12 +473,14 @@ func (i *Instance) kill() error {
 	r := i.run
 	if r == nil {
 		if i.cancelRetry() {
+			i.setOff(true)
 			i.setState(StateStopped)
 			i.resleep()
 			return nil
 		}
 		return conflict("la instancia ya está apagada")
 	}
+	i.setOff(true)
 	r.stopRequested, r.restart = true, false
 	if i.state != StateStopping {
 		i.setState(StateStopping)

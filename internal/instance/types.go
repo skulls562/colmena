@@ -78,6 +78,8 @@ type Config struct {
 	Gate Gate `json:"gate,omitzero"`
 	// Wake es «encender cuando alguien intenta entrar».
 	Wake Wake `json:"wake,omitzero"`
+	// Off indica que una persona la apagó: no atiende su puerto hasta que se encienda o se duerma.
+	Off bool `json:"off,omitempty"`
 	// Listen es la dirección para los jugadores del último encendido; vacía, todas.
 	Listen string `json:"listen,omitempty"`
 	// Dir es su carpeta si no está en la de datos de Colmena; Move, una mudanza sin terminar.
