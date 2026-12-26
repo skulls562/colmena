@@ -101,6 +101,7 @@
 	// Cambiar el software o la versión del juego se confirma y reinstala solo; lo demás se guarda sin más.
 	let change = $state<ReinstallChange | null>(null);
 	let askReinstall = $state(false);
+	let askAgain = $state(false);
 	let progress = $state('');
 	/** Se guardó el cambio pero no llegó a pedirse la instalación: queda un botón para pedirla. */
 	let pendingInstall = $state(false);
@@ -149,6 +150,23 @@
 			await store(body);
 			if (body.variables && 'mc_version' in body.variables) vars.mc_version = body.variables.mc_version;
 			if (body.variables && 'loader_version' in body.variables) vars.loader_version = body.variables.loader_version ?? '';
+			await install();
+		} catch (err) {
+			error = err instanceof BackupFailed ? t('mc.re.backupFailed') : errorMessage(err);
+		} finally {
+			progress = '';
+			saving = false;
+		}
+	}
+
+	/** Reinstalar sin cambiar nada: primero una copia y, si sale bien, la instalación. */
+	async function reinstallNow() {
+		if (saving) return;
+		saving = true;
+		error = null;
+		try {
+			progress = t('mc.re.backingUp');
+			await backupAndWait(api, instance.id, t('mc.re.againBackup'), (task) => (progress = `${t('mc.re.backingUp')} ${taskPercent(task) ?? 0} %`));
 			await install();
 		} catch (err) {
 			error = err instanceof BackupFailed ? t('mc.re.backupFailed') : errorMessage(err);
@@ -302,6 +320,13 @@
 {#if can.admin}
 	<FolderCard {instance} />
 	{#if instance.template !== MC_TEMPLATE && instance.ports[0]}<section class="card playit-box" aria-label="Playit.gg"><h2>Playit.gg</h2><PlayitCard id={instance.id} port={instance.ports[0].port} /></section>{/if}
+	<section class="card danger-zone" aria-labelledby="ra">
+		<div>
+			<h2 id="ra">{t('mc.re.again')}</h2>
+			<p class="muted">{stopped ? t('mc.re.againBody') : t('mc.re.stopFirst')}</p>
+		</div>
+		<button class="btn" disabled={!stopped || saving} onclick={() => (askAgain = true)}>{t('mc.re.again')}</button>
+	</section>
 	<section class="card danger-zone" aria-labelledby="dz">
 		<div>
 			<h2 id="dz">{t('settings.dangerTitle')}</h2>
@@ -312,6 +337,14 @@
 {/if}
 
 <McReinstallDialog bind:open={askReinstall} {change} onconfirm={reinstall} />
+
+<ConfirmDialog
+	bind:open={askAgain}
+	title={t('mc.re.againTitle', { name: instance.name })}
+	body={t('mc.re.againBody')}
+	confirmLabel={t('mc.re.again')}
+	onconfirm={() => void reinstallNow()}
+/>
 
 <ConfirmDialog
 	bind:open={askDelete}
