@@ -7,12 +7,13 @@ import (
 )
 
 const (
-	attemptWindow   = 15 * time.Minute
-	maxPerAccount   = 5  // por usuario y dirección
-	maxPerAddress   = 20 // por dirección, probando varios usuarios
-	maxPerFactor    = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
-	maxTrackedCount = 10_000
-	ipv6Prefix      = 64
+	attemptWindow       = 15 * time.Minute
+	maxPerAccount       = 5  // por usuario y dirección
+	maxPerAddress       = 20 // por dirección, probando varios usuarios
+	maxPerAccountGlobal = 20 // por cuenta, desde cualquier dirección
+	maxPerFactor        = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
+	maxTrackedCount     = 10_000
+	ipv6Prefix          = 64
 )
 
 type attempts struct {
@@ -21,19 +22,32 @@ type attempts struct {
 }
 
 // limiter cuenta intentos de entrada en ventanas de tiempo fijas, en memoria.
+// seen guarda contadores acotados por dirección (puede recortarse bajo avalanchas);
+// protected guarda contadores globales de cuentas reales y TOTP, que solo caducan por tiempo.
 type limiter struct {
-	mu   sync.Mutex
-	seen map[string]attempts
+	mu        sync.Mutex
+	seen      map[string]attempts
+	protected map[string]attempts
 }
 
 type limitKey struct {
-	key string
-	max int
+	key       string
+	max       int
+	protected bool
 }
 
-func limitKeys(ip, username string) []limitKey {
+func loginKeys(ip, username, userID string) []limitKey {
 	addr := addressKey(ip)
-	return []limitKey{{"u|" + addr + "|" + username, maxPerAccount}, {"a|" + addr, maxPerAddress}}
+	keys := []limitKey{
+		{key: "u|" + addr + "|" + username, max: maxPerAccount},
+		{key: "a|" + addr, max: maxPerAddress},
+	}
+	if userID != "" {
+		keys = append(keys, limitKey{key: "g|" + userID, max: maxPerAccountGlobal, protected: true})
+	} else {
+		keys = append(keys, limitKey{key: "g|" + username, max: maxPerAccountGlobal})
+	}
+	return keys
 }
 
 // addressKey agrupa IPv6 por /64: un solo equipo suele tener la red entera.
@@ -51,10 +65,27 @@ func addressKey(ip string) string {
 	return addr.String()
 }
 
-// take apunta un intento antes de comprobar la contraseña (así tampoco valen los
-// intentos en paralelo). Si no quedan, devuelve cuánto hay que esperar.
+// take apunta un intento sin cuenta conocida. Si no quedan, devuelve cuánto hay que esperar.
 func (l *limiter) take(ip, username string, now time.Time) time.Duration {
-	return l.takeKeys(limitKeys(ip, username), now)
+	return l.takeLogin(ip, username, "", now)
+}
+
+// takeLogin apunta un intento antes de comprobar la contraseña (así tampoco valen los intentos en
+// paralelo). Con userID el tope global vive en protected y no puede expulsarse inundando seen.
+func (l *limiter) takeLogin(ip, username, userID string, now time.Time) time.Duration {
+	return l.takeKeys(loginKeys(ip, username, userID), now)
+}
+
+// takeProtected apunta un intento sobre una clave que no puede ser expulsada por avalanchas de IPs.
+func (l *limiter) takeProtected(key string, limit int, now time.Time) time.Duration {
+	return l.takeKeys([]limitKey{{key: key, max: limit, protected: true}}, now)
+}
+
+func (l *limiter) bucket(protected bool) map[string]attempts {
+	if protected {
+		return l.protected
+	}
+	return l.seen
 }
 
 func (l *limiter) takeKeys(keys []limitKey, now time.Time) time.Duration {
@@ -63,7 +94,7 @@ func (l *limiter) takeKeys(keys []limitKey, now time.Time) time.Duration {
 	l.sweep(now)
 	var wait time.Duration
 	for _, k := range keys {
-		if a := l.seen[k.key]; a.count >= k.max {
+		if a := l.bucket(k.protected)[k.key]; a.count >= k.max {
 			wait = max(wait, a.since.Add(attemptWindow).Sub(now))
 		}
 	}
@@ -71,32 +102,39 @@ func (l *limiter) takeKeys(keys []limitKey, now time.Time) time.Duration {
 		return wait
 	}
 	for _, k := range keys {
-		a, ok := l.seen[k.key]
+		m := l.bucket(k.protected)
+		a, ok := m[k.key]
 		if !ok {
 			a.since = now
 		}
 		a.count++
-		l.seen[k.key] = a
+		m[k.key] = a
 	}
 	return 0
 }
 
-// forget olvida los intentos de una clave tras un acierto.
-func (l *limiter) forget(key string) {
+// forgetProtected olvida los intentos de una clave protegida tras un acierto.
+func (l *limiter) forgetProtected(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.seen, key)
+	delete(l.protected, key)
 }
 
-// succeed devuelve el intento de una entrada correcta.
-func (l *limiter) succeed(ip, username string) {
+// succeedLogin devuelve el intento de una entrada correcta.
+func (l *limiter) succeedLogin(ip, username, userID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	keys := limitKeys(ip, username)
+	keys := loginKeys(ip, username, userID)
 	delete(l.seen, keys[0].key)
-	if a, ok := l.seen[keys[1].key]; ok {
-		a.count--
-		l.seen[keys[1].key] = a
+	for _, k := range keys[1:] {
+		m := l.bucket(k.protected)
+		if a, ok := m[k.key]; ok {
+			if a.count--; a.count <= 0 {
+				delete(m, k.key)
+			} else {
+				m[k.key] = a
+			}
+		}
 	}
 }
 
@@ -104,14 +142,22 @@ func (l *limiter) sweep(now time.Time) {
 	if l.seen == nil {
 		l.seen = map[string]attempts{}
 	}
+	if l.protected == nil {
+		l.protected = map[string]attempts{}
+	}
 	for k, a := range l.seen {
 		if now.Sub(a.since) >= attemptWindow {
 			delete(l.seen, k)
 		}
 	}
-	// Bajo un ataque masivo se olvidan entradas al azar antes que crecer sin fin.
+	for k, a := range l.protected {
+		if now.Sub(a.since) >= attemptWindow {
+			delete(l.protected, k)
+		}
+	}
+	// Bajo un ataque masivo solo se recortan entradas de seen (por IP), nunca las protegidas por cuenta.
 	for k := range l.seen {
-		if len(l.seen) < maxTrackedCount {
+		if len(l.seen) < maxTrackedCount-2 {
 			break
 		}
 		delete(l.seen, k)

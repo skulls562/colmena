@@ -96,6 +96,8 @@ type Door struct {
 	Dir string
 }
 
+type wakeKey struct{ instance, ip string }
+
 // Service lleva las porterías de todas las instancias encendidas.
 type Service struct {
 	opts Options
@@ -104,9 +106,10 @@ type Service struct {
 
 	mu    sync.Mutex
 	doors map[string]*door
-	// wakes frena cuántas veces se puede despertar cada servidor.
-	wakes  map[string]*rate.Limiter
-	notify func(Event)
+	// wakes frena cuántas veces se puede despertar cada servidor, en total y por dirección.
+	wakes   map[string]*rate.Limiter
+	ipWakes map[wakeKey]*rate.Limiter
+	notify  func(Event)
 }
 
 // New prepara la portería.
@@ -120,7 +123,7 @@ func New(o Options) *Service {
 	if o.Sweep == 0 {
 		o.Sweep = 5 * time.Second
 	}
-	return &Service{opts: o, doors: map[string]*door{}, wakes: map[string]*rate.Limiter{}}
+	return &Service{opts: o, doors: map[string]*door{}, wakes: map[string]*rate.Limiter{}, ipWakes: map[wakeKey]*rate.Limiter{}}
 }
 
 // Notify registra a quién avisar de las solicitudes nuevas.

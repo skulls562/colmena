@@ -34,7 +34,7 @@ func (s *Service) SetupWithCode(ctx context.Context, ip, code, username, passwor
 		return store.User{}, store.ErrAlreadySetup
 	}
 	const account = "(configuración)"
-	if wait := s.limiter.take(ip, account, s.now()); wait > 0 {
+	if wait := s.limiter.takeLogin(ip, account, "setup", s.now()); wait > 0 {
 		return store.User{}, &ThrottledError{wait}
 	}
 	want := s.setupCode.Load()
@@ -42,7 +42,7 @@ func (s *Service) SetupWithCode(ctx context.Context, ip, code, username, passwor
 	if want == nil || subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
 		return store.User{}, ErrSetupCode
 	}
-	s.limiter.succeed(ip, account)
+	s.limiter.succeedLogin(ip, account, "setup")
 	u, err := s.Setup(ctx, username, password)
 	if err == nil {
 		s.setupCode.Store(nil)

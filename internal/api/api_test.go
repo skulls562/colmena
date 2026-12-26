@@ -113,7 +113,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	})
 	guard := gate.New(gate.Options{Store: db, Log: log, ListenHost: "127.0.0.1"})
 	m, err := instance.NewManager(ctx, instance.Options{
-		Doors: Doors(guard),
+		Doors: Doors(guard), Sleepers: Sleepers(guard),
 		Store: db, Catalog: catalog, Isolator: iso, Installer: installer, Log: log, DataDir: dir, Exe: exe,
 		SampleEvery: 50 * time.Millisecond, StoreEvery: 100 * time.Millisecond,
 	})

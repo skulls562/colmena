@@ -272,14 +272,17 @@ func (s *Service) Login(ctx context.Context, ip, username, password, code string
 	if !usernamePattern.MatchString(username) || utf8.RuneCountInString(password) > maxPassword {
 		username, password = "", "" // cuenta igual como intento y sigue el mismo camino
 	}
-	if wait := s.limiter.take(ip, username, s.now()); wait > 0 {
+	var u store.User
+	if username != "" {
+		u, err = s.store.UserByName(ctx, username)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return e, err
+		}
+		e.Known = err == nil
+	}
+	if wait := s.limiter.takeLogin(ip, username, u.ID, s.now()); wait > 0 {
 		return e, &ThrottledError{wait}
 	}
-	u, err := s.store.UserByName(ctx, username)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return e, err
-	}
-	e.Known = err == nil
 	hash := u.PasswordHash
 	if !e.Known {
 		hash = s.dummy // mismo tiempo de respuesta exista o no el usuario
@@ -294,7 +297,7 @@ func (s *Service) Login(ctx context.Context, ip, username, password, code string
 	if e.Recovery, err = s.secondFactor(ctx, u, code); err != nil {
 		return e, err
 	}
-	s.limiter.succeed(ip, username)
+	s.limiter.succeedLogin(ip, username, u.ID)
 	e.User = u
 	e.Cookie, err = s.OpenSession(ctx, u)
 	return e, err

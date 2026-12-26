@@ -14,12 +14,17 @@ const (
 	motdDormant  = "Servidor dormido. Entra para encenderlo."
 	byeWaking    = "El servidor estaba dormido: encendiendo, vuelve en un minuto."
 	byeBusy      = "El servidor no se puede encender ahora. Prueba en unos minutos."
-	// byeCannotWake es la misma para todo el que no está en las listas: no dice cuál falta.
-	byeCannotWake = "El servidor está dormido y tu nombre no puede despertarlo.\nPide a quien lo administra que lo despierte."
+	// byeDormant es la misma para todo el que intenta despertar sin portería: no distingue si el
+	// nombre está en las listas del juego, si está ocupado ni si llegó al límite.
+	byeDormant = "El servidor está dormido. Si tu nombre tiene permiso para encenderlo, prueba en un minuto."
 
 	// wakeEvery y wakeBurst acotan cuántas veces seguidas se puede despertar un servidor.
 	wakeEvery = 2 * time.Minute
 	wakeBurst = 3
+	// wakeIPEvery y wakeIPBurst acotan los despertares desde una misma dirección (o red /64 en IPv6).
+	wakeIPEvery = 5 * time.Minute
+	wakeIPBurst = 2
+	maxWakeIPs  = 10_000
 )
 
 // Waker es un servidor apagado que se puede encender.
@@ -44,22 +49,64 @@ func (d *door) mayWake(name, ip string) bool {
 	return d.waker.Listed(name)
 }
 
-func (s *Service) wakeAllowed(instance string) bool {
+func (s *Service) wakeAllowed(instance, ip string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l := s.wakes[instance]
-	if l == nil {
-		l = rate.NewLimiter(rate.Every(wakeEvery), wakeBurst)
-		s.wakes[instance] = l
+	if s.wakes == nil {
+		s.wakes = map[string]*rate.Limiter{}
 	}
-	return l.Allow()
+	if s.ipWakes == nil {
+		s.ipWakes = map[wakeKey]*rate.Limiter{}
+	}
+	instLim := s.wakes[instance]
+	if instLim == nil {
+		instLim = rate.NewLimiter(rate.Every(wakeEvery), wakeBurst)
+		s.wakes[instance] = instLim
+	}
+	key := wakeKey{instance, ip}
+	ipLim := s.ipWakes[key]
+	if ipLim == nil {
+		if len(s.ipWakes) >= maxWakeIPs {
+			s.ipWakes = map[wakeKey]*rate.Limiter{}
+		}
+		ipLim = rate.NewLimiter(rate.Every(wakeIPEvery), wakeIPBurst)
+		s.ipWakes[key] = ipLim
+	}
+	now := time.Now()
+	rInst := instLim.ReserveN(now, 1)
+	if !rInst.OK() || rInst.DelayFrom(now) > 0 {
+		rInst.CancelAt(now)
+		return false
+	}
+	rIP := ipLim.ReserveN(now, 1)
+	if !rIP.OK() || rIP.DelayFrom(now) > 0 {
+		rIP.CancelAt(now)
+		rInst.CancelAt(now)
+		return false
+	}
+	return true
 }
 
 // wake contesta a un intento de entrada en un servidor apagado. Encenderlo cierra esta puerta y
 // corta sus conexiones, así que primero se despide.
 func (d *door) wake(conn net.Conn, name, ip string) {
+	if !d.Gated {
+		// Sin portería el nombre llega en claro antes de Mojang: responder siempre lo mismo evita un
+		// oráculo de whitelist/ops y limita igual la frecuencia por IP.
+		mcwire.Refuse(conn, byeDormant)
+		mcwire.Linger(conn)
+		if !d.mayWake(name, ip) {
+			return
+		}
+		d.wakeMu.Lock()
+		if d.ctx.Err() == nil && d.waker.Ready() && d.s.wakeAllowed(d.Instance, ip) {
+			d.waker.Wake()
+		}
+		d.wakeMu.Unlock()
+		return
+	}
 	if !d.mayWake(name, ip) {
-		mcwire.Refuse(conn, byeCannotWake)
+		mcwire.Refuse(conn, byeStranger)
 		mcwire.Linger(conn)
 		return
 	}
@@ -70,7 +117,7 @@ func (d *door) wake(conn net.Conn, name, ip string) {
 		mcwire.Linger(conn)
 		return
 	}
-	if !d.waker.Ready() || !d.s.wakeAllowed(d.Instance) {
+	if !d.waker.Ready() || !d.s.wakeAllowed(d.Instance, ip) {
 		d.wakeMu.Unlock()
 		mcwire.Refuse(conn, byeBusy)
 		mcwire.Linger(conn)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/skulls562/colmena/internal/fault"
 )
 
 // DefaultIdleMinutes es lo que se espera sin jugadores antes de apagar, si no se dice otra cosa.
@@ -106,8 +108,8 @@ func (i *Instance) canSleep() bool {
 }
 
 // Sleep apaga guardando el mundo y deja el puerto atendido para que se encienda al entrar alguien que pueda. Si
-// «encender al entrar» estaba apagado, lo enciende.
-func (m *Manager) Sleep(id string) (View, error) {
+// «encender al entrar» estaba apagado, solo lo enciende con allowEnable; sin ello rechaza el cambio.
+func (m *Manager) Sleep(id string, allowEnable bool) (View, error) {
 	i, err := m.Get(id)
 	if err != nil {
 		return View{}, err
@@ -119,6 +121,9 @@ func (m *Manager) Sleep(id string) (View, error) {
 		return View{}, conflict("esta instancia no se puede dormir ahora")
 	}
 	if !wake.On {
+		if !allowEnable {
+			return View{}, fault.Forbidden("solo un administrador puede activar «encender al entrar»")
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 		defer cancel()
 		if err := m.SetWake(ctx, id, Wake{On: true, IdleMinutes: DefaultIdleMinutes}); err != nil {
@@ -131,6 +136,9 @@ func (m *Manager) Sleep(id string) (View, error) {
 func (i *Instance) fallAsleep() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if !i.cfg.Wake.On {
+		return fault.Forbidden("solo un administrador puede activar «encender al entrar»")
+	}
 	i.setOff(false)
 	if i.run != nil {
 		return i.requestStopLocked(false) // onExit deja el puerto atendido

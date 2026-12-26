@@ -17,7 +17,7 @@ func TestSleepTurnsWakeOnAndListens(t *testing.T) {
 		return func() { listening.Add(-1) }, nil
 	}
 	id := f.minecraft()
-	v, err := f.Sleep(id)
+	v, err := f.Sleep(id, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,14 +29,14 @@ func TestSleepTurnsWakeOnAndListens(t *testing.T) {
 		t.Errorf("la opción quedó %+v", w)
 	}
 	// Repetirlo no abre el puerto dos veces.
-	if _, err := f.Sleep(id); err != nil || listening.Load() != 1 {
+	if _, err := f.Sleep(id, true); err != nil || listening.Load() != 1 {
 		t.Errorf("repetir: %v, escuchando %d", err, listening.Load())
 	}
 	// En marcha: se apaga y vuelve a escuchar.
 	if _, err := f.Start(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Sleep(id); err != nil {
+	if _, err := f.Sleep(id, true); err != nil {
 		t.Fatal(err)
 	}
 	f.until(id, "dormida otra vez", func(v View) bool { return v.State == StateStopped && v.Asleep })
@@ -50,7 +50,7 @@ func TestSleepNeedsSupport(t *testing.T) {
 	if f.view(id).CanSleep {
 		t.Error("no debería ofrecerlo")
 	}
-	if _, err := f.Sleep(id); err == nil {
+	if _, err := f.Sleep(id, true); err == nil {
 		t.Error("debería fallar")
 	}
 }
@@ -65,7 +65,7 @@ func TestStopStaysStoppedWithWakeOn(t *testing.T) {
 		return func() { listening.Add(-1) }, nil
 	}
 	id := f.minecraft()
-	if _, err := f.Sleep(id); err != nil {
+	if _, err := f.Sleep(id, true); err != nil {
 		t.Fatal(err)
 	}
 	// Apagar una dormida la deja detenida.

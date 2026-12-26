@@ -242,8 +242,8 @@ func (s *Service) secondFactor(ctx context.Context, u store.User, code string) (
 	}
 	// Se cuenta por cuenta y no por dirección: con la contraseña en la mano, repartir los
 	// intentos entre muchas direcciones no debe servir para adivinar seis cifras.
-	keys := []limitKey{{"f|" + u.ID, maxPerFactor}}
-	if wait := s.limiter.takeKeys(keys, s.now()); wait > 0 {
+	key := "f|" + u.ID
+	if wait := s.limiter.takeProtected(key, maxPerFactor, s.now()); wait > 0 {
 		return false, &ThrottledError{wait}
 	}
 	if len(code) == totpDigits {
@@ -255,7 +255,7 @@ func (s *Service) secondFactor(ctx context.Context, u store.User, code string) (
 		return false, ErrBadCode
 	}
 	if err == nil {
-		s.limiter.forget(keys[0].key)
+		s.limiter.forgetProtected(key)
 	}
 	return recovery, err
 }
@@ -275,7 +275,7 @@ func (s *Service) useCode(ctx context.Context, userID string, t store.TOTP, code
 // reauth vuelve a pedir la contraseña (y el segundo factor si lo hay) antes de un cambio
 // delicado: una sesión robada no basta para quedarse con la cuenta.
 func (s *Service) reauth(ctx context.Context, ip string, u store.User, password, code string) error {
-	if wait := s.limiter.take(ip, u.Username, s.now()); wait > 0 {
+	if wait := s.limiter.takeLogin(ip, u.Username, u.ID, s.now()); wait > 0 {
 		return &ThrottledError{wait}
 	}
 	ok, err := s.checkHash(ctx, password, u.PasswordHash)
@@ -290,7 +290,7 @@ func (s *Service) reauth(ctx context.Context, ip string, u store.User, password,
 	} else if err != nil {
 		return err
 	}
-	s.limiter.succeed(ip, u.Username)
+	s.limiter.succeedLogin(ip, u.Username, u.ID)
 	return nil
 }
 
@@ -334,8 +334,8 @@ func (s *Service) ConfirmTOTP(ctx context.Context, u store.User, cookie, code st
 	if err != nil {
 		return nil, err
 	}
-	keys := []limitKey{{"f|" + u.ID, maxPerFactor}}
-	if wait := s.limiter.takeKeys(keys, s.now()); wait > 0 {
+	key := "f|" + u.ID
+	if wait := s.limiter.takeProtected(key, maxPerFactor, s.now()); wait > 0 {
 		return nil, &ThrottledError{wait}
 	}
 	secret, err := s.unseal(u.ID, t.Secret)
@@ -352,7 +352,7 @@ func (s *Service) ConfirmTOTP(ctx context.Context, u store.User, cookie, code st
 	} else if err != nil {
 		return nil, err
 	}
-	s.limiter.forget(keys[0].key)
+	s.limiter.forgetProtected(key)
 	return plain, nil
 }
 

@@ -99,6 +99,19 @@ func isSecret(key string) bool {
 	return looksSecret(key)
 }
 
+// IsSecret indica si el ajuste guarda una clave o secreto.
+func IsSecret(key string) bool { return isSecret(key) }
+
+// AdminOnly indica si cambiar el ajuste exige ser administrador: seguridad, acceso, red,
+// consolas/puertos externos, claves o ajustes desconocidos.
+func AdminOnly(key string) bool {
+	s, known := Known(key)
+	if !known {
+		return true
+	}
+	return s.Admin || s.Secret
+}
+
 // DefaultFor es el valor que usa esa versión de Minecraft si no se escribe otro.
 func (s Setting) DefaultFor(mc string) string {
 	if s.Key == whitelistKey && versions.Compare(mc, whitelistSince) >= 0 {

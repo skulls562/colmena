@@ -737,8 +737,67 @@ func TestOnlyKnownPlayersWakeASleepingServer(t *testing.T) {
 			r.join("Ana")
 		}
 		time.Sleep(200 * time.Millisecond)
-		if w.count() != wakeBurst {
-			t.Errorf("gated=%v: el límite de frecuencia no frenó: %d", gated, w.count())
+		if w.count() != wakeIPBurst {
+			t.Errorf("gated=%v: el límite por IP no frenó: %d (quería %d)", gated, w.count(), wakeIPBurst)
 		}
+	}
+}
+
+func TestUngatedWakeHasNoOracleAndLimitsPerIP(t *testing.T) {
+	r := build(t, false, nil)
+	r.release()
+	w := &sleepy{}
+	release, err := r.s.Sleep(r.door, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+
+	if j := r.join("Desconocido"); j.Kicked != byeDormant || w.count() != 0 {
+		t.Fatalf("desconocido: msg=%q woken=%d", j.Kicked, w.count())
+	}
+	if j := r.join("Ana"); j.Kicked != byeDormant {
+		t.Fatalf("conocido reveló diferencia: %q (quería %q)", j.Kicked, byeDormant)
+	}
+	eventually(t, "primer despertar", func() bool { return w.count() == 1 })
+
+	w.mu.Lock()
+	w.busy = true
+	w.mu.Unlock()
+	if j := r.join("Ana"); j.Kicked != byeDormant {
+		t.Fatalf("ocupado reveló diferencia: %q", j.Kicked)
+	}
+	w.mu.Lock()
+	w.busy = false
+	w.mu.Unlock()
+
+	for range wakeIPBurst + 2 {
+		if j := r.join("Ana"); j.Kicked != byeDormant {
+			t.Fatalf("limitado reveló diferencia: %q", j.Kicked)
+		}
+	}
+	time.Sleep(150 * time.Millisecond)
+	if w.count() != wakeIPBurst {
+		t.Fatalf("una sola IP despertó %d veces; límite=%d", w.count(), wakeIPBurst)
+	}
+
+	wakeFrom := func(from, name string) {
+		t.Helper()
+		c := tunnelPipe(t, r, from)
+		_, _ = c.Write(append(mcfake.Hello("x", mcwire.Login), mcfake.LoginStart(name)...))
+		out, err := io.ReadAll(c)
+		c.Close()
+		if err != nil || !strings.Contains(string(out), byeDormant) {
+			t.Fatalf("%s (%s): %q %v", from, name, out, err)
+		}
+	}
+	// Otra IP todavía dispone del cupo global restante hasta wakeBurst.
+	wakeFrom("203.0.113.7", "Ana")
+	eventually(t, "despertar desde otra IP", func() bool { return w.count() == wakeBurst })
+	// Una tercera IP queda frenada por el tope global de la instancia.
+	wakeFrom("203.0.113.8", "Ana")
+	time.Sleep(150 * time.Millisecond)
+	if w.count() != wakeBurst {
+		t.Errorf("se superó el límite global: %d", w.count())
 	}
 }

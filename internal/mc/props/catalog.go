@@ -32,6 +32,8 @@ type Setting struct {
 	Secret bool
 	// Locked explica por qué no se cambia aquí; vacío si se puede.
 	Locked string
+	// Admin exige el rol de administrador (seguridad, acceso, red o puertos externos).
+	Admin bool
 	// Since y Until son las versiones de Minecraft que lo tienen; vacío, sin tope.
 	Since, Until string
 	// Lines admite un salto de línea.
@@ -71,6 +73,7 @@ func (s Setting) lines() Setting                        { s.Lines = true; return
 func (s Setting) since(v string) Setting                { s.Since = v; return s }
 func (s Setting) until(v string) Setting                { s.Until = v; return s }
 func (s Setting) locked(why string) Setting             { s.Locked = why; return s }
+func (s Setting) admin() Setting                        { s.Admin = true; return s }
 func (s Setting) checked(f func(string) string) Setting { s.check = f; return s }
 
 // catalog son los ajustes conocidos, en el orden en que se enseñan. Las versiones salen de los
@@ -81,8 +84,8 @@ var catalog = []Setting{
 	choice("gamemode", "Modo de juego", "Con el que empiezan los jugadores nuevos.", "survival", "survival", "creative", "adventure", "spectator").simple(),
 	number("max-players", "Jugadores máximos", "Cuántos pueden estar a la vez.", "20", 1, 100000).simple(),
 	flag("pvp", "Jugador contra jugador", "Permite que los jugadores se hagan daño entre sí. Desde Minecraft 1.21.9 es una regla del mundo (gamerule).", true).simple().until("1.21.8"),
-	flag("online-mode", "Comprobar cuentas de Minecraft", "Solo entran cuentas compradas y verificadas. Si lo apagas, cualquiera puede entrar con el nombre de otro, también con el de un operador.", true).simple(),
-	flag("white-list", "Lista blanca", "Solo entran los jugadores que añadas a la lista. Desde Minecraft 26.3 viene encendida.", false).simple(),
+	flag("online-mode", "Comprobar cuentas de Minecraft", "Solo entran cuentas compradas y verificadas. Si lo apagas, cualquiera puede entrar con el nombre de otro, también con el de un operador.", true).simple().admin(),
+	flag("white-list", "Lista blanca", "Solo entran los jugadores que añadas a la lista. Desde Minecraft 26.3 viene encendida.", false).simple().admin(),
 	number("view-distance", "Distancia de vista", "Cuántos chunks ve cada jugador. Es lo que más pesa: si va lento, bájala.", "10", 2, 32),
 	number("simulation-distance", "Distancia de simulación", "A cuántos chunks de un jugador se mueven las criaturas y crecen los cultivos.", "10", 2, 32).since("1.18"),
 	number(ServerPort, "Puerto", "Por el que se conectan los jugadores.", "25565", 1024, 65535).locked("lo asigna Colmena; cámbialo en los puertos de la instancia"),
@@ -91,7 +94,7 @@ var catalog = []Setting{
 
 	flag("hardcore", "Extremo", "Quien muere se queda de espectador.", false),
 	flag("force-gamemode", "Forzar el modo de juego", "Vuelve a poner el modo por defecto a cada jugador al entrar.", false),
-	flag("enforce-whitelist", "Expulsar a quien salga de la lista blanca", "Echa en el momento a quien quites de la lista.", false),
+	flag("enforce-whitelist", "Expulsar a quien salga de la lista blanca", "Echa en el momento a quien quites de la lista.", false).admin(),
 	number("spawn-protection", "Protección del punto de aparición", "Radio en bloques donde solo construyen los operadores. 0 la quita.", "16", 0, maxInt),
 	number("player-idle-timeout", "Expulsar por inactividad", "Minutos sin moverse antes de echar a un jugador. 0 no echa a nadie.", "0", 0, 525600),
 	number("pause-when-empty-seconds", "Pausar sin jugadores", "Segundos que el servidor espera vacío antes de pausarse. 0 o menos no lo pausa nunca.", "60", -1, maxInt).since("1.21.2"),
@@ -108,28 +111,28 @@ var catalog = []Setting{
 	text("initial-enabled-packs", "Paquetes de datos encendidos al crear el mundo", "Separados por comas.", "vanilla").since("1.19.3"),
 	text("initial-disabled-packs", "Paquetes de datos apagados al crear el mundo", "Separados por comas.", "").since("1.19.3"),
 
-	text("server-ip", "Dirección en la que escucha", "Déjala vacía para aceptar conexiones por cualquier red de este equipo.", ""),
+	text("server-ip", "Dirección en la que escucha", "Déjala vacía para aceptar conexiones por cualquier red de este equipo.", "").admin(),
 	flag("enable-status", "Aparecer en línea", "Responde a la lista de servidores.", true),
 	flag("enable-legacy-status", "Responder a juegos muy antiguos", "Contesta a la lista de servidores de versiones viejas.", true).since("26.4"),
 	flag("hide-online-players", "Ocultar quién está conectado", "La lista de servidores no enseña nombres.", false).since("1.18"),
 	number("status-heartbeat-interval", "Intervalo del aviso de estado", "Segundos entre avisos al servicio de administración. 0 lo apaga.", "0", 0, maxInt).since("1.21.9"),
 	text("status-contact-details", "Datos de contacto", recentNote, "").since("26.4"),
-	flag("prevent-proxy-connections", "Rechazar proxys y VPN", "Compara la dirección del jugador con la que vio Mojang.", false),
-	flag("enforce-secure-profile", "Exigir chat firmado", "Solo entran jugadores con la firma de Mojang en el chat.", true).since("1.19"),
-	flag("accepts-transfers", "Aceptar traslados", "Admite jugadores que otro servidor envía a este.", false).since("1.20.5"),
-	text("allowed-connection-ids", "Conexiones permitidas", recentNote, "").since("26.4"),
-	number("key-rotation-period-seconds", "Renovación de claves", recentNote, "60", 0, maxInt).since("26.4"),
+	flag("prevent-proxy-connections", "Rechazar proxys y VPN", "Compara la dirección del jugador con la que vio Mojang.", false).admin(),
+	flag("enforce-secure-profile", "Exigir chat firmado", "Solo entran jugadores con la firma de Mojang en el chat.", true).since("1.19").admin(),
+	flag("accepts-transfers", "Aceptar traslados", "Admite jugadores que otro servidor envía a este.", false).since("1.20.5").admin(),
+	text("allowed-connection-ids", "Conexiones permitidas", recentNote, "").since("26.4").admin(),
+	number("key-rotation-period-seconds", "Renovación de claves", recentNote, "60", 0, maxInt).since("26.4").admin(),
 	number("network-compression-threshold", "Compresión de red", "Tamaño en bytes desde el que se comprime. -1 la quita.", "256", -1, maxInt),
 	number("rate-limit", "Límite de paquetes", "Paquetes por segundo antes de expulsar a un jugador. 0 lo quita.", "0", 0, maxInt),
-	flag("log-ips", "Anotar direcciones IP", "Guarda en el registro la dirección de cada jugador.", true).since("1.20.2"),
+	flag("log-ips", "Anotar direcciones IP", "Guarda en el registro la dirección de cada jugador.", true).since("1.20.2").admin(),
 	number("chat-spam-threshold-seconds", "Freno al spam en el chat", "Segundos de margen antes de expulsar por escribir demasiado.", "10", 0, maxInt).since("26.3"),
 	number("command-spam-threshold-seconds", "Freno al spam de comandos", "Segundos de margen antes de expulsar por repetir comandos.", "10", 0, maxInt).since("26.3"),
 	flag("use-native-transport", "Red optimizada en Linux", "Usa el sistema de red propio de Linux.", true),
 
-	number("op-permission-level", "Permisos de los operadores", "1 toca el spawn, 2 usa trucos, 3 administra jugadores y 4 puede apagar el servidor.", "4", 0, 4),
-	number("function-permission-level", "Permisos de las funciones", "Lo que pueden hacer las funciones de un paquete de datos.", "2", 1, 4),
-	flag("broadcast-console-to-ops", "Avisar a los operadores de la consola", "Ven en el juego lo que se ejecuta desde la consola.", true),
-	flag("broadcast-rcon-to-ops", "Avisar a los operadores de RCON", "Ven en el juego lo que se ejecuta por RCON.", true),
+	number("op-permission-level", "Permisos de los operadores", "1 toca el spawn, 2 usa trucos, 3 administra jugadores y 4 puede apagar el servidor.", "4", 0, 4).admin(),
+	number("function-permission-level", "Permisos de las funciones", "Lo que pueden hacer las funciones de un paquete de datos.", "2", 1, 4).admin(),
+	flag("broadcast-console-to-ops", "Avisar a los operadores de la consola", "Ven en el juego lo que se ejecuta desde la consola.", true).admin(),
+	flag("broadcast-rcon-to-ops", "Avisar a los operadores de RCON", "Ven en el juego lo que se ejecuta por RCON.", true).admin(),
 
 	text("resource-pack", "Paquete de recursos", "Dirección de un zip que se ofrece a los jugadores al entrar.", ""),
 	text("resource-pack-id", "Identificador del paquete de recursos", "UUID, opcional.", "").since("1.20.3"),
@@ -146,19 +149,19 @@ var catalog = []Setting{
 	number("max-chained-neighbor-updates", "Actualizaciones en cadena", "Tope de bloques que se actualizan seguidos. Un número negativo quita el tope.", "1000000", -1, maxInt).since("1.19"),
 	flag("sync-chunk-writes", "Escritura segura del mundo", "Espera a que el disco confirme cada escritura: más lento, pero un apagón no estropea el mundo.", true),
 	choice("region-file-compression", "Compresión del mundo", "deflate ocupa menos; lz4 gasta menos procesador.", "deflate", "deflate", "lz4", "none").since("1.20.5"),
-	flag("enable-jmx-monitoring", "Vigilancia JMX", "Publica medidas para herramientas de Java.", false),
+	flag("enable-jmx-monitoring", "Vigilancia JMX", "Publica medidas para herramientas de Java.", false).admin(),
 
-	flag("enable-query", "Consulta GameSpy", "Responde a páginas que listan servidores. Colmena no reserva su puerto.", false),
-	number("query.port", "Puerto de consulta", "UDP. Colmena no lo reserva.", "25565", 1024, 65535),
-	flag("enable-rcon", "RCON", "Consola remota sin cifrar. Colmena no la necesita: no la abras a Internet.", false),
-	number("rcon.port", "Puerto de RCON", "Colmena no lo reserva.", "25575", 1024, 65535),
-	text("rcon.password", "Contraseña de RCON", "No se vuelve a mostrar.", "").secret(),
-	flag("management-server-enabled", "Servicio de administración de Minecraft", "Permite que otros programas administren el servidor. Colmena no lo necesita.", false).since("1.21.9"),
-	text("management-server-host", "Dirección del servicio de administración", "", "localhost").since("1.21.9"),
-	number("management-server-port", "Puerto del servicio de administración", "0 elige uno libre.", "0", 0, 65535).since("1.21.9"),
-	text("management-server-secret", "Clave del servicio de administración", "La crea Minecraft. No se vuelve a mostrar.", "").secret().since("1.21.9"),
-	text("management-server-allowed-origins", "Orígenes del servicio de administración", "Páginas que pueden usarlo, separadas por comas.", "").since("1.21.11"),
-	flag("management-server-tls-enabled", "Cifrar el servicio de administración", "", true).since("1.21.9"),
-	text("management-server-tls-keystore", "Almacén de claves del servicio de administración", "Ruta de un archivo PKCS12.", "").since("1.21.9"),
-	text("management-server-tls-keystore-password", "Contraseña del almacén de claves", "No se vuelve a mostrar.", "").secret().since("1.21.9"),
+	flag("enable-query", "Consulta GameSpy", "Responde a páginas que listan servidores. Colmena no reserva su puerto.", false).admin(),
+	number("query.port", "Puerto de consulta", "UDP. Colmena no lo reserva.", "25565", 1024, 65535).admin(),
+	flag("enable-rcon", "RCON", "Consola remota sin cifrar. Colmena no la necesita: no la abras a Internet.", false).admin(),
+	number("rcon.port", "Puerto de RCON", "Colmena no lo reserva.", "25575", 1024, 65535).admin(),
+	text("rcon.password", "Contraseña de RCON", "No se vuelve a mostrar.", "").secret().admin(),
+	flag("management-server-enabled", "Servicio de administración de Minecraft", "Permite que otros programas administren el servidor. Colmena no lo necesita.", false).since("1.21.9").admin(),
+	text("management-server-host", "Dirección del servicio de administración", "", "localhost").since("1.21.9").admin(),
+	number("management-server-port", "Puerto del servicio de administración", "0 elige uno libre.", "0", 0, 65535).since("1.21.9").admin(),
+	text("management-server-secret", "Clave del servicio de administración", "La crea Minecraft. No se vuelve a mostrar.", "").secret().since("1.21.9").admin(),
+	text("management-server-allowed-origins", "Orígenes del servicio de administración", "Páginas que pueden usarlo, separadas por comas.", "").since("1.21.11").admin(),
+	flag("management-server-tls-enabled", "Cifrar el servicio de administración", "", true).since("1.21.9").admin(),
+	text("management-server-tls-keystore", "Almacén de claves del servicio de administración", "Ruta de un archivo PKCS12.", "").since("1.21.9").admin(),
+	text("management-server-tls-keystore-password", "Contraseña del almacén de claves", "No se vuelve a mostrar.", "").secret().since("1.21.9").admin(),
 }

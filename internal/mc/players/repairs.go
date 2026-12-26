@@ -13,11 +13,11 @@ const (
 )
 
 var repairs = []Action{
-	{ID: RepairAccounts, Group: "settings", Title: "Comprobar cuentas de Minecraft", Kind: KindSetting, Template: "online-mode=true", When: anyPhase,
+	{ID: RepairAccounts, Group: "settings", Title: "Comprobar cuentas de Minecraft", Kind: KindSetting, Template: "online-mode=true", When: anyPhase, Admin: true,
 		Description: "Solo entran cuentas compradas y verificadas. Se aplica al reiniciar; quien no tenga una dejará de poder entrar.", Danger: always},
-	{ID: RepairWhitelist, Group: "settings", Title: "Apagar la lista blanca", Kind: KindSetting, Template: "white-list=false", When: idle,
+	{ID: RepairWhitelist, Group: "settings", Title: "Apagar la lista blanca", Kind: KindSetting, Template: "white-list=false", When: idle, Admin: true,
 		Description: "Cualquiera que conozca la dirección podrá entrar.", Danger: always},
-	{ID: RepairProxies, Group: "settings", Title: "Admitir las conexiones de la portería", Kind: KindSetting, Template: "prevent-proxy-connections=false", When: anyPhase,
+	{ID: RepairProxies, Group: "settings", Title: "Admitir las conexiones de la portería", Kind: KindSetting, Template: "prevent-proxy-connections=false", When: anyPhase, Admin: true,
 		Description: "Con la portería delante, todas las conexiones llegan desde este equipo. Se aplica al reiniciar."},
 	{ID: RepairUnread, Group: "settings", Title: "Quitar los ajustes que ya no se leen", Kind: KindSetting, Template: "quitar de server.properties los ajustes que ya no se leen", When: idle,
 		Description: "Limpia server.properties. No cambia nada del juego.", Danger: always},

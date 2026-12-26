@@ -170,7 +170,7 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/start", operator, action("start", (*instance.Manager).Start)},
 	{"POST", "/api/instances/{id}/stop", operator, action("stop", (*instance.Manager).Stop)},
 	{"POST", "/api/instances/{id}/restart", operator, action("restart", (*instance.Manager).Restart)},
-	{"POST", "/api/instances/{id}/sleep", operator, action("sleep", (*instance.Manager).Sleep)},
+	{"POST", "/api/instances/{id}/sleep", operator, (*Server).sleepInstance},
 	{"POST", "/api/instances/{id}/kill", operator, action("kill", (*instance.Manager).Kill)},
 	{"POST", "/api/instances/{id}/install", admin, action("install", (*instance.Manager).Reinstall)},
 	{"POST", "/api/instances/{id}/folder/move", admin, (*Server).moveInstance},
