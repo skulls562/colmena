@@ -269,9 +269,10 @@ Cosas que tienes que saber antes:
    Colmena responde `bad_host`: es una defensa contra ataques desde páginas web ajenas. Si quieres usar un nombre, ponlo
    con `--public-url`.
 4. **Firewall.** En Linux abre el puerto solo a tu red (por ejemplo `sudo ufw allow from 192.168.1.0/24 to any port 8420`).
-   En Windows, la opción del instalador crea una regla solo para redes privadas y para la subred local. Los puertos de
-   los **juegos** son otros (los muestra cada instancia) y se abren aparte; en Windows verás el aviso normal del
-   Firewall la primera vez que cada juego escuche.
+   En Windows, la opción del instalador para el panel crea una regla solo para redes privadas y la subred local. Los
+   puertos de los **juegos** tienen su propia regla: TCP entrante, solo subred local, redes privadas y públicas (la de casa
+   suele estar marcada como pública), solo para `colmena.exe` y el Java que descarga Colmena. La crea el instalador
+   (pide permiso de administrador) o, si no, la aplicación la pide al encender el primer servidor; el desinstalador la quita.
 5. **No lo expongas a Internet** (no reenvíes el puerto 8420 en el router). Si necesitas verlo desde fuera de casa,
    usa una VPN (WireGuard, Tailscale), un túnel SSH (`ssh -L 8420:127.0.0.1:8420 usuario@servidor`) o un proxy con HTTPS.
 6. Hay límite de intentos de acceso (5 fallos por usuario y dirección cada 15 minutos) y todo queda en el registro de

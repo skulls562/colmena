@@ -10,6 +10,10 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Dormir y despertar con un botón.** Junto a *Encender/Apagar* están *Dormir* o *Despertar*, *Reiniciar* y, en «más», *Forzar*. Un servidor dormido se ve distinto de uno detenido, y quien no puede despertarlo lo lee en Minecraft.
+- **Pedir permiso para entrar, a un interruptor.** En el resumen y en *Jugadores* de cada servidor; al crear, la respuesta *Entra cualquiera que tenga la dirección*.
+- **Que entren desde tu red (Windows).** El instalador crea la regla del Firewall para los puertos de juego (un permiso de administrador); si no, la aplicación lo pide al encender el primer servidor y deja un botón para reintentar. El desinstalador la quita. **Sin probar aún con otro equipo.**
+- El **servidor de prueba** ya no aparece al crear (para desarrollar: `COLMENA_DEV=1`).
 - **Medidores circulares en vivo.** Procesador, memoria, disco y jugadores de cada servidor (en su pantalla) y del equipo entero (en la principal). Avisan con color y texto al acercarse al límite.
 - **Conectar con Playit.** Un botón por servidor (solo administradores): Colmena baja el agente oficial de Playit (versión fija, huella comprobada), lo mantiene en marcha aislado como a un juego, enseña el enlace para aprobarlo en tu cuenta y recoge la dirección del túnel para copiarla e *Invitar*. La clave se guarda cifrada. El túnel se crea en playit.gg y **sigue saltándose la portería**. **Sin probar aún con una cuenta real de Playit.**
 - **Aplicación de Windows.** Colmena se abre en su propia ventana, con icono en el menú Inicio y el escritorio; arranca sola lo que haga falta y pone el código de la primera vez. Al cerrarla, los servidores siguen y queda un icono junto al reloj para volver o salir (y, si quieres, apagarlo todo guardando los mundos). Solo enseña el panel: lo de fuera se abre en tu navegador. Si a Windows le falta WebView2, lo dice y usa el navegador. Desinstalar apaga Colmena en orden antes. **Sin probar aún en un equipo sin WebView2 ni con el instalador real**: [INSTALACION.md](docs/INSTALACION.md#la-aplicación-de-windows).
