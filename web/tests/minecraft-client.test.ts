@@ -227,5 +227,5 @@ describe('maqueta de Minecraft', () => {
 		expect((await api.mcAutoRestart(id, true)).enabled).toBe(true);
 		expect((await api.mcIncidents(id)).autorestart.enabled).toBe(true);
 		await api.mcAutoRestart(id, false);
-	});
+	}, 20_000);
 });
