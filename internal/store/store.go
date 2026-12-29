@@ -213,6 +213,16 @@ CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id);
 -- La 1.0 sale sin asistente de IA: se borran sus conversaciones, sus ajustes (con la clave cifrada) y su contador.
 DROP TABLE assistant_chats;
 DELETE FROM settings WHERE key IN ('assistant.settings', 'assistant.usage');
+`, `
+-- Áreas por servidor. Las cuentas de antes conservan todo lo que tenían (63 = las seis áreas).
+ALTER TABLE users ADD COLUMN default_caps INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET default_caps = 63;
+CREATE TABLE user_grants (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	caps INTEGER NOT NULL CHECK (caps BETWEEN 0 AND 63),
+	PRIMARY KEY (user_id, instance_id)
+) STRICT, WITHOUT ROWID;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

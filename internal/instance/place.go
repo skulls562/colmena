@@ -205,26 +205,26 @@ func (m *Manager) newPlace(ctx context.Context, asked, id, name string) (string,
 }
 
 // settle da carpeta a una instancia nueva y la guarda. Llamar con mu.
-func (m *Manager) settle(ctx context.Context, cfg Config, asked *string) (*Instance, error) {
+func (m *Manager) settle(ctx context.Context, cfg Config, asked *string) (*Instance, func() error, error) {
 	id, dir := newID(), ""
 	if asked != nil {
 		dir = strings.TrimSpace(*asked)
 	}
 	dir, err := m.newPlace(ctx, dir, id, cfg.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg.Dir = dir
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	i := m.newInstance(id, cfg, now, now)
 	undo, err := m.openPlace(i.dir, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := m.save(ctx, id, cfg, now, now); err != nil {
-		return nil, errors.Join(err, undo())
+		return nil, nil, errors.Join(err, undo())
 	}
-	return i, nil
+	return i, undo, nil
 }
 
 // openPlace crea la carpeta de una instancia, si hace falta la cierra a otras cuentas, y la marca como suya. undo lo

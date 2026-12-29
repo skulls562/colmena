@@ -221,7 +221,7 @@ func (m *Manager) Create(ctx context.Context, in Input) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	i, err := m.settle(ctx, cfg, in.Dir)
+	i, _, err := m.settle(ctx, cfg, in.Dir)
 	if err != nil {
 		return View{}, err
 	}

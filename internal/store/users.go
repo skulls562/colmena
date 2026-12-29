@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -36,27 +39,48 @@ type User struct {
 	Modify bool
 	// ModifyInherited marca a los operadores que lo tienen por venir de una versión que no lo separaba.
 	ModifyInherited bool
+	// DefaultCaps y Grants son las áreas por servidor. Para saber las de uno, CapsOn.
+	DefaultCaps Caps
+	Grants      map[string]Caps
 }
 
 // CanModify indica si la cuenta puede instalar contenido y cambiar archivos de las instancias.
 func (u User) CanModify() bool { return u.Role == RoleAdmin || (u.Role == RoleOperator && u.Modify) }
 
-const userColumns = "id, username, password_hash, role, created_at, can_modify, modify_inherited"
+const userColumns = "id, username, password_hash, role, created_at, can_modify, modify_inherited, default_caps"
+
+// selectUser es lo que se lee de una cuenta, con sus filas por servidor. table es el nombre de users en la consulta.
+func selectUser(table string) string {
+	columns := strings.Split(userColumns, ", ")
+	for i := range columns {
+		columns[i] = table + "." + columns[i]
+	}
+	return strings.Join(columns, ", ") +
+		", (SELECT json_group_object(instance_id, caps) FROM user_grants WHERE user_id = " + table + ".id)"
+}
 
 type scanner interface{ Scan(...any) error }
 
-func scanUser(row scanner) (User, error) {
+// scanUser lee las columnas de selectUser y, detrás, las que pida quien llama.
+func scanUser(row scanner, more ...any) (User, error) {
 	var u User
 	var created int64
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created, &u.Modify, &u.ModifyInherited)
+	var grants string
+	into := append([]any{&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created, &u.Modify, &u.ModifyInherited, &u.DefaultCaps, &grants}, more...)
+	if err := row.Scan(into...); err != nil {
+		return User{}, mapError(err)
+	}
 	u.CreatedAt = toTime(created)
-	return u, mapError(err)
+	if err := json.Unmarshal([]byte(grants), &u.Grants); err != nil {
+		return User{}, fmt.Errorf("leer los permisos de %s: %w", u.ID, err)
+	}
+	return u, nil
 }
 
-const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?)"
+const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
 
 func (u User) values() []any {
-	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli(), u.Modify, u.ModifyInherited}
+	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli(), u.Modify, u.ModifyInherited, u.DefaultCaps.withView()}
 }
 
 // HasUsers indica si ya se hizo la configuración inicial.
@@ -81,25 +105,29 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 	})
 }
 
-// CreateUser añade una cuenta.
+// CreateUser añade una cuenta con sus filas por servidor.
 func (s *Store) CreateUser(ctx context.Context, u User) error {
-	_, err := s.db.ExecContext(ctx, insertUser, u.values()...)
-	return mapError(err)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {
+			return mapError(err)
+		}
+		return insertGrants(ctx, tx, u.ID, u.Grants)
+	})
 }
 
 // UserByName busca una cuenta por su nombre.
 func (s *Store) UserByName(ctx context.Context, name string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE username = ?", name))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+selectUser("users")+" FROM users WHERE username = ?", name))
 }
 
 // UserByID busca una cuenta por id.
 func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = ?", id))
+	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+selectUser("users")+" FROM users WHERE id = ?", id))
 }
 
 // Users devuelve todas las cuentas por orden de creación.
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+userColumns+" FROM users ORDER BY created_at, rowid")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+selectUser("users")+" FROM users ORDER BY created_at, rowid")
 	if err != nil {
 		return nil, err
 	}
@@ -120,6 +148,8 @@ type UserChange struct {
 	Role         *Role
 	PasswordHash *string
 	Modify       *bool
+	// Permissions reemplaza todas las áreas.
+	Permissions *Permissions
 }
 
 // UpdateUser cambia una cuenta. Con otro rol u otra contraseña cierra sus sesiones; con otro rol, además, se
@@ -138,8 +168,19 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 			WHERE id = ?4`, c.Role, c.PasswordHash, c.Modify, id)); err != nil {
 			return err
 		}
+		if p := c.Permissions; p != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE users SET default_caps = ? WHERE id = ?", p.Default.withView(), id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM user_grants WHERE user_id = ?", id); err != nil {
+				return err
+			}
+			if err := insertGrants(ctx, tx, id, p.Servers); err != nil {
+				return err
+			}
+		}
 		if c.Role == nil && c.PasswordHash == nil {
-			return nil // el permiso se mira en cada petición
+			return nil // los permisos se miran en cada petición
 		}
 		return closeSessions(ctx, tx, id, "")
 	})
@@ -189,12 +230,12 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, u User, now
 // SessionByToken busca una sesión y su usuario por la huella del token.
 func (s *Store) SessionByToken(ctx context.Context, tokenHash string) (Session, error) {
 	se := Session{TokenHash: tokenHash}
-	var userCreated, created, seen int64
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.password_hash, u.role, u.created_at, u.can_modify, u.modify_inherited, s.created_at, s.last_seen
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash).
-		Scan(&se.User.ID, &se.User.Username, &se.User.PasswordHash, &se.User.Role, &userCreated, &se.User.Modify, &se.User.ModifyInherited, &created, &seen)
-	se.User.CreatedAt, se.CreatedAt, se.LastSeen = toTime(userCreated), toTime(created), toTime(seen)
-	return se, mapError(err)
+	var created, seen int64
+	var err error
+	se.User, err = scanUser(s.db.QueryRowContext(ctx, "SELECT "+selectUser("u")+`, s.created_at, s.last_seen
+		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash), &created, &seen)
+	se.CreatedAt, se.LastSeen = toTime(created), toTime(seen)
+	return se, err
 }
 
 // TouchSession anota actividad en una sesión.

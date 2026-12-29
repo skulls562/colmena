@@ -165,6 +165,8 @@ func (s *Service) newUser(ctx context.Context, username, password string, role s
 	return store.User{
 		ID: strings.ToLower(rand.Text()[:idLength]), Username: username, PasswordHash: hash, Role: role,
 		CreatedAt: s.now().UTC().Truncate(time.Millisecond),
+		// Sin decir áreas, todas las que dé el rol, como antes de que existieran.
+		DefaultCaps: store.CapsAll,
 	}, nil
 }
 

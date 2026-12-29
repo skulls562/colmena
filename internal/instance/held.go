@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -108,9 +109,13 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 	if err != nil {
 		return nil, nil, err
 	}
-	i, err := m.settle(ctx, cfg, nil)
+	i, undo, err := m.settle(ctx, cfg, nil)
 	if err != nil {
 		return nil, nil, err
+	}
+	// Antes de que se vea: sin sus filas, quien tiene la original escondida vería su contenido en la copia.
+	if err := m.opts.Store.CopyGrants(ctx, from, i.id); err != nil {
+		return nil, nil, errors.Join(fmt.Errorf("copiar los permisos: %w", err), m.opts.Store.DeleteInstance(context.WithoutCancel(ctx), i.id), undo())
 	}
 	// Solo en memoria: si Colmena se cierra ahora, lo guardado dice que no terminó y no se instala encima.
 	i.cfg.Install = Install{Status: InstallInstalling, Step: "Copiando «" + base.Name + "»"}
