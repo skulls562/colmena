@@ -39,12 +39,21 @@ type profileView struct {
 	Avatar int64 `json:"avatar"`
 }
 
-// displayName limpia un nombre visible. Sin controles ni marcas de dirección, que pueden hacer pasar un nombre
-// por otro.
+// displayName limpia un nombre visible. Sin controles, marcas de dirección ni rellenos invisibles,
+// que pueden dejar el nombre en blanco o hacer pasar uno por otro.
 func displayName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	odd := func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) }
-	if utf8.RuneCountInString(name) > maxDisplayName || strings.ContainsFunc(name, odd) {
+	odd := func(r rune) bool {
+		if !unicode.IsPrint(r) {
+			return true
+		}
+		switch r {
+		case '\u034f', '\u115f', '\u1160', '\u17b4', '\u17b5', '\u2800', '\u3164', '\uffa0':
+			return true
+		}
+		return false
+	}
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxDisplayName || strings.ContainsFunc(name, odd) {
 		return "", badRequest("display_name", "el nombre visible admite hasta 40 caracteres, sin símbolos invisibles")
 	}
 	return name, nil
@@ -83,7 +92,13 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) error {
 		p.Lang = *in.Lang
 	}
 	if in.Home != nil {
-		if !s.validHome(u, *in.Home) {
+		if strings.HasPrefix(*in.Home, homePrefix) {
+			// Sin completar el segundo factor obligatorio no se puede consultar qué servidores existen.
+			if err := s.Auth.Enforce(r.Context(), u); err != nil {
+				return err
+			}
+		}
+		if !s.validHome(r.Context(), u, *in.Home) {
 			return badRequest("home", "esa pantalla de inicio no existe")
 		}
 		p.Home = *in.Home
@@ -95,10 +110,13 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) error {
 }
 
 // validHome: un servidor que la cuenta no ve contesta como uno que no existe.
-func (s *Server) validHome(u store.User, home string) bool {
+func (s *Server) validHome(ctx context.Context, u store.User, home string) bool {
 	id, ok := strings.CutPrefix(home, homePrefix)
 	if !ok {
 		return home == "" || home == "library" || home == "today"
+	}
+	if s.Auth.Enforce(ctx, u) != nil {
+		return false
 	}
 	_, err := s.Manager.Get(id)
 	return err == nil && s.sees(u, id, store.CapView)
@@ -152,7 +170,7 @@ func (s *Server) putAvatar(w http.ResponseWriter, r *http.Request) error {
 		return &apiError{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: "has cambiado la foto demasiadas veces; espera un minuto",
 			MessageCode: "api.avatar_rate_limit"}
 	}
-	data, err := readImage(w, r, avatarSide, avatarSide)
+	data, err := s.readImage(w, r, avatarSide, avatarSide)
 	if err != nil {
 		return err
 	}
@@ -161,6 +179,10 @@ func (s *Server) putAvatar(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer root.Close()
+	// Se quita primero: si fuera un enlace dentro de la carpeta, no se escribe a través de él.
+	if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if err := root.WriteFile(name, data, 0o640); err != nil {
 		return err
 	}
@@ -187,8 +209,15 @@ func (s *Server) removeAvatar(id string) error {
 	if s.DataDir == "" {
 		return nil
 	}
-	err := os.Remove(filepath.Join(s.DataDir, avatarsDir, id+".png"))
+	root, err := os.OpenRoot(filepath.Join(s.DataDir, avatarsDir))
 	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err = root.Remove(id + ".png"); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	return err

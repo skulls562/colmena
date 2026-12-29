@@ -104,7 +104,7 @@ func (s *Server) checkAccountInvite(w http.ResponseWriter, r *http.Request) erro
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	v, err := s.Auth.CheckInvite(r.Context(), in.Token)
+	v, err := s.Auth.CheckInvite(r.Context(), s.clientIP(r), in.Token)
 	if err != nil {
 		return err
 	}

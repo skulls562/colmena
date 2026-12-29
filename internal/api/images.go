@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -25,15 +26,26 @@ const (
 	coversDir               = "covers"
 )
 
-// readImage lee el cuerpo de la petición y devuelve un PNG del tamaño pedido.
-func readImage(w http.ResponseWriter, r *http.Request, width, height int) ([]byte, error) {
+// readImage lee el cuerpo de la petición y devuelve un PNG del tamaño pedido, acotando la memoria simultánea.
+func (s *Server) readImage(w http.ResponseWriter, r *http.Request, width, height int) ([]byte, error) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imagefit.MaxBytes+1))
 	if err != nil {
 		var large *http.MaxBytesError
 		if !errors.As(err, &large) {
 			return nil, err
 		}
-		data = make([]byte, imagefit.MaxBytes+1) // demasiado grande: que lo diga imagefit
+		return imagefit.PNG(nil, width, height) // demasiado grande: mismo error sin reservar 5 MB extra
+	}
+	if s.imageDecode != nil {
+		select {
+		case s.imageDecode <- struct{}{}:
+			defer func() {
+				debug.FreeOSMemory()
+				<-s.imageDecode
+			}()
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
 	}
 	return imagefit.PNG(data, width, height)
 }
@@ -76,7 +88,7 @@ func (s *Server) putIcon(w http.ResponseWriter, r *http.Request) error {
 	if _, _, err := s.minecraft(r); err != nil {
 		return err
 	}
-	data, err := readImage(w, r, iconSide, iconSide)
+	data, err := s.readImage(w, r, iconSide, iconSide)
 	if err != nil {
 		return err
 	}
@@ -139,7 +151,7 @@ func (s *Server) putCover(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer root.Close()
-	data, err := readImage(w, r, coverWidth, coverHeight)
+	data, err := s.readImage(w, r, coverWidth, coverHeight)
 	if err != nil {
 		return err
 	}

@@ -126,6 +126,8 @@ type Server struct {
 	preflights perUserLimit
 	// avatarUploads limita las fotos que se suben: decodificarlas gasta memoria.
 	avatarUploads perUserLimit
+	// imageDecode limita las decodificaciones simultáneas de imágenes (hasta ~192 MB cada una).
+	imageDecode chan struct{}
 	// accounts avisa a los WebSocket abiertos de que alguna cuenta cambió.
 	accountsMu sync.Mutex
 	accounts   chan struct{}
@@ -369,7 +371,8 @@ func New(o Options) (*Server, error) {
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
 		pushTests:     perUserLimit{max: pushTestsPerMinute, window: time.Minute},
 		preflights:    perUserLimit{max: preflightsPerMinute, window: time.Minute},
-		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute}, accounts: make(chan struct{})}
+		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
+		imageDecode:   make(chan struct{}, 1), accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}

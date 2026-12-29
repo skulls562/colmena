@@ -65,8 +65,15 @@ func (s *Service) CreateInvite(ctx context.Context, by store.User, n NewInvite) 
 	return v, token, s.store.CreateInvite(ctx, v, tokenHash(token), maxPendingInvites)
 }
 
-// CheckInvite devuelve la invitación de un token que todavía vale.
-func (s *Service) CheckInvite(ctx context.Context, token string) (store.AccountInvite, error) {
+// CheckInvite devuelve la invitación de un token que todavía vale, con límite por dirección.
+func (s *Service) CheckInvite(ctx context.Context, ip, token string) (store.AccountInvite, error) {
+	if wait := s.limiter.takeKeys([]limitKey{{key: "ic|" + addressKey(ip), max: maxPerInviteCheck}}, s.now()); wait > 0 {
+		return store.AccountInvite{}, &ThrottledError{wait}
+	}
+	return s.checkInvite(ctx, token)
+}
+
+func (s *Service) checkInvite(ctx context.Context, token string) (store.AccountInvite, error) {
 	v, err := s.store.InviteByToken(ctx, tokenHash(token), s.now())
 	if errors.Is(err, store.ErrNotFound) {
 		return v, ErrInvite
@@ -87,9 +94,14 @@ func (s *Service) AcceptInvite(ctx context.Context, ip, token, username, passwor
 		return Accepted{}, &ThrottledError{wait}
 	}
 	// Se mira antes de calcular la huella para que un token inventado no cueste memoria.
-	v, err := s.CheckInvite(ctx, token)
+	v, err := s.checkInvite(ctx, token)
 	if err != nil {
 		return Accepted{}, err
+	}
+	// Tope global por invitación: con un enlace en la mano, rotar direcciones no debe servir para sondear
+	// nombres repetidos ni gastar memoria de Argon2 sin límite.
+	if wait := s.limiter.takeProtected("it|"+v.ID, maxPerAccountGlobal, s.now()); wait > 0 {
+		return Accepted{}, &ThrottledError{wait}
 	}
 	u, err := s.newUser(ctx, username, password, v.Role)
 	if err != nil {

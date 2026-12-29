@@ -182,3 +182,40 @@ func hashOf(token string) string {
 }
 
 func ptr(s string) *string { return &s }
+
+// /api/invites/check tiene su propio límite por dirección: evita sondeos sin freno sin gastar los de accept ni login.
+func TestInviteCheckRateLimit(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	_, token := adm.invite("")
+	anon := &client{h: h}
+
+	for range 20 {
+		anon.want(404, "POST", "/api/invites/check", `{"token":"NOEXISTE"}`)
+	}
+	r := anon.want(429, "POST", "/api/invites/check", fmt.Sprintf(`{"token":%q}`, token))
+	if r.code() != "too_many_requests" || r.header.Get("Retry-After") == "" {
+		t.Fatalf("check bloqueado = %v %s", r.header, r.body)
+	}
+	// Agotar check no bloquea ni aceptar una invitación ni iniciar sesión.
+	anon.want(201, "POST", "/api/invites/accept", acceptBody(token, "eva"))
+	(&client{h: h}).want(200, "POST", "/api/login", creds("eva", password))
+}
+
+// Rotar direcciones con un enlace válido no permite sondear nombres ni gastar Argon2 sin límite.
+func TestAcceptInviteGlobalPerTokenLimit(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	_, token := adm.invite("")
+
+	for i := range 20 {
+		ip := fmt.Sprintf("2001:db8:2:%x::1", i+1)
+		if _, err := h.api.Auth.AcceptInvite(ctx, ip, token, "admin", password); !errors.Is(err, store.ErrDuplicate) {
+			t.Fatalf("intento %d: %v", i, err)
+		}
+	}
+	var te *auth.ThrottledError
+	if _, err := h.api.Auth.AcceptInvite(ctx, "2001:db8:2:ffff::1", token, "admin", password); !errors.As(err, &te) {
+		t.Fatalf("debía bloquear por invitación: %v", err)
+	}
+}
