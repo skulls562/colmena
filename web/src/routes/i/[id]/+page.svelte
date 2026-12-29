@@ -22,22 +22,28 @@
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { restoring } from '#lib/tasks.ts';
 	import { TaskWatcher } from '#lib/tasks.svelte.ts';
-	import type { InstanceAction } from '#lib/types.ts';
+	import type { Cap, InstanceAction } from '#lib/types.ts';
 
 	const TABS = [
-		{ key: 'consola', label: 'tab.console' },
-		{ key: 'metricas', label: 'tab.metrics' },
-		{ key: 'archivos', label: 'tab.files' },
-		{ key: 'copias', label: 'tab.backups' },
-		{ key: 'programador', label: 'tab.scheduler' },
-		{ key: 'jugadores', label: 'tab.players' },
-		{ key: 'ajustes', label: 'tab.settings' }
-	] as const satisfies readonly { key: string; label: MessageKey }[];
+		{ key: 'consola', label: 'tab.console', area: 'console' },
+		{ key: 'metricas', label: 'tab.metrics', area: 'view' },
+		{ key: 'archivos', label: 'tab.files', area: 'files' },
+		{ key: 'copias', label: 'tab.backups', area: 'backups' },
+		{ key: 'programador', label: 'tab.scheduler', area: 'power' },
+		{ key: 'jugadores', label: 'tab.players', area: 'players' },
+		{ key: 'ajustes', label: 'tab.settings', area: 'view' }
+	] as const satisfies readonly { key: string; label: MessageKey; area: Cap }[];
 	type TabKey = (typeof TABS)[number]['key'];
 
 	const id = $derived(page.params.id ?? '');
 	const inst = $derived(instances.list.find((i) => i.id === id));
-	const tab = $derived<TabKey>((TABS.find((x) => x.key === page.url.searchParams.get('tab'))?.key ?? 'consola') as TabKey);
+	const tabs = $derived(TABS.filter((x) => can.sees(inst, x.area)));
+	const asked = $derived(page.url.searchParams.get('tab'));
+	const tab = $derived<TabKey>((tabs.find((x) => x.key === asked) ?? tabs[0] ?? TABS[1]).key);
+	// Una pestaña sin permiso pedida por la dirección lleva a la primera permitida.
+	$effect(() => {
+		if (inst && inst.template !== MC_TEMPLATE && asked && asked !== tab) setTab(tab);
+	});
 	const a = $derived(inst ? actionsFor(inst) : null);
 
 	let missing = $state(false);
@@ -81,14 +87,15 @@
 	}
 	function tabKey(e: KeyboardEvent, i: number) {
 		let n = i;
-		if (e.key === 'ArrowRight') n = (i + 1) % TABS.length;
-		else if (e.key === 'ArrowLeft') n = (i - 1 + TABS.length) % TABS.length;
+		if (e.key === 'ArrowRight') n = (i + 1) % tabs.length;
+		else if (e.key === 'ArrowLeft') n = (i - 1 + tabs.length) % tabs.length;
 		else if (e.key === 'Home') n = 0;
-		else if (e.key === 'End') n = TABS.length - 1;
+		else if (e.key === 'End') n = tabs.length - 1;
 		else return;
 		e.preventDefault();
-		setTab(TABS[n].key);
-		queueMicrotask(() => document.getElementById(`tab-${TABS[n].key}`)?.focus());
+		const key = tabs[n].key;
+		setTab(key);
+		queueMicrotask(() => document.getElementById(`tab-${key}`)?.focus());
 	}
 
 	async function act(action: InstanceAction) {
@@ -138,7 +145,7 @@
 		<div class="usage"><Meters instance={inst} compact /></div>
 
 		<div class="tabs" role="tablist" aria-label={t('detail.sections')}>
-			{#each TABS as x, i (x.key)}
+			{#each tabs as x, i (x.key)}
 				<button
 					id="tab-{x.key}"
 					role="tab"
@@ -155,9 +162,11 @@
 		</div>
 
 		<!-- La consola se mantiene montada para no perder el búfer ni la conexión al cambiar de pestaña. -->
-		<div id="panel-consola" role="tabpanel" aria-labelledby="tab-consola" hidden={tab !== 'consola'}>
-			<Console id={inst.id} state={inst.state} ramMax={inst.ram_max_mb} />
-		</div>
+		{#if can.sees(inst, 'console')}
+			<div id="panel-consola" role="tabpanel" aria-labelledby="tab-consola" hidden={tab !== 'consola'}>
+				<Console id={inst.id} state={inst.state} ramMax={inst.ram_max_mb} />
+			</div>
+		{/if}
 		{#if tab === 'metricas'}
 			<div id="panel-metricas" role="tabpanel" aria-labelledby="tab-metricas"><MetricsTab instance={inst} /></div>
 		{:else if tab === 'archivos'}

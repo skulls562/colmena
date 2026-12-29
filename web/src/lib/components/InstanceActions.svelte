@@ -19,7 +19,7 @@
 	const ask = (x: InstanceAction) => onaction?.(instance, x);
 </script>
 
-{#if can.operate}
+{#if can.act(instance, 'power')}
 	<div class="acts" role="group" aria-label="{t('detail.actions')}: {instance.name}">
 		<button type="button" class="btn sm main" class:primary={main === 'start'} class:halt={main === 'stop'} disabled={busy || (main === 'start' ? !a.start : !a.stop)} onclick={() => ask(main)}>
 			{#if main === 'stop'}<Stop size={14} weight="fill" />{t('lib.powerOff')}{:else if instance.asleep}<Sun size={16} />{t('action.wake')}{:else}<Play size={14} weight="fill" />{t('lib.powerOn')}{/if}

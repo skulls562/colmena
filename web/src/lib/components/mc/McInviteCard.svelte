@@ -63,7 +63,7 @@
 		}
 	}
 
-	const canCode = $derived(card?.mode === 'gate' && card?.scope === 'internet' && can.operate);
+	const canCode = $derived(card?.mode === 'gate' && card?.scope === 'internet' && can.act(inst, 'players'));
 	const scopeLabel = $derived(card ? t(`mc.ic.scope.${['internet', 'playit', 'tailscale'].includes(card.scope) ? card.scope : 'local'}` as MessageKey) : '');
 	const shown = $derived(card ? tInviteCard(card) : null);
 </script>

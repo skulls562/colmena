@@ -88,7 +88,7 @@
 				{#each INVITE_HOURS as h (h)}<option value={h}>{t(`mc.net.dur${h}` as MessageKey)}</option>{/each}
 			</select>
 		</div>
-		<button class="btn primary" type="submit" disabled={!can.operate || busy || full}>{t('mc.net.invMake')}</button>
+		<button class="btn primary" type="submit" disabled={!can.act(inst, 'players') || busy || full}>{t('mc.net.invMake')}</button>
 	</form>
 	{#if full}<p class="err">{t('mc.net.invMax', { n: INVITE_MAX_UNUSED })}</p>{/if}
 

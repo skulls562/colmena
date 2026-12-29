@@ -28,7 +28,7 @@
 		meta: Snippet;
 	} = $props();
 
-	const disabled = $derived(busy !== null || !can.operate || (a?.stop ? false : !a?.start || restoringNow));
+	const disabled = $derived(busy !== null || !can.act(inst, 'power') || (a?.stop ? false : !a?.start || restoringNow));
 </script>
 
 <header class="banner">

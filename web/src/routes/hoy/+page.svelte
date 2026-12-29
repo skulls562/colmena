@@ -58,11 +58,12 @@
 	let sureOpen = $state(false);
 	let showAll = $state<Record<string, boolean>>({});
 	const SHOWN = 5; // la cola no debe tapar el resto de la pantalla
-	const gateCount = $derived(instances.list.filter(hasGate).length);
+	const gated = (i: Instance) => hasGate(i) && can.sees(i, 'players');
+	const gateCount = $derived(instances.list.filter(gated).length);
 	const total = $derived(groups.reduce((n, g) => n + g.requests.length, 0));
 
 	async function loadRequests() {
-		const mine = instances.list.filter(hasGate);
+		const mine = instances.list.filter(gated);
 		const out: Group[] = [];
 		let failed = 0;
 		await Promise.all(
@@ -106,8 +107,11 @@
 
 	/* ---------- Consola de la instancia elegida (solo lectura) ---------- */
 	let chosen = $state('');
-	const selId = $derived(instances.list.some((i) => i.id === chosen) ? chosen : defaultSelected(instances.list));
+	const watchable = $derived(instances.list.filter((i) => can.sees(i, 'console') || can.sees(i, 'backups')));
+	const selId = $derived(watchable.some((i) => i.id === chosen) ? chosen : defaultSelected(watchable));
 	const sel = $derived(instances.list.find((i) => i.id === selId));
+	const mayRead = $derived(!!sel && can.sees(sel, 'console'));
+	const mayCopies = $derived(!!sel && can.sees(sel, 'backups'));
 	let lines = $state<LogLine[]>([]);
 	let conn: ConsoleConnection | null = null;
 	let connStatus = $state('connecting');
@@ -121,7 +125,7 @@
 	}
 	$effect(() => {
 		const id = selId;
-		const on = live;
+		const on = live && mayRead;
 		stopConsole();
 		lines = [];
 		connStatus = 'connecting';
@@ -164,7 +168,7 @@
 		}
 	}
 	$effect(() => {
-		const id = selId;
+		const id = mayCopies ? selId : '';
 		backups = null;
 		backupError = false;
 		loadBackups(id);
@@ -220,7 +224,7 @@
 										{/if}
 									</div>
 								</div>
-								{#if can.operate}
+								{#if can.act(i, 'power')}
 									<button
 										type="button"
 										class="btn big {on ? 'danger' : 'primary'}"
@@ -245,7 +249,7 @@
 				{:else if total === 0}
 					<p class="muted">{gateCount === 0 ? t('hoy.requestsNoGate') : t('hoy.requestsNone')}</p>
 				{:else}
-					{#if !can.operate}<p class="note">{t('console.viewerOnly')}</p>{/if}
+					{#if groups.some((g) => !can.act(g.inst, 'players'))}<p class="note">{t('console.viewerOnly')}</p>{/if}
 					{#each groups as g (g.inst.id)}
 						<h3 class="of">{t('hoy.requestsFor', { name: g.inst.name })}</h3>
 						<ul class="reqs" aria-label={t('hoy.requestsFor', { name: g.inst.name })}>
@@ -257,8 +261,8 @@
 										{#if r.name_known}<span class="warnline"><Warning size={14} weight="fill" />{t('mc.net.nameKnown')}</span>{/if}
 									</div>
 									<div class="ract">
-										<button type="button" class="btn big" disabled={!can.operate || reqBusy === r.id} onclick={() => decide(g.inst, r, false)}><X size={16} />{t('mc.net.reject')}</button>
-										<button type="button" class="btn big primary" disabled={!can.operate || reqBusy === r.id} onclick={() => accept(g.inst, r)}><Check size={16} weight="bold" />{t('mc.net.accept')}</button>
+										<button type="button" class="btn big" disabled={!can.act(g.inst, 'players') || reqBusy === r.id} onclick={() => decide(g.inst, r, false)}><X size={16} />{t('mc.net.reject')}</button>
+										<button type="button" class="btn big primary" disabled={!can.act(g.inst, 'players') || reqBusy === r.id} onclick={() => accept(g.inst, r)}><Check size={16} weight="bold" />{t('mc.net.accept')}</button>
 									</div>
 								</li>
 							{/each}
@@ -272,19 +276,22 @@
 		</div>
 
 		<div class="col">
+			{#if watchable.length || !instances.list.length}
 			<section aria-labelledby="h-con" class="blk">
 				<h2 id="h-con">{t('hoy.console')}</h2>
-				{#if instances.list.length > 1}
+				{#if watchable.length > 1}
 					<div class="field">
 						<label for="hoy-inst">{t('hoy.consoleInstance')}</label>
 						<select id="hoy-inst" class="input" value={selId} onchange={(e) => (chosen = e.currentTarget.value)}>
-							{#each instances.list as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
+							{#each watchable as i (i.id)}<option value={i.id}>{i.name}</option>{/each}
 						</select>
 					</div>
 				{/if}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div class="log mono" bind:this={logEl} role="log" aria-live="off" aria-label={t('hoy.console')} tabindex="0">
-					{#if !live}
+					{#if sel && !mayRead}
+						<p class="empty">{t('perm.noArea')}</p>
+					{:else if !live}
 						<p class="empty">{t('hoy.consoleOff')}</p>
 					{:else if lines.length === 0}
 						<p class="empty">{connStatus === 'open' ? t('hoy.consoleEmpty') : t('hoy.consoleConnecting')}</p>
@@ -292,13 +299,15 @@
 						{#each lines as l (l.id)}<div class="ln" data-level={l.level}>{l.text}</div>{/each}
 					{/if}
 				</div>
-				{#if sel}<a class="more" href="/i/{sel.id}?tab=consola">{t('hoy.consoleFull')} <ArrowRight size={14} /></a>{/if}
+				{#if mayRead && sel}<a class="more" href="/i/{sel.id}?tab=consola">{t('hoy.consoleFull')} <ArrowRight size={14} /></a>{/if}
 			</section>
 
 			<section aria-labelledby="h-bk" class="blk">
 				<h2 id="h-bk">{t('hoy.backups')}</h2>
 				{#if !sel}
 					<p class="muted">{t('hoy.noServers')}</p>
+				{:else if !mayCopies}
+					<p class="muted">{t('perm.noArea')}</p>
 				{:else if backupError}
 					<p class="note warn">{t('hoy.backupError')}</p>
 				{:else if backups === null}
@@ -317,6 +326,7 @@
 					<a class="more" href="/i/{sel.id}?tab=copias">{t('hoy.backupGo')} <ArrowRight size={14} /></a>
 				{/if}
 			</section>
+			{/if}
 		</div>
 	</div>
 </div>

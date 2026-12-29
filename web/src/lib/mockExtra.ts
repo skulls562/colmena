@@ -36,7 +36,7 @@ export const MOCK_PROOF_FAILS = 5;
 export const MOCK_RETRY_S = 20;
 
 /* ---------- Usuarios ---------- */
-interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean }
+interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean; permissions?: { default: string[]; servers: Record<string, string[]> } }
 let users: MUser[] = [];
 export function ensureUsers(admin: string): MUser[] {
 	if (!admin) return users;
@@ -63,12 +63,20 @@ function badFolder(dir: string): string {
 	if (/^[A-Za-z]:[\\/]*$/.test(dir)) return 'es la raíz del disco; elige una carpeta dentro';
 	return /^[a-z]:[\\/]windows/i.test(dir) ? 'es una carpeta de Windows o de los programas; elige otra' : '';
 }
+const ALL_CAPS = ['view', 'power', 'console', 'files', 'backups', 'players'];
+/** Áreas de esa cuenta en un servidor de la maqueta. */
+export function capsOn(name: string, instanceId: string): string[] {
+	const u = findUser(name);
+	if (!u || u.role === 'admin' || !u.permissions) return [...ALL_CAPS];
+	return u.permissions.servers[instanceId] ?? u.permissions.default;
+}
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
 		can_modify: u.role === 'admin' || (u.role === 'operator' && !!u.modify), can_modify_inherited: !!u.inherited,
 		...(u.role === 'admin' && users.some((x) => x.inherited) ? { modify_inherited_users: users.filter((x) => x.inherited).map((x) => x.username) } : {}),
-		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery }
+		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery },
+		permissions: (u.role !== 'admin' && u.permissions) || { default: [...ALL_CAPS], servers: {} }
 	};
 }
 export const totpBlocked = (u: { username: string }) => {
@@ -374,7 +382,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		if (f) return f;
 		if (method === 'GET') return c.json(200, users.map(userView));
 		// Un administrador o un operador nuevo ejecuta programas en el equipo: piden la prueba de quien actúa.
-		if (body.role === 'admin' || body.role === 'operator') {
+		if (body.role === 'admin' || body.role === 'operator' || body.permissions) {
 			const denied = checkProof(c, findUser(user.username)!, String(body.username ?? '').trim().toLowerCase(), 'user.create');
 			if (denied) return denied;
 		}
@@ -383,7 +391,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
 		if (body.can_modify && body.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');
 		if (findUser(body.username)) return c.fail(409, 'conflict', 'ese usuario ya existe', 'username');
-		const nu = { id: rid(), username: body.username.toLowerCase(), role: body.role, created_at: iso(), totp: false, recovery: 0, password: String(body.password), modify: body.can_modify === true };
+		const nu = { id: rid(), username: body.username.toLowerCase(), role: body.role, created_at: iso(), totp: false, recovery: 0, password: String(body.password), modify: body.can_modify === true, permissions: body.permissions };
 		users.push(nu);
 		audit(user.username, 'user.create', nu.id, `${nu.username} (${nu.role})`);
 		return c.json(201, userView(nu));
@@ -405,7 +413,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 		if (method === 'PATCH') {
 			if (body.password !== undefined && u.username === user.username) return c.fail(409, 'conflict', 'para tu propia cuenta usa las opciones de «mi cuenta», que piden tu contraseña');
-			if (body.role !== undefined || body.password !== undefined || body.can_modify !== undefined) {
+			if (body.role !== undefined || body.password !== undefined || body.can_modify !== undefined || body.permissions !== undefined) {
 				const denied = checkProof(c, findUser(user.username)!, u.username, 'user.update');
 				if (denied) return denied;
 			}
@@ -422,6 +430,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			}
 			if (body.password !== undefined && String(body.password).length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 			if (body.password !== undefined) u.password = String(body.password);
+			if (body.permissions !== undefined) u.permissions = body.permissions;
 			audit(user.username, 'user.update', u.id, u.username);
 			return c.json(200, userView(u));
 		}

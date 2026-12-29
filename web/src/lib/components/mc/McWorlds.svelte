@@ -254,9 +254,9 @@
 			<form class="seedbox" onsubmit={saveSeed}>
 				<div class="field">
 					<div class="shead"><label for="next-seed">{t('mc.wd.nextSeed')}</label><Help topic={t('mc.wd.nextSeed')} text={t('mc.wd.nextSeedHelp')} /></div>
-					<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.operate} />
+					<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.act(inst, 'files')} />
 				</div>
-				<button class="btn sm" type="submit" disabled={!can.operate || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
+				<button class="btn sm" type="submit" disabled={!can.act(inst, 'files') || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
 			</form>
 		{/if}
 
@@ -309,7 +309,7 @@
 				<div class="subsec">
 					<div class="subhead">
 						<h4>{t('mc.wd.datapacks')}</h4>
-						<button class="btn sm" disabled={fallback || !can.modify || dpPct !== null} title={can.operate && !can.modify ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
+						<button class="btn sm" disabled={fallback || !can.modifyOn(inst) || dpPct !== null} title={can.act(inst, 'files') && !can.modify ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
 							<UploadSimple size={15} />{dpPct !== null ? `${dpPct}%` : t('mc.wd.addPackPick')}
 						</button>
 					</div>
@@ -330,7 +330,7 @@
 										<button
 											class="btn sm tall icon ghost danger-txt"
 											aria-label={t('mc.wd.dpRemove')}
-											disabled={fallback || !can.modify}
+											disabled={fallback || !can.modifyOn(inst)}
 											onclick={() => (dpRemove = { open: true, world: w.name, pack: p.file })}
 										><Trash size={15} /></button>
 									</span>
@@ -368,7 +368,7 @@
 
 					<div class="act">
 						<div class="shead"><strong>{t('mc.wd.download')}</strong><Help topic={t('mc.wd.download')} text={t('wd.downloadHot')} /></div>
-						<button class="btn sm" disabled={fallback || !(stopped || inst.state === 'running') || !can.operate || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
+						<button class="btn sm" disabled={fallback || !(stopped || inst.state === 'running') || !can.act(inst, 'files') || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
 							<DownloadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.downloadBtn')}
 						</button>
 					</div>

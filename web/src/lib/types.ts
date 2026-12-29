@@ -6,6 +6,13 @@ export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill' | 'sleep';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' | 'system';
 export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
 export type Role = 'viewer' | 'operator' | 'admin';
+/** Área de un servidor: el rol dice cuánto puede hacer una cuenta y el área, dónde. */
+export type Cap = 'view' | 'power' | 'console' | 'files' | 'backups' | 'players';
+export interface Permissions {
+	/** Vale para todo servidor sin entrada en `servers`, también los que se creen después. */
+	default: Cap[];
+	servers: Record<string, Cap[]>;
+}
 
 export interface CodedText {
 	code?: string;
@@ -78,6 +85,8 @@ export interface Instance {
 	warnings: string[];
 	warning_codes?: CodedText[];
 	player_names: string[];
+	/** Lo que alcanza esta cuenta en el servidor. */
+	caps?: Cap[];
 }
 
 export type VariableType = 'string' | 'int' | 'bool' | 'enum' | 'secret';
@@ -187,6 +196,8 @@ export interface User {
 	warning?: string;
 	/** Operadores con el permiso sin revisar; solo en la cuenta propia de un administrador. */
 	modify_inherited_users?: string[];
+	/** Sus áreas; no vienen al hablar de la cuenta propia. */
+	permissions?: Permissions;
 }
 
 export interface Credentials {
@@ -285,11 +296,14 @@ export interface CreateUserBody extends Partial<AdminProof> {
 	role: Role;
 	/** Solo para operadores. */
 	can_modify?: boolean;
+	/** Con rol `admin` no se envía. */
+	permissions?: Permissions;
 }
 export interface PatchUserBody extends Partial<AdminProof> {
 	role?: Role;
 	password?: string;
 	can_modify?: boolean;
+	permissions?: Permissions;
 }
 
 /* ---------- Archivos y tareas ---------- */

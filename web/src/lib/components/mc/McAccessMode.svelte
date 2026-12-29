@@ -141,7 +141,7 @@
 	{#if access.restart_required}
 		<div class="note warn restart" role="status">
 			<span>{t('mc.net.restartNeeded')}</span>
-			{#if running && can.operate}<button class="btn sm" disabled={restarting} onclick={restart}><ArrowClockwise size={16} />{t('mc.net.restartNow')}</button>{/if}
+			{#if running && can.act(inst, 'power')}<button class="btn sm" disabled={restarting} onclick={restart}><ArrowClockwise size={16} />{t('mc.net.restartNow')}</button>{/if}
 		</div>
 	{/if}
 	{#if access.offline_mode && !hasOfflineWarning(access.warnings)}<p class="note warn">{t('mc.net.offlineWarn')}</p>{/if}

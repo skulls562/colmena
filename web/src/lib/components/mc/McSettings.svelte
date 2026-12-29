@@ -54,7 +54,7 @@
 	);
 	/** Color de cada grupo, de la misma paleta que los botones. */
 		const TONES = ['var(--c-green)', 'var(--c-blue)', 'var(--c-amber)', 'var(--c-red)'];
-		const editable = $derived(can.operate && inst.install.status === 'ready');
+		const editable = $derived(can.act(inst, 'files') && inst.install.status === 'ready');
 
 	function set(key: string, value: string) {
 		draft = { ...draft, [key]: value };
@@ -122,7 +122,7 @@
 				<div class="sbox"><MagnifyingGlass size={16} /><input class="input" type="search" bind:value={query} placeholder={t('mc.set.search')} aria-label={t('mc.set.search')} autocomplete="off" /></div>
 			{/if}
 		</div>
-		{#if !can.operate}<p class="note">{t('mc.set.viewerNote')}</p>{/if}
+		{#if !can.act(inst, 'files')}<p class="note">{t('mc.set.viewerNote')}</p>{/if}
 		{#if pendingRestart.length && changed.length === 0}
 			<p class="note warn" role="status">{t('mc.set.restartPending', { keys: pendingRestart.join(', ') })}</p>
 		{/if}

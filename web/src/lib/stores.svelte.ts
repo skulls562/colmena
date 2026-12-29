@@ -1,7 +1,8 @@
 import { ApiError, api } from './api';
 import { actionsFor } from './filters';
 import { t } from './i18n';
-import type { Instance, InstanceAction, User } from './types';
+import { canOn, hasCap } from './perms';
+import type { Cap, Instance, InstanceAction, Role, User } from './types';
 
 /* ---------- Sesión ---------- */
 export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed'; user: User | null; version: string }>({
@@ -12,8 +13,19 @@ export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed';
 
 /** Permisos según el rol (docs/API.md): viewer mira, operator enciende y usa la consola, admin gestiona. */
 export const can = {
-	get operate() {
-		return session.user?.role === 'operator' || session.user?.role === 'admin';
+	/** Rol y área en ese servidor, con la razón del no. */
+	on(inst: Pick<Instance, 'caps'> | undefined, area: Cap, min: Role = 'viewer') {
+		return canOn(inst, area, min, session.user?.role);
+	},
+	/** ¿Operador (o más) con esa área? */
+	act(inst: Pick<Instance, 'caps'> | undefined, area: Cap) {
+		return this.on(inst, area, 'operator').ok;
+	},
+	/** ¿Alcanza el área, sea cual sea el rol? */
+	sees: hasCap,
+	/** Instalar y cambiar archivos en ese servidor; `more`: lo que además pide la acción. */
+	modifyOn(inst: Pick<Instance, 'caps'> | undefined, ...more: Cap[]) {
+		return this.modify && hasCap(inst, 'files') && more.every((c) => hasCap(inst, c));
 	},
 	/** Instalar contenido y cambiar archivos: un permiso aparte del rol de operador. */
 	get modify() {

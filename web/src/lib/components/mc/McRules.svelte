@@ -24,7 +24,7 @@
 	const pvpRule = $derived(!/^\d/.test(version) || compareMc(version, '1.21.9') >= 0);
 
 	async function load() {
-		api.mcGetProperties(inst.id).then((r) => (values = r.properties), () => {});
+		if (can.sees(inst, 'files')) api.mcGetProperties(inst.id).then((r) => (values = r.properties), () => {});
 		if (can.admin) api.listSchedules(inst.id).then((list) => (daily = pickDaily(list)), () => {});
 	}
 	onMount(load);
@@ -80,7 +80,9 @@
 		if (message.trim() && (await run('say', { message: message.trim() }, 'rules.say'))) message = '';
 	}
 	const LEVELS = ['peaceful', 'easy', 'normal', 'hard'];
-	const off = $derived(busy || !can.operate);
+	// Las órdenes van por la consola; lo que se guarda en server.properties, por los archivos.
+	const noCmd = $derived(busy || !can.act(inst, 'console'));
+	const noFile = $derived(busy || !can.act(inst, 'files'));
 </script>
 
 <section class="rules" class:bare aria-label={t('rules.title')}>
@@ -89,41 +91,41 @@
 	<div class="rule" role="group" aria-labelledby="r-diff">
 		<span id="r-diff">{t('rules.difficulty')}</span>
 		<span class="opts">
-			{#each LEVELS as l (l)}<button class="chip" aria-pressed={values.difficulty === l} disabled={off} onclick={() => difficulty(l)}>{t(`mc.diff.${l}` as MessageKey)}</button>{/each}
+			{#each LEVELS as l (l)}<button class="chip" aria-pressed={values.difficulty === l} disabled={noFile || (running && noCmd)} onclick={() => difficulty(l)}>{t(`mc.diff.${l}` as MessageKey)}</button>{/each}
 		</span>
 	</div>
 	<div class="rule" role="group" aria-labelledby="r-pvp">
 		<span id="r-pvp">{t('rules.pvp')}</span>
 		<span class="opts">
 			{#each ['true', 'false'] as v (v)}
-				<button class="chip" aria-pressed={!pvpRule && values.pvp === v} disabled={off || (pvpRule && !running)} onclick={() => (pvpRule ? run('pvp', { state: v }, 'rules.pvp') : save('pvp', v, running ? 'rules.restart' : 'rules.savedOff'))}>{t(v === 'true' ? 'rules.on' : 'rules.off')}</button>
+				<button class="chip" aria-pressed={!pvpRule && values.pvp === v} disabled={pvpRule ? noCmd || !running : noFile} onclick={() => (pvpRule ? run('pvp', { state: v }, 'rules.pvp') : save('pvp', v, running ? 'rules.restart' : 'rules.savedOff'))}>{t(v === 'true' ? 'rules.on' : 'rules.off')}</button>
 			{/each}
 		</span>
 	</div>
 	<div class="rule" role="group" aria-labelledby="r-keep">
 		<span id="r-keep">{t('rules.keep')}</span>
 		<span class="opts">
-			{#each ['true', 'false'] as v (v)}<button class="chip" disabled={off || !running} onclick={() => run('keep_inventory', { state: v }, 'rules.keep')}>{t(v === 'true' ? 'rules.on' : 'rules.off')}</button>{/each}
+			{#each ['true', 'false'] as v (v)}<button class="chip" disabled={noCmd || !running} onclick={() => run('keep_inventory', { state: v }, 'rules.keep')}>{t(v === 'true' ? 'rules.on' : 'rules.off')}</button>{/each}
 		</span>
 	</div>
 	<div class="rule" role="group" aria-labelledby="r-time">
 		<span id="r-time">{t('rules.time')}</span>
 		<span class="opts">
-			{#each ['day', 'noon', 'night', 'midnight'] as v (v)}<button class="chip" disabled={off || !running} onclick={() => run('time', { when: v }, 'rules.time')}>{t(`rules.time.${v}` as MessageKey)}</button>{/each}
+			{#each ['day', 'noon', 'night', 'midnight'] as v (v)}<button class="chip" disabled={noCmd || !running} onclick={() => run('time', { when: v }, 'rules.time')}>{t(`rules.time.${v}` as MessageKey)}</button>{/each}
 		</span>
 	</div>
 	<div class="rule" role="group" aria-labelledby="r-wea">
 		<span id="r-wea">{t('rules.weather')}</span>
 		<span class="opts">
-			{#each ['clear', 'rain', 'thunder'] as v (v)}<button class="chip" disabled={off || !running} onclick={() => run('weather', { kind: v }, 'rules.weather')}>{t(`rules.weather.${v}` as MessageKey)}</button>{/each}
+			{#each ['clear', 'rain', 'thunder'] as v (v)}<button class="chip" disabled={noCmd || !running} onclick={() => run('weather', { kind: v }, 'rules.weather')}>{t(`rules.weather.${v}` as MessageKey)}</button>{/each}
 		</span>
 	</div>
 
 	<form class="say" onsubmit={say}>
 		<label for="say-{inst.id}">{t('rules.say')}</label>
 		<div>
-			<input id="say-{inst.id}" class="input" bind:value={message} maxlength="200" placeholder={running ? t('rules.sayPh') : t('rules.needOn')} disabled={!running || !can.operate} autocomplete="off" />
-			<button class="btn sm primary" type="submit" disabled={off || !running || !message.trim()}>{t('rules.send')}</button>
+			<input id="say-{inst.id}" class="input" bind:value={message} maxlength="200" placeholder={running ? t('rules.sayPh') : t('rules.needOn')} disabled={!running || !can.act(inst, 'console')} autocomplete="off" />
+			<button class="btn sm primary" type="submit" disabled={noCmd || !running || !message.trim()}>{t('rules.send')}</button>
 		</div>
 	</form>
 

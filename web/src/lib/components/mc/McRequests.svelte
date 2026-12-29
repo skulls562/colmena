@@ -64,7 +64,7 @@
 	{#if requests.length === 0}
 		{#if access.mode === 'gate'}<p class="muted small">{t('mc.net.reqNone')}</p>{/if}
 	{:else}
-		{#if !can.operate}<p class="note">{t('console.viewerOnly')}</p>{/if}
+		{#if !can.act(inst, 'players')}<p class="note">{t('console.viewerOnly')}</p>{/if}
 		<ul class="rows" aria-live="polite" aria-label={t('mc.net.reqH')}>
 			{#each shown as r (r.id)}
 				<li class="req" class:known={r.name_known}>
@@ -80,8 +80,8 @@
 						{#if r.name_known}<p class="warnline"><Warning size={16} weight="fill" />{t('mc.net.nameKnown')}</p>{/if}
 					</div>
 					<div class="act">
-						<button class="btn big" disabled={!can.operate || busy === r.id} onclick={() => decide(r, false)}><X size={16} />{t('mc.net.reject')}</button>
-						<button class="btn big primary" disabled={!can.operate || busy === r.id} onclick={() => accept(r)}><Check size={16} weight="bold" />{t('mc.net.accept')}</button>
+						<button class="btn big" disabled={!can.act(inst, 'players') || busy === r.id} onclick={() => decide(r, false)}><X size={16} />{t('mc.net.reject')}</button>
+						<button class="btn big primary" disabled={!can.act(inst, 'players') || busy === r.id} onclick={() => accept(r)}><Check size={16} weight="bold" />{t('mc.net.accept')}</button>
 					</div>
 				</li>
 			{/each}

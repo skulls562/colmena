@@ -8,7 +8,7 @@
 	import { formatBytes, formatDateTime, formatMb, relativeTime } from '#lib/format.ts';
 	import { t, tBackupWarning, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { deny, need } from '#lib/perms.ts';
-	import { errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
 	import { isBackupTask, restoring, visibleTasks } from '#lib/tasks.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
 	import type { Backup, BackupSettings, Instance, Task } from '#lib/types.ts';
@@ -34,7 +34,7 @@
 	const tasks = $derived(watcher ? visibleTasks(watcher.list, isBackupTask, hidden) : []);
 	const busyTask = $derived(!!watcher?.active.length);
 	const lockedByRestore = $derived(!!watcher && restoring(watcher.list));
-	const createPerm = $derived(lockedByRestore ? deny(t('backups.restoringNow')) : busyTask ? deny(t('backups.otherTask')) : need(role, 'operator'));
+	const createPerm = $derived(lockedByRestore ? deny(t('backups.restoringNow')) : busyTask ? deny(t('backups.otherTask')) : can.on(instance, 'backups', 'operator'));
 	const lastFailedNoSpace = $derived(rows.find((b) => b.status === 'failed' && isNoSpaceText(b.error)) ?? null);
 	const failedTask = $derived(tasks.find((x) => x.status === 'failed' && isNoSpaceText(x.error)) ?? null);
 
@@ -86,14 +86,16 @@
 		}
 	}
 	function menuFor(b: Backup): MenuItem[] {
-		const op = need(role, 'operator');
+		const op = can.on(instance, 'backups', 'operator');
+		// Una copia lleva dentro el servidor entero: bajarla pide además Archivos.
+		const down = op.ok ? can.on(instance, 'files') : op;
 		const ad = need(role, 'admin');
 		const ready = b.status === 'ready';
 		const lock = lockedByRestore ? deny(t('backups.restoringNow')) : busyTask ? deny(t('backups.otherTask')) : op;
 		return [
 			{ key: 'pin', label: b.pinned ? t('backups.unpin') : t('backups.pin'), disabled: !op.ok || (b.pinned && !ad.ok), reason: !op.ok ? op.reason : t('backups.unpinAdmin') },
 			{ key: 'verify', label: t('backups.verify'), disabled: !ready || !lock.ok, reason: !ready ? t('backups.notReady') : lock.reason },
-			{ key: 'download', label: t('files.download'), disabled: !ready || !op.ok, reason: !ready ? t('backups.notReady') : op.reason },
+			{ key: 'download', label: t('files.download'), disabled: !ready || !down.ok, reason: !ready ? t('backups.notReady') : down.reason },
 			{ key: 'restore', label: t('backups.restore'), disabled: !ready || !ad.ok || lockedByRestore || busyTask, reason: !ready ? t('backups.notReady') : !ad.ok ? ad.reason : lockedByRestore ? t('backups.restoringNow') : t('backups.otherTask'), separator: true },
 			{ key: 'delete', label: t('backups.delete'), disabled: !ad.ok || b.status === 'running', reason: !ad.ok ? ad.reason : t('backups.notReady'), danger: true }
 		];

@@ -12,6 +12,7 @@ export type ApiErrorTextFn = string | ((p: Record<string, string>) => string | u
 export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.forbidden': 'Your role does not allow this',
 	'api.no_modify': 'Your account does not have permission to install content or change files; an administrator can grant it under “Users”',
+	'api.no_area': 'Your account does not have permission for this on this server; an administrator can grant it under “Users”',
 	'api.internal': 'Something failed on the server; check its log',
 	'api.json_content_type': 'Send JSON with Content-Type: application/json',
 	'api.json_single_object': 'The request body must contain a single JSON object',

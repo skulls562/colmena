@@ -88,13 +88,13 @@
 			{/each}
 		</div>
 	</div>
-	<textarea class="input mono" rows="2" bind:this={box} value={draft.motd ?? ''} oninput={(e) => set('motd', e.currentTarget.value)} aria-labelledby="deco-h" disabled={!can.operate}></textarea>
+	<textarea class="input mono" rows="2" bind:this={box} value={draft.motd ?? ''} oninput={(e) => set('motd', e.currentTarget.value)} aria-labelledby="deco-h" disabled={!can.act(inst, 'files')}></textarea>
 	{#if tooLong}<p class="err" role="alert">{t('decor.lines')}</p>{/if}
 	<div class="tools" role="group" aria-label={t('decor.colors')}>
 		{#each Object.entries(MOTD_COLORS) as [c, hex] (c)}
-			<button type="button" class="swatch" style:background={hex} title={t('decor.color', { c })} aria-label={t('decor.color', { c })} disabled={!can.operate} onclick={() => code(c)}></button>
+			<button type="button" class="swatch" style:background={hex} title={t('decor.color', { c })} aria-label={t('decor.color', { c })} disabled={!can.act(inst, 'files')} onclick={() => code(c)}></button>
 		{/each}
-		{#each STYLES as [c, label] (c)}<button type="button" class="chip" disabled={!can.operate} onclick={() => code(c)}>{t(label)}</button>{/each}
+		{#each STYLES as [c, label] (c)}<button type="button" class="chip" disabled={!can.act(inst, 'files')} onclick={() => code(c)}>{t(label)}</button>{/each}
 	</div>
 
 	<div class="shead"><h3>{t('decor.icon')}</h3><Help topic={t('decor.icon')} text={t('decor.iconHelp')} /></div>
@@ -103,19 +103,19 @@
 		<img class="sr-only" src="{icon}?v={stamp}" alt="" onload={() => (hasIcon = true)} onerror={() => (hasIcon = false)} />
 		<label class="btn sm">
 			{t('decor.upload')}
-			<input class="sr-only" type="file" accept="image/png,image/jpeg,image/gif" disabled={busy || !can.operate} onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) upload(f); }} />
+			<input class="sr-only" type="file" accept="image/png,image/jpeg,image/gif" disabled={busy || !can.act(inst, 'files')} onchange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) upload(f); }} />
 		</label>
-		{#if hasIcon}<button class="btn sm ghost" disabled={busy || !can.operate} onclick={() => upload(null)}>{t('decor.remove')}</button>{/if}
+		{#if hasIcon}<button class="btn sm ghost" disabled={busy || !can.act(inst, 'files')} onclick={() => upload(null)}>{t('decor.remove')}</button>{/if}
 	</div>
 
 	<h3>{t('decor.more')}</h3>
-	<label class="field">{t('decor.maxPlayers')}<input class="input mono" type="number" min="1" value={draft['max-players'] ?? ''} disabled={!can.operate} oninput={(e) => set('max-players', e.currentTarget.value)} /></label>
-	<label class="check"><input type="checkbox" checked={draft['hide-online-players'] === 'true'} disabled={!can.operate} onchange={(e) => set('hide-online-players', String(e.currentTarget.checked))} />{t('decor.hide')}</label>
-	<label class="check"><input type="checkbox" checked={draft['enable-status'] !== 'false'} disabled={!can.operate} onchange={(e) => set('enable-status', String(e.currentTarget.checked))} />{t('decor.listed')}</label>
-	<label class="field">{t('decor.pack')}<input class="input mono" type="url" value={draft['resource-pack'] ?? ''} disabled={!can.operate} oninput={(e) => set('resource-pack', e.currentTarget.value)} autocomplete="off" /></label>
-	<label class="check"><input type="checkbox" checked={draft['require-resource-pack'] === 'true'} disabled={!can.operate} onchange={(e) => set('require-resource-pack', String(e.currentTarget.checked))} />{t('decor.requirePack')}</label>
+	<label class="field">{t('decor.maxPlayers')}<input class="input mono" type="number" min="1" value={draft['max-players'] ?? ''} disabled={!can.act(inst, 'files')} oninput={(e) => set('max-players', e.currentTarget.value)} /></label>
+	<label class="check"><input type="checkbox" checked={draft['hide-online-players'] === 'true'} disabled={!can.act(inst, 'files')} onchange={(e) => set('hide-online-players', String(e.currentTarget.checked))} />{t('decor.hide')}</label>
+	<label class="check"><input type="checkbox" checked={draft['enable-status'] !== 'false'} disabled={!can.act(inst, 'files')} onchange={(e) => set('enable-status', String(e.currentTarget.checked))} />{t('decor.listed')}</label>
+	<label class="field">{t('decor.pack')}<input class="input mono" type="url" value={draft['resource-pack'] ?? ''} disabled={!can.act(inst, 'files')} oninput={(e) => set('resource-pack', e.currentTarget.value)} autocomplete="off" /></label>
+	<label class="check"><input type="checkbox" checked={draft['require-resource-pack'] === 'true'} disabled={!can.act(inst, 'files')} onchange={(e) => set('require-resource-pack', String(e.currentTarget.checked))} />{t('decor.requirePack')}</label>
 
-	<div><button class="btn primary" disabled={busy || !changed.length || tooLong || !can.operate} onclick={save}>{t('common.save')}</button></div>
+	<div><button class="btn primary" disabled={busy || !changed.length || tooLong || !can.act(inst, 'files')} onclick={save}>{t('common.save')}</button></div>
 </section>
 <CoverCard instance={inst} />
 

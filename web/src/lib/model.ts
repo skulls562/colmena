@@ -101,7 +101,8 @@ export function fromApiInstance(r: Raw): Instance {
 		dir: str(r.dir),
 		warnings: arr<string>(r.warnings),
 		...(warningCodes ? { warning_codes: warningCodes } : {}),
-		player_names: arr<string>(r.players)
+		player_names: arr<string>(r.players),
+		...(Array.isArray(r.caps) ? { caps: r.caps } : {})
 	};
 }
 
@@ -142,7 +143,8 @@ export function fromApiUser(r: Raw): User {
 		can_modify: !!r.can_modify,
 		can_modify_inherited: !!r.can_modify_inherited,
 		warning: str(r.warning),
-		modify_inherited_users: arr<unknown>(r.modify_inherited_users).map((n) => str(n))
+		modify_inherited_users: arr<unknown>(r.modify_inherited_users).map((n) => str(n)),
+		...(r.permissions ? { permissions: { default: arr(r.permissions.default), servers: r.permissions.servers ?? {} } } : {})
 	};
 }
 

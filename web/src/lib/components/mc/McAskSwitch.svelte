@@ -19,6 +19,7 @@
 
 	// Sin permiso o con el servidor a medio instalar no hay nada que enseñar.
 	async function load(id: string) {
+		if (!can.sees(inst, 'players')) return void (access = null);
 		try {
 			const a = await api.mcAccess(id);
 			if (id === inst.id) access = a;
@@ -61,7 +62,7 @@
 		{#if access.restart_required}
 			<div class="note warn restart" role="status">
 				<span>{t('mc.net.restartNeeded')}</span>
-				{#if running && can.operate && inst.players === 0}<button class="btn sm" onclick={() => runAction(inst.id, 'restart')}><ArrowClockwise size={16} />{t('mc.net.restartNow')}</button>{/if}
+				{#if running && can.act(inst, 'power') && inst.players === 0}<button class="btn sm" onclick={() => runAction(inst.id, 'restart')}><ArrowClockwise size={16} />{t('mc.net.restartNow')}</button>{/if}
 			</div>
 		{/if}
 	</section>

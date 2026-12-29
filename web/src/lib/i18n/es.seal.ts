@@ -16,7 +16,7 @@ const seal = {
 	'mc.ct.upSkipped': 'Se saltan',
 	'mc.ct.upApply': 'Aplicar',
 	'mc.ct.upApplying': 'Aplicando...',
-	'admin.operatorEq': 'Un operador que puede instalar y cambiar archivos puede ejecutar cualquier programa en este equipo con tu usuario (subiendo un plugin): equivale a un administrador. Sin ese permiso maneja los servidores, pero no cambia su código. Los roles son globales: valen para todas las instancias.',
+	'admin.operatorEq': 'Un operador que puede instalar y cambiar archivos puede ejecutar cualquier programa en este equipo con tu usuario (subiendo un plugin): equivale a un administrador. Sin ese permiso maneja los servidores, pero no cambia su código. Qué servidores alcanza cada cuenta se elige en «Permisos por servidor».',
 	'admin.createOperatorTitle': 'Crear un operador',
 	'admin.createOperatorLead': '{name} podrá encender, apagar y usar la consola, los jugadores y las copias de todas las instancias. Confirma con tu contraseña.',
 	'admin.roleOperatorLead': '{name} pasará a ser «{role}», sin permiso para instalar ni cambiar archivos: se lo puedes dar después. Confirma con tu contraseña.',

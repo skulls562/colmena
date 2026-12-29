@@ -95,7 +95,7 @@
 <Hero />
 
 {#if main}
-	<Playbar instance={main} stop={!!action?.stop} disabled={!can.operate || busy || (!action?.start && !action?.stop)} ontoggle={() => ask(main, action?.stop ? 'stop' : 'start')} onaction={(x) => ask(main, x)} {busy}>
+	<Playbar instance={main} stop={!!action?.stop} disabled={!can.act(main, 'power') || busy || (!action?.start && !action?.stop)} ontoggle={() => ask(main, action?.stop ? 'stop' : 'start')} onaction={(x) => ask(main, x)} {busy}>
 		<div class="which">
 			<span class="thumb"><Cover instance={main} /></span>
 			<span class="pickbox">

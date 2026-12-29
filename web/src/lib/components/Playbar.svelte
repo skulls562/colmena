@@ -39,7 +39,7 @@
 	} = $props();
 
 	const a = $derived(actionsFor(instance));
-	const off = $derived(busy || !can.operate);
+	const off = $derived(busy || !can.act(instance, 'power'));
 
 	const id = $derived(instance.id);
 	const isMc = $derived(instance.template === MC_TEMPLATE);
@@ -76,6 +76,7 @@
 <div class="playbar">
 	<div class="left">{@render children()}</div>
 	<div class="mid">
+		{#if can.sees(instance, 'power')}
 		<button type="button" class="btn play" class:primary={!stop} class:halt={stop} {disabled} onclick={ontoggle}>
 		{stop ? t('lib.powerOff') : t('lib.powerOn')}
 	</button>
@@ -88,6 +89,7 @@
 			<button type="button" class="btn sm again" disabled={off || restoring || !a.restart} onclick={() => onaction('restart')}><ArrowClockwise size={16} />{t('action.restart')}</button>
 			<Menu items={[{ key: 'kill', label: t('action.kill'), disabled: !a.kill || off, danger: true }]} label={t('mc.moreActions')} onpick={() => onaction('kill')} />
 		</div>
+		{/if}
 	</div>
 	<div class="now">
 		<StateLabel state={instance.state} install={instance.install.status} asleep={instance.asleep} />

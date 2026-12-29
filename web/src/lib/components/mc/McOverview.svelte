@@ -159,7 +159,7 @@
 						{#if op.until} · <span class="dim">{t('mc.rs.until', { when: relativeTime(op.until) })}</span>{/if}
 						{#if op.players > 0} · <span class="dim">{t('mc.rs.players', { n: op.players })}</span>{/if}
 					</p>
-					{#if opCancelable && can.operate}
+					{#if opCancelable && can.act(inst, 'power')}
 						<button class="btn sm" disabled={cancelingRestart} onclick={cancelOp}>{t('mc.rs.cancel')}</button>
 					{/if}
 				</section>
@@ -188,8 +188,10 @@
 							{#if inst.state === 'stopped' || inst.state === 'crashed'}<p class="hint">{t('mc.ov.addr.off')}</p>{/if}
 							<div class="addrbtns">
 								<button class="btn sm primary" onclick={() => copy(main.v)}><Copy size={16} />{t('mc.ov.copy')}</button>
-								<button class="btn sm" onclick={copyInvite}><Copy size={16} />{t('invite.copy')}</button>
-								<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
+								{#if can.sees(inst, 'players')}
+									<button class="btn sm" onclick={copyInvite}><Copy size={16} />{t('invite.copy')}</button>
+									<button class="btn sm ghost" onclick={() => (inviteOpen = true)}><UserPlus size={16} />{t('mc.ic.open')}</button>
+								{/if}
 							</div>
 						</div>
 						<div class="qr" title={t('mc.ov.qrHelp')}><QrCode value={main.v} label={t('mc.ov.qr')} /></div>
@@ -202,7 +204,7 @@
 							{#if o.k !== 'local'}<Help topic={t(`mc.ov.addr.${o.k}` as MessageKey)} text={t(`mc.ov.addr.${o.k}Help` as MessageKey)} />{/if}
 						</div>
 					{/each}
-					{#if main.k === 'local'}<p class="hint"><a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.addr.none')}</a></p>{/if}
+					{#if main.k === 'local' && can.sees(inst, 'players')}<p class="hint"><a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.addr.none')}</a></p>{/if}
 				{:else}
 					<div class="skeleton" style="height:96px"></div>
 				{/if}
@@ -212,7 +214,7 @@
 				<div class="shead">
 					<h3 id="pl-h">{t('field.players')}</h3>
 					<strong class="mono count">{running ? inst.players : 0}{inst.players_max ? ` / ${inst.players_max}` : ''}</strong>
-					<a class="end more-link" href="?tab=jugadores" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.managePlayers')}</a>
+					{#if can.sees(inst, 'players')}<a class="end more-link" href="?tab=jugadores" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.ov.managePlayers')}</a>{/if}
 				</div>
 				{#if running && inst.player_names.length}
 					<ul class="names">{#each inst.player_names as n (n)}<li>{n}</li>{/each}</ul>
@@ -221,18 +223,24 @@
 			</section>
 
 			<nav class="more" aria-label={t('mc.ov.shortcuts')}>
-				<button class="tile" disabled={backingUp || !can.operate} onclick={backup}>
-					<span class="ico" data-tone="blue"><Archive size={22} /></span><strong>{t('mc.ov.backupNow')}</strong><small>{ov?.last_backup_at ? t('mc.ov.lastBackup', { when: relativeTime(ov.last_backup_at) }) : t('mc.ov.noBackup')}</small>
-				</button>
+				{#if can.sees(inst, 'backups')}
+					<button class="tile" disabled={backingUp || !can.act(inst, 'backups')} onclick={backup}>
+						<span class="ico" data-tone="blue"><Archive size={22} /></span><strong>{t('mc.ov.backupNow')}</strong><small>{ov?.last_backup_at ? t('mc.ov.lastBackup', { when: relativeTime(ov.last_backup_at) }) : t('mc.ov.noBackup')}</small>
+					</button>
+				{/if}
+				{#if can.sees(inst, 'players')}
 				<a class="tile" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>
 					<span class="ico" data-tone="green"><UserPlus size={22} /></span><strong>{t('mc.ov.invite')}</strong>
 				</a>
 				<button class="tile" onclick={() => (playitOpen = true)}>
 					<span class="ico" data-tone="red"><Broadcast size={22} /></span><strong>{t('playit.home')}</strong>
 				</button>
-				<a class="tile" href="?tab=ajustes&modo=decorar" data-sveltekit-replacestate data-sveltekit-noscroll>
-					<span class="ico" data-tone="amber"><PaintBrush size={22} /></span><strong>{t('decor.open')}</strong>
-				</a>
+				{/if}
+				{#if can.sees(inst, 'files')}
+					<a class="tile" href="?tab=ajustes&modo=decorar" data-sveltekit-replacestate data-sveltekit-noscroll>
+						<span class="ico" data-tone="amber"><PaintBrush size={22} /></span><strong>{t('decor.open')}</strong>
+					</a>
+				{/if}
 			</nav>
 		</div>
 
@@ -287,10 +295,12 @@
 		</div>
 
 		<div class="foot">
-			<details class="fold">
-				<summary><h3>{t('rules.title')}</h3></summary>
-				<McRules {inst} bare />
-			</details>
+			{#if can.sees(inst, 'console') || can.sees(inst, 'files')}
+				<details class="fold">
+					<summary><h3>{t('rules.title')}</h3></summary>
+					<McRules {inst} bare />
+				</details>
+			{/if}
 
 			<details class="fold">
 				<summary><h3>{t('mc.ov.world')}</h3></summary>

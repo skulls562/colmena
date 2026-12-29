@@ -10,7 +10,7 @@
 	import { t, tSystemLine } from '#lib/i18n/index.ts';
 	import { createMatcher, splitByRanges } from '#lib/search.ts';
 	import { goto } from '$app/navigation';
-	import { can, patchLocal, toast } from '#lib/stores.svelte.ts';
+	import { can, instances, patchLocal, toast } from '#lib/stores.svelte.ts';
 	import type { CloseReason, ConnectionStatus, ConsoleConnection, InstanceState, LogLine, ServerMessage } from '#lib/types.ts';
 	import LineChart from './LineChart.svelte';
 
@@ -48,7 +48,7 @@
 	const filtered = $derived(filterLines(source, minLevel, matcher));
 	const shown = $derived(tailWindow(filtered));
 	const levels = $derived(countLevels(source));
-	const canSend = $derived(can.operate && instState === 'running' && status === 'open');
+	const canSend = $derived(can.act(instances.list.find((i) => i.id === id), 'console') && instState === 'running' && status === 'open');
 
 	function handle(m: ServerMessage) {
 		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.level === 'system' ? tSystemLine(m.text) : m.text });
@@ -276,7 +276,7 @@
 				bind:value={command}
 				onkeydown={cmdKey}
 				disabled={!canSend}
-				placeholder={!can.operate ? t('console.viewerOnly') : canSend ? t('console.commandHint') : instState === 'running' ? t('console.connecting') : t('console.notRunning')}
+				placeholder={!can.act(instances.list.find((i) => i.id === id), 'console') ? t('console.viewerOnly') : canSend ? t('console.commandHint') : instState === 'running' ? t('console.connecting') : t('console.notRunning')}
 				autocomplete="off"
 				autocapitalize="off"
 				spellcheck="false"

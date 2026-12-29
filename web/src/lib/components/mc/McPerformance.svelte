@@ -172,7 +172,7 @@
 				</div>
 			</div>
 
-			{#if perf.spark === 'missing' && can.modify}
+			{#if perf.spark === 'missing' && can.modifyOn(inst, 'power')}
 				{#if sparkPreview}
 					<div class="note warn" aria-live="polite">
 						<strong>{tUpdateTitle(sparkPreview)}</strong>
@@ -205,10 +205,10 @@
 				{#if !perf.online}<p class="hint">{t('mc.pf.needOnline')}</p>{/if}
 				<div class="field">
 					<label for="pf-sec">{t('mc.pf.seconds')}</label>
-					<input id="pf-sec" class="input mono" type="number" min="10" max="120" bind:value={seconds} disabled={!perf.online || !can.operate} />
+					<input id="pf-sec" class="input mono" type="number" min="10" max="120" bind:value={seconds} disabled={!perf.online || !can.act(inst, 'console')} />
 				</div>
 				<label class="check">
-					<input type="checkbox" bind:checked={share} onchange={() => { if (!share) acceptUpload = false; }} disabled={!perf.online || !can.operate} />
+					<input type="checkbox" bind:checked={share} onchange={() => { if (!share) acceptUpload = false; }} disabled={!perf.online || !can.act(inst, 'console')} />
 					<span>{t('mc.pf.share')}</span>
 				</label>
 				{#if share}
@@ -218,7 +218,7 @@
 					</div>
 				{/if}
 				<div class="rfoot">
-					<button class="btn primary sm" type="submit" disabled={!perf.online || !can.operate || measuring || (share && !acceptUpload)}>
+					<button class="btn primary sm" type="submit" disabled={!perf.online || !can.act(inst, 'console') || measuring || (share && !acceptUpload)}>
 						{t('mc.pf.run')}
 					</button>
 				</div>

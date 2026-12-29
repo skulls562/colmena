@@ -12,6 +12,7 @@
 	import Terminal from 'phosphor-svelte/lib/Terminal';
 	import UsersThree from 'phosphor-svelte/lib/UsersThree';
 	import { onMount, type Component } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import BackupsTab from '../BackupsTab.svelte';
 	import FilesTab from '../FilesTab.svelte';
@@ -22,7 +23,7 @@
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { badgeText } from '#lib/minecraft/access.ts';
 	import { accessAlerts, refreshPending } from '#lib/minecraft/accessAlerts.svelte.ts';
-	import { MC_NAV_GROUPS, sectionFrom, type McSection } from '#lib/minecraft/nav.ts';
+	import { MC_NAV_GROUPS, mcSections, sectionFrom, type McSection } from '#lib/minecraft/nav.ts';
 	import { can } from '#lib/stores.svelte.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
 	import type { Instance, InstanceAction } from '#lib/types.ts';
@@ -65,7 +66,17 @@
 		red: Broadcast,
 		ajustes: SlidersHorizontal
 	};
-	const section = $derived(sectionFrom(page.url.searchParams.get('tab')));
+	const allowed = $derived(mcSections(inst));
+	const groups = $derived(MC_NAV_GROUPS.map((g) => g.filter((k) => allowed.includes(k))).filter((g) => g.length));
+	const asked = $derived(page.url.searchParams.get('tab'));
+	const section = $derived(sectionFrom(asked, allowed));
+	// Una sección sin permiso pedida por la dirección lleva al resumen.
+	$effect(() => {
+		if (!asked || asked === section) return;
+		const q = new URLSearchParams(page.url.searchParams.toString());
+		q.set('tab', section);
+		goto(`${page.url.pathname}?${q}`, { replace: true, reset: false });
+	});
 	const software = $derived(String(inst.variables.software ?? 'paper'));
 	const version = $derived(String(inst.variables.mc_version ?? ''));
 	const isMods = $derived(['fabric', 'quilt', 'forge', 'neoforge'].includes(software));
@@ -73,8 +84,9 @@
 	const href = (k: McSection) => `?tab=${k}`;
 
 	// Barra inferior del móvil: lo más usado a la vista y el resto en «Más».
-	const PRIMARY: McSection[] = ['resumen', 'consola', 'jugadores', 'contenido'];
-	const MORE: McSection[] = MC_NAV_GROUPS.flat().filter((k) => !PRIMARY.includes(k));
+	const FIRST: McSection[] = ['resumen', 'consola', 'jugadores', 'contenido'];
+	const primary = $derived(FIRST.filter((k) => allowed.includes(k)));
+	const rest = $derived(MC_NAV_GROUPS.flat().filter((k) => !FIRST.includes(k) && allowed.includes(k)));
 	let more = $state(false);
 	$effect(() => {
 		section;
@@ -102,7 +114,7 @@
 <div class="page mc">
 	<aside class="rail">
 		<nav aria-label={t('mc.nav.label')} class="side">
-			{#each MC_NAV_GROUPS as group, gi (gi)}
+			{#each groups as group, gi (gi)}
 				<ul class="grp">
 					{#each group as k (k)}
 						{@const Icon = ICONS[k]}
@@ -134,6 +146,7 @@
 		<h2 class="sec">{label(section)}</h2>
 
 		<!-- La consola sigue montada: no pierde el búfer ni la conexión al cambiar de sección, y mantiene vivas las métricas. -->
+		<!-- También sin permiso de consola: por su conexión llegan el estado y los avisos. -->
 		<div hidden={section !== 'consola'}><McConsole {inst} /></div>
 		{#if section === 'resumen'}
 			<McOverview {inst} />
@@ -161,19 +174,19 @@
 
 <nav class="bar" aria-label={t('mc.nav.label')}>
 	<ul>
-		{#each PRIMARY as k (k)}
+		{#each primary as k (k)}
 			{@const Icon = ICONS[k]}
 			<li><a href={href(k)} aria-current={section === k ? 'page' : undefined} data-sveltekit-replacestate data-sveltekit-noscroll><Icon size={22} /><span>{k === 'contenido' ? (isMods ? t('mc.nav.modsShort') : t('mc.nav.pluginsShort')) : label(k)}</span></a></li>
 		{/each}
 		<li>
-			<button class="morebtn" aria-expanded={more} aria-controls="mc-more" onclick={() => (more = !more)} aria-current={MORE.includes(section) ? 'page' : undefined}>
+			<button class="morebtn" aria-expanded={more} aria-controls="mc-more" onclick={() => (more = !more)} aria-current={rest.includes(section) ? 'page' : undefined}>
 				<DotsThree size={22} weight="bold" />{#if waiting > 0}<i class="dot" aria-hidden="true"></i><span class="sr-only">{t('mc.net.reqCount', { n: waiting })}</span>{/if}<span>{t('mc.nav.more')}</span>
 			</button>
 		</li>
 	</ul>
 	{#if more}
 		<ul id="mc-more" class="sheet">
-			{#each MORE as k (k)}
+			{#each rest as k (k)}
 				{@const Icon = ICONS[k]}
 				<li><a href={href(k)} aria-current={section === k ? 'page' : undefined} data-sveltekit-replacestate data-sveltekit-noscroll><Icon size={20} />{label(k)}{#if k === 'red' && waiting > 0}<span class="badge mono" aria-hidden="true">{badgeText(waiting)}</span><span class="sr-only">{t('mc.net.reqCount', { n: waiting })}</span>{/if}</a></li>
 			{/each}
@@ -310,7 +323,8 @@
 		}
 		.bar ul:first-child {
 			display: grid;
-			grid-template-columns: repeat(5, 1fr);
+			grid-auto-flow: column;
+			grid-auto-columns: 1fr;
 		}
 		.bar a,
 		.morebtn {

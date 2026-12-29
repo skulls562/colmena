@@ -1,3 +1,6 @@
+import { hasCap } from '../perms';
+import type { Cap, Instance } from '../types';
+
 export const MC_SECTIONS = ['resumen', 'consola', 'jugadores', 'contenido', 'mundos', 'archivos', 'copias', 'programador', 'red', 'ajustes'] as const;
 export type McSection = (typeof MC_SECTIONS)[number];
 
@@ -7,6 +10,23 @@ export const MC_NAV_GROUPS: readonly (readonly McSection[])[] = [
 	['archivos', 'copias', 'programador', 'red', 'ajustes']
 ];
 
-export function sectionFrom(value: string | null | undefined): McSection {
-	return (MC_SECTIONS as readonly string[]).includes(value ?? '') ? (value as McSection) : 'resumen';
+/** Área que hace falta para cada sección. */
+const MC_AREA: Record<McSection, Cap> = {
+	resumen: 'view',
+	consola: 'console',
+	jugadores: 'players',
+	contenido: 'files',
+	mundos: 'files',
+	archivos: 'files',
+	copias: 'backups',
+	programador: 'power',
+	red: 'players',
+	ajustes: 'files'
+};
+
+export const mcSections = (inst: Pick<Instance, 'caps'>): McSection[] => MC_SECTIONS.filter((k) => hasCap(inst, MC_AREA[k]));
+
+/** La sección pedida; si no existe o no se alcanza, el resumen. */
+export function sectionFrom(value: string | null | undefined, allowed: readonly McSection[] = MC_SECTIONS): McSection {
+	return (allowed as readonly string[]).includes(value ?? '') ? (value as McSection) : 'resumen';
 }

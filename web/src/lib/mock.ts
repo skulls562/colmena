@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
-import { audit, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView } from './mockExtra';
+import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView } from './mockExtra';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
@@ -129,7 +129,11 @@ function series(range: string) {
 const json = (status: number, body?: unknown) =>
 	new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status: number, code: string, message: string, field?: string) => json(status, { error: { code, message, ...(field ? { field } : {}) } });
-const visible = (i: any) => ({ ...i, can_sleep: i.template?.id === 'minecraft-java' && i.install?.status === 'ready', dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
+const currentName = () => {
+	const s = localStorage.getItem(SESSION_KEY);
+	return (s === '1' ? localStorage.getItem(ADMIN_KEY) : s) ?? '';
+};
+const visible = (i: any) => ({ ...i, caps: capsOn(currentName(), i.id), can_sleep: i.template?.id === 'minecraft-java' && i.install?.status === 'ready', dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
 
 function installFlow(id: string) {
 	const i = find(id);
@@ -274,7 +278,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 
 	if (path === '/api/instances') {
-		if (method === 'GET') return json(200, STATE.instances.map(visible));
+		if (method === 'GET') return json(200, STATE.instances.map(visible).filter((i: any) => i.caps.includes('view')));
 		const r = create(body);
 		return r.error ?? json(201, visible(r.inst));
 	}
@@ -320,7 +324,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		const inst = find(m[1]);
 		if (!inst) return fail(404, 'not_found', 'esa instancia no existe');
 		const sub = m[2];
-		if (!sub && method === 'GET') return json(200, visible(inst));
+		if (!sub && method === 'GET') return capsOn(currentName(), inst.id).includes('view') ? json(200, visible(inst)) : fail(404, 'not_found', 'esa instancia no existe');
 		if (!sub && method === 'PATCH') {
 			if ((body.ports || body.limits || body.variables) && inst.state !== 'stopped') return fail(409, 'conflict', 'apaga la instancia antes de cambiar puertos, límites o variables');
 			if (body.name !== undefined && !String(body.name).trim()) return fail(400, 'invalid_request', 'el nombre es obligatorio', 'name');

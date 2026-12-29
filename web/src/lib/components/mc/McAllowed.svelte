@@ -62,7 +62,7 @@
 					</div>
 					<button
 						class="btn sm"
-						disabled={!can.operate}
+						disabled={!can.act(inst, 'players')}
 						onclick={() => {
 							target = a;
 							confirmOpen = true;
@@ -84,7 +84,7 @@
 							<strong dir="auto" class="nm">{cleanName(d.name)}</strong>
 							<span class="dim small"><span class="mono addr" dir="ltr">{cleanAddr(d.ip)}</span> · {relativeTime(d.at)}</span>
 						</div>
-						<button class="btn sm" disabled={!can.operate} onclick={() => forgive(d.name)}>{t('mc.net.forgive')}</button>
+						<button class="btn sm" disabled={!can.act(inst, 'players')} onclick={() => forgive(d.name)}>{t('mc.net.forgive')}</button>
 					</li>
 				{/each}
 			</ul>

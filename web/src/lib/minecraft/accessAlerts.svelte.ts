@@ -1,6 +1,6 @@
 import { api } from '../api';
 import { t } from '../i18n';
-import { toast } from '../stores.svelte';
+import { can, instances, toast } from '../stores.svelte';
 import { applyAccessEvent, cleanName } from './access';
 import type { AccessEvent } from './types';
 
@@ -28,6 +28,7 @@ export function onAccessEvent(id: string, ev: AccessEvent, now: number = Date.no
 
 /** Lee cuántas esperan; un fallo se calla (el globo simplemente no aparece). */
 export async function refreshPending(id: string) {
+	if (!can.sees(instances.list.find((i) => i.id === id), 'players')) return;
 	try {
 		setPending(id, (await api.mcAccess(id)).pending);
 	} catch {

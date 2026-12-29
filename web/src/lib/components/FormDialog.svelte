@@ -46,7 +46,8 @@
 		danger?: boolean;
 		validate?: (v: FormValues) => Record<string, string | undefined>;
 		onsubmit: (v: FormValues) => Promise<void>;
-		children?: Snippet;
+		/** Recibe lo que hay escrito en los campos. */
+		children?: Snippet<[FormValues]>;
 	} = $props();
 
 	let values = $state<FormValues>({});
@@ -135,7 +136,7 @@
 				</div>
 			{/if}
 		{/each}
-		{@render children?.()}
+		{@render children?.(values)}
 		{#if top}<p class="err" role="alert">{top}</p>{/if}
 		<div class="row">
 			<button type="button" class="btn" onclick={() => (open = false)}>{t('common.cancel')}</button>

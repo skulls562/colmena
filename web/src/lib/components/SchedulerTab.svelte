@@ -6,9 +6,9 @@
 	import { api } from '#lib/api.ts';
 	import { formatDateTime, relativeTime } from '#lib/format.ts';
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
-	import { need } from '#lib/perms.ts';
+	import { deny, need, stepsCaps, type Perm } from '#lib/perms.ts';
 	import { describeStep, describeTrigger, MAX_SCHEDULES } from '#lib/schedule.ts';
-	import { errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, Run, Schedule, Webhook } from '#lib/types.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -35,7 +35,7 @@
 	let seq = 0;
 
 	const adminPerm = $derived(need(role, 'admin'));
-	const runPerm = $derived(need(role, 'operator'));
+	const runPerm = $derived(can.on(instance, 'power', 'operator'));
 	const createPerm = $derived(adminPerm.ok && (list?.length ?? 0) >= MAX_SCHEDULES ? { ok: false, reason: t('sched.max', { n: MAX_SCHEDULES }) } : adminPerm);
 	const selected = $derived(list?.find((s) => s.id === selectedId) ?? null);
 
@@ -99,6 +99,13 @@
 			toast(errorMessage(e), 'error');
 		}
 	}
+	/** Lanzarla pide poder hacer cada paso; una apagada solo la lanza un administrador. */
+	function runOf(s: Schedule): Perm {
+		if (!runPerm.ok) return runPerm;
+		if (!s.enabled && !adminPerm.ok) return adminPerm;
+		return stepsCaps(s.steps).every((c) => can.sees(instance, c)) ? runPerm : deny(t('perm.noArea'));
+	}
+	const mayRun = $derived(selected ? runOf(selected) : runPerm);
 	async function runNow(s: Schedule) {
 		try {
 			await api.runSchedule(id, s.id);
@@ -190,7 +197,7 @@
 					<p class="muted">{describeTrigger(selected.trigger)} · {t('sched.next')}: {nextText(selected)}</p>
 				</div>
 				<div class="pa">
-					<button class="btn sm" disabled={!runPerm.ok || selected.running} title={selected.running ? t('sched.alreadyRunning') : runPerm.reason} onclick={() => runNow(selected)}><Play size={14} weight="fill" />{t('sched.runNow')}</button>
+					<button class="btn sm" disabled={!mayRun.ok || selected.running} title={selected.running ? t('sched.alreadyRunning') : mayRun.reason} onclick={() => runNow(selected)}><Play size={14} weight="fill" />{t('sched.runNow')}</button>
 					<button class="btn sm" disabled={!adminPerm.ok} title={adminPerm.reason} onclick={() => toggle(selected)}>{selected.enabled ? t('sched.disable') : t('sched.enable')}</button>
 					<button class="btn sm" disabled={!adminPerm.ok} title={adminPerm.reason} onclick={() => openWizard(selected)}>{t('sched.editBtn')}</button>
 					<button class="btn sm danger" disabled={!adminPerm.ok} title={adminPerm.reason} onclick={() => (delAsk = true)}>{t('backups.delete')}</button>

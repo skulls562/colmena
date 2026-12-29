@@ -24,7 +24,7 @@
 	const tone = $derived(incident.severity);
 	const text = $derived(tIncident(incident));
 	// El primer arreglo que esta persona puede aplicar ahora mismo; si no hay, solo quedan los detalles.
-	const quick = $derived(incident.fixes.find((f) => !fixBlock(f, { operate: can.operate, admin: can.admin })));
+	const quick = $derived(incident.fixes.find((f) => !fixBlock(f, { operate: can.act(inst, 'view'), admin: can.admin })));
 	const quickTitle = $derived.by(() => {
 		if (!quick) return '';
 		const tr = tFix(quick);
@@ -76,7 +76,7 @@
 					<pre class="mono">{incident.examples.join('\n')}</pre>
 				</details>
 			{/if}
-			{#if can.operate}<button class="btn sm ghost dismiss" disabled={dismissing} onclick={dismiss}>{t('mc.inc.dismiss')}</button>{/if}
+			{#if can.act(inst, 'power')}<button class="btn sm ghost dismiss" disabled={dismissing} onclick={dismiss}>{t('mc.inc.dismiss')}</button>{/if}
 		</div>
 	</details>
 </article>

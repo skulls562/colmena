@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
+	import AreaPicker from './AreaPicker.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import FormDialog from '../FormDialog.svelte';
 	import Menu, { type MenuItem } from '../Menu.svelte';
 	import ProofAsk, { type ProofPending } from '../ProofAsk.svelte';
-	import { isProofNeeded } from '#lib/errors.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { ROLE_KEY } from '#lib/perms.ts';
-	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
+	import { areaChoice, areaPermissions, ROLE_KEY, type AreaChoice } from '#lib/perms.ts';
+	import { errorMessage, instances, refreshInstances, session, toast } from '#lib/stores.svelte.ts';
 	import type { AdminProof, Role, User } from '#lib/types.ts';
 
 	let list = $state<User[] | null>(null);
@@ -19,6 +19,21 @@
 	let pwOpen = $state(false);
 	let delFor = $state<User | null>(null);
 	let delOpen = $state(false);
+	let areasFor = $state<User | null>(null);
+	let areasOpen = $state(false);
+	let areas = $state<AreaChoice>(areaChoice(undefined, []));
+	const serverIds = () => instances.list.map((i) => i.id);
+	/** Cada diálogo empieza de cero: una cuenta nueva alcanza todo. */
+	function newUser() {
+		areas = areaChoice(undefined, serverIds());
+		create = true;
+	}
+	async function editAreas(u: User) {
+		if (!instances.loaded) await refreshInstances();
+		areas = areaChoice(u.permissions, serverIds());
+		areasFor = u;
+		areasOpen = true;
+	}
 
 	let proof: ReturnType<typeof ProofAsk>;
 	const askProof = (p: ProofPending) => proof.ask(p);
@@ -38,6 +53,7 @@
 	}
 	$effect(() => {
 		load();
+		refreshInstances();
 	});
 
 	function setRole(u: User, role: Role, select: HTMLSelectElement) {
@@ -74,13 +90,15 @@
 		const last = u.role === 'admin' && admins <= 1;
 		const me = u.id === session.user?.id;
 		return [
+			{ key: 'areas', label: t('admin.areas'), disabled: u.role === 'admin', reason: t('admin.modifyAlways') },
 			{ key: 'pw', label: t('admin.setPassword'), disabled: me, reason: t('admin.ownPassword') },
 			{ key: 'reset', label: t('admin.resetTotp'), disabled: !u.totp.enabled, reason: t('admin.noTotp') },
 			{ key: 'del', label: t('admin.delete'), danger: true, separator: true, disabled: last || me, reason: me ? t('admin.cantSelf') : t('admin.lastAdmin') }
 		];
 	}
 	function pick(u: User, k: string) {
-		if (k === 'pw') ((pwFor = u), (pwOpen = true));
+		if (k === 'areas') editAreas(u);
+		else if (k === 'pw') ((pwFor = u), (pwOpen = true));
 		else if (k === 'reset')
 			askProof({
 				title: t('admin.resetTitle'),
@@ -102,7 +120,7 @@
 		<p class="muted lead">{t('admin.usersLead')}</p>
 		<p class="note warn" role="note" data-operator-note>{t('admin.operatorEq')}</p>
 	</div>
-	<button class="btn primary" onclick={() => (create = true)}>{t('admin.newUser')}</button>
+	<button class="btn primary" onclick={newUser}>{t('admin.newUser')}</button>
 </div>
 
 {#if error}
@@ -161,31 +179,54 @@
 		...(String(v.password).length < 10 || String(v.password).length > 128 ? { password: t('auth.pwShort', { n: 10 }) } : {})
 	})}
 	onsubmit={async (v) => {
-		const body = { username: String(v.username).trim().toLowerCase(), password: String(v.password), role: v.role as Role, ...(v.role === 'operator' && v.can_modify ? { can_modify: true } : {}) };
+		const body = {
+			username: String(v.username).trim().toLowerCase(),
+			password: String(v.password),
+			role: v.role as Role,
+			...(v.role === 'operator' && v.can_modify ? { can_modify: true } : {}),
+			...(v.role === 'admin' ? {} : { permissions: areaPermissions($state.snapshot(areas)) })
+		};
 		const created = async (admin?: AdminProof) => {
 			await api.createUser({ ...body, ...admin });
 			toast(t('admin.created2', { name: body.username }));
 			await load();
 		};
-		// Un administrador o un operador nuevo ejecuta programas en este equipo: piden la prueba. Lectura, no; pero si el servidor la
-		// pide igualmente (la prueba es suya, no de la interfaz), se pregunta y se repite.
-		if (body.role !== 'viewer') {
-			await askProof({
-				title: t(body.role === 'admin' ? 'admin.createAdminTitle' : 'admin.createOperatorTitle'),
-				lead: t(body.role === 'admin' ? 'admin.createAdminLead' : body.can_modify ? 'admin.modifyGiveLead' : 'admin.createOperatorLead', { name: body.username }),
-				label: t('admin.createUser'),
-				run: created
-			});
-			return;
-		}
-		try {
-			await created();
-		} catch (e) {
-			if (!isProofNeeded(e)) throw e;
-			await askProof({ title: t('admin.createOperatorTitle'), lead: t('admin.createOperatorLead', { name: body.username }), label: t('admin.createUser'), run: created });
-		}
+		// Un administrador o un operador nuevo ejecuta programas en este equipo, y elegir áreas también: siempre piden la prueba.
+		await askProof({
+			title: t(body.role === 'admin' ? 'admin.createAdminTitle' : body.role === 'operator' ? 'admin.createOperatorTitle' : 'admin.createViewerTitle'),
+			lead: t(body.role === 'admin' ? 'admin.createAdminLead' : body.role === 'viewer' ? 'admin.createViewerLead' : body.can_modify ? 'admin.modifyGiveLead' : 'admin.createOperatorLead', { name: body.username }),
+			label: t('admin.createUser'),
+			run: created
+		});
 	}}
-/>
+>
+	{#snippet children(v)}
+		{#if v.role !== 'admin'}<AreaPicker bind:value={areas} />{/if}
+	{/snippet}
+</FormDialog>
+<FormDialog
+	bind:open={areasOpen}
+	title={t('admin.areasTitle', { name: areasFor?.username ?? '' })}
+	fields={[]}
+	submitLabel={t('common.save')}
+	onsubmit={async () => {
+		const target = areasFor;
+		if (!target) return;
+		const permissions = areaPermissions($state.snapshot(areas));
+		await askProof({
+			title: t('admin.areasTitle', { name: target.username }),
+			lead: t('admin.areasProofLead', { name: target.username }),
+			label: t('common.save'),
+			run: async (proof) => {
+				await api.patchUser(target.id, { permissions, ...proof });
+				toast(t('admin.areasSet', { name: target.username }));
+				await load();
+			}
+		});
+	}}
+>
+	{#snippet children()}<AreaPicker bind:value={areas} />{/snippet}
+</FormDialog>
 <FormDialog
 	bind:open={pwOpen}
 	title={t('admin.setPassword')}

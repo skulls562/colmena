@@ -40,7 +40,7 @@
 	const filtered = $derived(filterLines(source, level, matcher));
 	const groups = $derived(tailWindow(groupLines(filtered), 800));
 	const running = $derived(inst.state === 'running');
-	const canSend = $derived(can.operate && running && status === 'open');
+	const canSend = $derived(can.act(inst, 'console') && running && status === 'open');
 
 	function handle(m: ServerMessage) {
 		if (m.type === 'line') queue.push({ id: nextId++, ts: m.ts, level: m.level, text: m.level === 'system' ? tSystemLine(m.text) : m.text });

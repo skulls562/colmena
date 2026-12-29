@@ -41,7 +41,7 @@
 	/** Quien solo puede mirar no ve archivos que pueden tener claves (el servidor responde 403): se atenúan. */
 	const viewer = $derived(!!role && !hasRole(role, 'operator'));
 	const lockedByRestore = $derived(!!watcher && restoring(watcher.list));
-	const fp = $derived(filePerms(role, instance.secrets_set.length > 0, can.modify));
+	const fp = $derived(filePerms(role, instance.secrets_set.length > 0, can.modifyOn(instance)));
 	const write = $derived<Perm>(lockedByRestore ? deny(t('files.restoring')) : fp.write);
 
 	let listing = $state<Listing | null>(null);

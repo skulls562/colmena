@@ -45,7 +45,9 @@
 			players = null;
 		}
 	}
-	onMount(loadPlayers);
+	onMount(() => {
+		if (can.sees(inst, 'players')) loadPlayers();
+	});
 	// El catálogo dice qué se puede según el estado del servidor: se vuelve a pedir cuando cambia.
 	$effect(() => {
 		inst.state;
@@ -102,7 +104,7 @@
 				</span>
 			</button>
 			{#if open === a.id}
-				<div class="body" id="mcact-{a.id}"><ActionForm {inst} action={a} {players} compact ran={() => { load(); loadPlayers(); }} /></div>
+				<div class="body" id="mcact-{a.id}"><ActionForm {inst} action={a} {players} compact ran={() => { load(); if (can.sees(inst, 'players')) loadPlayers(); }} /></div>
 			{/if}
 		{/if}
 	</li>
@@ -127,7 +129,7 @@
 		<div class="gbar">
 			<div class="ghead">
 				<h3>{t('mc.console.actions')}</h3>
-				{#if can.operate}
+				{#if can.act(inst, 'players')}
 					<button class="btn sm ghost" aria-pressed={editing} onclick={() => { editing = !editing; open = null; }}>{editing ? t('mc.act.done') : t('mc.act.arrange')}</button>
 				{/if}
 			</div>
@@ -140,7 +142,7 @@
 
 		{#if editing}<p class="hint">{t('mc.act.arrangeHelp')}</p>{/if}
 		{#if common && !editing}<p class="note">{common}</p>{/if}
-		{#if !can.operate}<p class="note">{t('console.viewerOnly')}</p>{/if}
+		{#if !can.act(inst, 'view')}<p class="note">{t('console.viewerOnly')}</p>{/if}
 
 		{#if rows.length || (editing && view.pinned.length)}
 			<ul class="list">
@@ -156,7 +158,7 @@
 				<summary>{t('mc.act.hidden', { n: view.hidden.length })}</summary>
 				<ul class="list">
 					{#each view.hidden as a (a.id)}
-						<li class="act"><div class="ahead edit"><span class="albl"><strong>{a.title}</strong></span>{#if can.operate}<button class="btn sm" onclick={() => save(toggleHidden(prefs, a.id))}><Eye size={16} />{t('mc.act.show')}</button>{/if}</div></li>
+						<li class="act"><div class="ahead edit"><span class="albl"><strong>{a.title}</strong></span>{#if can.act(inst, 'players')}<button class="btn sm" onclick={() => save(toggleHidden(prefs, a.id))}><Eye size={16} />{t('mc.act.show')}</button>{/if}</div></li>
 					{/each}
 				</ul>
 			</details>

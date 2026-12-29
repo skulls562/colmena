@@ -167,8 +167,8 @@
 		<div class="grid2">
 			<section class="card box">
 				<div class="shead"><h3>{t('mc.up.contentTitle')}</h3><Help topic={t('mc.up.contentTitle')} text={t('mc.up.contentHelp')} /></div>
-				{#if can.operate && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
-				<button class="btn sm" disabled={!can.modify || previewing} onclick={() => askPreview({ kind: 'content' })}>
+				{#if can.act(inst, 'files') && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
+				<button class="btn sm" disabled={!can.modifyOn(inst) || previewing} onclick={() => askPreview({ kind: 'content' })}>
 					{t('mc.up.previewBtn')}
 				</button>
 			</section>
