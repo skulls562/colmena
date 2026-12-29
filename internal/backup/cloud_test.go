@@ -172,8 +172,8 @@ func TestImportRejectsHostileArchives(t *testing.T) {
 	f := setup(t, "testgame")
 	f.write("mundo/nivel.dat", "intacto")
 	cases := map[string]string{
-		"sale de la carpeta": evil(t, nil, evilEntry{"../fuera.txt", "x"}),
-		"ruta absoluta":      evil(t, nil, evilEntry{"/etc/passwd", "x"}),
+		"sale de la carpeta":          evil(t, nil, evilEntry{"../fuera.txt", "x"}),
+		"ruta absoluta":               evil(t, nil, evilEntry{"/etc/passwd", "x"}),
 		"carpeta interna":             evil(t, nil, evilEntry{".colmena/restore/commit", "{}"}),
 		"interna con mayús":           evil(t, nil, evilEntry{".Colmena/x", "x"}),
 		"interna con punto":           evil(t, nil, evilEntry{"./.colmena/restore/commit", "{}"}),
