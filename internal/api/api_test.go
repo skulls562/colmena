@@ -319,6 +319,24 @@ func (c *client) state(id string, s instance.State) instance.View {
 	return c.until(id, func(v instance.View) bool { return v.State == s })
 }
 
+// areaName es como docs/API.md escribe un área.
+func areaName(a area) string {
+	switch a {
+	case global:
+		return "global"
+	case filtered:
+		return "filtered"
+	}
+	names := store.Caps(a).Names()
+	if len(names) > 1 { // view va incluida en las demás
+		names = names[1:]
+	}
+	if a == inBackups|inFiles {
+		return "backups+files"
+	}
+	return strings.Join(names, "+")
+}
+
 func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/API.md")
 	if err != nil {
@@ -337,6 +355,9 @@ func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
 				found = true
 				if !strings.HasPrefix(strings.TrimSpace(cells[2]), names[r.access]) {
 					t.Errorf("%s %s: la documentación dice rol %q", r.method, r.path, cells[2])
+				}
+				if got := strings.TrimSpace(cells[3]); got != areaName(r.area) {
+					t.Errorf("%s %s: la documentación dice área %q y es %q", r.method, r.path, got, areaName(r.area))
 				}
 			}
 		}

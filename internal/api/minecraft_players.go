@@ -185,7 +185,7 @@ func (s *Server) minecraftActions(w http.ResponseWriter, r *http.Request) error 
 	v := actionsView{Actions: []players.View{}, Prefs: prefs}
 	ph := phase(inst)
 	for _, id := range prefs.Order {
-		if a, ok := players.Find(id); ok {
+		if a, ok := players.Find(id); ok && s.sees(currentUser(r), inst.ID(), actionArea(a)) {
 			v.Actions = append(v.Actions, players.Describe(a, ph))
 		}
 	}
@@ -259,6 +259,9 @@ func (s *Server) minecraftPreview(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
+	if err := s.require(r, inst.ID(), actionArea(p.Action)); err != nil {
+		return err
+	}
 	ok, why := players.Availability(p.Action, env.Phase)
 	s.writeJSON(w, http.StatusOK, previewView{p.Action.ID, p.Command, p.Danger, p.Warning, ok, why, p.Action.Admin})
 	return nil
@@ -299,10 +302,13 @@ func (s *Server) minecraftRun(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if output == nil {
-		output = []string{}
+	shown := []string{} // lo que contestó el juego es consola
+	if s.sees(user, inst.ID(), store.CapConsole) {
+		for _, line := range output {
+			shown = append(shown, doctor.HideAddresses(inst.Redact(line)))
+		}
 	}
-	s.writeJSON(w, http.StatusOK, runView{p.Command, output})
+	s.writeJSON(w, http.StatusOK, runView{p.Command, shown})
 	return nil
 }
 
@@ -310,6 +316,9 @@ func (s *Server) minecraftRun(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) checkAndExecute(r *http.Request, inst *instance.Instance, p players.Prepared, env players.Env, confirmed string) ([]string, error) {
 	if p.Action.Admin && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
 		return nil, errForbidden
+	}
+	if err := s.require(r, inst.ID(), actionArea(p.Action)); err != nil {
+		return nil, err
 	}
 	if ok, why := players.Availability(p.Action, env.Phase); !ok {
 		return nil, fault.Conflict("%s", why)
@@ -455,7 +464,11 @@ func (s *Server) minecraftIncidents(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, incidentsView{Incidents: s.Doctor.Incidents(inst.ID()), AutoRestart: auto})
+	incidents := s.Doctor.Incidents(inst.ID())
+	if !s.sees(currentUser(r), inst.ID(), store.CapConsole) {
+		incidents = incidentsWithoutConsole(incidents)
+	}
+	s.writeJSON(w, http.StatusOK, incidentsView{Incidents: incidents, AutoRestart: auto})
 	return nil
 }
 

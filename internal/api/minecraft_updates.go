@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
@@ -123,6 +124,11 @@ func (s *Server) carryPlan(w http.ResponseWriter, r *http.Request, inst *instanc
 			Confirm string `json:"confirm"`
 		}{preview, sealPreview(plan.Preview)})
 		return nil
+	}
+	// Cambiar de verdad apaga el servidor: además de sus archivos, hace falta poder apagarlo.
+	if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+		plan.Finish()
+		return err
 	}
 	o, err := how.options(r)
 	if err != nil {
@@ -249,6 +255,9 @@ func (s *Server) revertUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+		return err
+	}
 	id := r.PathValue("update")
 	t, err := s.upkeep.updates.Revert(r.Context(), inst, id, currentUser(r).Username)
 	return s.accepted(w, r, "minecraft.update.revert_start", id, t, err)
@@ -272,8 +281,10 @@ func (s *Server) listStaging(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	user := currentUser(r)
+	list = slices.DeleteFunc(list, func(c staging.Copy) bool { return !s.sees(user, c.ID, store.CapView) })
 	var of *string // la original, si esta es una copia
-	if from != "" {
+	if from != "" && s.sees(user, from, store.CapView) {
 		of = &from
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"copies": list, "copy_of": of, "max": staging.MaxCopies})
@@ -440,6 +451,17 @@ func (s *Server) getPerformance(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	user, console := currentUser(r), s.sees(currentUser(r), inst.ID(), store.CapConsole)
+	reports := slices.Clone(v.Reports)
+	for i := range reports {
+		if !s.sees(user, inst.ID(), store.CapConsole|store.CapFiles) {
+			reports[i].File, reports[i].Link = "", ""
+		}
+		if !console { // los avisos del doctor salen de la consola
+			reports[i].Incidents = []string{}
+		}
+	}
+	v.Reports = reports
 	s.writeJSON(w, http.StatusOK, v)
 	return nil
 }

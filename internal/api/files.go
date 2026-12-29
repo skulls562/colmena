@@ -512,13 +512,22 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, s.Tasks.List(inst.ID()))
+	list := []task.Task{}
+	for _, t := range s.Tasks.List(inst.ID()) {
+		if s.sees(currentUser(r), inst.ID(), taskArea(t.Kind)) {
+			list = append(list, t)
+		}
+	}
+	s.writeJSON(w, http.StatusOK, list)
 	return nil
 }
 
 func (s *Server) getTask(w http.ResponseWriter, r *http.Request) error {
 	t, err := s.Tasks.Get(r.PathValue("id"), r.PathValue("task"))
 	if err != nil {
+		return err
+	}
+	if err := s.require(r, r.PathValue("id"), taskArea(t.Kind)); err != nil {
 		return err
 	}
 	s.writeJSON(w, http.StatusOK, t)
@@ -549,6 +558,9 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) error {
 	id, taskID := r.PathValue("id"), r.PathValue("task")
 	t, err := s.Tasks.Get(id, taskID)
 	if err != nil {
+		return err
+	}
+	if err := s.require(r, id, taskArea(t.Kind)); err != nil {
 		return err
 	}
 	user := currentUser(r)

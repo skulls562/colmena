@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -44,9 +46,12 @@ type consoleSession struct {
 	r    *http.Request
 	conn *websocket.Conn
 	inst *instance.Instance
-	// operator dice si quien mira es operador o más: a los demás no se les enseñan las direcciones
-	// de los jugadores. Lo renuevan las comprobaciones de sesión, porque el rol puede cambiar.
-	operator atomic.Bool
+	// user es quien mira, renovado con cada comprobación porque sus permisos pueden cambiar. checking
+	// ordena las comprobaciones para que una vieja no pise a otra nueva.
+	user     atomic.Pointer[store.User]
+	checking sync.Mutex
+	// changed se cierra cuando cambia alguna cuenta; solo lo toca la goroutine que escribe.
+	changed <-chan struct{}
 
 	// Límite de comandos; solo lo toca la goroutine que lee.
 	windowStart time.Time
@@ -66,8 +71,9 @@ func (s *Server) console(w http.ResponseWriter, r *http.Request) error {
 	conn.SetReadLimit(maxMessage)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	c := &consoleSession{s: s, r: r, conn: conn, inst: inst}
-	c.operator.Store(isOperator(r))
+	c := &consoleSession{s: s, r: r, conn: conn, inst: inst, changed: s.accountsChanged()}
+	user := currentUser(r)
+	c.user.Store(&user)
 	end := c.serve(ctx)
 	// Se cierra antes de cancelar ctx: cancelar una lectura corta la conexión en seco y
 	// el navegador no llegaría a saber el motivo.
@@ -88,7 +94,14 @@ func (c *consoleSession) serve(ctx context.Context) closing {
 	reader := make(chan closing, 1)
 	go func() { reader <- c.read(ctx) }()
 
+	// Algo pudo cambiar entre la comprobación de la ruta y aquí.
+	if end, ok := c.recheck(); !ok {
+		return end
+	}
 	for _, e := range events {
+		if end, ok := c.current(); !ok {
+			return end
+		}
 		if err := c.write(ctx, e); err != nil {
 			return closing{websocket.StatusGoingAway, ""}
 		}
@@ -101,12 +114,14 @@ func (c *consoleSession) serve(ctx context.Context) closing {
 			return closing{websocket.StatusGoingAway, "Colmena se está apagando"}
 		case end := <-reader:
 			return end
-		case <-check.C:
-			user, err := c.s.authorize(c.r, viewer)
-			if err != nil {
-				return closing{closeSession, "la sesión terminó"}
+		case <-c.changed:
+			if end, ok := c.current(); !ok {
+				return end
 			}
-			c.operator.Store(user.Role.AtLeast(store.RoleOperator))
+		case <-check.C:
+			if end, ok := c.recheck(); !ok {
+				return end
+			}
 			if err := c.ping(ctx); err != nil {
 				return closing{websocket.StatusGoingAway, ""}
 			}
@@ -117,10 +132,43 @@ func (c *consoleSession) serve(ctx context.Context) closing {
 			case !ok:
 				return closing{websocket.StatusTryAgainLater, "la conexión va demasiado lenta"}
 			}
+			if end, ok := c.current(); !ok {
+				return end
+			}
 			if err := c.write(ctx, e); err != nil {
 				return closing{websocket.StatusGoingAway, ""}
 			}
 		}
+	}
+}
+
+// consoleRoute es lo que se vuelve a pedir con la conexión abierta: ver el servidor. La consola se mira aparte,
+// en cada cosa que se manda o se recibe.
+var consoleRoute = route{access: viewer, area: inView}
+
+// recheck vuelve a comprobar la sesión y los permisos; false es que hay que cerrar.
+func (c *consoleSession) recheck() (closing, bool) {
+	c.checking.Lock()
+	defer c.checking.Unlock()
+	user, err := c.s.authorize(c.r, consoleRoute, c.inst.ID())
+	switch {
+	case errors.Is(err, instance.ErrNotFound):
+		return closing{closeDeleted, "ya no puedes ver este servidor"}, false
+	case err != nil:
+		return closing{closeSession, "la sesión terminó"}, false
+	}
+	c.user.Store(&user)
+	return closing{}, true
+}
+
+// current comprueba de nuevo si desde la última vez cambió alguna cuenta. Se llama antes de mandar nada.
+func (c *consoleSession) current() (closing, bool) {
+	select {
+	case <-c.changed:
+		c.changed = c.s.accountsChanged()
+		return c.recheck()
+	default:
+		return closing{}, true
 	}
 }
 
@@ -131,11 +179,17 @@ func (c *consoleSession) ping(ctx context.Context) error {
 }
 
 func (c *consoleSession) write(ctx context.Context, v any) error {
-	if e, ok := v.(console.Event); ok && e.Line != nil && !c.operator.Load() {
-		line := *e.Line // la línea es compartida con los demás: se cambia una copia
-		line.Text = doctor.HideAddresses(line.Text)
-		e.Line = &line
-		v = e
+	if e, ok := v.(console.Event); ok {
+		user := *c.user.Load()
+		if !c.s.sees(user, c.inst.ID(), eventArea(e)) {
+			return nil
+		}
+		if e.Line != nil && !user.Role.AtLeast(store.RoleOperator) {
+			line := *e.Line // la línea es compartida con los demás: se cambia una copia
+			line.Text = doctor.HideAddresses(line.Text)
+			e.Line = &line
+			v = e
+		}
 	}
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -152,11 +206,10 @@ func (c *consoleSession) read(ctx context.Context) closing {
 		if err != nil {
 			return closing{websocket.StatusNormalClosure, ""}
 		}
-		user, err := c.s.authorize(c.r, viewer)
-		if err != nil {
-			return closing{closeSession, "la sesión terminó"}
+		if end, ok := c.recheck(); !ok {
+			return end
 		}
-		c.operator.Store(user.Role.AtLeast(store.RoleOperator))
+		user := *c.user.Load()
 		if err := c.handle(user, kind, data); err != nil {
 			e := toAPIError(err)
 			if c.write(ctx, errorMessage{Type: "error", Code: e.Code, Message: e.Message, MessageCode: e.MessageCode, MessageParams: e.MessageParams}) != nil {
@@ -177,6 +230,9 @@ func (c *consoleSession) handle(user store.User, kind websocket.MessageType, dat
 	}
 	if !user.Role.AtLeast(store.RoleOperator) {
 		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu rol no puede enviar comandos", MessageCode: "api.console_forbidden"}
+	}
+	if err := checkArea(user, c.inst.ID(), store.CapConsole); err != nil {
+		return err
 	}
 	err := c.s.Manager.Command(c.inst.ID(), m.Text)
 	c.s.record(c.r, user.Username, "instance.command", c.inst.ID(), c.inst.Redact(console.Clean(m.Text)), err)

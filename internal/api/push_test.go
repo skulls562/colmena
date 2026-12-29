@@ -153,7 +153,7 @@ func TestPushNotices(t *testing.T) {
 		t.Fatal(err)
 	}
 	for k := range noticeRoutes {
-		if NoticeAllowed(h.api.Auth)(ctx, u, k) == nil {
+		if NoticeAllowed(h.api.Auth)(ctx, u, k, id) == nil {
 			t.Errorf("recibiría %s", k)
 		}
 	}

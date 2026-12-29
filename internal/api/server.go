@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -120,6 +121,26 @@ type Server struct {
 	pushTests perUserLimit
 	// untrustedProxy indica que hay un proxy delante y falta --trust-proxy.
 	untrustedProxy atomic.Bool
+	// preflights limita las comprobaciones completas, que preguntan a Internet.
+	preflights perUserLimit
+	// accounts avisa a los WebSocket abiertos de que alguna cuenta cambió.
+	accountsMu sync.Mutex
+	accounts   chan struct{}
+}
+
+// accountsChanged devuelve el canal que se cierra con el próximo cambio de una cuenta.
+func (s *Server) accountsChanged() <-chan struct{} {
+	s.accountsMu.Lock()
+	defer s.accountsMu.Unlock()
+	return s.accounts
+}
+
+// recheckAccounts hace que las conexiones abiertas vuelvan a mirar sus permisos ya.
+func (s *Server) recheckAccounts() {
+	s.accountsMu.Lock()
+	defer s.accountsMu.Unlock()
+	close(s.accounts)
+	s.accounts = make(chan struct{})
 }
 
 // access es quién puede usar una ruta.
@@ -141,198 +162,200 @@ var requiredRole = map[access]store.Role{
 type route struct {
 	method, path string
 	access       access
+	area         area
 	handler      func(*Server, http.ResponseWriter, *http.Request) error
 }
 
 // routes es la única lista de rutas; una prueba comprueba que docs/API.md las cubra y
-// que cada una exija el rol indicado.
+// que cada una exija el rol y el área indicados.
 var routes = []route{
-	{"GET", "/api/health", public, (*Server).health},
-	{"POST", "/api/setup", public, (*Server).setup},
-	{"POST", "/api/login", public, (*Server).login},
-	{"POST", "/api/logout", anySession, (*Server).logout},
-	{"GET", "/api/me", anySession, (*Server).me},
-	{"POST", "/api/me/password", anySession, (*Server).changePassword},
-	{"POST", "/api/me/totp", anySession, (*Server).beginTOTP},
-	{"POST", "/api/me/totp/confirm", anySession, (*Server).confirmTOTP},
-	{"POST", "/api/me/totp/disable", anySession, (*Server).disableTOTP},
-	{"POST", "/api/me/totp/recovery-codes", anySession, (*Server).renewCodes},
-	{"GET", "/api/me/push", anySession, (*Server).getPush},
-	{"PUT", "/api/me/push", anySession, (*Server).putPush},
-	{"DELETE", "/api/me/push", anySession, (*Server).deletePush},
-	{"POST", "/api/me/push/test", anySession, (*Server).testPush},
-	{"GET", "/api/templates", viewer, (*Server).templates},
-	{"GET", "/api/instances", viewer, (*Server).listInstances},
-	{"POST", "/api/instances", admin, (*Server).createInstance},
-	{"GET", "/api/instances/{id}", viewer, (*Server).getInstance},
-	{"PATCH", "/api/instances/{id}", admin, (*Server).updateInstance},
-	{"DELETE", "/api/instances/{id}", admin, (*Server).deleteInstance},
-	{"POST", "/api/instances/{id}/start", operator, action("start", (*instance.Manager).Start)},
-	{"POST", "/api/instances/{id}/stop", operator, action("stop", (*instance.Manager).Stop)},
-	{"POST", "/api/instances/{id}/restart", operator, action("restart", (*instance.Manager).Restart)},
-	{"POST", "/api/instances/{id}/sleep", operator, (*Server).sleepInstance},
-	{"POST", "/api/instances/{id}/kill", operator, action("kill", (*instance.Manager).Kill)},
-	{"POST", "/api/instances/{id}/install", admin, action("install", (*instance.Manager).Reinstall)},
-	{"POST", "/api/instances/{id}/folder/move", admin, (*Server).moveInstance},
-	{"POST", "/api/instances/{id}/folder/open", admin, (*Server).openFolder},
-	{"GET", "/api/instances/{id}/metrics", viewer, (*Server).metrics},
-	{"GET", "/api/host", viewer, (*Server).hostUsage},
-	{"GET", "/api/host/firewall", admin, (*Server).getFirewall},
-	{"POST", "/api/host/firewall", admin, (*Server).allowFirewall},
-	{"GET", "/api/instances/{id}/host", viewer, (*Server).instanceHost},
-	{"GET", "/api/instances/{id}/playit", admin, (*Server).getPlayit},
-	{"POST", "/api/instances/{id}/playit", admin, (*Server).connectPlayit},
-	{"DELETE", "/api/instances/{id}/playit", admin, (*Server).disconnectPlayit},
-	{"GET", "/api/instances/{id}/cover", viewer, (*Server).getCover},
-	{"PUT", "/api/instances/{id}/cover", admin, (*Server).putCover},
-	{"DELETE", "/api/instances/{id}/cover", admin, (*Server).deleteCover},
-	{"GET", "/api/instances/{id}/console", viewer, (*Server).console},
-	{"GET", "/api/instances/{id}/files", viewer, (*Server).listFiles},
-	{"DELETE", "/api/instances/{id}/files", editor, (*Server).deleteFile},
-	{"GET", "/api/instances/{id}/files/content", viewer, (*Server).readFile},
-	{"PUT", "/api/instances/{id}/files/content", editor, (*Server).writeFile},
-	{"GET", "/api/instances/{id}/files/download", viewer, (*Server).downloadFile},
-	{"POST", "/api/instances/{id}/files/upload", editor, (*Server).uploadFiles},
-	{"POST", "/api/instances/{id}/files/mkdir", editor, (*Server).makeDir},
-	{"POST", "/api/instances/{id}/files/move", editor, (*Server).moveFile},
-	{"POST", "/api/instances/{id}/files/copy", editor, (*Server).copyFile},
-	{"POST", "/api/instances/{id}/files/compress", editor, (*Server).compressFiles},
-	{"POST", "/api/instances/{id}/files/extract", editor, (*Server).extractFile},
-	{"POST", "/api/instances/{id}/files/fetch", editor, (*Server).fetchFile},
-	{"GET", "/api/instances/{id}/trash", viewer, (*Server).listTrash},
-	{"POST", "/api/instances/{id}/trash/{item}/restore", editor, (*Server).restoreTrash},
-	{"DELETE", "/api/instances/{id}/trash", admin, (*Server).emptyTrash},
-	{"GET", "/api/instances/{id}/tasks", viewer, (*Server).listTasks},
-	{"GET", "/api/instances/{id}/tasks/{task}", viewer, (*Server).getTask},
-	{"POST", "/api/instances/{id}/tasks/{task}/cancel", operator, (*Server).cancelTask},
-	{"GET", "/api/instances/{id}/backups", viewer, (*Server).listBackups},
-	{"POST", "/api/instances/{id}/backups", operator, (*Server).createBackup},
-	{"GET", "/api/instances/{id}/backups/settings", admin, (*Server).getBackupSettings},
-	{"PUT", "/api/instances/{id}/backups/settings", admin, (*Server).putBackupSettings},
-	{"GET", "/api/instances/{id}/backups/{backup}", viewer, (*Server).getBackup},
-	{"PATCH", "/api/instances/{id}/backups/{backup}", operator, (*Server).updateBackup},
-	{"DELETE", "/api/instances/{id}/backups/{backup}", admin, (*Server).deleteBackup},
-	{"POST", "/api/instances/{id}/backups/{backup}/verify", operator, (*Server).verifyBackup},
-	{"POST", "/api/instances/{id}/backups/{backup}/restore", admin, (*Server).restoreBackup},
-	{"GET", "/api/instances/{id}/backups/{backup}/download", operator, (*Server).downloadBackup},
-	{"GET", "/api/instances/{id}/schedules", viewer, (*Server).listSchedules},
-	{"POST", "/api/instances/{id}/schedules", admin, (*Server).createSchedule},
-	{"GET", "/api/instances/{id}/schedules/{schedule}", viewer, (*Server).getSchedule},
-	{"PATCH", "/api/instances/{id}/schedules/{schedule}", admin, (*Server).updateSchedule},
-	{"DELETE", "/api/instances/{id}/schedules/{schedule}", admin, (*Server).deleteSchedule},
-	{"POST", "/api/instances/{id}/schedules/{schedule}/run", operator, (*Server).runSchedule},
-	{"GET", "/api/instances/{id}/schedules/{schedule}/runs", viewer, (*Server).scheduleRuns},
-	{"GET", "/api/minecraft/software", viewer, (*Server).minecraftSoftware},
-	{"GET", "/api/minecraft/versions", viewer, (*Server).minecraftVersions},
-	{"GET", "/api/instances/{id}/minecraft/overview", viewer, (*Server).minecraftOverview},
-	{"GET", "/api/instances/{id}/minecraft/properties", viewer, (*Server).getProperties},
-	{"PUT", "/api/instances/{id}/minecraft/properties", operator, (*Server).putProperties},
-	{"POST", "/api/instances/{id}/minecraft/preflight", viewer, (*Server).minecraftPreflight},
-	{"GET", "/api/instances/{id}/minecraft/map", viewer, (*Server).minecraftMap},
-	{"GET", "/api/instances/{id}/minecraft/items", viewer, (*Server).minecraftItems},
-	{"GET", "/api/instances/{id}/minecraft/icon", viewer, (*Server).getIcon},
-	{"PUT", "/api/instances/{id}/minecraft/icon", operator, (*Server).putIcon},
-	{"DELETE", "/api/instances/{id}/minecraft/icon", operator, (*Server).deleteIcon},
-	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, (*Server).listWorlds},
-	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, (*Server).resetWorld},
-	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, (*Server).uploadWorld},
-	{"PUT", "/api/instances/{id}/minecraft/worlds/seed", operator, (*Server).putSeed},
-	{"GET", "/api/instances/{id}/minecraft/worlds/{world}/download", operator, (*Server).downloadWorld},
-	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", editor, (*Server).addDatapack},
-	{"DELETE", "/api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}", editor, (*Server).removeDatapack},
-	{"GET", "/api/instances/{id}/minecraft/restart", viewer, (*Server).getRestart},
-	{"POST", "/api/instances/{id}/minecraft/restart", operator, (*Server).beginRestart},
-	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, (*Server).cancelRestart},
-	{"PUT", "/api/instances/{id}/minecraft/playit", admin, (*Server).putPlayit},
-	{"GET", "/api/instances/{id}/minecraft/invite", viewer, (*Server).getInvite},
-	{"POST", "/api/instances/{id}/minecraft/invite", operator, (*Server).makeInvite},
-	{"GET", "/api/instances/{id}/minecraft/updates", viewer, (*Server).listUpdates},
-	{"POST", "/api/instances/{id}/minecraft/updates", editor, (*Server).startUpdate},
-	{"GET", "/api/instances/{id}/minecraft/updates/{update}", viewer, (*Server).getUpdate},
-	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", admin, (*Server).revertUpdate},
-	{"GET", "/api/instances/{id}/minecraft/staging", viewer, (*Server).listStaging},
-	{"POST", "/api/instances/{id}/minecraft/staging", admin, (*Server).createStaging},
-	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", admin, (*Server).promoteStaging},
-	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", admin, (*Server).discardStaging},
-	{"GET", "/api/minecraft/recipes", viewer, (*Server).listRecipes},
-	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", editor, (*Server).previewRecipe},
-	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", editor, (*Server).applyRecipe},
-	{"GET", "/api/instances/{id}/minecraft/performance", viewer, (*Server).getPerformance},
-	{"POST", "/api/instances/{id}/minecraft/performance/install", editor, (*Server).installSpark},
-	{"POST", "/api/instances/{id}/minecraft/performance/profile", operator, (*Server).startProfile},
-	{"GET", "/api/instances/{id}/minecraft/players", viewer, (*Server).minecraftPlayers},
-	{"GET", "/api/instances/{id}/minecraft/actions", viewer, (*Server).minecraftActions},
-	{"POST", "/api/instances/{id}/minecraft/actions/preview", viewer, (*Server).minecraftPreview},
-	{"POST", "/api/instances/{id}/minecraft/actions/run", operator, (*Server).minecraftRun},
-	{"PUT", "/api/instances/{id}/minecraft/actions/preferences", operator, (*Server).putActionPrefs},
-	{"GET", "/api/instances/{id}/minecraft/incidents", viewer, (*Server).minecraftIncidents},
-	{"POST", "/api/instances/{id}/minecraft/incidents/{incident}/dismiss", operator, (*Server).dismissIncident},
-	{"PUT", "/api/instances/{id}/minecraft/autorestart", admin, (*Server).putAutoRestart},
-	{"GET", "/api/minecraft/guide", viewer, (*Server).planGuide},
-	{"POST", "/api/minecraft/plans", admin, (*Server).createPlan},
-	{"GET", "/api/minecraft/plans/{plan}", admin, (*Server).getPlan},
-	{"POST", "/api/minecraft/plans/{plan}/create", admin, (*Server).buildPlan},
-	{"GET", "/api/minecraft/content/sources", viewer, (*Server).contentSources},
-	{"GET", "/api/minecraft/content/search", viewer, (*Server).searchContent},
-	{"GET", "/api/minecraft/content/{source}/{content}", viewer, (*Server).contentDetail},
-	{"GET", "/api/minecraft/modpacks/search", viewer, (*Server).searchModpacks},
-	{"GET", "/api/minecraft/ports/suggest", admin, (*Server).suggestPort},
-	{"POST", "/api/minecraft/modpacks/preview", admin, (*Server).previewModpack},
-	{"POST", "/api/minecraft/modpacks/upload", admin, (*Server).uploadModpack},
-	{"POST", "/api/minecraft/modpacks/install", admin, (*Server).installModpack},
-	{"GET", "/api/instances/{id}/content", viewer, (*Server).listContent},
-	{"POST", "/api/instances/{id}/content", editor, (*Server).installContent},
-	{"DELETE", "/api/instances/{id}/content/{content}", editor, (*Server).removeContent},
-	{"POST", "/api/instances/{id}/content/upload", editor, (*Server).uploadContent},
-	{"POST", "/api/instances/{id}/content/update", editor, (*Server).updateContent},
-	{"POST", "/api/instances/{id}/content/update-all", editor, (*Server).updateAllContent},
-	{"POST", "/api/instances/{id}/content/rollback", editor, (*Server).rollbackContent},
-	{"GET", "/api/instances/{id}/content/audit", viewer, (*Server).auditContent},
-	{"GET", "/api/settings/minecraft/curseforge", admin, (*Server).getCurseForge},
-	{"PUT", "/api/settings/minecraft/curseforge", admin, (*Server).putCurseForge},
-	{"GET", "/api/instances/{id}/access", viewer, (*Server).getAccess},
-	{"PUT", "/api/instances/{id}/access", admin, (*Server).putAccess},
-	{"PUT", "/api/instances/{id}/access/wake", admin, (*Server).putWake},
-	{"GET", "/api/instances/{id}/access/requests", viewer, (*Server).accessRequests},
-	{"POST", "/api/instances/{id}/access/requests/{request}/approve", operator, (*Server).approveAccess},
-	{"POST", "/api/instances/{id}/access/requests/{request}/reject", operator, (*Server).rejectAccess},
-	{"GET", "/api/instances/{id}/access/allowed", viewer, (*Server).accessAllowed},
-	{"DELETE", "/api/instances/{id}/access/allowed/{name}", operator, (*Server).revokeAccess},
-	{"DELETE", "/api/instances/{id}/access/denied/{name}", operator, (*Server).forgiveAccess},
-	{"GET", "/api/instances/{id}/access/sessions", viewer, (*Server).accessSessions},
-	{"POST", "/api/instances/{id}/access/invites", operator, (*Server).createInvite},
-	{"PUT", "/api/instances/{id}/tunnel", admin, (*Server).publishInstance},
-	{"GET", "/api/tunnel", admin, (*Server).getTunnel},
-	{"POST", "/api/tunnel", admin, (*Server).pairTunnel},
-	{"PUT", "/api/tunnel", admin, (*Server).pauseTunnel},
-	{"DELETE", "/api/tunnel", admin, (*Server).unpairTunnel},
-	{"GET", "/api/webhooks", admin, (*Server).listWebhooks},
-	{"POST", "/api/webhooks", admin, (*Server).createWebhook},
-	{"DELETE", "/api/webhooks/{webhook}", admin, (*Server).deleteWebhook},
-	{"GET", "/api/settings/security", admin, (*Server).getSecurity},
-	{"PUT", "/api/settings/security", admin, (*Server).putSecurity},
-	{"GET", "/api/settings/folders", admin, (*Server).getFolders},
-	{"PUT", "/api/settings/folders", admin, (*Server).putFolders},
-	{"GET", "/api/folders", admin, (*Server).browseFolders},
-	{"GET", "/api/settings/updates", admin, (*Server).getUpdates},
-	{"PUT", "/api/settings/updates", admin, (*Server).putUpdates},
-	{"POST", "/api/settings/updates/apply", admin, (*Server).applyUpdate},
-	{"GET", "/api/textures", viewer, (*Server).texturesStatus},
-	{"GET", "/api/textures/{name}", viewer, (*Server).textureFile},
-	{"PUT", "/api/settings/textures", admin, (*Server).putTextures},
-	{"GET", "/api/users", admin, (*Server).listUsers},
-	{"POST", "/api/users", admin, (*Server).createUser},
-	{"PATCH", "/api/users/{id}", admin, (*Server).updateUser},
-	{"DELETE", "/api/users/{id}", admin, (*Server).deleteUser},
-	{"DELETE", "/api/users/{id}/totp", admin, (*Server).resetTOTP},
-	{"GET", "/api/audit", admin, (*Server).audit},
+	{"GET", "/api/health", public, global, (*Server).health},
+	{"POST", "/api/setup", public, global, (*Server).setup},
+	{"POST", "/api/login", public, global, (*Server).login},
+	{"POST", "/api/logout", anySession, global, (*Server).logout},
+	{"GET", "/api/me", anySession, global, (*Server).me},
+	{"POST", "/api/me/password", anySession, global, (*Server).changePassword},
+	{"POST", "/api/me/totp", anySession, global, (*Server).beginTOTP},
+	{"POST", "/api/me/totp/confirm", anySession, global, (*Server).confirmTOTP},
+	{"POST", "/api/me/totp/disable", anySession, global, (*Server).disableTOTP},
+	{"POST", "/api/me/totp/recovery-codes", anySession, global, (*Server).renewCodes},
+	{"GET", "/api/me/push", anySession, global, (*Server).getPush},
+	{"PUT", "/api/me/push", anySession, global, (*Server).putPush},
+	{"DELETE", "/api/me/push", anySession, global, (*Server).deletePush},
+	{"POST", "/api/me/push/test", anySession, global, (*Server).testPush},
+	{"GET", "/api/templates", viewer, global, (*Server).templates},
+	{"GET", "/api/instances", viewer, filtered, (*Server).listInstances},
+	{"POST", "/api/instances", admin, global, (*Server).createInstance},
+	{"GET", "/api/instances/{id}", viewer, inView, (*Server).getInstance},
+	{"PATCH", "/api/instances/{id}", admin, inView, (*Server).updateInstance},
+	{"DELETE", "/api/instances/{id}", admin, inView, (*Server).deleteInstance},
+	{"POST", "/api/instances/{id}/start", operator, inPower, action("start", (*instance.Manager).Start)},
+	{"POST", "/api/instances/{id}/stop", operator, inPower, action("stop", (*instance.Manager).Stop)},
+	{"POST", "/api/instances/{id}/restart", operator, inPower, action("restart", (*instance.Manager).Restart)},
+	{"POST", "/api/instances/{id}/sleep", operator, inPower, (*Server).sleepInstance},
+	{"POST", "/api/instances/{id}/kill", operator, inPower, action("kill", (*instance.Manager).Kill)},
+	{"POST", "/api/instances/{id}/install", admin, inFiles, action("install", (*instance.Manager).Reinstall)},
+	{"POST", "/api/instances/{id}/folder/move", admin, inFiles, (*Server).moveInstance},
+	{"POST", "/api/instances/{id}/folder/open", admin, inFiles, (*Server).openFolder},
+	{"GET", "/api/instances/{id}/metrics", viewer, inView, (*Server).metrics},
+	{"GET", "/api/host", viewer, global, (*Server).hostUsage},
+	{"GET", "/api/host/firewall", admin, global, (*Server).getFirewall},
+	{"POST", "/api/host/firewall", admin, global, (*Server).allowFirewall},
+	{"GET", "/api/instances/{id}/host", viewer, inView, (*Server).instanceHost},
+	{"GET", "/api/instances/{id}/playit", admin, inPlayers, (*Server).getPlayit},
+	{"POST", "/api/instances/{id}/playit", admin, inPlayers, (*Server).connectPlayit},
+	{"DELETE", "/api/instances/{id}/playit", admin, inPlayers, (*Server).disconnectPlayit},
+	{"GET", "/api/instances/{id}/cover", viewer, inView, (*Server).getCover},
+	{"PUT", "/api/instances/{id}/cover", admin, inView, (*Server).putCover},
+	{"DELETE", "/api/instances/{id}/cover", admin, inView, (*Server).deleteCover},
+	{"GET", "/api/instances/{id}/console", viewer, inView, (*Server).console},
+	{"GET", "/api/instances/{id}/files", viewer, inFiles, (*Server).listFiles},
+	{"DELETE", "/api/instances/{id}/files", editor, inFiles, (*Server).deleteFile},
+	{"GET", "/api/instances/{id}/files/content", viewer, inFiles, (*Server).readFile},
+	{"PUT", "/api/instances/{id}/files/content", editor, inFiles, (*Server).writeFile},
+	{"GET", "/api/instances/{id}/files/download", viewer, inFiles, (*Server).downloadFile},
+	{"POST", "/api/instances/{id}/files/upload", editor, inFiles, (*Server).uploadFiles},
+	{"POST", "/api/instances/{id}/files/mkdir", editor, inFiles, (*Server).makeDir},
+	{"POST", "/api/instances/{id}/files/move", editor, inFiles, (*Server).moveFile},
+	{"POST", "/api/instances/{id}/files/copy", editor, inFiles, (*Server).copyFile},
+	{"POST", "/api/instances/{id}/files/compress", editor, inFiles, (*Server).compressFiles},
+	{"POST", "/api/instances/{id}/files/extract", editor, inFiles, (*Server).extractFile},
+	{"POST", "/api/instances/{id}/files/fetch", editor, inFiles, (*Server).fetchFile},
+	{"GET", "/api/instances/{id}/trash", viewer, inFiles, (*Server).listTrash},
+	{"POST", "/api/instances/{id}/trash/{item}/restore", editor, inFiles, (*Server).restoreTrash},
+	{"DELETE", "/api/instances/{id}/trash", admin, inFiles, (*Server).emptyTrash},
+	{"GET", "/api/instances/{id}/tasks", viewer, inView, (*Server).listTasks},
+	{"GET", "/api/instances/{id}/tasks/{task}", viewer, inView, (*Server).getTask},
+	{"POST", "/api/instances/{id}/tasks/{task}/cancel", operator, inView, (*Server).cancelTask},
+	{"GET", "/api/instances/{id}/backups", viewer, inBackups, (*Server).listBackups},
+	{"POST", "/api/instances/{id}/backups", operator, inBackups, (*Server).createBackup},
+	{"GET", "/api/instances/{id}/backups/settings", admin, inBackups, (*Server).getBackupSettings},
+	{"PUT", "/api/instances/{id}/backups/settings", admin, inBackups, (*Server).putBackupSettings},
+	{"GET", "/api/instances/{id}/backups/{backup}", viewer, inBackups, (*Server).getBackup},
+	{"PATCH", "/api/instances/{id}/backups/{backup}", operator, inBackups, (*Server).updateBackup},
+	{"DELETE", "/api/instances/{id}/backups/{backup}", admin, inBackups, (*Server).deleteBackup},
+	{"POST", "/api/instances/{id}/backups/{backup}/verify", operator, inBackups, (*Server).verifyBackup},
+	{"POST", "/api/instances/{id}/backups/{backup}/restore", admin, inBackups, (*Server).restoreBackup},
+	{"GET", "/api/instances/{id}/backups/{backup}/download", operator, inBackups | inFiles, (*Server).downloadBackup},
+	{"GET", "/api/instances/{id}/schedules", viewer, inPower, (*Server).listSchedules},
+	{"POST", "/api/instances/{id}/schedules", admin, inPower, (*Server).createSchedule},
+	{"GET", "/api/instances/{id}/schedules/{schedule}", viewer, inPower, (*Server).getSchedule},
+	{"PATCH", "/api/instances/{id}/schedules/{schedule}", admin, inPower, (*Server).updateSchedule},
+	{"DELETE", "/api/instances/{id}/schedules/{schedule}", admin, inPower, (*Server).deleteSchedule},
+	{"POST", "/api/instances/{id}/schedules/{schedule}/run", operator, inPower, (*Server).runSchedule},
+	{"GET", "/api/instances/{id}/schedules/{schedule}/runs", viewer, inPower, (*Server).scheduleRuns},
+	{"GET", "/api/minecraft/software", viewer, global, (*Server).minecraftSoftware},
+	{"GET", "/api/minecraft/versions", viewer, global, (*Server).minecraftVersions},
+	{"GET", "/api/instances/{id}/minecraft/overview", viewer, inView, (*Server).minecraftOverview},
+	{"GET", "/api/instances/{id}/minecraft/properties", viewer, inFiles, (*Server).getProperties},
+	{"PUT", "/api/instances/{id}/minecraft/properties", operator, inFiles, (*Server).putProperties},
+	{"POST", "/api/instances/{id}/minecraft/preflight", viewer, inView, (*Server).minecraftPreflight},
+	{"GET", "/api/instances/{id}/minecraft/map", viewer, inView, (*Server).minecraftMap},
+	{"GET", "/api/instances/{id}/minecraft/items", viewer, inView, (*Server).minecraftItems},
+	{"GET", "/api/instances/{id}/minecraft/icon", viewer, inView, (*Server).getIcon},
+	{"PUT", "/api/instances/{id}/minecraft/icon", operator, inFiles, (*Server).putIcon},
+	{"DELETE", "/api/instances/{id}/minecraft/icon", operator, inFiles, (*Server).deleteIcon},
+	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, inFiles, (*Server).listWorlds},
+	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, inFiles, (*Server).resetWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, inFiles, (*Server).uploadWorld},
+	{"PUT", "/api/instances/{id}/minecraft/worlds/seed", operator, inFiles, (*Server).putSeed},
+	{"GET", "/api/instances/{id}/minecraft/worlds/{world}/download", operator, inFiles, (*Server).downloadWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", editor, inFiles, (*Server).addDatapack},
+	{"DELETE", "/api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}", editor, inFiles, (*Server).removeDatapack},
+	{"GET", "/api/instances/{id}/minecraft/restart", viewer, inView, (*Server).getRestart},
+	{"POST", "/api/instances/{id}/minecraft/restart", operator, inPower, (*Server).beginRestart},
+	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, inPower, (*Server).cancelRestart},
+	{"PUT", "/api/instances/{id}/minecraft/playit", admin, inPlayers, (*Server).putPlayit},
+	{"GET", "/api/instances/{id}/minecraft/invite", viewer, inPlayers, (*Server).getInvite},
+	{"POST", "/api/instances/{id}/minecraft/invite", operator, inPlayers, (*Server).makeInvite},
+	{"GET", "/api/instances/{id}/minecraft/updates", viewer, inFiles, (*Server).listUpdates},
+	{"POST", "/api/instances/{id}/minecraft/updates", editor, inFiles, (*Server).startUpdate},
+	{"GET", "/api/instances/{id}/minecraft/updates/{update}", viewer, inFiles, (*Server).getUpdate},
+	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", admin, inFiles, (*Server).revertUpdate},
+	{"GET", "/api/instances/{id}/minecraft/staging", viewer, inFiles, (*Server).listStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging", admin, inFiles, (*Server).createStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", admin, inFiles, (*Server).promoteStaging},
+	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", admin, inFiles, (*Server).discardStaging},
+	{"GET", "/api/minecraft/recipes", viewer, global, (*Server).listRecipes},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", editor, inFiles, (*Server).previewRecipe},
+	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", editor, inFiles, (*Server).applyRecipe},
+	{"GET", "/api/instances/{id}/minecraft/performance", viewer, inView, (*Server).getPerformance},
+	{"POST", "/api/instances/{id}/minecraft/performance/install", editor, inFiles, (*Server).installSpark},
+	{"POST", "/api/instances/{id}/minecraft/performance/profile", operator, inConsole, (*Server).startProfile},
+	{"GET", "/api/instances/{id}/minecraft/players", viewer, inPlayers, (*Server).minecraftPlayers},
+	{"GET", "/api/instances/{id}/minecraft/actions", viewer, inView, (*Server).minecraftActions},
+	{"POST", "/api/instances/{id}/minecraft/actions/preview", viewer, inView, (*Server).minecraftPreview},
+	{"POST", "/api/instances/{id}/minecraft/actions/run", operator, inView, (*Server).minecraftRun},
+	{"PUT", "/api/instances/{id}/minecraft/actions/preferences", operator, inPlayers, (*Server).putActionPrefs},
+	{"GET", "/api/instances/{id}/minecraft/incidents", viewer, inView, (*Server).minecraftIncidents},
+	{"POST", "/api/instances/{id}/minecraft/incidents/{incident}/dismiss", operator, inPower, (*Server).dismissIncident},
+	{"PUT", "/api/instances/{id}/minecraft/autorestart", admin, inPower, (*Server).putAutoRestart},
+	{"GET", "/api/minecraft/guide", viewer, global, (*Server).planGuide},
+	{"POST", "/api/minecraft/plans", admin, global, (*Server).createPlan},
+	{"GET", "/api/minecraft/plans/{plan}", admin, global, (*Server).getPlan},
+	{"POST", "/api/minecraft/plans/{plan}/create", admin, global, (*Server).buildPlan},
+	{"GET", "/api/minecraft/content/sources", viewer, global, (*Server).contentSources},
+	{"GET", "/api/minecraft/content/search", viewer, global, (*Server).searchContent},
+	{"GET", "/api/minecraft/content/{source}/{content}", viewer, filtered, (*Server).contentDetail},
+	{"GET", "/api/minecraft/modpacks/search", viewer, global, (*Server).searchModpacks},
+	{"GET", "/api/minecraft/ports/suggest", admin, global, (*Server).suggestPort},
+	{"POST", "/api/minecraft/modpacks/preview", admin, global, (*Server).previewModpack},
+	{"POST", "/api/minecraft/modpacks/upload", admin, global, (*Server).uploadModpack},
+	{"POST", "/api/minecraft/modpacks/install", admin, global, (*Server).installModpack},
+	{"GET", "/api/instances/{id}/content", viewer, inFiles, (*Server).listContent},
+	{"POST", "/api/instances/{id}/content", editor, inFiles, (*Server).installContent},
+	{"DELETE", "/api/instances/{id}/content/{content}", editor, inFiles, (*Server).removeContent},
+	{"POST", "/api/instances/{id}/content/upload", editor, inFiles, (*Server).uploadContent},
+	{"POST", "/api/instances/{id}/content/update", editor, inFiles, (*Server).updateContent},
+	{"POST", "/api/instances/{id}/content/update-all", editor, inFiles, (*Server).updateAllContent},
+	{"POST", "/api/instances/{id}/content/rollback", editor, inFiles, (*Server).rollbackContent},
+	{"GET", "/api/instances/{id}/content/audit", viewer, inFiles, (*Server).auditContent},
+	{"GET", "/api/settings/minecraft/curseforge", admin, global, (*Server).getCurseForge},
+	{"PUT", "/api/settings/minecraft/curseforge", admin, global, (*Server).putCurseForge},
+	{"GET", "/api/instances/{id}/access", viewer, inPlayers, (*Server).getAccess},
+	{"PUT", "/api/instances/{id}/access", admin, inPlayers, (*Server).putAccess},
+	{"PUT", "/api/instances/{id}/access/wake", admin, inPower, (*Server).putWake},
+	{"GET", "/api/instances/{id}/access/requests", viewer, inPlayers, (*Server).accessRequests},
+	{"POST", "/api/instances/{id}/access/requests/{request}/approve", operator, inPlayers, (*Server).approveAccess},
+	{"POST", "/api/instances/{id}/access/requests/{request}/reject", operator, inPlayers, (*Server).rejectAccess},
+	{"GET", "/api/instances/{id}/access/allowed", viewer, inPlayers, (*Server).accessAllowed},
+	{"DELETE", "/api/instances/{id}/access/allowed/{name}", operator, inPlayers, (*Server).revokeAccess},
+	{"DELETE", "/api/instances/{id}/access/denied/{name}", operator, inPlayers, (*Server).forgiveAccess},
+	{"GET", "/api/instances/{id}/access/sessions", viewer, inPlayers, (*Server).accessSessions},
+	{"POST", "/api/instances/{id}/access/invites", operator, inPlayers, (*Server).createInvite},
+	{"PUT", "/api/instances/{id}/tunnel", admin, inPlayers, (*Server).publishInstance},
+	{"GET", "/api/tunnel", admin, global, (*Server).getTunnel},
+	{"POST", "/api/tunnel", admin, global, (*Server).pairTunnel},
+	{"PUT", "/api/tunnel", admin, global, (*Server).pauseTunnel},
+	{"DELETE", "/api/tunnel", admin, global, (*Server).unpairTunnel},
+	{"GET", "/api/webhooks", admin, global, (*Server).listWebhooks},
+	{"POST", "/api/webhooks", admin, global, (*Server).createWebhook},
+	{"DELETE", "/api/webhooks/{webhook}", admin, global, (*Server).deleteWebhook},
+	{"GET", "/api/settings/security", admin, global, (*Server).getSecurity},
+	{"PUT", "/api/settings/security", admin, global, (*Server).putSecurity},
+	{"GET", "/api/settings/folders", admin, global, (*Server).getFolders},
+	{"PUT", "/api/settings/folders", admin, global, (*Server).putFolders},
+	{"GET", "/api/folders", admin, global, (*Server).browseFolders},
+	{"GET", "/api/settings/updates", admin, global, (*Server).getUpdates},
+	{"PUT", "/api/settings/updates", admin, global, (*Server).putUpdates},
+	{"POST", "/api/settings/updates/apply", admin, global, (*Server).applyUpdate},
+	{"GET", "/api/textures", viewer, global, (*Server).texturesStatus},
+	{"GET", "/api/textures/{name}", viewer, global, (*Server).textureFile},
+	{"PUT", "/api/settings/textures", admin, global, (*Server).putTextures},
+	{"GET", "/api/users", admin, global, (*Server).listUsers},
+	{"POST", "/api/users", admin, global, (*Server).createUser},
+	{"PATCH", "/api/users/{id}", admin, global, (*Server).updateUser},
+	{"DELETE", "/api/users/{id}", admin, global, (*Server).deleteUser},
+	{"DELETE", "/api/users/{id}/totp", admin, global, (*Server).resetTOTP},
+	{"GET", "/api/audit", admin, global, (*Server).audit},
 }
 
 // New prepara el servidor.
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
-		pushTests: perUserLimit{max: pushTestsPerMinute, window: time.Minute}}
+		pushTests:  perUserLimit{max: pushTestsPerMinute, window: time.Minute},
+		preflights: perUserLimit{max: preflightsPerMinute, window: time.Minute}, accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}
@@ -349,6 +372,9 @@ func New(o Options) (*Server, error) {
 	}
 	ui, err := newUI(o.UI)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkRoutes(routes); err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
@@ -368,12 +394,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.S
 
 type userKey struct{}
 
-// endpoint aplica sesión y rol antes de llegar a la función de la ruta.
+// endpoint aplica sesión, rol y área antes de llegar a la función de la ruta.
 func (s *Server) endpoint(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if rt.access != public {
-			user, err := s.authorize(r, rt.access)
+			id := ""
+			if isInstanceRoute(rt.path) {
+				id = r.PathValue("id")
+			}
+			user, err := s.authorize(r, rt, id)
+			// Un id inventado contesta lo mismo que un servidor escondido, sea cual sea la ruta. A un administrador
+			// no se le esconde ninguno.
+			if err == nil && id != "" && !user.Role.AtLeast(store.RoleAdmin) {
+				_, err = s.Manager.Get(id)
+			}
 			if err != nil {
 				s.writeError(w, err)
 				return
@@ -386,24 +421,34 @@ func (s *Server) endpoint(rt route) http.Handler {
 	})
 }
 
-// authorize comprueba la sesión, el rol y el segundo factor si el rol lo exige. Las rutas
-// anySession se libran de lo último: son las que sirven para activarlo.
-func (s *Server) authorize(r *http.Request, need access) (store.User, error) {
+// authorize comprueba la sesión y lo que pide la ruta.
+func (s *Server) authorize(r *http.Request, rt route, instanceID string) (store.User, error) {
 	user, err := s.authenticate(r)
 	if err != nil {
 		return store.User{}, err
 	}
-	return user, permit(r.Context(), s.Auth, user, need)
+	return user, permit(r.Context(), s.Auth, user, rt, instanceID)
 }
 
-func permit(ctx context.Context, accounts *auth.Service, user store.User, need access) error {
-	if !user.Role.AtLeast(requiredRole[need]) {
+// permit es el único sitio que decide quién entra: rol, permiso de archivos, área y, si el rol lo exige, el
+// segundo factor. Las rutas anySession se libran de lo último: son las que sirven para activarlo.
+func permit(ctx context.Context, accounts *auth.Service, user store.User, rt route, instanceID string) error {
+	if !user.Role.AtLeast(requiredRole[rt.access]) {
 		return errForbidden
 	}
-	if need == editor && !user.CanModify() {
+	if rt.access == editor && !user.CanModify() {
 		return errNoModify
 	}
-	if need == anySession {
+	switch {
+	case rt.area == global || rt.area == filtered:
+	case rt.area.onServer():
+		if err := checkArea(user, instanceID, store.Caps(rt.area)); err != nil {
+			return err
+		}
+	default:
+		return errForbidden
+	}
+	if rt.access == anySession {
 		return nil
 	}
 	return accounts.Enforce(ctx, user)

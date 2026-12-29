@@ -73,6 +73,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	s.setSession(w, r, cookie)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -163,6 +164,7 @@ func (s *Server) resetTOTP(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.audited(r, "totp.reset", u.Username, "", nil)
+	s.recheckAccounts()
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

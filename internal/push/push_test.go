@@ -104,7 +104,7 @@ func setup(t *testing.T) *fixture {
 			}
 			return "Mundo", nil
 		},
-		Allowed: func(_ context.Context, u store.User, _ Kind) error {
+		Allowed: func(_ context.Context, u store.User, _ Kind, _ string) error {
 			if u.ID == f.banned {
 				return errors.New("no puede")
 			}

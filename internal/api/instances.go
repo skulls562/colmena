@@ -109,18 +109,26 @@ func (s *Server) templates(w http.ResponseWriter, _ *http.Request) error {
 	return nil
 }
 
-// visible quita lo que solo debe ver un administrador.
+// visible quita lo que la cuenta no puede ver y le dice sus áreas.
 func visible(r *http.Request, v instance.View) instance.View {
-	if !currentUser(r).Role.AtLeast(store.RoleAdmin) {
+	user := currentUser(r)
+	if !user.Role.AtLeast(store.RoleAdmin) {
 		v.Dir = ""
 	}
+	caps := user.CapsOn(v.ID)
+	if caps&store.CapPlayers == 0 {
+		v.Players = []string{}
+	}
+	v.Caps = caps.Names()
 	return v
 }
 
 func (s *Server) listInstances(w http.ResponseWriter, r *http.Request) error {
-	views := s.Manager.List()
-	for i := range views {
-		views[i] = visible(r, views[i])
+	views := []instance.View{}
+	for _, v := range s.Manager.List() {
+		if s.sees(currentUser(r), v.ID, store.CapView) {
+			views = append(views, visible(r, v))
+		}
 	}
 	s.writeJSON(w, http.StatusOK, views)
 	return nil

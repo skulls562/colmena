@@ -16,6 +16,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/modrinth"
 	"github.com/skulls562/colmena/internal/mc/versions"
+	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 )
 
@@ -207,6 +208,10 @@ func (s *Server) contentDetail(w http.ResponseWriter, r *http.Request) error {
 	}
 	var t content.Target
 	if id := r.URL.Query().Get("instance"); id != "" {
+		// Lo que se recomienda sale de sus archivos.
+		if err := s.require(r, id, store.CapFiles); err != nil {
+			return err
+		}
 		inst, err := s.Manager.Get(id)
 		if err != nil {
 			return err

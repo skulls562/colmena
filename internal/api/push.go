@@ -22,12 +22,12 @@ var noticeRoutes = map[push.Kind]string{
 	push.Backup: "/api/instances/{id}/backups",
 }
 
-// NoticeAllowed dice si una cuenta puede recibir un aviso, con las mismas reglas que las rutas.
-func NoticeAllowed(accounts *auth.Service) func(context.Context, store.User, push.Kind) error {
-	return func(ctx context.Context, u store.User, k push.Kind) error {
+// NoticeAllowed dice si una cuenta puede recibir un aviso de un servidor, con las mismas reglas que las rutas.
+func NoticeAllowed(accounts *auth.Service) func(context.Context, store.User, push.Kind, string) error {
+	return func(ctx context.Context, u store.User, k push.Kind, instanceID string) error {
 		for _, r := range routes {
 			if r.method == http.MethodGet && r.path == noticeRoutes[k] {
-				return permit(ctx, accounts, u, r.access)
+				return permit(ctx, accounts, u, r, instanceID)
 			}
 		}
 		return fmt.Errorf("nadie recibe avisos de tipo %q", k)

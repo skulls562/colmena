@@ -54,105 +54,135 @@ aparece cuando el error es de un campo concreto.
 | 503 | `unavailable` | No responde un servicio de Internet del que se depende (Mojang, PaperMC…) y no hay nada guardado |
 | 507 | `no_space` | No cabe en el disco |
 
+## Áreas por servidor
+
+El rol dice **cuánto** puede hacer una cuenta (mirar, actuar, cambiar código, administrar) y las áreas, **dónde**.
+Un permiso efectivo exige las dos cosas: las áreas solo restan. Áreas: `view` (ver el servidor), `power` (encender,
+apagar, programaciones), `console` (leer la consola; un operador, además, escribir), `files` (archivos, mundos,
+contenido, actualizaciones), `backups` (copias; descargarlas pide también `files`) y `players` (jugadores, entrada y
+direcciones de fuera). Cualquier área incluye `view`. Un administrador las tiene siempre todas.
+
+En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtered` contesta solo lo que la cuenta ve.
+
+- Sin `view`, cualquier ruta de ese servidor contesta el mismo `404` que una de un id que no existe.
+- Con `view` y sin el área, `403 forbidden` (`message_code: api.no_area`).
+- `Instance.caps` lleva las áreas de quien pregunta. Sin `players`, `players` llega vacío.
+- Cambios de verdad en `minecraft/updates` (también `revert`), `recipes/{recipe}/apply`, `performance/install` y
+  `staging/{copy}/promote` piden además `power`, porque apagan el servidor.
+- Lanzar una programación pide el área de cada paso (`command`: `console`; `backup`: `backups`; encender y apagar:
+  `power`; `notify`: todas). Una desactivada solo la lanza un administrador. Sin `console` no se ven sus comandos, y
+  sin ser administrador, sus avisos.
+- Acciones de Minecraft: las de jugadores y la lista blanca piden `players` (`op` y `deop`, `console`); encender y
+  apagar, `power`; ajustes y arreglos, `files`; el resto, `console`. Sin `console`, `actions/run` contesta `output: []`.
+- Tareas: cada una pide el área de su clase (copias: `backups`; archivos, contenido, actualizaciones, pruebas,
+  modpacks y mudanzas: `files`; perfil: `console`; otra: todas), en la lista, el detalle, al cancelar y por el WebSocket.
+- WebSocket: líneas (también las atrasadas) con `console`, solicitudes de entrada con `players`, tareas según su área.
+  Escribir pide `operator` y `console`. Se vuelve a mirar en cada mensaje y en cuanto cambia una cuenta; sin `view`
+  se cierra con `4404`.
+- Sin `players`: sin `GET minecraft/invite` ni direcciones de fuera en `overview`. Sin `files`: sin semilla ni
+  comprobaciones de `server.properties`. Sin `backups`: sin `last_backup_at`. Sin `console`: los incidentes llegan sin
+  detalle, datos, ejemplos ni arreglos. `performance` enseña `file` y `link` solo con `console` y `files`.
+- `POST minecraft/preflight` admite 20 por minuto y usuario.
+
 ## Rutas
 
-| Método y ruta | Rol mínimo | Respuesta |
-|---|---|---|
-| `GET /api/health` | público | `200` Health |
-| `POST /api/setup` | público, solo sin usuarios y con el código de configuración | `201` User + cookie |
-| `POST /api/login` | público | `200` User + cookie |
-| `POST /api/logout` | sesión | `204` |
-| `GET /api/me` | sesión | `200` User |
-| `POST /api/me/password` | sesión | `204` + cookie nueva (cierra las demás sesiones) |
-| `POST /api/me/totp` | sesión | `200` `{secret, otpauth_url}` |
-| `POST /api/me/totp/confirm` | sesión | `200` `{recovery_codes}` |
-| `POST /api/me/totp/disable` | sesión | `204` |
-| `POST /api/me/totp/recovery-codes` | sesión | `200` `{recovery_codes}` |
-| `GET /api/me/push` | sesión | `200` `{public_key}` (ver *Avisos push*) |
-| `PUT /api/me/push` | sesión | `204` (activa este navegador) |
-| `DELETE /api/me/push` | sesión | `204`, también si no estaba. Cuerpo `{endpoint}` |
-| `POST /api/me/push/test` | sesión | `204` cuando el servicio de avisos lo acepta. Cuerpo `{endpoint}`; 5 por minuto |
-| `GET /api/templates` | viewer | `200` Template[]. En versiones publicadas no lista `testgame` |
-| `GET /api/instances` | viewer | `200` Instance[] |
-| `POST /api/instances` | admin | `201` Instance |
-| `GET /api/instances/{id}` | viewer | `200` Instance |
-| `PATCH /api/instances/{id}` | admin | `200` Instance |
-| `DELETE /api/instances/{id}` | admin | `204` |
-| `POST /api/instances/{id}/start` | operator | `202` Instance |
-| `POST /api/instances/{id}/stop` | operator | `202` Instance |
-| `POST /api/instances/{id}/restart` | operator | `202` Instance |
-| `POST /api/instances/{id}/sleep` | operator | `202` Instance. La apaga guardando el mundo y deja su puerto atendido para que se encienda al entrar alguien autorizado; enciende «encender al entrar» si estaba apagado. `409` si la instancia no lo admite |
-| `POST /api/instances/{id}/kill` | operator | `202` Instance |
-| `POST /api/instances/{id}/install` | admin | `202` Instance (reintenta la instalación) |
-| `POST /api/instances/{id}/folder/move` | admin | `202` Task (ver *Carpetas de los servidores*) |
-| `POST /api/instances/{id}/folder/open` | admin | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
-| `GET /api/instances/{id}/metrics?range=24h` | viewer | `200` MetricsHistory (`range`: `24h` o `7d`) |
-| `GET /api/host/firewall` | admin | `200` `{"supported","allowed","asked","local"}`: si desde la red local se puede entrar a los juegos (solo Windows) |
-| `POST /api/host/firewall` | admin | `202`. Pide permiso de administrador en el equipo de Colmena y crea la regla del Firewall (TCP entrante, subred local, puertos de juego). Solo desde el mismo equipo (`409`) |
-| `GET /api/host` | viewer | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
-| `GET /api/instances/{id}/host` | viewer | `200` HostUsage con el disco donde vive esta instancia |
-| `GET /api/instances/{id}/playit` | admin | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |
-| `POST /api/instances/{id}/playit` | admin | `200` Playit. Empieza el enlace (devuelve `claim_url` para aprobar) o reintenta tras un error; `409` si no hay agente para este sistema |
-| `DELETE /api/instances/{id}/playit` | admin | `200` Playit. Para el agente y olvida la clave y la dirección. No borra nada en la cuenta de Playit |
-| `GET /api/instances/{id}/console` | viewer | WebSocket |
-| `GET /api/instances/{id}/files?path=.` | viewer | `200` Listing |
-| `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator con permiso | `200` TrashEntry (va a la papelera) |
-| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer (operator si hay claves) | `200` Text |
-| `PUT /api/instances/{id}/files/content` | operator con permiso | `200` FileEntry |
-| `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | `200` archivo, o zip si es una carpeta |
-| `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator con permiso | `201` FileEntry[] |
-| `POST /api/instances/{id}/files/mkdir` | operator con permiso | `201` FileEntry |
-| `POST /api/instances/{id}/files/move` | operator con permiso | `200` FileEntry |
-| `POST /api/instances/{id}/files/copy` | operator con permiso | `202` Task |
-| `POST /api/instances/{id}/files/compress` | operator con permiso | `202` Task |
-| `POST /api/instances/{id}/files/extract` | operator con permiso | `202` Task |
-| `POST /api/instances/{id}/files/fetch` | operator con permiso | `202` Task (descarga desde una URL) |
-| `GET /api/instances/{id}/trash` | viewer | `200` TrashEntry[] |
-| `POST /api/instances/{id}/trash/{item}/restore` | operator con permiso | `200` FileEntry |
-| `DELETE /api/instances/{id}/trash` | admin | `202` Task (borra la papelera para siempre) |
-| `GET /api/instances/{id}/tasks` | viewer | `200` Task[] |
-| `GET /api/instances/{id}/tasks/{task}` | viewer | `200` Task |
-| `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración o una mudanza) | `204` |
-| `GET /api/instances/{id}/backups` | viewer | `200` Backup[] |
-| `POST /api/instances/{id}/backups` | operator | `202` Task (`ref` = id de la copia) |
-| `GET /api/instances/{id}/backups/settings` | admin | `200` BackupSettings |
-| `PUT /api/instances/{id}/backups/settings` | admin | `200` BackupSettings |
-| `GET /api/instances/{id}/backups/{backup}` | viewer | `200` Backup |
-| `PATCH /api/instances/{id}/backups/{backup}` | operator (admin para quitar `pinned`) | `200` Backup |
-| `DELETE /api/instances/{id}/backups/{backup}` | admin | `204` |
-| `POST /api/instances/{id}/backups/{backup}/verify` | operator | `202` Task |
-| `POST /api/instances/{id}/backups/{backup}/restore` | admin | `202` Task |
-| `GET /api/instances/{id}/backups/{backup}/download` | operator | `200` archivo |
-| `GET /api/instances/{id}/schedules` | viewer | `200` Schedule[] |
-| `POST /api/instances/{id}/schedules` | admin | `201` Schedule |
-| `GET /api/instances/{id}/schedules/{schedule}` | viewer | `200` Schedule |
-| `PATCH /api/instances/{id}/schedules/{schedule}` | admin | `200` Schedule |
-| `DELETE /api/instances/{id}/schedules/{schedule}` | admin | `204` |
-| `POST /api/instances/{id}/schedules/{schedule}/run` | operator | `202` Run |
-| `GET /api/instances/{id}/schedules/{schedule}/runs` | viewer | `200` Run[] (las últimas 50) |
-| `GET /api/minecraft/software` | viewer | `200` Software[] |
-| `GET /api/minecraft/versions?software=paper` | viewer | `200` Versions |
-| `GET /api/instances/{id}/minecraft/overview` | viewer | `200` Overview |
-| `GET /api/instances/{id}/minecraft/properties` | viewer | `200` Properties |
-| `PUT /api/instances/{id}/minecraft/properties` | operator | `200` Properties |
-| `POST /api/instances/{id}/minecraft/preflight` | viewer | `200` Check[] (no cambia nada) |
-| `GET /api/webhooks` | admin | `200` Webhook[] |
-| `POST /api/webhooks` | admin | `201` Webhook |
-| `DELETE /api/webhooks/{webhook}` | admin | `204` |
-| `GET /api/settings/security` | admin | `200` Security |
-| `PUT /api/settings/security` | admin | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
-| `GET /api/settings/folders` | admin | `200` FolderSettings (ver *Carpetas de los servidores*) |
-| `PUT /api/settings/folders` | admin | `200` FolderSettings. Cuerpo `{"dir": "D:\\Servidores"}`; vacía vuelve a la de siempre |
-| `GET /api/folders?path=D:\` | admin | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
-| `GET /api/settings/updates` | admin | `200` Updates |
-| `PUT /api/settings/updates` | admin | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
-| `POST /api/settings/updates/apply` | admin | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
-| `GET /api/users` | admin | `200` User[] |
-| `POST /api/users` | admin | `201` User |
-| `PATCH /api/users/{id}` | admin | `200` User (pide la prueba de identidad, ver *User*) |
-| `DELETE /api/users/{id}` | admin | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
-| `DELETE /api/users/{id}/totp` | admin | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
-| `GET /api/audit?limit=100` | admin | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
+| Método y ruta | Rol mínimo | Área | Respuesta |
+|---|---|---|---|
+| `GET /api/health` | público | global | `200` Health |
+| `POST /api/setup` | público, solo sin usuarios y con el código de configuración | global | `201` User + cookie |
+| `POST /api/login` | público | global | `200` User + cookie |
+| `POST /api/logout` | sesión | global | `204` |
+| `GET /api/me` | sesión | global | `200` User |
+| `POST /api/me/password` | sesión | global | `204` + cookie nueva (cierra las demás sesiones) |
+| `POST /api/me/totp` | sesión | global | `200` `{secret, otpauth_url}` |
+| `POST /api/me/totp/confirm` | sesión | global | `200` `{recovery_codes}` |
+| `POST /api/me/totp/disable` | sesión | global | `204` |
+| `POST /api/me/totp/recovery-codes` | sesión | global | `200` `{recovery_codes}` |
+| `GET /api/me/push` | sesión | global | `200` `{public_key}` (ver *Avisos push*) |
+| `PUT /api/me/push` | sesión | global | `204` (activa este navegador) |
+| `DELETE /api/me/push` | sesión | global | `204`, también si no estaba. Cuerpo `{endpoint}` |
+| `POST /api/me/push/test` | sesión | global | `204` cuando el servicio de avisos lo acepta. Cuerpo `{endpoint}`; 5 por minuto |
+| `GET /api/templates` | viewer | global | `200` Template[]. En versiones publicadas no lista `testgame` |
+| `GET /api/instances` | viewer | filtered | `200` Instance[] |
+| `POST /api/instances` | admin | global | `201` Instance |
+| `GET /api/instances/{id}` | viewer | view | `200` Instance |
+| `PATCH /api/instances/{id}` | admin | view | `200` Instance |
+| `DELETE /api/instances/{id}` | admin | view | `204` |
+| `POST /api/instances/{id}/start` | operator | power | `202` Instance |
+| `POST /api/instances/{id}/stop` | operator | power | `202` Instance |
+| `POST /api/instances/{id}/restart` | operator | power | `202` Instance |
+| `POST /api/instances/{id}/sleep` | operator | power | `202` Instance. La apaga guardando el mundo y deja su puerto atendido para que se encienda al entrar alguien autorizado; enciende «encender al entrar» si estaba apagado. `409` si la instancia no lo admite |
+| `POST /api/instances/{id}/kill` | operator | power | `202` Instance |
+| `POST /api/instances/{id}/install` | admin | files | `202` Instance (reintenta la instalación) |
+| `POST /api/instances/{id}/folder/move` | admin | files | `202` Task (ver *Carpetas de los servidores*) |
+| `POST /api/instances/{id}/folder/open` | admin | files | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
+| `GET /api/instances/{id}/metrics?range=24h` | viewer | view | `200` MetricsHistory (`range`: `24h` o `7d`) |
+| `GET /api/host/firewall` | admin | global | `200` `{"supported","allowed","asked","local"}`: si desde la red local se puede entrar a los juegos (solo Windows) |
+| `POST /api/host/firewall` | admin | global | `202`. Pide permiso de administrador en el equipo de Colmena y crea la regla del Firewall (TCP entrante, subred local, puertos de juego). Solo desde el mismo equipo (`409`) |
+| `GET /api/host` | viewer | global | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
+| `GET /api/instances/{id}/host` | viewer | view | `200` HostUsage con el disco donde vive esta instancia |
+| `GET /api/instances/{id}/playit` | admin | players | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |
+| `POST /api/instances/{id}/playit` | admin | players | `200` Playit. Empieza el enlace (devuelve `claim_url` para aprobar) o reintenta tras un error; `409` si no hay agente para este sistema |
+| `DELETE /api/instances/{id}/playit` | admin | players | `200` Playit. Para el agente y olvida la clave y la dirección. No borra nada en la cuenta de Playit |
+| `GET /api/instances/{id}/console` | viewer | view | WebSocket |
+| `GET /api/instances/{id}/files?path=.` | viewer | files | `200` Listing |
+| `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator con permiso | files | `200` TrashEntry (va a la papelera) |
+| `GET /api/instances/{id}/files/content?path=config/a.txt` | viewer (operator si hay claves) | files | `200` Text |
+| `PUT /api/instances/{id}/files/content` | operator con permiso | files | `200` FileEntry |
+| `GET /api/instances/{id}/files/download?path=mods` | viewer (operator si hay claves) | files | `200` archivo, o zip si es una carpeta |
+| `POST /api/instances/{id}/files/upload?path=mods&overwrite=false` | operator con permiso | files | `201` FileEntry[] |
+| `POST /api/instances/{id}/files/mkdir` | operator con permiso | files | `201` FileEntry |
+| `POST /api/instances/{id}/files/move` | operator con permiso | files | `200` FileEntry |
+| `POST /api/instances/{id}/files/copy` | operator con permiso | files | `202` Task |
+| `POST /api/instances/{id}/files/compress` | operator con permiso | files | `202` Task |
+| `POST /api/instances/{id}/files/extract` | operator con permiso | files | `202` Task |
+| `POST /api/instances/{id}/files/fetch` | operator con permiso | files | `202` Task (descarga desde una URL) |
+| `GET /api/instances/{id}/trash` | viewer | files | `200` TrashEntry[] |
+| `POST /api/instances/{id}/trash/{item}/restore` | operator con permiso | files | `200` FileEntry |
+| `DELETE /api/instances/{id}/trash` | admin | files | `202` Task (borra la papelera para siempre) |
+| `GET /api/instances/{id}/tasks` | viewer | view | `200` Task[] |
+| `GET /api/instances/{id}/tasks/{task}` | viewer | view | `200` Task |
+| `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración o una mudanza) | view | `204` |
+| `GET /api/instances/{id}/backups` | viewer | backups | `200` Backup[] |
+| `POST /api/instances/{id}/backups` | operator | backups | `202` Task (`ref` = id de la copia) |
+| `GET /api/instances/{id}/backups/settings` | admin | backups | `200` BackupSettings |
+| `PUT /api/instances/{id}/backups/settings` | admin | backups | `200` BackupSettings |
+| `GET /api/instances/{id}/backups/{backup}` | viewer | backups | `200` Backup |
+| `PATCH /api/instances/{id}/backups/{backup}` | operator (admin para quitar `pinned`) | backups | `200` Backup |
+| `DELETE /api/instances/{id}/backups/{backup}` | admin | backups | `204` |
+| `POST /api/instances/{id}/backups/{backup}/verify` | operator | backups | `202` Task |
+| `POST /api/instances/{id}/backups/{backup}/restore` | admin | backups | `202` Task |
+| `GET /api/instances/{id}/backups/{backup}/download` | operator | backups+files | `200` archivo |
+| `GET /api/instances/{id}/schedules` | viewer | power | `200` Schedule[] |
+| `POST /api/instances/{id}/schedules` | admin | power | `201` Schedule |
+| `GET /api/instances/{id}/schedules/{schedule}` | viewer | power | `200` Schedule |
+| `PATCH /api/instances/{id}/schedules/{schedule}` | admin | power | `200` Schedule |
+| `DELETE /api/instances/{id}/schedules/{schedule}` | admin | power | `204` |
+| `POST /api/instances/{id}/schedules/{schedule}/run` | operator | power | `202` Run |
+| `GET /api/instances/{id}/schedules/{schedule}/runs` | viewer | power | `200` Run[] (las últimas 50) |
+| `GET /api/minecraft/software` | viewer | global | `200` Software[] |
+| `GET /api/minecraft/versions?software=paper` | viewer | global | `200` Versions |
+| `GET /api/instances/{id}/minecraft/overview` | viewer | view | `200` Overview |
+| `GET /api/instances/{id}/minecraft/properties` | viewer | files | `200` Properties |
+| `PUT /api/instances/{id}/minecraft/properties` | operator | files | `200` Properties |
+| `POST /api/instances/{id}/minecraft/preflight` | viewer | view | `200` Check[] (no cambia nada) |
+| `GET /api/webhooks` | admin | global | `200` Webhook[] |
+| `POST /api/webhooks` | admin | global | `201` Webhook |
+| `DELETE /api/webhooks/{webhook}` | admin | global | `204` |
+| `GET /api/settings/security` | admin | global | `200` Security |
+| `PUT /api/settings/security` | admin | global | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
+| `GET /api/settings/folders` | admin | global | `200` FolderSettings (ver *Carpetas de los servidores*) |
+| `PUT /api/settings/folders` | admin | global | `200` FolderSettings. Cuerpo `{"dir": "D:\\Servidores"}`; vacía vuelve a la de siempre |
+| `GET /api/folders?path=D:\` | admin | global | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
+| `GET /api/settings/updates` | admin | global | `200` Updates |
+| `PUT /api/settings/updates` | admin | global | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
+| `POST /api/settings/updates/apply` | admin | global | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
+| `GET /api/users` | admin | global | `200` User[] |
+| `POST /api/users` | admin | global | `201` User |
+| `PATCH /api/users/{id}` | admin | global | `200` User (pide la prueba de identidad, ver *User*) |
+| `DELETE /api/users/{id}` | admin | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
+| `DELETE /api/users/{id}/totp` | admin | global | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
+| `GET /api/audit?limit=100` | admin | global | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
 
 Las acciones `start|stop|restart|kill` responden enseguida (`202`) con el estado de transición; el resultado final llega
 por el WebSocket o con un `GET` posterior.
@@ -958,16 +988,16 @@ paths:
 Valen solo para instancias de la plantilla `minecraft-java` (`404` en las demás). El contrato que esperaba la interfaz está en
 [MINECRAFT-UI.md](MINECRAFT-UI.md); las diferencias están anotadas allí.
 
-| Ruta | Rol | Respuesta |
-|---|---|---|
-| `GET /api/instances/{id}/minecraft/players` | viewer | `200` Players |
-| `GET /api/instances/{id}/minecraft/actions` | viewer | `200` Actions: el catálogo cerrado, por orden de preferencia, con cuándo está disponible cada acción |
-| `POST /api/instances/{id}/minecraft/actions/preview` | viewer | `200` Preview: valida y dice el comando exacto, sin hacerlo |
-| `POST /api/instances/{id}/minecraft/actions/run` | operator (admin en las de `admin_only`) | `200` Run |
-| `PUT /api/instances/{id}/minecraft/actions/preferences` | operator | `200` Prefs |
-| `GET /api/instances/{id}/minecraft/incidents` | viewer | `200` Incidents |
-| `POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss` | operator | `204` |
-| `PUT /api/instances/{id}/minecraft/autorestart` | admin | `200` AutoRestart |
+| Ruta | Rol | Área | Respuesta |
+|---|---|---|---|
+| `GET /api/instances/{id}/minecraft/players` | viewer | players | `200` Players |
+| `GET /api/instances/{id}/minecraft/actions` | viewer | view | `200` Actions: el catálogo cerrado, por orden de preferencia, con cuándo está disponible cada acción |
+| `POST /api/instances/{id}/minecraft/actions/preview` | viewer | view | `200` Preview: valida y dice el comando exacto, sin hacerlo |
+| `POST /api/instances/{id}/minecraft/actions/run` | operator (admin en las de `admin_only`) | view | `200` Run |
+| `PUT /api/instances/{id}/minecraft/actions/preferences` | operator | players | `200` Prefs |
+| `GET /api/instances/{id}/minecraft/incidents` | viewer | view | `200` Incidents |
+| `POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss` | operator | power | `204` |
+| `PUT /api/instances/{id}/minecraft/autorestart` | admin | power | `200` AutoRestart |
 
 ### Jugadores
 `Players` = `{online:[{name, since|null}], count:{online, max, source:"ping"|"console", latency_ms?}, ops:[nombre], op_levels:[{name, level}],
@@ -1043,9 +1073,9 @@ auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja 
 
 ## Puerto sugerido
 
-| Ruta | Rol | Respuesta |
-|---|---|---|
-| `GET /api/minecraft/ports/suggest` | admin | `200` `{"port": 25565}`: el primer puerto desde 25565 que no usa otra instancia ni otro programa de este equipo. `409` si no hay ninguno en los 50 siguientes |
+| Ruta | Rol | Área | Respuesta |
+|---|---|---|---|
+| `GET /api/minecraft/ports/suggest` | admin | global | `200` `{"port": 25565}`: el primer puerto desde 25565 que no usa otra instancia ni otro programa de este equipo. `409` si no hay ninguno en los 50 siguientes |
 
 No admite parámetros (se ignoran): la ruta no sirve para sondear qué puertos están abiertos.
 
@@ -1054,25 +1084,25 @@ No admite parámetros (se ignoran): la ruta no sirve para sondear qué puertos e
 Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugins van a `plugins/` (Paper, Purpur, Folia) y los mods a
 `mods/` (Fabric, Quilt, Forge, NeoForge); Vanilla no admite nada (`409`).
 
-| Ruta | Rol | Notas |
-|---|---|---|
-| `GET /api/minecraft/content/sources` | viewer | Tiendas. `[{id, name, available, needs_key, key_set, kinds}]` |
-| `GET /api/minecraft/content/search?source=&q=&kind=&mc_version=&loader=&page=` | viewer | `{hits: [ContentHit], total, offline}`, de 20 en 20. `source` es `modrinth` por defecto; `kind`, `plugin` o `mod`. `loader` incluye los compatibles: `paper` busca también `spigot` y `bukkit` |
-| `GET /api/minecraft/content/{source}/{content}?instance=` | viewer | Ficha con `versions` (hasta 50). Con `instance`, solo las que le sirven, y `recommended` es la que se instalaría |
-| `GET /api/minecraft/modpacks/search?q=&source=&page=` | viewer | `{hits: [{id, source, name, summary, author, url, downloads, loader, mc_version, version, mods}], total, offline}`. `mods` es aproximado |
-| `POST /api/minecraft/modpacks/preview` | admin | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
-| `POST /api/minecraft/modpacks/upload` | admin | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
-| `POST /api/minecraft/modpacks/install` | admin | Crea una instancia con el pack. `202` `{instance, task}` |
-| `GET /api/instances/{id}/content` | viewer | `{items: [ContentItem], undo, offline, left_out}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no. `left_out` son los mods del modpack que no se instalaron por ser solo de cliente: `[{name, file, why, source?, id?}]` |
-| `POST /api/instances/{id}/content` | operator con permiso | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
-| `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator con permiso | `204`. `409` si otro lo necesita, salvo `force=true` |
-| `POST /api/instances/{id}/content/upload?force=&replace=` | operator con permiso | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
-| `POST /api/instances/{id}/content/update` | operator con permiso | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
-| `POST /api/instances/{id}/content/update-all` | operator con permiso | `{dry_run?, confirm?}` → **ContentUpdate** |
-| `POST /api/instances/{id}/content/rollback` | operator con permiso | Deshace el último cambio. `{undone, items, undo}` |
-| `GET /api/instances/{id}/content/audit` | viewer | `{findings: [Finding]}`. No usa Internet |
-| `GET /api/settings/minecraft/curseforge` | admin | `{key_set}`. La clave nunca se devuelve |
-| `PUT /api/settings/minecraft/curseforge` | admin | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
+| Ruta | Rol | Área | Notas |
+|---|---|---|---|
+| `GET /api/minecraft/content/sources` | viewer | global | Tiendas. `[{id, name, available, needs_key, key_set, kinds}]` |
+| `GET /api/minecraft/content/search?source=&q=&kind=&mc_version=&loader=&page=` | viewer | global | `{hits: [ContentHit], total, offline}`, de 20 en 20. `source` es `modrinth` por defecto; `kind`, `plugin` o `mod`. `loader` incluye los compatibles: `paper` busca también `spigot` y `bukkit` |
+| `GET /api/minecraft/content/{source}/{content}?instance=` | viewer | filtered | Ficha con `versions` (hasta 50). Con `instance`, solo las que le sirven, y `recommended` es la que se instalaría |
+| `GET /api/minecraft/modpacks/search?q=&source=&page=` | viewer | global | `{hits: [{id, source, name, summary, author, url, downloads, loader, mc_version, version, mods}], total, offline}`. `mods` es aproximado |
+| `POST /api/minecraft/modpacks/preview` | admin | global | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
+| `POST /api/minecraft/modpacks/upload` | admin | global | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
+| `POST /api/minecraft/modpacks/install` | admin | global | Crea una instancia con el pack. `202` `{instance, task}` |
+| `GET /api/instances/{id}/content` | viewer | files | `{items: [ContentItem], undo, offline, left_out}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no. `left_out` son los mods del modpack que no se instalaron por ser solo de cliente: `[{name, file, why, source?, id?}]` |
+| `POST /api/instances/{id}/content` | operator con permiso | files | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
+| `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator con permiso | files | `204`. `409` si otro lo necesita, salvo `force=true` |
+| `POST /api/instances/{id}/content/upload?force=&replace=` | operator con permiso | files | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
+| `POST /api/instances/{id}/content/update` | operator con permiso | files | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
+| `POST /api/instances/{id}/content/update-all` | operator con permiso | files | `{dry_run?, confirm?}` → **ContentUpdate** |
+| `POST /api/instances/{id}/content/rollback` | operator con permiso | files | Deshace el último cambio. `{undone, items, undo}` |
+| `GET /api/instances/{id}/content/audit` | viewer | files | `{findings: [Finding]}`. No usa Internet |
+| `GET /api/settings/minecraft/curseforge` | admin | global | `{key_set}`. La clave nunca se devuelve |
+| `PUT /api/settings/minecraft/curseforge` | admin | global | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
 
 **Cómo se hacen los cambios.** Instalar, quitar, actualizar, subir y deshacer son tareas de la instancia (`kind`: `content.install`,
 `content.remove`, `content.update`, `content.upload`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
@@ -1165,12 +1195,12 @@ instale el servidor y luego pone el pack; su `message` final resume lo hecho. Si
 
 Unas preguntas cortas y Colmena propone el servidor con recetas propias; lo que existe, qué versión sirve y qué más hace falta lo dice Modrinth.
 
-| Ruta | Rol | Respuesta |
-|---|---|---|
-| `GET /api/minecraft/guide` | viewer | `200` `{questions:[Step]}` |
-| `POST /api/minecraft/plans` | admin | `201` Draft |
-| `GET /api/minecraft/plans/{plan}` | admin | `200` Draft (solo quien lo pidió) |
-| `POST /api/minecraft/plans/{plan}/create` | admin | `202` `{instance, task\|null}` |
+| Ruta | Rol | Área | Respuesta |
+|---|---|---|---|
+| `GET /api/minecraft/guide` | viewer | global | `200` `{questions:[Step]}` |
+| `POST /api/minecraft/plans` | admin | global | `201` Draft |
+| `GET /api/minecraft/plans/{plan}` | admin | global | `200` Draft (solo quien lo pidió) |
+| `POST /api/minecraft/plans/{plan}/create` | admin | global | `202` `{instance, task\|null}` |
 
 `Step` = `{key, label, type:"choice"|"number"|"text", options?:[{value, label, detail?}], min?, max?}`; las claves son los campos de `POST …/plans`:
 `{kind:""|"vanilla"|"plugins"|"mods", style:""|"survival"|"creative"|"minigames"|"technical"|"adventure", players, mc_version}`. Todos son opcionales.
@@ -1186,24 +1216,24 @@ lo que no sirve sale en `dropped`. Los borradores viven en memoria 2 horas y sol
 
 Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet sin abrir puertos. Las rutas de una instancia dan `404` si no es de Minecraft.
 
-| Ruta | Rol | Cuerpo → respuesta |
-|---|---|---|
-| `GET /api/instances/{id}/access` | viewer | → **Access** |
-| `PUT /api/instances/{id}/access` | admin | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
-| `PUT /api/instances/{id}/access/wake` | admin | `{"on": bool, "idle_minutes"?: 0..1440}` → **Access**, con `wake: {"on", "idle_minutes"}`. Encender cuando alguien intenta entrar; 15 min sin jugadores apagan por defecto, 0 no apaga |
-| `GET /api/instances/{id}/access/requests` | viewer | → `{"requests": [Request]}`, la última primero |
-| `POST /api/instances/{id}/access/requests/{request}/approve` | operator | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
-| `POST /api/instances/{id}/access/requests/{request}/reject` | operator | igual |
-| `GET /api/instances/{id}/access/allowed` | viewer | → `{"allowed": [Allowed], "denied": [{"name", "ip", "at"}]}` |
-| `DELETE /api/instances/{id}/access/allowed/{name}` | operator | → `204`. Si está jugando, sale en ese momento |
-| `DELETE /api/instances/{id}/access/denied/{name}` | operator | → `204`. Olvida el rechazo: podrá volver a pedir entrada |
-| `GET /api/instances/{id}/access/sessions?limit=50` | viewer | → `{"sessions": [Session]}`, la última primero; `limit` de 1 a 500 |
-| `POST /api/instances/{id}/access/invites` | operator | `{"label"?, "hours"?}` → `201` **Invite**. De 1 hora a 30 días (por defecto, 7 días); máximo 20 sin usar |
-| `PUT /api/instances/{id}/tunnel` | admin | `{"enabled": bool, "name"?}` → **Published**. Sin `name` conserva el que tenía |
-| `GET /api/tunnel` | admin | → **Tunnel** |
-| `POST /api/tunnel` | admin | `{"code": "colmena-..."}` → **Tunnel**. `400` con `field: "code"` si no vale; `503` si el relay no contesta; `409` si ya hay uno |
-| `PUT /api/tunnel` | admin | `{"paused": bool}` → **Tunnel** |
-| `DELETE /api/tunnel` | admin | → `204`. Olvida el relay |
+| Ruta | Rol | Área | Cuerpo → respuesta |
+|---|---|---|---|
+| `GET /api/instances/{id}/access` | viewer | players | → **Access** |
+| `PUT /api/instances/{id}/access` | admin | players | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
+| `PUT /api/instances/{id}/access/wake` | admin | power | `{"on": bool, "idle_minutes"?: 0..1440}` → **Access**, con `wake: {"on", "idle_minutes"}`. Encender cuando alguien intenta entrar; 15 min sin jugadores apagan por defecto, 0 no apaga |
+| `GET /api/instances/{id}/access/requests` | viewer | players | → `{"requests": [Request]}`, la última primero |
+| `POST /api/instances/{id}/access/requests/{request}/approve` | operator | players | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
+| `POST /api/instances/{id}/access/requests/{request}/reject` | operator | players | igual |
+| `GET /api/instances/{id}/access/allowed` | viewer | players | → `{"allowed": [Allowed], "denied": [{"name", "ip", "at"}]}` |
+| `DELETE /api/instances/{id}/access/allowed/{name}` | operator | players | → `204`. Si está jugando, sale en ese momento |
+| `DELETE /api/instances/{id}/access/denied/{name}` | operator | players | → `204`. Olvida el rechazo: podrá volver a pedir entrada |
+| `GET /api/instances/{id}/access/sessions?limit=50` | viewer | players | → `{"sessions": [Session]}`, la última primero; `limit` de 1 a 500 |
+| `POST /api/instances/{id}/access/invites` | operator | players | `{"label"?, "hours"?}` → `201` **Invite**. De 1 hora a 30 días (por defecto, 7 días); máximo 20 sin usar |
+| `PUT /api/instances/{id}/tunnel` | admin | players | `{"enabled": bool, "name"?}` → **Published**. Sin `name` conserva el que tenía |
+| `GET /api/tunnel` | admin | global | → **Tunnel** |
+| `POST /api/tunnel` | admin | global | `{"code": "colmena-..."}` → **Tunnel**. `400` con `field: "code"` si no vale; `503` si el relay no contesta; `409` si ya hay uno |
+| `PUT /api/tunnel` | admin | global | `{"paused": bool}` → **Tunnel** |
+| `DELETE /api/tunnel` | admin | global | → `204`. Olvida el relay |
 
 **Modos** (`mode`):
 - `open`: entra cualquiera con la dirección. Es como funcionaba siempre.
@@ -1265,29 +1295,29 @@ Auditoría: `access.mode`, `access.wake`, `access.approve`, `access.reject`, `ac
 
 Las rutas dan `404` si la instancia no es de Minecraft.
 
-| Ruta | Rol | Cuerpo → respuesta |
-|---|---|---|
-| `GET /api/instances/{id}/minecraft/map` | viewer | → PNG de 512×288: mapa cenital del mundo en torno al punto de aparición. `404` si aún no hay; la petición lo manda dibujar en segundo plano. Se rehace con el servidor apagado o tras una copia |
-| `GET /api/instances/{id}/minecraft/worlds` | viewer | → **Worlds** |
-| `GET /api/instances/{id}/minecraft/items` | viewer | → `{"state": "loading"\|"ready"\|"unavailable", "version", "items": [{"id","es","en"}]}`. Los nombres salen de los archivos de idioma de Mojang de esa versión (desde 1.13), que se bajan la primera vez |
-| `GET /api/instances/{id}/minecraft/icon` | viewer | → `server-icon.png`; `404` si no hay |
-| `PUT /api/instances/{id}/minecraft/icon` | operator | Cuerpo: la imagen (PNG, JPG o GIF, hasta 5 MB y 4096 px de lado) → `204`. Se guarda como PNG de 64×64 |
-| `DELETE /api/instances/{id}/minecraft/icon` | operator | → `204` |
-| `GET /api/instances/{id}/cover` | viewer | → portada propia (PNG de 640×360); `404` si usa la del mapa |
-| `PUT /api/instances/{id}/cover` | admin | Cuerpo: la imagen (mismos límites que el icono) → `204` |
-| `DELETE /api/instances/{id}/cover` | admin | → `204`: vuelve a la del mapa |
-| `POST /api/instances/{id}/minecraft/worlds/reset` | admin | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
-| `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
-| `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
-| `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | → un zip con el mundo entero, que se puede volver a subir. Con el servidor encendido, el juego deja de guardar mientras se lee |
-| `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator con permiso | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
-| `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator con permiso | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
-| `GET /api/instances/{id}/minecraft/restart` | viewer | → `{"operation": Operation\|null}`: la que está en marcha o la última |
-| `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
-| `DELETE /api/instances/{id}/minecraft/restart` | operator | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
-| `PUT /api/instances/{id}/minecraft/playit` | admin | `{"address"}` → `200` Access. Guarda la dirección que dio Playit.gg (`nombre` o IPv4, con puerto opcional); vacía, la borra. Access y el `address` del overview traen además `tailscale`, `playit` y, en el overview, `tunnel` |
-| `GET /api/instances/{id}/minecraft/invite` | viewer | → **InviteCard** sin código |
-| `POST /api/instances/{id}/minecraft/invite` | operator | `{"label"?, "hours"?}` → `201` **InviteCard** con un código recién creado. `409` sin portería o sin túnel |
+| Ruta | Rol | Área | Cuerpo → respuesta |
+|---|---|---|---|
+| `GET /api/instances/{id}/minecraft/map` | viewer | view | → PNG de 512×288: mapa cenital del mundo en torno al punto de aparición. `404` si aún no hay; la petición lo manda dibujar en segundo plano. Se rehace con el servidor apagado o tras una copia |
+| `GET /api/instances/{id}/minecraft/worlds` | viewer | files | → **Worlds** |
+| `GET /api/instances/{id}/minecraft/items` | viewer | view | → `{"state": "loading"\|"ready"\|"unavailable", "version", "items": [{"id","es","en"}]}`. Los nombres salen de los archivos de idioma de Mojang de esa versión (desde 1.13), que se bajan la primera vez |
+| `GET /api/instances/{id}/minecraft/icon` | viewer | view | → `server-icon.png`; `404` si no hay |
+| `PUT /api/instances/{id}/minecraft/icon` | operator | files | Cuerpo: la imagen (PNG, JPG o GIF, hasta 5 MB y 4096 px de lado) → `204`. Se guarda como PNG de 64×64 |
+| `DELETE /api/instances/{id}/minecraft/icon` | operator | files | → `204` |
+| `GET /api/instances/{id}/cover` | viewer | view | → portada propia (PNG de 640×360); `404` si usa la del mapa |
+| `PUT /api/instances/{id}/cover` | admin | view | Cuerpo: la imagen (mismos límites que el icono) → `204` |
+| `DELETE /api/instances/{id}/cover` | admin | view | → `204`: vuelve a la del mapa |
+| `POST /api/instances/{id}/minecraft/worlds/reset` | admin | files | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
+| `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | files | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
+| `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | files | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
+| `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | files | → un zip con el mundo entero, que se puede volver a subir. Con el servidor encendido, el juego deja de guardar mientras se lee |
+| `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator con permiso | files | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
+| `DELETE /api/instances/{id}/minecraft/worlds/{world}/datapacks/{pack}` | operator con permiso | files | → `204`. Va a la papelera de la instancia. `pack` es su `file` |
+| `GET /api/instances/{id}/minecraft/restart` | viewer | view | → `{"operation": Operation\|null}`: la que está en marcha o la última |
+| `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | power | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
+| `DELETE /api/instances/{id}/minecraft/restart` | operator | power | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
+| `PUT /api/instances/{id}/minecraft/playit` | admin | players | `{"address"}` → `200` Access. Guarda la dirección que dio Playit.gg (`nombre` o IPv4, con puerto opcional); vacía, la borra. Access y el `address` del overview traen además `tailscale`, `playit` y, en el overview, `tunnel` |
+| `GET /api/instances/{id}/minecraft/invite` | viewer | players | → **InviteCard** sin código |
+| `POST /api/instances/{id}/minecraft/invite` | operator | players | `{"label"?, "hours"?}` → `201` **InviteCard** con un código recién creado. `409` sin portería o sin túnel |
 
 ### Mundos
 **Worlds:**
@@ -1364,22 +1394,22 @@ Auditoría: `world.reset`, `world.upload`, `world.download`, `world.seed`, `worl
 
 Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las acciones que ejecutan cambios comparten `howInput` (`dry_run`, `auto_revert`, `accept` con IDs de riesgos confirmados, máx. 20); con `dry_run: true` devuelven `200` con la vista previa sin tocar el servidor.
 
-| Ruta | Rol | Cuerpo → respuesta |
-|---|---|---|
-| `GET /api/instances/{id}/minecraft/updates` | viewer | → `{"current", "updates"}` |
-| `POST /api/instances/{id}/minecraft/updates` | operator con permiso (admin si `kind` ≠ `content`) | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
-| `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | → `200` detalle de la actualización |
-| `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | → `202` tarea para deshacer la actualización |
-| `GET /api/instances/{id}/minecraft/staging` | viewer | → `{"copies", "copy_of", "max"}` |
-| `POST /api/instances/{id}/minecraft/staging` | admin | `{"name", "port"?, "network"?}` → `202` `{"copy", "task"}` (cabecera `Location`) |
-| `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | admin | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
-| `DELETE /api/instances/{id}/minecraft/staging/{copy}` | admin | → `204` descarta y borra la copia de prueba |
-| `GET /api/minecraft/recipes?software=` | viewer | → `200` recetas filtrables por `software` |
-| `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator con permiso | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
-| `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator con permiso | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |
-| `GET /api/instances/{id}/minecraft/performance` | viewer | → `200` estado de rendimiento y spark |
-| `POST /api/instances/{id}/minecraft/performance/install` | operator con permiso | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
-| `POST /api/instances/{id}/minecraft/performance/profile` | operator | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
+| Ruta | Rol | Área | Cuerpo → respuesta |
+|---|---|---|---|
+| `GET /api/instances/{id}/minecraft/updates` | viewer | files | → `{"current", "updates"}` |
+| `POST /api/instances/{id}/minecraft/updates` | operator con permiso (admin si `kind` ≠ `content`) | files | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | files | → `200` detalle de la actualización |
+| `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | files | → `202` tarea para deshacer la actualización |
+| `GET /api/instances/{id}/minecraft/staging` | viewer | files | → `{"copies", "copy_of", "max"}` |
+| `POST /api/instances/{id}/minecraft/staging` | admin | files | `{"name", "port"?, "network"?}` → `202` `{"copy", "task"}` (cabecera `Location`) |
+| `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | admin | files | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `DELETE /api/instances/{id}/minecraft/staging/{copy}` | admin | files | → `204` descarta y borra la copia de prueba |
+| `GET /api/minecraft/recipes?software=` | viewer | global | → `200` recetas filtrables por `software` |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator con permiso | files | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
+| `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator con permiso | files | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |
+| `GET /api/instances/{id}/minecraft/performance` | viewer | view | → `200` estado de rendimiento y spark |
+| `POST /api/instances/{id}/minecraft/performance/install` | operator con permiso | files | `{"dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `POST /api/instances/{id}/minecraft/performance/profile` | operator | console | `{"seconds"?, "share"?, "accept_upload"?}` → `202` tarea de perfilado |
 
 La vista previa de las acciones con `dry_run` trae también `confirm`, el sello del plan. En `POST …/updates` con `kind` `content` o `modpack`, mandar ese `confirm` al aplicar
 comprueba que el plan no cambió: si cambió, `409` `plan_changed` con `field: "confirm"` (queda como `minecraft.update.start` fallida en la auditoría). Es **opcional**: sin él se aplica sin comprobar.
@@ -1394,8 +1424,8 @@ Auditoría: `minecraft.update.start`, `minecraft.update.revert_start`, `minecraf
 Apagadas por defecto. Al activarlas, el servidor baja de Mojang el `client.jar` oficial, comprueba su SHA-1 y saca solo las
 texturas que usa a la carpeta de datos.
 
-| Ruta | Rol | Respuesta |
-|---|---|---|
-| `GET /api/textures` | viewer | → `{"state": "off"\|"downloading"\|"ready", "version"?, "error"?}` |
-| `GET /api/textures/{name}` | viewer | → PNG de una textura descargada. `404` si no está |
-| `PUT /api/settings/textures` | admin | `{"enabled": true, "accept_eula": true}` las descarga en segundo plano; `{"enabled": false}` las borra → el mismo estado |
+| Ruta | Rol | Área | Respuesta |
+|---|---|---|---|
+| `GET /api/textures` | viewer | global | → `{"state": "off"\|"downloading"\|"ready", "version"?, "error"?}` |
+| `GET /api/textures/{name}` | viewer | global | → PNG de una textura descargada. `404` si no está |
+| `PUT /api/settings/textures` | admin | global | `{"enabled": true, "accept_eula": true}` las descarga en segundo plano; `{"enabled": false}` las borra → el mismo estado |

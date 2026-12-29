@@ -82,7 +82,7 @@ type Options struct {
 	// Name es el nombre de una instancia; da error si ya no existe.
 	Name func(id string) (string, error)
 	// Allowed da error si esa cuenta no puede ver ahora mismo aquello de lo que se avisa.
-	Allowed func(ctx context.Context, u store.User, k Kind) error
+	Allowed func(ctx context.Context, u store.User, k Kind, instance string) error
 	// Client y Retries (las esperas antes de repetir un envío que falla) solo se cambian en pruebas.
 	Client  *http.Client
 	Retries []time.Duration
@@ -283,7 +283,7 @@ func (s *Service) deliver(n Notice) {
 	if err != nil {
 		return // la borraron mientras tanto
 	}
-	list, err := s.recipients(n.Kind)
+	list, err := s.recipients(n)
 	if err != nil {
 		if s.ctx.Err() == nil {
 			s.Log.Error("leer a quién avisar", "error", err)
@@ -297,7 +297,7 @@ func (s *Service) deliver(n Notice) {
 }
 
 // recipients son los navegadores de las cuentas que ahora mismo pueden ver ese aviso.
-func (s *Service) recipients(k Kind) ([]store.PushSubscription, error) {
+func (s *Service) recipients(n Notice) ([]store.PushSubscription, error) {
 	ctx, cancel := context.WithTimeout(s.ctx, dbTimeout)
 	defer cancel()
 	list, err := s.Store.PushSubscriptions(ctx)
@@ -310,7 +310,7 @@ func (s *Service) recipients(k Kind) ([]store.PushSubscription, error) {
 	}
 	allowed := map[string]bool{}
 	for _, u := range users {
-		allowed[u.ID] = s.Allowed(ctx, u, k) == nil
+		allowed[u.ID] = s.Allowed(ctx, u, n.Kind, n.Instance) == nil
 	}
 	var out []store.PushSubscription
 	for _, p := range list {

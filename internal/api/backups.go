@@ -146,7 +146,11 @@ func (s *Server) listSchedules(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, s.Schedules.List(inst.ID()))
+	list := []schedule.Schedule{}
+	for _, v := range s.Schedules.List(inst.ID()) {
+		list = append(list, s.scheduleFor(currentUser(r), inst.ID(), v))
+	}
+	s.writeJSON(w, http.StatusOK, list)
 	return nil
 }
 
@@ -155,7 +159,7 @@ func (s *Server) getSchedule(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, v)
+	s.writeJSON(w, http.StatusOK, s.scheduleFor(currentUser(r), r.PathValue("id"), v))
 	return nil
 }
 
@@ -199,6 +203,20 @@ func (s *Server) deleteSchedule(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("schedule")
+	v, err := s.Schedules.Get(r.PathValue("id"), id)
+	if err != nil {
+		return err
+	}
+	// Una tarea apagada puede estar a medio hacer: solo la prueba quien la puede editar.
+	if !v.Enabled {
+		if err := needAdmin(r); err != nil {
+			return err
+		}
+	}
+	// Lanzarla hace lo que dicen sus pasos: hace falta poder hacer cada uno.
+	if err := s.require(r, r.PathValue("id"), stepsArea(v.Steps)); err != nil {
+		return err
+	}
 	run, err := s.Schedules.RunNow(r.PathValue("id"), id, currentUser(r).Username)
 	if err != nil {
 		return err

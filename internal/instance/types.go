@@ -43,6 +43,9 @@ var (
 	errNotFound = fault.NotFound("la instancia no existe")
 )
 
+// ErrNotFound es lo que se contesta de una instancia que no existe, o que quien pregunta no puede ver.
+var ErrNotFound = errNotFound
+
 // CodedText guarda una clave de traducción y sus parámetros opcionales.
 type CodedText struct {
 	Code   string            `json:"code,omitempty"`
@@ -225,4 +228,6 @@ type View struct {
 	WarningCodes    []CodedText       `json:"warning_codes,omitempty"`
 	CreatedAt       time.Time         `json:"created_at"`
 	UpdatedAt       time.Time         `json:"updated_at"`
+	// Caps son las áreas de quien pregunta en esta instancia; las pone la API.
+	Caps []string `json:"caps,omitempty"`
 }

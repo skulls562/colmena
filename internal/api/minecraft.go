@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,9 @@ import (
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/template"
 )
+
+// preflightsPerMinute es cuántas comprobaciones completas puede pedir cada usuario por minuto.
+const preflightsPerMinute = 20
 
 // sourceTimeout acota lo que se espera a una fuente de Internet para contestar.
 const sourceTimeout = 25 * time.Second
@@ -209,15 +213,21 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	last, err := s.lastBackup(r.Context(), inst.ID())
-	if err != nil {
-		return err
+	user, id := currentUser(r), inst.ID()
+	var last *time.Time
+	if s.sees(user, id, store.CapBackups) {
+		if last, err = s.lastBackup(r.Context(), id); err != nil {
+			return err
+		}
+	}
+	if !s.sees(user, id, store.CapFiles) {
+		sum.Seed = ""
 	}
 	view := overviewView{
 		World:        worldView{sum.World, sum.WorldSize, sum.Seed, sum.Difficulty, sum.Gamemode},
 		Address:      map[string]string{"java": sum.Address},
 		Health:       healthView{RAMMaxMB: java.Footprint(now.RAMMB)},
-		LastBackupAt: last, Preflight: viewChecks(checks),
+		LastBackupAt: last, Preflight: s.checksFor(user, id, viewChecks(checks)),
 		Software: installedView{sum.Installed.Software, sum.Installed.MCVersion, sum.Installed.Build},
 	}
 	if sum.Installed.Software == "" {
@@ -250,6 +260,14 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	if playit != "" {
 		view.Address["playit"] = playit
 	}
+	if !s.sees(user, id, store.CapPlayers) { // las direcciones de fuera son para quien lleva la entrada
+		delete(view.Address, "tunnel")
+		delete(view.Address, "tailscale")
+		delete(view.Address, "playit")
+		if externalAddress(view.Address["java"]) {
+			delete(view.Address, "java")
+		}
+	}
 	s.writeJSON(w, http.StatusOK, view)
 	return nil
 }
@@ -273,13 +291,19 @@ func (s *Server) minecraftPreflight(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
+	if ok, wait := s.preflights.allow(currentUser(r).ID); !ok {
+		secs := strconv.Itoa(int(wait/time.Second) + 1)
+		w.Header().Set("Retry-After", secs)
+		return &apiError{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: "has pedido demasiadas comprobaciones; espera " + secs + " s",
+			MessageCode: "api.preflight_rate_limit", MessageParams: map[string]string{"seconds": secs}}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
 	defer cancel()
 	checks, err := s.checks(ctx, inst, now, true)
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, viewChecks(checks))
+	s.writeJSON(w, http.StatusOK, s.checksFor(currentUser(r), inst.ID(), viewChecks(checks)))
 	return nil
 }
 

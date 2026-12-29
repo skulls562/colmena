@@ -192,6 +192,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Auth.Logout(r.Context(), cookie.Value); err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	name := currentUser(r).Username
 	s.record(r, name, "logout", name, "", nil)
 	http.SetCookie(w, s.sessionCookie(r, "", -1))
@@ -292,6 +293,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if in.CanModify != nil {
 		changes = append(changes, modifyDetail(*in.CanModify))
 	}
+	s.recheckAccounts()
 	s.record(r, currentUser(r).Username, "user.update", u.Username, strings.Join(changes, ", "), nil)
 	return s.writeUser(w, r, http.StatusOK, u)
 }
@@ -312,6 +314,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	s.record(r, currentUser(r).Username, "user.delete", u.Username, "", nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
