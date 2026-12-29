@@ -309,3 +309,64 @@ func TestSchedulesFollowTheAreas(t *testing.T) {
 		t.Errorf("%+v", hidden.Steps)
 	}
 }
+
+func TestPermissionsOverTheAPI(t *testing.T) {
+	h := setup(t, "")
+	h.api.sessionCheck = time.Hour
+	adm := h.admin()
+	id := adm.instance()
+	create := func(extra m) reply {
+		in := m{"username": "mira", "password": password, "role": "viewer"}
+		for k, v := range extra {
+			in[k] = v
+		}
+		return adm.do("POST", "/api/users", body(in))
+	}
+	perms := func(def []string, servers m) m { return m{"default": def, "servers": servers} }
+	if r := create(m{"permissions": perms([]string{"view"}, m{})}); r.status != 400 || !strings.Contains(r.body, "admin_password") {
+		t.Errorf("elegir áreas pide la contraseña: %d %s", r.status, r.body)
+	}
+	for name, bad := range map[string]m{
+		"administrador":     {"role": "admin", "permissions": perms([]string{"view"}, m{})},
+		"área desconocida":  {"permissions": perms([]string{"todo"}, m{})},
+		"servidor que no":   {"permissions": perms(nil, m{"noexiste00": []string{"view"}})},
+		"área en el server": {"permissions": perms(nil, m{id: []string{"todo"}})},
+	} {
+		bad["admin_password"] = password
+		if r := create(bad); r.status != 400 || !strings.Contains(r.body, `"permissions"`) {
+			t.Errorf("%s: %d %s", name, r.status, r.body)
+		}
+	}
+	var u userView
+	r := create(m{"permissions": perms(nil, m{id: []string{"console"}}), "admin_password": password})
+	if r.status != 201 {
+		t.Fatal(r.status, r.body)
+	}
+	r.into(t, &u)
+	if u.Permissions == nil || len(u.Permissions.Default) != 0 || !slices.Equal(u.Permissions.Servers[id], []string{"view", "console"}) {
+		t.Errorf("%+v", u.Permissions)
+	}
+	c := &client{h: h}
+	if r := c.want(200, "POST", "/api/login", creds("mira", password)); strings.Contains(r.body, "permissions") {
+		t.Errorf("la cuenta propia no lista servidores: %s", r.body)
+	}
+	live := c.socket(id)
+	live.next("el estado", func(m wsMessage) bool { return m.Type == "state" })
+
+	if r := adm.do("PATCH", "/api/users/"+u.ID, body(m{"permissions": perms(nil, m{})})); r.status != 400 {
+		t.Errorf("cambiar áreas pide la contraseña: %d %s", r.status, r.body)
+	}
+	adm.want(200, "PATCH", "/api/users/"+u.ID, body(m{"permissions": perms(nil, m{}), "admin_password": password}))
+	if code := live.closed(); code != websocket.StatusCode(4404) {
+		t.Errorf("quitar el servidor cierra al instante: %d", code)
+	}
+	c.want(404, "GET", "/api/instances/"+id, "")
+	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "«Mundo»: view+console") || !strings.Contains(r.body, "áreas por defecto: ninguna") {
+		t.Errorf("la auditoría no nombra las áreas: %s", r.body)
+	}
+	role := adm.want(200, "PATCH", "/api/users/"+u.ID, body(m{"role": "operator", "admin_password": password}))
+	role.into(t, &u)
+	if len(u.Permissions.Default) != 0 {
+		t.Errorf("cambiar de rol conserva las áreas: %+v", u.Permissions)
+	}
+}

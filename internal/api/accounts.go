@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,11 +37,78 @@ type userView struct {
 	// versión anterior y ningún administrador lo ha revisado.
 	CanModify       bool `json:"can_modify"`
 	ModifyInherited bool `json:"can_modify_inherited"`
+	// Permissions son sus áreas; no salen al hablar de la cuenta propia, que nombraría servidores escondidos.
+	Permissions *permissionsBody `json:"permissions,omitempty"`
+}
+
+// permissionsBody son las áreas de una cuenta en la API.
+type permissionsBody struct {
+	Default []string            `json:"default"`
+	Servers map[string][]string `json:"servers"`
+}
+
+func viewPermissions(u store.User) *permissionsBody {
+	def, rows := u.DefaultCaps, u.Grants
+	if u.Role == store.RoleAdmin {
+		def, rows = store.CapsAll, nil
+	}
+	p := &permissionsBody{Default: def.Names(), Servers: map[string][]string{}}
+	for id, c := range rows {
+		p.Servers[id] = c.Names()
+	}
+	return p
+}
+
+// readPermissions comprueba las áreas pedidas; nil es que no se dijo nada.
+func (s *Server) readPermissions(in *permissionsBody) (*store.Permissions, error) {
+	if in == nil {
+		return nil, nil
+	}
+	parse := func(names []string) (store.Caps, error) {
+		c, err := store.ParseCaps(names)
+		if err != nil {
+			return 0, badRequest("permissions", err.Error())
+		}
+		return c, nil
+	}
+	def, err := parse(in.Default)
+	if err != nil {
+		return nil, err
+	}
+	out := &store.Permissions{Default: def, Servers: map[string]store.Caps{}}
+	for id, names := range in.Servers {
+		if _, err := s.Manager.Get(id); err != nil {
+			return nil, badRequest("permissions", "uno de los servidores no existe")
+		}
+		if out.Servers[id], err = parse(names); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// permissionsDetail nombra para la auditoría las áreas y los servidores.
+func (s *Server) permissionsDetail(p *store.Permissions) string {
+	list := func(c store.Caps) string {
+		if c == 0 {
+			return "ninguna"
+		}
+		return strings.Join(c.Names(), "+")
+	}
+	parts := []string{"áreas por defecto: " + list(p.Default)}
+	for _, id := range slices.Sorted(maps.Keys(p.Servers)) {
+		name, err := s.Manager.Name(id)
+		if err != nil {
+			name = id
+		}
+		parts = append(parts, "«"+name+"»: "+list(p.Servers[id]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
 	f, err := s.Auth.Factor(ctx, u)
-	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited}, err
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited, viewPermissions(u)}, err
 }
 
 func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
@@ -63,6 +132,7 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 		// Inherited son los operadores con el permiso de archivos sin revisar.
 		Inherited []string `json:"modify_inherited_users,omitempty"`
 	}{userView: v}
+	self.Permissions = nil
 	if u.Role == store.RoleAdmin {
 		self.Warning = s.warnings()
 		users, err := s.Store.Users(r.Context())
@@ -226,6 +296,8 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 		credentials
 		Role      store.Role `json:"role"`
 		CanModify bool       `json:"can_modify"`
+		// Permissions, si falta, son todas las áreas de todos los servidores.
+		Permissions *permissionsBody `json:"permissions"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -233,12 +305,16 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Un administrador nuevo da el mismo poder que quien lo crea; un operador maneja los servidores y,
 	// con el permiso de archivos, ejecuta programas en el equipo (ver docs/SEGURIDAD.md).
-	if in.Role.AtLeast(store.RoleOperator) {
+	if in.Role.AtLeast(store.RoleOperator) || in.Permissions != nil {
 		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
 			return err
 		}
 	}
-	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role, in.CanModify)
+	areas, err := s.readPermissions(in.Permissions)
+	if err != nil {
+		return err
+	}
+	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role, in.CanModify, areas)
 	if err != nil {
 		return err
 	}
@@ -246,7 +322,10 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
 	if u.Role == store.RoleOperator {
 		detail += ", " + modifyDetail(u.Modify)
 	}
-	s.record(r, currentUser(r).Username, "user.create", u.Username, detail, nil)
+	if areas != nil {
+		detail += ", " + s.permissionsDetail(areas)
+	}
+	s.record(r, currentUser(r).Username, "user.create", u.Username, shorten(detail), nil)
 	return s.writeUser(w, r, http.StatusCreated, u)
 }
 
@@ -262,6 +341,8 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 		Role      *store.Role `json:"role"`
 		Password  *string     `json:"password"`
 		CanModify *bool       `json:"can_modify"`
+		// Permissions reemplaza todas las áreas; si falta, se conservan.
+		Permissions *permissionsBody `json:"permissions"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -270,7 +351,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if in.Password != nil && r.PathValue("id") == currentUser(r).ID {
 		return errOwnAccount
 	}
-	if in.Role != nil || in.Password != nil || in.CanModify != nil { // con otra contraseña se entra en esa cuenta
+	if in.Role != nil || in.Password != nil || in.CanModify != nil || in.Permissions != nil { // con otra contraseña se entra en esa cuenta
 		target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
 		if err != nil {
 			return err
@@ -279,7 +360,11 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), auth.Change{Role: in.Role, Password: in.Password, Modify: in.CanModify})
+	areas, err := s.readPermissions(in.Permissions)
+	if err != nil {
+		return err
+	}
+	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), auth.Change{Role: in.Role, Password: in.Password, Modify: in.CanModify, Permissions: areas})
 	if err != nil {
 		return err
 	}
@@ -293,8 +378,11 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	if in.CanModify != nil {
 		changes = append(changes, modifyDetail(*in.CanModify))
 	}
+	if areas != nil {
+		changes = append(changes, s.permissionsDetail(areas))
+	}
 	s.recheckAccounts()
-	s.record(r, currentUser(r).Username, "user.update", u.Username, strings.Join(changes, ", "), nil)
+	s.record(r, currentUser(r).Username, "user.update", u.Username, shorten(strings.Join(changes, ", ")), nil)
 	return s.writeUser(w, r, http.StatusOK, u)
 }
 

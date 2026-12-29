@@ -78,7 +78,7 @@ func TestAccountValidation(t *testing.T) {
 		{"unnombrelargo", "UnNombreLargo", "admin", "password"}, {"admin", password, "root", "role"}, {"admin", password, "", "role"},
 	}
 	for _, c := range cases {
-		_, err := s.CreateUser(ctx, c.user, c.pass, store.Role(c.role), false)
+		_, err := s.CreateUser(ctx, c.user, c.pass, store.Role(c.role), false, nil)
 		var ie *InputError
 		if !errors.As(err, &ie) || ie.Field != c.field {
 			t.Errorf("%+v: %v", c, err)
@@ -228,11 +228,11 @@ func TestLoginGlobalAccountLimitAndIPv6Rotation(t *testing.T) {
 func TestUpdateUser(t *testing.T) {
 	s, _ := service(t)
 	admin, _ := s.Setup(ctx, "admin", password)
-	u, err := s.CreateUser(ctx, "ana", password, store.RoleViewer, false)
+	u, err := s.CreateUser(ctx, "ana", password, store.RoleViewer, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, "ANA", password, store.RoleViewer, false); !errors.Is(err, store.ErrDuplicate) {
+	if _, err := s.CreateUser(ctx, "ANA", password, store.RoleViewer, false, nil); !errors.Is(err, store.ErrDuplicate) {
 		t.Errorf("duplicado: %v", err)
 	}
 	cookie, _ := s.OpenSession(ctx, u)
@@ -267,11 +267,11 @@ func TestModifyPermission(t *testing.T) {
 	yes, no, viewer, operator, boss := true, false, store.RoleViewer, store.RoleOperator, store.RoleAdmin
 	for _, role := range []store.Role{viewer, boss} {
 		var ie *InputError
-		if _, err := s.CreateUser(ctx, "nadie", password, role, true); !errors.As(err, &ie) || ie.Field != "can_modify" {
+		if _, err := s.CreateUser(ctx, "nadie", password, role, true, nil); !errors.As(err, &ie) || ie.Field != "can_modify" {
 			t.Errorf("%s con el permiso: %v", role, err)
 		}
 	}
-	u, err := s.CreateUser(ctx, "ana", password, operator, false)
+	u, err := s.CreateUser(ctx, "ana", password, operator, false, nil)
 	if err != nil || u.CanModify() {
 		t.Fatalf("un operador nuevo empieza sin él: %+v, %v", u, err)
 	}

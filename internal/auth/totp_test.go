@@ -219,7 +219,7 @@ func TestManagingTheFactor(t *testing.T) {
 
 func TestResetAndRequiredRoles(t *testing.T) {
 	s, _, admin, _, _ := enrolled(t)
-	ana, err := s.CreateUser(ctx, "ana", password, store.RoleOperator, false)
+	ana, err := s.CreateUser(ctx, "ana", password, store.RoleOperator, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

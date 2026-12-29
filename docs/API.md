@@ -282,8 +282,12 @@ El service worker recibe, cifrado, `{kind, lang, instance, name, player, pending
 ```json
 {"id": "u7k2m9x4qa", "username": "admin", "role": "admin", "created_at": "2026-12-23T20:00:00Z",
  "totp": {"enabled": true, "required": false, "recovery_codes_left": 10},
- "can_modify": true, "can_modify_inherited": false}
+ "can_modify": true, "can_modify_inherited": false,
+ "permissions": {"default": ["view", "power", "console", "files", "backups", "players"], "servers": {}}}
 ```
+`permissions` son sus *Áreas por servidor*: `default` vale para todo servidor sin entrada en `servers` (también los que se creen
+después) y una lista vacía en `servers` lo esconde. Un `admin` las tiene todas. No sale en las respuestas sobre la cuenta propia:
+ahí cada instancia dice sus `caps`.
 `can_modify` dice si puede instalar contenido y cambiar archivos: siempre en un `admin`, nunca en un `viewer` y a elegir en cada
 `operator`. `can_modify_inherited` marca a los operadores que ya existían cuando Colmena no separaba ese permiso: lo conservan
 hasta que un administrador lo fije con `PATCH /api/users/{id}` (`true` para dejarlo, `false` para quitarlo). Mientras quede alguno,
@@ -293,19 +297,23 @@ En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), un 
 Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
 texto listo para mostrar. Sin problemas, no está.
 
-`POST /api/users` recibe `{username, password, role, can_modify?, admin_password?, admin_code?}`; `PATCH /api/users/{id}` recibe
-`{role?, password?, can_modify?, admin_password?, admin_code?}` (con `role` o `password` cierra las sesiones de ese usuario;
+`POST /api/users` recibe `{username, password, role, can_modify?, permissions?, admin_password?, admin_code?}`; `PATCH /api/users/{id}`
+recibe `{role?, password?, can_modify?, permissions?, admin_password?, admin_code?}` (con `role` o `password` cierra las sesiones de ese usuario;
 `can_modify` solo vale desde su siguiente petición). `can_modify` es para operadores: con otro rol, `400` con `field`
 `can_modify`. Un operador nuevo, o quien cambia de rol, empieza sin él si no se dice nada. La contraseña propia se cambia en
 `/api/me/password`, que pide la actual (`409` si no). No se puede borrar ni degradar al último administrador (`409`).
+
+`permissions` reemplaza todas las áreas de la cuenta; si falta, una cuenta nueva alcanza todo y una que ya existe conserva las
+suyas, también al cambiar de rol. Con un rol final `admin`, un área desconocida o un servidor que no existe, `400` con `field`
+`permissions`. Valen desde la siguiente petición, sin cerrar sesiones.
 
 #### Prueba de identidad de quien actúa
 Para que una sesión robada no baste para dejarse una puerta abierta, estas acciones piden la contraseña **actual del
 administrador que las hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de la aplicación o de
 recuperación):
 
-- `POST /api/users`: si `role` es `admin` u `operator` (crear un `viewer` no la pide).
-- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar), `password` o `can_modify` (darlo o quitarlo).
+- `POST /api/users`: si `role` es `admin` u `operator`, o lleva `permissions` (crear un `viewer` sin ellos no la pide).
+- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar), `password`, `can_modify` (darlo o quitarlo) o `permissions`.
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
 - `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
 - `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`), o cuando apaga `require_confinement`; los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir exigencias no la pide.
@@ -739,6 +747,11 @@ components:
         created_at: {type: string, format: date-time}
         can_modify: {type: boolean}
         can_modify_inherited: {type: boolean}
+        permissions:
+          type: object
+          properties:
+            default: {type: array, items: {enum: [view, power, console, files, backups, players]}}
+            servers: {type: object, additionalProperties: {type: array, items: {enum: [view, power, console, files, backups, players]}}}
     Limits:
       type: object
       properties: {ram_mb: {type: integer, minimum: 0}, cpu_percent: {type: integer, minimum: 0, maximum: 100}}

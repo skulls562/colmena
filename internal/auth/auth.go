@@ -188,8 +188,15 @@ func (s *Service) Setup(ctx context.Context, username, password string) (store.U
 // errModifyRole: un administrador siempre puede y un lector nunca; dejar elegirlo haría creer otra cosa.
 var errModifyRole = &InputError{"can_modify", "el permiso de instalar y cambiar archivos solo se elige para un operador"}
 
-// CreateUser añade una cuenta. modify deja a un operador instalar contenido y cambiar archivos.
-func (s *Service) CreateUser(ctx context.Context, username, password string, role store.Role, modify bool) (store.User, error) {
+// errAdminAreas: un administrador tiene siempre todas; guardar otras haría creer otra cosa.
+var errAdminAreas = &InputError{"permissions", "un administrador tiene todas las áreas: los permisos solo se eligen para los demás"}
+
+// CreateUser añade una cuenta. modify deja a un operador instalar contenido y cambiar archivos; con areas en
+// nil alcanza todas las áreas de todos los servidores.
+func (s *Service) CreateUser(ctx context.Context, username, password string, role store.Role, modify bool, areas *store.Permissions) (store.User, error) {
+	if areas != nil && role == store.RoleAdmin {
+		return store.User{}, errAdminAreas
+	}
 	if modify && role.Valid() && role != store.RoleOperator {
 		return store.User{}, errModifyRole
 	}
@@ -198,6 +205,9 @@ func (s *Service) CreateUser(ctx context.Context, username, password string, rol
 		return store.User{}, err
 	}
 	u.Modify = modify
+	if areas != nil {
+		u.DefaultCaps, u.Grants = areas.Default, areas.Servers
+	}
 	return u, s.store.CreateUser(ctx, u)
 }
 
@@ -207,6 +217,8 @@ type Change struct {
 	Password *string
 	// Modify es el permiso de instalar contenido y cambiar archivos; solo para operadores.
 	Modify *bool
+	// Permissions reemplaza las áreas; no vale para un administrador.
+	Permissions *store.Permissions
 }
 
 // UpdateUser cambia una cuenta.
@@ -221,7 +233,10 @@ func (s *Service) UpdateUser(ctx context.Context, id string, c Change) (store.Us
 	if role := cmp.Or(deref(c.Role), u.Role); c.Modify != nil && role != store.RoleOperator {
 		return store.User{}, errModifyRole
 	}
-	next := store.UserChange{Role: c.Role, Modify: c.Modify}
+	if c.Permissions != nil && cmp.Or(deref(c.Role), u.Role) == store.RoleAdmin {
+		return store.User{}, errAdminAreas
+	}
+	next := store.UserChange{Role: c.Role, Modify: c.Modify, Permissions: c.Permissions}
 	if c.Password != nil {
 		if err := checkPassword(u.Username, *c.Password); err != nil {
 			return store.User{}, err
