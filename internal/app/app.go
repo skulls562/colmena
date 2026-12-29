@@ -22,6 +22,7 @@ import (
 	"github.com/skulls562/colmena/internal/api"
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/cloud"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/firewall"
 	"github.com/skulls562/colmena/internal/gate"
@@ -249,6 +250,19 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	copies, err := cloud.New(cloud.Options{
+		Store: c.store, Sealer: c.auth, Accounts: c.auth, Backups: jobs.backups, Manager: manager, Tasks: jobs.tasks,
+		Log: cfg.Log, Dir: filepath.Join(c.dir, "cloud"),
+		Audit: func(user, action, target, detail string, err error) {
+			api.Audit(c.store, cfg.Log, "", user, action, target, detail, err)
+		},
+		Connect: (&cloud.Rclone{
+			Dir: filepath.Join(c.dir, "cloud", "rclone"), Fetch: games.installer, Backend: cloud.DriveBackend(c.auth.DriveToken),
+		}).Connect,
+	})
+	if err != nil {
+		return err
+	}
 	ui, err := web.FS()
 	if err != nil {
 		return err
@@ -273,7 +287,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
-		Tasks: jobs.tasks, Backups: jobs.backups, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
+		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  updates,
 		Textures: games.textures,
@@ -425,6 +439,7 @@ type games struct {
 	textures        *textures.Service
 	playit          *playit.Manager
 	items           *items.Service
+	installer       *install.Installer
 }
 
 func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error) {
@@ -481,7 +496,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	}
 	links := playit.New(playit.Options{Store: c.store, Sealer: c.auth, Fetcher: installer, Isolator: iso,
 		Dir: filepath.Join(c.dir, "playit"), UserAgent: agent, Log: log})
-	return &games{m, catalog, minecraft, shop, guard, iso, require, originals, links, objects}, nil
+	return &games{m, catalog, minecraft, shop, guard, iso, require, originals, links, objects, installer}, nil
 }
 
 // isolateOptions dice qué no puede ver ningún juego. La carpeta de datos ya queda fuera de lo permitido salvo que

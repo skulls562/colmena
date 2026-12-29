@@ -1,0 +1,331 @@
+package api
+
+import (
+	"context"
+	"io"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/cloud"
+	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
+)
+
+// fakeCloud es la nube cifrada en memoria: con otra clave no se ve nada, como con rclone crypt.
+type fakeCloud struct {
+	mu    sync.Mutex
+	files map[string][]byte // "clave/ruta"
+	// extra añade bytes a lo que se baja, para probar que no se admite más de lo anunciado.
+	extra int
+}
+
+type fakeRemote struct {
+	f   *fakeCloud
+	key cloud.Key
+}
+
+func (f *fakeCloud) connect(_ context.Context, k cloud.Key) (cloud.Remote, error) {
+	return fakeRemote{f, k}, nil
+}
+
+func (r fakeRemote) List(context.Context) ([]cloud.Entry, error) {
+	r.f.mu.Lock()
+	defer r.f.mu.Unlock()
+	out := []cloud.Entry{}
+	for _, name := range slices.Sorted(maps.Keys(r.f.files)) {
+		if path, ok := strings.CutPrefix(name, string(r.key)+"/"); ok {
+			out = append(out, cloud.Entry{Path: path, Size: int64(len(r.f.files[name]))})
+		}
+	}
+	return out, nil
+}
+
+func (r fakeRemote) Put(_ context.Context, file, name string) error {
+	data, err := os.ReadFile(file)
+	r.f.mu.Lock()
+	defer r.f.mu.Unlock()
+	r.f.files[string(r.key)+"/"+name] = data
+	return err
+}
+
+func (r fakeRemote) Get(_ context.Context, name string, w io.Writer) error {
+	r.f.mu.Lock()
+	data := slices.Clone(r.f.files[string(r.key)+"/"+name])
+	data = append(data, make([]byte, r.f.extra)...)
+	r.f.mu.Unlock()
+	_, err := w.Write(data)
+	return err
+}
+
+func (c *client) ended(id, taskID string) task.Task {
+	c.h.t.Helper()
+	for deadline := time.Now().Add(patience); ; time.Sleep(10 * time.Millisecond) {
+		var v task.Task
+		c.want(200, "GET", "/api/instances/"+id+"/tasks/"+taskID, "").into(c.h.t, &v)
+		if v.Finished() {
+			return v
+		}
+		if time.Now().After(deadline) {
+			c.h.t.Fatalf("la tarea no terminó: %+v", v)
+		}
+	}
+}
+
+func (c *client) done(id string, r reply) task.Task {
+	c.h.t.Helper()
+	var v task.Task
+	r.into(c.h.t, &v)
+	v = c.ended(id, v.ID)
+	if v.Status != task.Done {
+		c.h.t.Fatalf("%+v", v)
+	}
+	return v
+}
+
+var proof = body(m{"admin_password": password})
+
+// connectDrive vincula la cuenta del administrador con permiso de Drive.
+func connectDrive(t *testing.T, h *harness, f *fakeGoogle, adm *client) {
+	t.Helper()
+	b := h.browser()
+	b.jar[cookieName] = adm.cookie
+	f.scope = "openid email profile https://www.googleapis.com/auth/drive.file"
+	if r := b.do("POST", "/api/me/google", body(m{"password": password, "drive": true})); r.status != 200 {
+		t.Fatal(r.body)
+	}
+	f.approve("sub-admin")
+	f.wait()
+	if v := b.step(200, "/api/me/google/poll", ""); v.Status != "confirm" {
+		t.Fatalf("%+v", v)
+	}
+	if r := b.do("POST", "/api/me/google/confirm", ""); r.status != 200 || !strings.Contains(r.body, `"drive":"ok"`) {
+		t.Fatal(r.body)
+	}
+}
+
+func uploaded(h *harness) string {
+	h.cloud.mu.Lock()
+	defer h.cloud.mu.Unlock()
+	out := ""
+	for name, data := range h.cloud.files {
+		out += name + string(data)
+	}
+	return out
+}
+
+func makeBackup(c *client, id string) string {
+	c.h.t.Helper()
+	return c.done(id, c.want(202, "POST", "/api/instances/"+id+"/backups", "{}")).Ref
+}
+
+func TestCloudUploadFetchAndRecover(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	id := adm.instance()
+	adm.want(201, "POST", "/api/instances/"+id+"/files/mkdir", `{"path":"mundo"}`)
+	adm.want(200, "PUT", "/api/instances/"+id+"/files/content", `{"path":"mundo/nivel.dat","content":"de la nube"}`)
+	copyID := makeBackup(adm, id)
+
+	// Sin Drive o sin clave no hay nada que subir.
+	adm.want(409, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", "")
+	connectDrive(t, h, f, adm)
+	adm.want(409, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", "")
+
+	// La clave pide confirmar quién eres, se crea una sola vez y no queda en la auditoría ni en el registro.
+	adm.want(400, "POST", "/api/cloud/key", "{}")
+	var made cloudKeyView
+	adm.want(200, "POST", "/api/cloud/key", proof).into(t, &made)
+	if len(strings.ReplaceAll(made.Key, "-", "")) != 26 {
+		t.Fatalf("clave %q", made.Key)
+	}
+	adm.want(409, "POST", "/api/cloud/key", proof)
+	var shown cloudKeyView
+	adm.want(200, "POST", "/api/cloud/key/show", proof).into(t, &shown)
+	status := adm.want(200, "GET", "/api/cloud", "").body
+	audit := adm.want(200, "GET", "/api/audit", "").body
+	sealed, _ := h.api.Store.Setting(ctx, "cloud.key")
+	plain := strings.ReplaceAll(made.Key, "-", "")
+	for _, where := range []string{status, audit, sealed, h.log.String()} {
+		if strings.Contains(where, made.Key) || strings.Contains(where, plain) {
+			t.Error("la clave quedó a la vista")
+		}
+	}
+	if shown.Key != made.Key || !strings.Contains(status, `"drive":"ok"`) || !strings.Contains(status, `"key":"ready"`) {
+		t.Fatalf("%q %s", shown.Key, status)
+	}
+
+	up := adm.done(id, adm.want(202, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", ""))
+	if up.Kind != "backup_upload" {
+		t.Errorf("%+v", up)
+	}
+	if strings.Contains(uploaded(h), "supersecreto") {
+		t.Error("salió una variable secreta")
+	}
+	var list serverCloudView
+	adm.want(200, "GET", "/api/instances/"+id+"/cloud", "").into(t, &list)
+	if !list.Ready || len(list.Backups) != 1 || list.Backups[0].ID != copyID || list.Backups[0].Server != id {
+		t.Fatalf("%+v", list)
+	}
+
+	// Traerla: aparece como una copia más, que se restaura como cualquiera.
+	adm.done(id, adm.want(202, "POST", "/api/instances/"+id+"/cloud/"+copyID+"/fetch", ""))
+	var local []backup.Backup
+	adm.want(200, "GET", "/api/instances/"+id+"/backups", "").into(t, &local)
+	if len(local) != 2 || local[0].Reason != backup.ReasonCloud {
+		t.Fatalf("%+v", local)
+	}
+	adm.want(200, "PUT", "/api/instances/"+id+"/files/content", `{"path":"mundo/nivel.dat","content":"estropeado"}`)
+	adm.done(id, adm.want(202, "POST", "/api/instances/"+id+"/backups/"+local[0].ID+"/restore", "{}"))
+	if r := adm.want(200, "GET", "/api/instances/"+id+"/files/content?path=mundo/nivel.dat", ""); !strings.Contains(r.body, "de la nube") {
+		t.Error(r.body)
+	}
+
+	// Recuperarla como servidor nuevo, como en otro equipo.
+	var made2 cloud.Recovering
+	adm.want(202, "POST", "/api/cloud/backups/"+id+"/"+copyID+"/recover", `{"name":"Recuperado"}`).into(t, &made2)
+	if got := adm.ended(made2.Instance, made2.Task.ID); got.Status != task.Done {
+		t.Fatalf("%+v", got)
+	}
+	var v instance.View
+	adm.want(200, "GET", "/api/instances/"+made2.Instance, "").into(t, &v)
+	if v.Name != "Recuperado" || v.Install.Status != instance.InstallReady || v.Autostart || v.Restart.Enabled {
+		t.Errorf("%+v", v)
+	}
+	if r := adm.want(200, "GET", "/api/instances/"+made2.Instance+"/files/content?path=mundo/nivel.dat", ""); !strings.Contains(r.body, "de la nube") {
+		t.Error(r.body)
+	}
+
+	// Con otra clave no se ve nada.
+	adm.want(200, "PUT", "/api/cloud/key", body(m{"key": "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-A", "admin_password": password}))
+	if r := adm.want(200, "GET", "/api/cloud/backups", ""); strings.TrimSpace(r.body) != "[]" {
+		t.Error(r.body)
+	}
+	adm.want(400, "PUT", "/api/cloud/key", body(m{"key": "corta", "admin_password": password}))
+}
+
+func TestCloudDownloadsAreNotTrusted(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	id := adm.instance()
+	connectDrive(t, h, f, adm)
+	adm.want(200, "POST", "/api/cloud/key", proof)
+	copyID := makeBackup(adm, id)
+	adm.done(id, adm.want(202, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", ""))
+	instances := func() int {
+		var list []instance.View
+		adm.want(200, "GET", "/api/instances", "").into(t, &list)
+		return len(list)
+	}
+
+	// Manda más de lo que anunció.
+	h.cloud.extra = 1 << 20
+	var started task.Task
+	adm.want(202, "POST", "/api/instances/"+id+"/cloud/"+copyID+"/fetch", "").into(t, &started)
+	if got := adm.ended(id, started.ID); got.Status != task.Failed {
+		t.Errorf("%+v", got)
+	}
+	h.cloud.extra = 0
+
+	// El archivo de la nube no es una copia: no queda ni la ficha ni el servidor a medio crear.
+	h.cloud.mu.Lock()
+	for name := range h.cloud.files {
+		if strings.HasSuffix(name, ".tar.zst") {
+			h.cloud.files[name] = []byte("basura")
+		}
+	}
+	h.cloud.mu.Unlock()
+	var made cloud.Recovering
+	adm.want(202, "POST", "/api/cloud/backups/"+id+"/"+copyID+"/recover", `{}`).into(t, &made)
+	for deadline := time.Now().Add(patience); instances() != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("el servidor a medias no se borró")
+		}
+	}
+	var local []backup.Backup
+	adm.want(200, "GET", "/api/instances/"+id+"/backups", "").into(t, &local)
+	if len(local) != 1 {
+		t.Errorf("%+v", local)
+	}
+	adm.want(404, "POST", "/api/instances/"+id+"/cloud/noexiste/fetch", "")
+}
+
+func TestDriveTokenFollowsTheAccount(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+		t.Fatal("sin conectar no hay acceso")
+	}
+	connectDrive(t, h, f, adm)
+	for range 2 {
+		a, err := h.api.Auth.DriveToken(ctx)
+		if err != nil || a.Access != "acceso-secreto" || a.Refresh != "renovar-secreto" {
+			t.Fatalf("%v", err)
+		}
+	}
+	if f.refreshed != 1 {
+		t.Errorf("renovaciones: %d", f.refreshed)
+	}
+	// Desconectar vale al instante, también con el token en memoria.
+	adm.want(200, "DELETE", "/api/cloud/drive", "")
+	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+		t.Fatal("desconectado y sigue dando acceso")
+	}
+	g, err := h.api.Store.GoogleByUser(ctx, h.account("admin").ID)
+	if err != nil || g.SealedRefresh != "" || g.DriveState != store.DriveOff {
+		t.Errorf("%v %+v", err, g)
+	}
+	// Google deja de aceptarlo: queda para volver a conectar.
+	connectDrive(t, h, f, adm)
+	f.revoked = true
+	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+		t.Fatal("permiso revocado y sigue dando acceso")
+	}
+	if r := adm.want(200, "GET", "/api/cloud", ""); !strings.Contains(r.body, `"drive":"broken"`) {
+		t.Error(r.body)
+	}
+}
+
+// Un intento de conectar Drive que estaba a medias no lo vuelve a conectar después de desconectar.
+func TestDisconnectCancelsPendingDriveLinks(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	b := h.browser()
+	b.jar[cookieName] = adm.cookie
+	f.scope = "openid email profile https://www.googleapis.com/auth/drive.file"
+	if r := b.do("POST", "/api/me/google", body(m{"password": password, "drive": true})); r.status != 200 {
+		t.Fatal(r.body)
+	}
+	f.approve("sub-admin")
+	f.wait()
+	b.step(200, "/api/me/google/poll", "")
+	adm.want(200, "DELETE", "/api/cloud/drive", "")
+	if r := b.do("POST", "/api/me/google/confirm", ""); r.status != 409 {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+}
+
+func TestCloudIsForTheRightPeople(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	op := h.member(adm, "opera", store.RoleOperator)
+	for _, path := range []string{"/api/cloud", "/api/cloud/backups"} {
+		op.want(403, "GET", path, "")
+	}
+	op.want(403, "POST", "/api/cloud/key", proof)
+	op.want(403, "POST", "/api/instances/"+id+"/cloud/abc/fetch", "")
+	h.areas("opera", store.CapView, nil)
+	op.want(403, "GET", "/api/instances/"+id+"/cloud", "")
+	op.want(403, "POST", "/api/instances/"+id+"/backups/abc/upload", "")
+}

@@ -70,6 +70,11 @@ Conviene tenerlo claro para no confiarse de más:
 - **No se actualiza sola.** El panel solo avisa; instalar es cosa de quien tiene acceso al equipo, con `colmena update`. Falla cerrado: sin clave
   pública dentro del programa, sin firma, con la firma de otra versión, con otra huella o si la nueva no arranca, no cambia nada. Quien
   controle la página de versiones puede esconderte que hay una nueva, pero no colarte otra.
+- **Las copias en la nube no quitan todos los secretos de tus juegos.** Van cifradas y antes se quitan los archivos de claves y
+  se vacían las contraseñas que se reconocen en los archivos de ajustes, pero un plugin puede guardar las suyas en una base
+  de datos o en un archivo con otra forma. Quien tenga la clave de recuperación y entre en tu Drive las abre. Sin la clave no hay
+  quien las recupere: apúntala fuera de este equipo. Restaurar una copia de la nube trae programas (plugins, mods): tráelas
+  solo de tu propio Drive.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
   interfaz). Guarda también `colmena.db`.
 

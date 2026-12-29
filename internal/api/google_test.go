@@ -35,7 +35,10 @@ type fakeGoogle struct {
 	codes  int
 	scope  string
 	answer map[string]string // device_code → sub aprobado, o el campo error
-	issued []string
+	// revoked hace que renovar el permiso falle; refreshed cuenta las renovaciones.
+	revoked   bool
+	refreshed int
+	issued    []string
 }
 
 func newFakeGoogle(t *testing.T, h *harness, admin *client) *fakeGoogle {
@@ -84,6 +87,16 @@ func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(m{"device_code": "device-secreto-" + strconv.Itoa(f.codes), "user_code": "ABCD-EFGH",
 			"verification_url": "https://www.google.com/device", "expires_in": 1800, "interval": 5})
 	default:
+		if r.PostFormValue("grant_type") == "refresh_token" {
+			if f.revoked || r.PostFormValue("refresh_token") != "renovar-secreto" {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(m{"error": "invalid_grant"})
+				return
+			}
+			f.refreshed++
+			_ = json.NewEncoder(w).Encode(m{"access_token": "acceso-secreto", "expires_in": 3600})
+			return
+		}
 		sub := f.answer[r.PostFormValue("device_code")]
 		if sub == "" || sub == "access_denied" {
 			w.WriteHeader(http.StatusBadRequest)

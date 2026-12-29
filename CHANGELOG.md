@@ -8,6 +8,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+### Añadido
+- **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro.
+
 ### Cambiado
 - **Gráficas de cada servidor:** sección nueva «Gráficas» en los de Minecraft (antes no se veía el historial), periodo de 1 hora además de 24 horas y 7 días, huecos cuando no hay datos (servidor apagado), promedio y máximo, y una frase que explica cada una.
 

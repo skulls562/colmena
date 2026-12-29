@@ -167,6 +167,16 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/instances/{id}/backups/{backup}/verify` | operator | backups | `202` Task |
 | `POST /api/instances/{id}/backups/{backup}/restore` | admin | backups | `202` Task |
 | `GET /api/instances/{id}/backups/{backup}/download` | operator | backups+files | `200` archivo |
+| `POST /api/instances/{id}/backups/{backup}/upload` | operator | backups | `202` Task (`backup_upload`): comprueba la copia y la sube cifrada |
+| `GET /api/instances/{id}/cloud` | viewer | backups | `200` `{ready, backups: CloudCopy[]}` (ver *Copias en la nube*) |
+| `POST /api/instances/{id}/cloud/{copy}/fetch` | admin | backups | `202` Task (`backup_fetch`): la añade a las copias de aquí |
+| `GET /api/cloud` | admin | global | `200` `{google, drive, email, key}` |
+| `POST /api/cloud/key` | admin | global | `200` `{key}`: crea la clave de recuperación. Pide la prueba de identidad |
+| `POST /api/cloud/key/show` | admin | global | `200` `{key}`. Pide la prueba de identidad |
+| `PUT /api/cloud/key` | admin | global | `200` como `GET /api/cloud`. Cuerpo `{key}` y la prueba de identidad |
+| `DELETE /api/cloud/drive` | admin | global | `200` como `GET /api/cloud`: olvida el permiso de Drive |
+| `GET /api/cloud/backups` | admin | global | `200` CloudCopy[] de todos los servidores |
+| `POST /api/cloud/backups/{server}/{copy}/recover` | admin | global | `202` `{instance, task}`: crea un servidor nuevo con esa copia. Cuerpo `{name?}` |
 | `GET /api/instances/{id}/schedules` | viewer | power | `200` Schedule[] |
 | `POST /api/instances/{id}/schedules` | admin | power | `201` Schedule |
 | `GET /api/instances/{id}/schedules/{schedule}` | viewer | power | `200` Schedule |
@@ -422,6 +432,23 @@ vinculada a otro usuario da `409` `google.taken`. `drive: true` (solo administra
 `/api/settings/google` es la credencial propia: `source` es `builtin`, `custom` o `none`. El secreto se guarda cifrado y no se
 vuelve a enseñar. Cambiarla o quitarla deja los vínculos y pone en `broken` los permisos de Drive guardados.
 
+### Copias en la nube
+Las copias se suben al Google Drive del administrador que lo conectó más tarde (`POST /api/me/google` con `drive: true`), con
+el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, archivos y nombres, con [rclone](https://rclone.org)
+`crypt`; Colmena baja la versión fijada de rclone de su página oficial y comprueba su huella SHA-256 antes de usarla.
+
+- `drive` es `off`, `ok` o `broken`; `key` es `none`, `ready` o `unreadable` (cambió `session.key`: hay que volver a escribirla).
+  Sin las dos cosas, subir, listar o traer da `409`.
+- La clave de recuperación son 26 letras y números. Este equipo la usa sola; hace falta escribirla para abrir las copias en
+  otro. Sin ella **no hay forma** de abrirlas. Para recuperar en otro equipo, además, debe usarse la misma credencial de Google
+  (la de la versión, o la propia).
+- Solo se sube una copia que supera la comprobación. Antes se le quitan los archivos que son claves (`*.key`, `*.pem`, `*.jks`,
+  `.env`, `playit.toml`...) y se vacían las contraseñas y claves de los archivos de ajustes; las variables secretas de la
+  plantilla no viajan. Restaurar sobre el mismo servidor conserva los archivos omitidos.
+- Lo que se baja se comprueba entero (rutas, enlaces, tamaños, huellas) antes de admitirlo.
+
+CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
+
 ### Template
 ```json
 {
@@ -639,7 +666,7 @@ Trabajos largos. Cada instancia hace uno a la vez (`409` si hay otro). Su avance
  "user": "admin", "created_at": "2026-12-23T20:00:00Z", "finished_at": "2026-12-23T20:00:09Z",
  "verified": {"at": "2026-12-23T21:00:00Z", "ok": true, "error": ""}}
 ```
-- `status`: `running` | `ready` | `failed`. `reason`: `manual` | `scheduled` | `pre_restore`. `verified` es `null` si nunca se comprobó.
+- `status`: `running` | `ready` | `failed`. `reason`: `manual` | `scheduled` | `pre_restore` | `cloud` (traída de la nube). `verified` es `null` si nunca se comprobó.
 - Crear: `{name?, pinned?}`. Editar: `{name?, pinned?}`. Una copia fijada (`pinned`) no la borra la retención.
 - Con la instancia encendida (`hot`) se pide antes al juego que guarde, si la plantilla sabe hacerlo. Lo que no se pudo
   copiar (archivos bloqueados, enlaces) queda en `warnings`: enséñalos siempre.

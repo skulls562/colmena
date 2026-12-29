@@ -15,6 +15,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/cloud"
 	"github.com/skulls562/colmena/internal/host"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
@@ -45,8 +46,10 @@ type Options struct {
 	Store   *store.Store
 	Catalog *template.Catalog
 	// Tasks son los trabajos largos; Backups y Schedules los usan también.
-	Tasks     *task.Runner
-	Backups   *backup.Service
+	Tasks   *task.Runner
+	Backups *backup.Service
+	// Cloud sube las copias a la nube y las trae.
+	Cloud     *cloud.Service
 	Schedules *schedule.Engine
 	// Minecraft sabe de versiones y del estado de sus servidores.
 	Minecraft *server.Module
@@ -256,6 +259,16 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/backups/{backup}/verify", operator, inBackups, (*Server).verifyBackup},
 	{"POST", "/api/instances/{id}/backups/{backup}/restore", admin, inBackups, (*Server).restoreBackup},
 	{"GET", "/api/instances/{id}/backups/{backup}/download", operator, inBackups | inFiles, (*Server).downloadBackup},
+	{"POST", "/api/instances/{id}/backups/{backup}/upload", operator, inBackups, (*Server).uploadBackup},
+	{"GET", "/api/instances/{id}/cloud", viewer, inBackups, (*Server).listServerCloud},
+	{"POST", "/api/instances/{id}/cloud/{copy}/fetch", admin, inBackups, (*Server).fetchCloud},
+	{"GET", "/api/cloud", admin, global, (*Server).getCloud},
+	{"POST", "/api/cloud/key", admin, global, (*Server).createCloudKey},
+	{"PUT", "/api/cloud/key", admin, global, (*Server).importCloudKey},
+	{"POST", "/api/cloud/key/show", admin, global, (*Server).showCloudKey},
+	{"DELETE", "/api/cloud/drive", admin, global, (*Server).disconnectDrive},
+	{"GET", "/api/cloud/backups", admin, global, (*Server).listCloud},
+	{"POST", "/api/cloud/backups/{server}/{copy}/recover", admin, global, (*Server).recoverCloud},
 	{"GET", "/api/instances/{id}/schedules", viewer, inPower, (*Server).listSchedules},
 	{"POST", "/api/instances/{id}/schedules", admin, inPower, (*Server).createSchedule},
 	{"GET", "/api/instances/{id}/schedules/{schedule}", viewer, inPower, (*Server).getSchedule},

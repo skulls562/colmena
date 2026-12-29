@@ -539,7 +539,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) error {
 // cancelAccess indica el nivel mínimo para cancelar cada clase de tarea; lo desconocido exige admin.
 func (s *Server) cancelAccess(ctx context.Context, id string, t task.Task) access {
 	switch t.Kind {
-	case "backup", "backup_verify", "minecraft.profile":
+	case "backup", "backup_verify", "backup_upload", "minecraft.profile":
 		return operator
 	case "file.copy", "file.compress", "file.extract", "file.fetch",
 		"content.install", "content.upload", "content.remove", "content.update", "content.rollback":

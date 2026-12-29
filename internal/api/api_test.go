@@ -20,6 +20,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/cloud"
 	"github.com/skulls562/colmena/internal/gate"
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/instance"
@@ -56,6 +57,7 @@ type harness struct {
 	t      *testing.T
 	api    *Server
 	server *httptest.Server
+	cloud  *fakeCloud
 	stop   context.CancelFunc
 	log    *safeBuffer
 	// mc son las fuentes de Minecraft de mentira y javas, los Java que se encuentran.
@@ -141,6 +143,13 @@ func setup(t *testing.T, publicURL string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clouds := &fakeCloud{files: map[string][]byte{}}
+	copies, err := cloud.New(cloud.Options{Store: db, Sealer: accounts, Accounts: accounts, Backups: backups, Manager: m,
+		Tasks: tasks, Log: log, Dir: filepath.Join(dir, "nube"), Audit: audit, Connect: clouds.connect})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cloud = clouds
 	engine := schedule.New(schedule.Options{Store: db, Sealer: accounts, Log: log, Audit: audit,
 		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db, Sealer: accounts}}})
 	m.Observe(func(e instance.Event) { engine.Handle(e); notices.Observe(e) })
@@ -150,7 +159,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	}
 	c, cancel := context.WithCancel(ctx)
 	s, err := New(Options{
-		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
+		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Cloud: copies, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
 		Store: db, Catalog: catalog, Log: log, Version: "prueba", PublicURL: public, Context: c,
 		UI: fstest.MapFS{
 			"index.html":        {Data: []byte("<html><script>\r\nlet a=1\r\n</script><script src=x.js></script></html>")},
@@ -404,6 +413,7 @@ var operatorWrites = []string{
 	"POST /api/instances/{id}/start", "POST /api/instances/{id}/stop", "POST /api/instances/{id}/restart", "POST /api/instances/{id}/kill",
 	"POST /api/instances/{id}/sleep", // apaga y deja el puerto atendido
 	"POST /api/instances/{id}/tasks/{task}/cancel",
+	"POST /api/instances/{id}/backups/{backup}/upload", // sube una copia ya hecha al Drive del administrador
 	"POST /api/instances/{id}/backups", "PATCH /api/instances/{id}/backups/{backup}", "POST /api/instances/{id}/backups/{backup}/verify",
 	"POST /api/instances/{id}/schedules/{schedule}/run", // solo adelanta lo que programó un administrador
 	"PUT /api/instances/{id}/minecraft/properties", "PUT /api/instances/{id}/minecraft/worlds/seed",
