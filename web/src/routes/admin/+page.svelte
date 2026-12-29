@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
+	import AdminGoogle from '#lib/components/admin/AdminGoogle.svelte';
 	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
 	import AdminSecurity from '#lib/components/admin/AdminSecurity.svelte';
@@ -70,7 +71,7 @@
 			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else if section === 'carpetas'}<AdminFolders />
-			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity />{/if}
+			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity /><AdminGoogle />{/if}
 		</div>
 	{/if}
 </div>

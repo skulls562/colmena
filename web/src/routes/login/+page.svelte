@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '#lib/api.ts';
+	import { onMount } from 'svelte';
 	import AuthCard from '#lib/components/AuthCard.svelte';
+	import GoogleLogin from '#lib/components/GoogleLogin.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { homePath } from '#lib/profile.ts';
 	import { errorMessage, loadSession, session } from '#lib/stores.svelte.ts';
@@ -17,6 +19,12 @@
 	let second = $state(false);
 	let code = $state('');
 	let codeEl: HTMLInputElement | undefined = $state();
+
+	let google = $state(false);
+	let googleActive = $state(false);
+	onMount(async () => {
+		google = !!(await api.health().catch(() => null))?.google;
+	});
 
 	async function submit(e: Event) {
 		e.preventDefault();
@@ -56,7 +64,7 @@
 <svelte:head><title>{t('auth.login.title')} · Colmena</title></svelte:head>
 
 <AuthCard title={t('auth.login.title')} lead={t('auth.login.lead')}>
-	<form class="form" onsubmit={submit} novalidate>
+	<form class="form" hidden={googleActive} onsubmit={submit} novalidate>
 		<div class="field">
 			<label for="user">{t('auth.username')}</label>
 			<input id="user" class="input" bind:this={userEl} bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} />
@@ -79,6 +87,7 @@
 		<button class="btn primary" type="submit" disabled={busy}>{busy ? t('auth.entering') : second ? t('auth.verify') : t('auth.enter')}</button>
 		{#if second}<button class="btn ghost" type="button" onclick={() => { second = false; code = ''; error = null; }}>{t('auth.otherAccount')}</button>{/if}
 	</form>
+	{#if google}<GoogleLogin bind:active={googleActive} />{/if}
 	{#snippet aside()}{t('auth.login.aside')}{/snippet}
 </AuthCard>
 
@@ -86,6 +95,9 @@
 	.form {
 		display: grid;
 		gap: 14px;
+	}
+	.form[hidden] {
+		display: none;
 	}
 	.pw {
 		display: flex;

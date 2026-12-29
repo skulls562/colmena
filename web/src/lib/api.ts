@@ -34,6 +34,7 @@ import type {
 	CreateInstanceBody,
 	Credentials,
 	FileEntry,
+	GoogleStep,
 	UploadHandle,
 	UploadProgress,
 	InstanceAction,
@@ -204,6 +205,10 @@ export function createHttpBackend(
 		return data as T;
 	}
 
+	const googleStep = (r: unknown): GoogleStep => {
+		const step = r as GoogleStep;
+		return step.user ? { ...step, user: fromApiUser(step.user as never) } : step;
+	};
 	const enc = encodeURIComponent;
 	const inst = (id: string) => `/api/instances/${enc(id)}`;
 	const q = (path: string) => `path=${enc(path)}`;
@@ -218,6 +223,17 @@ export function createHttpBackend(
 		setup: async (c: Credentials) => fromApiUser(await request('POST', '/api/setup', c, true)),
 		login: async (c: Credentials) => fromApiUser(await request('POST', '/api/login', c, true)),
 		logout: () => request<void>('POST', '/api/logout', undefined, true),
+		googleLoginStart: () => request('POST', '/api/login/google'),
+		googleLoginPoll: async () => googleStep(await request('POST', '/api/login/google/poll', undefined, true)),
+		googleLoginFinish: async (b) => googleStep(await request('POST', '/api/login/google/finish', b, true)),
+		googleAccount: () => request('GET', '/api/me/google'),
+		googleLinkStart: (b) => request('POST', '/api/me/google', b),
+		googleLinkPoll: async () => googleStep(await request('POST', '/api/me/google/poll')),
+		googleLinkConfirm: () => request('POST', '/api/me/google/confirm'),
+		googleUnlink: () => request<void>('DELETE', '/api/me/google'),
+		getGoogleSettings: () => request('GET', '/api/settings/google'),
+		putGoogleSettings: (b, proof) => request('PUT', '/api/settings/google', { ...b, ...proof }),
+		deleteGoogleSettings: (proof) => request('DELETE', '/api/settings/google', proof),
 		me: async () => fromApiUser(await request('GET', '/api/me', undefined, true)),
 		listInstances: async () => (await request<unknown[]>('GET', '/api/instances')).map((r) => fromApiInstance(r as never)),
 		getInstance: async (id) => fromApiInstance(await request('GET', `/api/instances/${enc(id)}`)),

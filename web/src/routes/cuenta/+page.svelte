@@ -1,5 +1,6 @@
 <script lang="ts">
 	import About from '#lib/components/About.svelte';
+	import GoogleCard from '#lib/components/GoogleCard.svelte';
 	import Scene from '#lib/components/Scene.svelte';
 	import ProfileCard from '#lib/components/ProfileCard.svelte';
 	import { api, ApiError } from '#lib/api.ts';
@@ -253,6 +254,8 @@
 				</form>
 			{/if}
 		</section>
+
+		<GoogleCard />
 
 		<section aria-labelledby="h-pw" class="blk">
 			<h2 id="h-pw">{t('acct.password')}</h2>

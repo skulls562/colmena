@@ -1,4 +1,5 @@
 import account from './es.account';
+import google from './es.google';
 import extra from './es.extra';
 import mc from './es.mc';
 import misc from './es.misc';
@@ -845,7 +846,8 @@ const es = {
 	...misc,
 	...power,
 	...extra,
-	...account
+	...account,
+	...google
 } as const;
 
 export default es as Record<keyof typeof es, string>;

@@ -191,6 +191,16 @@ export function mockDownload(href: string) {
 }
 
 
+/* Google simulado: el código se «aprueba» solo a la segunda pregunta. */
+let googleAsked = 0;
+const googleLinks = new Map<string, string>();
+let googleClient = '';
+
+const googleStart = () => {
+	googleAsked = 0;
+	return json(200, { user_code: 'ABCD-EFGH', verification_url: 'https://www.google.com/device', interval: 1, expires_at: new Date(Date.now() + 1800_000).toISOString() });
+};
+
 export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
 	await wait(120 + Math.random() * 120);
 	const url = new URL(String(input), 'http://x');
@@ -204,7 +214,15 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const authed = !!me;
 	const user = me ? userView(me) : { id: '', username: '', role: 'viewer', created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
 
-	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin });
+	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true });
+	if (path === '/api/login/google') return googleStart();
+	if (path === '/api/login/google/poll') return json(200, ++googleAsked < 2 ? { status: 'pending', interval: 1 } : googleLinks.size ? { status: 'need', need: ['password'] } : { status: 'unlinked' });
+	if (path === '/api/login/google/finish') {
+		const u = findUser(googleLinks.keys().next().value ?? '');
+		if (!u || !body.password) return fail(401, 'unauthorized', 'usuario o contraseña incorrectos');
+		localStorage.setItem(SESSION_KEY, u.username);
+		return json(200, { status: 'done', user: userView(u) });
+	}
 	if (path === '/api/setup' && method === 'POST') {
 		if (admin) return fail(409, 'conflict', 'Colmena ya tiene un administrador');
 		if (String(body.setup_code ?? '').replace(/[\s-]+/g, '').toUpperCase() !== MOCK_SETUP_CODE.replace(/-/g, ''))
@@ -237,6 +255,27 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo administradores), para probar cómo se ve.
 	if (path === '/api/me') return json(200, user.role === 'admin' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
+	if (path === '/api/me/google') {
+		if (method === 'POST') return body.password ? googleStart() : fail(400, 'invalid_request', 'la contraseña no es correcta', 'password');
+		if (method === 'DELETE') {
+			googleLinks.delete(user.username);
+			return json(204);
+		}
+		const email = googleLinks.get(user.username);
+		return json(200, email ? { linked: true, email, drive: 'off' } : { linked: false });
+	}
+	if (path === '/api/me/google/poll') return json(200, ++googleAsked < 2 ? { status: 'pending', interval: 1 } : { status: 'confirm', email: `${user.username}@ejemplo.com` });
+	if (path === '/api/me/google/confirm') {
+		googleLinks.set(user.username, `${user.username}@ejemplo.com`);
+		return json(200, { linked: true, email: googleLinks.get(user.username), drive: 'off' });
+	}
+	if (path === '/api/settings/google') {
+		if (user.role !== 'admin') return fail(403, 'forbidden', 'tu rol no permite hacer esto');
+		if (method !== 'GET' && !body.admin_password) return fail(400, 'invalid_request', 'la contraseña no es correcta', 'admin_password');
+		if (method === 'PUT') googleClient = String(body.client_id);
+		if (method === 'DELETE') googleClient = '';
+		return json(200, googleClient ? { source: 'custom', client_id: googleClient, secret_set: true } : { source: 'builtin', client_id: '1-maqueta.apps.googleusercontent.com', secret_set: true });
+	}
 	const extra = handleExtra({ path, method, body, hasBody: !!init.body, url, user, inst: find, emit, json, fail }, TEMPLATES);
 	if (extra) return extra;
 	const mc = handleMinecraft({ path, method, body, hasBody: !!init.body, url, user, inst: find, emit, json, fail });

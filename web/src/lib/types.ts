@@ -226,6 +226,33 @@ export interface Health {
 	status: string;
 	version: string;
 	setup_required: boolean;
+	/** Hay credencial de Google: sin ella no se enseña ningún botón. */
+	google?: boolean;
+}
+
+/** El código que se escribe en Google. */
+export interface GoogleStart {
+	user_code: string;
+	verification_url: string;
+	interval: number;
+	expires_at: string;
+}
+export interface GoogleStep {
+	status: 'pending' | 'denied' | 'expired' | 'unlinked' | 'need' | 'done' | 'confirm';
+	interval?: number;
+	need?: string[];
+	email?: string;
+	user?: User;
+}
+export interface GoogleAccount {
+	linked: boolean;
+	email?: string;
+	drive?: 'off' | 'ok' | 'broken';
+}
+export interface GoogleSettings {
+	source: 'builtin' | 'custom' | 'none';
+	client_id: string;
+	secret_set: boolean;
 }
 
 /* ---------- Cuenta y administración ---------- */
@@ -551,6 +578,19 @@ export interface Backend extends MinecraftBackend {
 	listTemplates(): Promise<Template[]>;
 	metrics(id: string, range: MetricsRange): Promise<MetricsSeries>;
 	openConsole(id: string, handlers: ConsoleHandlers): ConsoleConnection;
+
+	/* Google */
+	googleLoginStart(): Promise<GoogleStart>;
+	googleLoginPoll(): Promise<GoogleStep>;
+	googleLoginFinish(b: { password?: string; code?: string }): Promise<GoogleStep>;
+	googleAccount(): Promise<GoogleAccount>;
+	googleLinkStart(b: { password: string; code?: string }): Promise<GoogleStart>;
+	googleLinkPoll(): Promise<GoogleStep>;
+	googleLinkConfirm(): Promise<GoogleAccount>;
+	googleUnlink(): Promise<void>;
+	getGoogleSettings(): Promise<GoogleSettings>;
+	putGoogleSettings(b: { client_id: string; client_secret: string }, proof: AdminProof): Promise<GoogleSettings>;
+	deleteGoogleSettings(proof: AdminProof): Promise<GoogleSettings>;
 
 	/* cuenta */
 	/** Clave con la que este navegador reconoce los avisos de esta Colmena. */
