@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	cookieName = "colmena_session"
-	// hostCookieName es la de HTTPS. Con ese prefijo el navegador solo la acepta de este mismo nombre:
-	// otro subdominio no puede poner la suya encima.
+	// cookieName es la de la sesión. Con HTTPS lleva el prefijo __Host-: el navegador solo la acepta de este mismo
+	// nombre y otro subdominio no puede poner la suya encima.
+	cookieName     = "colmena_session"
 	hostCookieName = "__Host-" + cookieName
 
 	proxyWarning = "Colmena está detrás de un proxy y no se arrancó con --trust-proxy: para ella todo el mundo entra desde la misma dirección, " +
@@ -165,20 +165,29 @@ func remoteIP(r *http.Request) string {
 // https indica que la dirección externa es HTTPS: lo pone un proxy o la propia Colmena (Options.TLS).
 func (s *Server) https() bool { return s.PublicURL != nil && s.PublicURL.Scheme == "https" }
 
-// sessionCookieName depende de por dónde se entra: por la IP de este equipo, sin HTTPS, el navegador
+// knownCookiePrefix, seguido del id de la cuenta, recuerda un navegador que ya entró con su contraseña.
+const knownCookiePrefix = "colmena_known_"
+
+// cookieNameFor depende de por dónde se entra: por la IP de este equipo, sin HTTPS, el navegador
 // rechazaría una cookie con el prefijo.
-func (s *Server) sessionCookieName(r *http.Request) string {
+func (s *Server) cookieNameFor(r *http.Request, base string) string {
 	if r.TLS != nil || (s.https() && strings.EqualFold(r.Host, s.PublicURL.Host)) {
-		return hostCookieName
+		return "__Host-" + base
 	}
-	return cookieName
+	return base
+}
+
+func (s *Server) sessionCookieName(r *http.Request) string { return s.cookieNameFor(r, cookieName) }
+
+func (s *Server) cookie(r *http.Request, name, value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name: name, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || s.https(),
+	}
 }
 
 func (s *Server) sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
-	return &http.Cookie{
-		Name: s.sessionCookieName(r), Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || s.https(),
-	}
+	return s.cookie(r, s.sessionCookieName(r), value, maxAge)
 }
 
 func (s *Server) setSession(w http.ResponseWriter, r *http.Request, value string) {

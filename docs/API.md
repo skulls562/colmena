@@ -92,6 +92,14 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/setup` | público, solo sin usuarios y con el código de configuración | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
 | `POST /api/logout` | sesión | global | `204` |
+| `POST /api/login/google` | público | global | `200` GoogleStart + cookie del intento (ver *Entrar con Google*) |
+| `POST /api/login/google/poll` | público | global | `200` GoogleStep; con `done`, también la cookie de sesión |
+| `POST /api/login/google/finish` | público | global | `200` GoogleStep. Cuerpo `{password?, code?}` |
+| `GET /api/me/google` | sesión | global | `200` `{linked, email?, drive?}` |
+| `POST /api/me/google` | sesión | global | `200` GoogleStart. Cuerpo `{password, code?, drive?}` |
+| `POST /api/me/google/poll` | sesión | global | `200` GoogleStep |
+| `POST /api/me/google/confirm` | sesión | global | `200` `{linked, email, drive}` |
+| `DELETE /api/me/google` | sesión | global | `204`, también si no estaba vinculada |
 | `POST /api/invites/check` | público | global | `200` `{role, expires_at}` de una invitación que vale (ver *Invitaciones de cuenta*) |
 | `POST /api/invites/accept` | público | global | `201` User + cookie |
 | `GET /api/me` | sesión | global | `200` User |
@@ -183,6 +191,9 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/updates` | admin | global | `200` Updates |
 | `PUT /api/settings/updates` | admin | global | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
 | `POST /api/settings/updates/apply` | admin | global | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
+| `GET /api/settings/google` | admin | global | `200` `{source, client_id, secret_set}` |
+| `PUT /api/settings/google` | admin | global | `200` igual. Cuerpo `{client_id, client_secret}` y la prueba de identidad |
+| `DELETE /api/settings/google` | admin | global | `200` igual: vuelve a la credencial incluida. Pide la prueba de identidad en el cuerpo |
 | `GET /api/users` | admin | global | `200` User[] |
 | `POST /api/users` | admin | global | `201` User |
 | `PATCH /api/users/{id}` | admin | global | `200` User (pide la prueba de identidad, ver *User*) |
@@ -201,8 +212,9 @@ por el WebSocket o con un `GET` posterior.
 
 ### Health
 ```json
-{"status": "ok", "version": "0.1.0", "setup_required": false}
+{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false}
 ```
+`google` dice si hay credencial de Google; sin ella la interfaz no enseña ningún botón.
 Si `setup_required` es `true`, la interfaz debe mostrar la creación del primer administrador.
 
 ### Credenciales
@@ -375,6 +387,40 @@ que ya no existen se ignoran, y al hacer una copia de un servidor las pendientes
 
 Al dejar de ser administrador (o borrarse la cuenta) sus invitaciones pendientes desaparecen. Las caducadas se borran a los 30
 días. La auditoría anota `invite.create`, `invite.revoke` e `invite.use`, sin el token.
+
+### Entrar con Google
+Usa el flujo de código de dispositivo: Colmena enseña un código, la persona lo escribe en `google.com/device` y el navegador
+pregunta a Colmena hasta que Google responde. Sin credencial (`health.google` es `false`), empezar da `409` `google.off`.
+
+`GoogleStart` es `{user_code, verification_url, interval, expires_at}`. `verification_url` es siempre
+`https://www.google.com/device` o `https://google.com/device`. El intento va en una cookie `colmena_google`
+(`HttpOnly`, `Strict`, `__Host-` con HTTPS); el `device_code` y los tokens de Google no salen nunca del servidor. Se admiten
+5 inicios por dirección cada 15 minutos.
+
+`GoogleStep` es `{status, interval?, need?, email?, user?}`. El navegador espera `interval` segundos entre preguntas (puede
+crecer). `status`:
+
+| `status` | Significado |
+|---|---|
+| `pending` | falta aprobar el código |
+| `denied`, `expired` | se acabó el intento; `expired` también si es de otro navegador o sesión, o ya se usó |
+| `unlinked` | esa cuenta de Google no está vinculada a ninguna (al entrar). Nunca se crean cuentas |
+| `need` | faltan los datos de `need` (`password`, `code`): mandarlos a `finish`. No dice de quién son |
+| `done` | sesión abierta; `user` es la cuenta propia |
+| `confirm` | al vincular: enseñar `email` y confirmar |
+
+Para entrar, un navegador que ya entró con contraseña en esa cuenta (cookie `colmena_known_<id>`, 180 días, deja de valer al
+cambiar la contraseña) solo necesita Google, más el código de la verificación en dos pasos si la tiene. Uno nuevo pide además la
+contraseña: así, aprobar un código que empezó otra persona no le da la cuenta. Una vez aprobado quedan 5 minutos; 5 fallos matan
+el intento, que comparte el límite de intentos del inicio de sesión. `finish` sin intento aprobado da `409` `google.attempt`.
+
+Vincular pide la contraseña (y el código) al empezar; los errores van en `field` `password` o `code`. Una cuenta de Google ya
+vinculada a otro usuario da `409` `google.taken`. `drive: true` (solo administradores) pide además el permiso de Drive;
+`drive` en la respuesta es `off`, `ok` o `broken`. Desvincular borra lo local: el permiso se quita en
+<https://myaccount.google.com/permissions>.
+
+`/api/settings/google` es la credencial propia: `source` es `builtin`, `custom` o `none`. El secreto se guarda cifrado y no se
+vuelve a enseñar. Cambiarla o quitarla deja los vínculos y pone en `broken` los permisos de Drive guardados.
 
 ### Template
 ```json

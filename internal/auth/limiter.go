@@ -14,6 +14,7 @@ const (
 	maxPerFactor        = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
 	maxPerInvite        = 10 // intentos de aceptar una invitación por dirección; no gastan los de entrar
 	maxPerInviteCheck   = 20 // consultas públicas de una invitación por dirección; evita sondeos sin límite
+	maxPerGoogleStart   = 5  // códigos de Google pedidos por dirección
 	maxTrackedCount     = 10_000
 	ipv6Prefix          = 64
 )

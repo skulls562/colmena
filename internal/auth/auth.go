@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/skulls562/colmena/internal/google"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -70,6 +71,10 @@ type Service struct {
 
 	setupCode atomic.Pointer[[sha256.Size]byte]
 	required  atomic.Pointer[[]store.Role]
+
+	// Google habla con Google. Solo se cambia antes de atender peticiones (pruebas con uno simulado).
+	Google  *google.Client
+	pending googleAttempts
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).
@@ -77,7 +82,7 @@ func New(s *store.Store, key []byte, params Params) (*Service, error) {
 	defer debug.FreeOSMemory()
 	out := &Service{
 		store: s, key: key, params: params, dummy: Hash("contraseña que nadie usa", params),
-		hashing: make(chan struct{}, maxHashing), now: time.Now,
+		hashing: make(chan struct{}, maxHashing), now: time.Now, Google: google.New(),
 	}
 	if err := out.loadRequiredRoles(context.Background()); err != nil {
 		return nil, fmt.Errorf("leer los ajustes de seguridad: %w", err)

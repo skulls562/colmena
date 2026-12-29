@@ -13,6 +13,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/google"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -92,6 +93,20 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusNotFound, Code: "invite_invalid", Message: auth.ErrInvite.Error(), MessageCode: "auth.invite_invalid"}
 	case errors.Is(err, store.ErrTooManyInvites):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.too_many_invites"}
+	case errors.Is(err, auth.ErrGoogleOff):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: auth.ErrGoogleOff.Error(), MessageCode: "google.off"}
+	case errors.Is(err, auth.ErrGoogleAttempt):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: auth.ErrGoogleAttempt.Error(), MessageCode: "google.attempt"}
+	case errors.Is(err, auth.ErrGoogleTaken):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: auth.ErrGoogleTaken.Error(), MessageCode: "google.taken"}
+	case errors.Is(err, auth.ErrGoogleBusy):
+		return &apiError{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: auth.ErrGoogleBusy.Error(), MessageCode: "google.busy"}
+	case errors.Is(err, google.ErrClock):
+		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: google.ErrClock.Error(), MessageCode: "google.clock"}
+	case errors.Is(err, google.ErrIDToken):
+		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: google.ErrIDToken.Error(), MessageCode: "google.identity"}
+	case errors.Is(err, auth.ErrGoogleUnreachable):
+		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: auth.ErrGoogleUnreachable.Error(), MessageCode: "google.unreachable"}
 	case errors.Is(err, auth.ErrSetupCode):
 		return &apiError{Status: http.StatusForbidden, Code: "setup_code_invalid", Message: auth.ErrSetupCode.Error(), Field: "setup_code", MessageCode: "auth.setup_code"}
 	case errors.Is(err, auth.ErrNoSession):

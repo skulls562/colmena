@@ -136,5 +136,6 @@ func (s *Server) acceptAccountInvite(w http.ResponseWriter, r *http.Request) err
 		}
 	}
 	s.setSession(w, r, a.Cookie)
+	s.rememberBrowser(w, r, a.User)
 	return s.writeSelf(w, r, http.StatusCreated, a.User)
 }

@@ -75,6 +75,12 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.recheckAccounts()
 	s.setSession(w, r, cookie)
+	// Las cookies de navegador conocido van atadas a la contraseña anterior: este vuelve a quedar anotado.
+	changed, err := s.Store.UserByID(r.Context(), currentUser(r).ID)
+	if err != nil {
+		return err
+	}
+	s.rememberBrowser(w, r, changed)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

@@ -127,26 +127,38 @@ func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u
 
 // writeSelf responde con la cuenta de quien pregunta; a un administrador le añade el aviso del equipo.
 func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
-	v, err := s.viewUser(r.Context(), u)
+	self, err := s.selfView(r.Context(), u)
 	if err != nil {
 		return err
 	}
-	self := struct {
-		userView
-		Warning string `json:"warning,omitempty"`
-		// Inherited son los operadores con el permiso de archivos sin revisar.
-		Inherited []string `json:"modify_inherited_users,omitempty"`
-	}{userView: v}
+	s.writeJSON(w, status, self)
+	return nil
+}
+
+// selfBody es la cuenta propia en la API.
+type selfBody struct {
+	userView
+	Warning string `json:"warning,omitempty"`
+	// Inherited son los operadores con el permiso de archivos sin revisar.
+	Inherited []string `json:"modify_inherited_users,omitempty"`
+}
+
+func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
+	v, err := s.viewUser(ctx, u)
+	if err != nil {
+		return selfBody{}, err
+	}
+	self := selfBody{userView: v}
 	self.Permissions = nil
 	// Un servidor que dejó de ver, o que ya no existe, no sigue siendo su inicio.
-	if !s.validHome(r.Context(), u, self.Profile.Home) {
+	if !s.validHome(ctx, u, self.Profile.Home) {
 		self.Profile.Home = ""
 	}
 	if u.Role == store.RoleAdmin {
 		self.Warning = s.warnings()
-		users, err := s.Store.Users(r.Context())
+		users, err := s.Store.Users(ctx)
 		if err != nil {
-			return err
+			return selfBody{}, err
 		}
 		for _, other := range users {
 			if other.ModifyInherited {
@@ -154,8 +166,7 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 			}
 		}
 	}
-	s.writeJSON(w, status, self)
-	return nil
+	return self, nil
 }
 
 // record añade una entrada a la auditoría. detail no debe llevar secretos. Se guarda
@@ -189,7 +200,11 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has})
+	google, err := s.Auth.GoogleReady(r.Context())
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has, "google": google})
 	return nil
 }
 
@@ -222,6 +237,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setSession(w, r, cookie)
+	s.rememberBrowser(w, r, u)
 	return s.writeSelf(w, r, http.StatusCreated, u)
 }
 
@@ -249,6 +265,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.setSession(w, r, e.Cookie)
+	s.rememberBrowser(w, r, e.User)
 	return s.writeSelf(w, r, http.StatusOK, e.User)
 }
 
