@@ -36,6 +36,8 @@ var (
 	errForbidden = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu rol no permite hacer esto", MessageCode: "api.forbidden"}
 	// errNoModify mantiene el código forbidden: es otro permiso que falta, no otro tipo de fallo.
 	errNoModify = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»", MessageCode: "api.no_modify"}
+	// errNoAccess es la respuesta de las páginas generales a una cuenta sin permisos en ningún servidor.
+	errNoAccess = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta todavía no tiene acceso a ningún servidor; pídeselo a un administrador", MessageCode: "api.no_access"}
 	errInternal = &apiError{Status: http.StatusInternalServerError, Code: "internal", Message: "algo falló en el servidor; revisa su registro", MessageCode: "api.internal"}
 )
 
@@ -111,6 +113,10 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: auth.ErrNoSession.Error(), MessageCode: "auth.no_session"}
 	case errors.Is(err, store.ErrNotFound):
 		return &apiError{Status: http.StatusNotFound, Code: "not_found", Message: "no existe", MessageCode: "store.not_found"}
+	case errors.Is(err, auth.ErrNameTaken):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), Field: "username", MessageCode: "auth.name_taken"}
+	case errors.Is(err, store.ErrNotSetUp):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.not_set_up"}
 	case errors.Is(err, store.ErrDuplicate):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: "ya existe un usuario con ese nombre", Field: "username", MessageCode: "store.duplicate_user"}
 	case errors.Is(err, store.ErrLastAdmin):

@@ -23,6 +23,10 @@ var (
 	ErrDuplicate = errors.New("ya existe")
 	// ErrLastAdmin protege al último administrador.
 	ErrLastAdmin = errors.New("debe quedar al menos un administrador")
+	// ErrNotSetUp indica que todavía no hay ningún usuario.
+	ErrNotSetUp = errors.New("todavía no hay administrador; créalo primero")
+	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
+	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
 	// ErrAlreadySetup indica que ya hay usuarios.
 	ErrAlreadySetup = errors.New("ya hay usuarios")
 )

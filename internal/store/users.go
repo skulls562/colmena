@@ -105,6 +105,38 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 	})
 }
 
+// CreateRegisteredUser guarda una cuenta creada por quien la va a usar, sin filas por servidor y, si g no es nil,
+// ya vinculada con Google. Todo o nada: da ErrNotSetUp sin ningún usuario (no puede ocupar el sitio del primer
+// administrador), ErrGoogleLinked si esa cuenta de Google ya es de alguien y ErrDuplicate si el nombre está cogido.
+func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccount) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var users, linked int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&users); err != nil {
+			return err
+		}
+		if users == 0 {
+			return ErrNotSetUp
+		}
+		if g != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE sub = ?", g.Subject).Scan(&linked); err != nil {
+				return err
+			}
+			if linked > 0 {
+				return ErrGoogleLinked
+			}
+		}
+		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {
+			return mapError(err)
+		}
+		if g == nil {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
+			VALUES (?, ?, ?, '', ?, ?)`, u.ID, g.Subject, g.Email, DriveOff, g.LinkedAt.UnixMilli())
+		return mapError(err)
+	})
+}
+
 // CreateUser añade una cuenta con sus filas por servidor.
 func (s *Store) CreateUser(ctx context.Context, u User) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {

@@ -75,6 +75,19 @@ func (u User) CapsOn(instanceID string) Caps {
 	return u.DefaultCaps
 }
 
+// SeesSomething indica si la cuenta tiene algún permiso: un administrador, áreas por defecto o alguna fila.
+func (u User) SeesSomething() bool {
+	if u.Role == RoleAdmin || u.DefaultCaps&CapView != 0 {
+		return true
+	}
+	for _, c := range u.Grants {
+		if c&CapView != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // insertGrants guarda las filas por servidor de una cuenta.
 func insertGrants(ctx context.Context, tx *sql.Tx, userID string, servers map[string]Caps) error {
 	for instanceID, c := range servers {

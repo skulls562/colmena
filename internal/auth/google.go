@@ -46,6 +46,7 @@ const (
 	GoogleNeed     = "need"
 	GoogleDone     = "done"
 	GoogleConfirm  = "confirm"
+	GoogleExists   = "exists" // al registrarse: esa cuenta de Google ya tiene una aquí
 )
 
 var (
@@ -150,6 +151,7 @@ func (s *Service) knownMAC(u store.User, issued int64) string {
 type googleAttempt struct {
 	// link, drive, userID y session no cambian: se leen sin el candado.
 	link    bool
+	signup  bool
 	drive   bool
 	userID  string // de quién se vincula
 	session string // huella de la sesión que vincula
@@ -386,7 +388,7 @@ func (s *Service) FinishGoogleLogin(ctx context.Context, ip, id, password, code 
 // googleLogin es el único sitio que abre una sesión con Google, todo bajo el candado del intento.
 func (s *Service) googleLogin(ctx context.Context, ip, id, password, code string, finish bool, known func(string) string) (step GoogleStep, err error) {
 	a := s.pending.get(id)
-	if a == nil || a.link {
+	if a == nil || a.link || a.signup {
 		if finish {
 			return GoogleStep{}, ErrGoogleAttempt
 		}

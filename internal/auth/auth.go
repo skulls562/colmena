@@ -39,7 +39,26 @@ const (
 	idLength   = 10
 )
 
-var usernamePattern = regexp.MustCompile(`^[a-z0-9._-]{3,32}$`)
+var (
+	usernamePattern = regexp.MustCompile(`^[a-z0-9._-]{3,32}$`)
+	emailPattern    = regexp.MustCompile(`^[a-z0-9._%+-]{1,64}@([a-z0-9-]+\.)+[a-z]{2,}$`)
+)
+
+// validName: un nombre de usuario o un correo, ya en minúsculas.
+func validName(name string) bool {
+	return usernamePattern.MatchString(name) || (len(name) <= maxEmail && emailPattern.MatchString(name))
+}
+
+// errName explica qué nombres se admiten.
+var errName = &InputError{"username", "el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo"}
+
+// checkNewAccount es lo que se puede rechazar de una cuenta nueva sin mirar las que hay.
+func checkNewAccount(username, password string) error {
+	if !validName(username) {
+		return errName
+	}
+	return checkPassword(username, password)
+}
 
 var (
 	// ErrCredentials no aclara si falló el usuario o la contraseña.
@@ -157,8 +176,8 @@ func (s *Service) release() {
 
 func (s *Service) newUser(ctx context.Context, username, password string, role store.Role) (store.User, error) {
 	username = normalize(username)
-	if !usernamePattern.MatchString(username) {
-		return store.User{}, &InputError{"username", "el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones"}
+	if !validName(username) {
+		return store.User{}, errName
 	}
 	if !role.Valid() {
 		return store.User{}, &InputError{"role", "el rol debe ser admin, operator o viewer"}
@@ -294,7 +313,7 @@ type Entry struct {
 // falta y está vacío da ErrCodeRequired.
 func (s *Service) Login(ctx context.Context, ip, username, password, code string) (e Entry, err error) {
 	username = normalize(username)
-	if !usernamePattern.MatchString(username) || utf8.RuneCountInString(password) > maxPassword {
+	if !validName(username) || utf8.RuneCountInString(password) > maxPassword {
 		username, password = "", "" // cuenta igual como intento y sigue el mismo camino
 	}
 	var u store.User

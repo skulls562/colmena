@@ -9,10 +9,12 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. La cuenta nace sin permisos en ningún servidor; un administrador se los da en «Usuarios».
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro.
 
 ### Cambiado
 - **Primer arranque sin código:** el administrador se crea solo con usuario y contraseña. Créalo enseguida: hasta entonces, quien llegue a la página se queda con el panel. El archivo `codigo-inicial.txt` de versiones anteriores se borra solo.
+- **Cuentas sin permisos:** quien no tiene permisos en ningún servidor (y no es administrador) ya no ve las páginas generales: equipo, versiones, tiendas ni plantillas.
 - **Gráficas de cada servidor:** sección nueva «Gráficas» en los de Minecraft (antes no se veía el historial), periodo de 1 hora además de 24 horas y 7 días, huecos cuando no hay datos (servidor apagado), promedio y máximo, y una frase que explica cada una.
 
 ## [1.0.0] - 2026-12-26

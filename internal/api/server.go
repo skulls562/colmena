@@ -178,6 +178,10 @@ var routes = []route{
 	{"GET", "/api/health", public, global, (*Server).health},
 	{"POST", "/api/setup", public, global, (*Server).setup},
 	{"POST", "/api/login", public, global, (*Server).login},
+	{"POST", "/api/register", public, global, (*Server).register},
+	{"POST", "/api/register/google", public, global, (*Server).startGoogleSignup},
+	{"POST", "/api/register/google/poll", public, global, (*Server).pollGoogleSignup},
+	{"POST", "/api/register/google/finish", public, global, (*Server).finishGoogleSignup},
 	{"POST", "/api/logout", anySession, global, (*Server).logout},
 	{"POST", "/api/login/google", public, global, (*Server).startGoogleLogin},
 	{"POST", "/api/login/google/poll", public, global, (*Server).pollGoogleLogin},
@@ -491,6 +495,11 @@ func permit(ctx context.Context, accounts *auth.Service, user store.User, rt rou
 	}
 	if rt.area.onServer() {
 		return checkArea(user, instanceID, store.Caps(rt.area))
+	}
+	// Lo general (versiones, tiendas, el equipo) es para quien tiene algo que manejar: una cuenta sin permisos, como
+	// una recién registrada, solo llega a lo suyo y a una lista de servidores vacía.
+	if rt.access != anySession && rt.path != instancesPath && !user.SeesSomething() {
+		return errNoAccess
 	}
 	return nil
 }

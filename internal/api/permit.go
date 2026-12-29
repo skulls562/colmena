@@ -39,7 +39,10 @@ const (
 
 func (a area) onServer() bool { return a != unclassified && a <= area(store.CapsAll) }
 
-const instancePath = "/api/instances/{id}"
+const (
+	instancesPath = "/api/instances"
+	instancePath  = instancesPath + "/{id}"
+)
 
 func isInstanceRoute(path string) bool {
 	return path == instancePath || strings.HasPrefix(path, instancePath+"/")

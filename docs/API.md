@@ -90,6 +90,10 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/health` | público | global | `200` Health |
 | `POST /api/setup` | público, solo sin usuarios | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
+| `POST /api/register` | público, solo con administrador ya creado | global | `201` User + cookie (ver *Crear cuenta*) |
+| `POST /api/register/google` | público | global | `200` GoogleStart + cookie del intento |
+| `POST /api/register/google/poll` | público | global | `200` GoogleStep |
+| `POST /api/register/google/finish` | público | global | `200` GoogleStep con `done` + cookie de sesión |
 | `POST /api/logout` | sesión | global | `204` |
 | `POST /api/login/google` | público | global | `200` GoogleStart + cookie del intento (ver *Entrar con Google*) |
 | `POST /api/login/google/poll` | público | global | `200` GoogleStep; con `done`, también la cookie de sesión |
@@ -231,7 +235,7 @@ Si `setup_required` es `true`, la interfaz debe mostrar la creación del primer 
 ```json
 {"username": "admin", "password": "...", "code": "123456"}
 ```
-Usuario: 3–32 caracteres `a-z 0-9 . _ -` (se guarda en minúsculas). Contraseña: 10–128 caracteres.
+Usuario: 3–32 caracteres `a-z 0-9 . _ -`, o un correo de hasta 254 (se guarda en minúsculas). Contraseña: 10–128 caracteres.
 Límite: 5 fallos por usuario y dirección (20 por dirección) cada 15 minutos. Detrás de un proxy todos comparten la
 dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`. Si falta
 la opción, Colmena lo dice en el `warning` de los administradores.
@@ -241,6 +245,22 @@ quien llegue primero se queda con el panel. Lo protegen las comprobaciones de `H
 navegador no puede hacerlo). Vale una sola vez, también si llegan dos peticiones a la vez. Otra forma: `colmena init` en el
 equipo.
 Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
+### Crear cuenta
+`POST /api/register` recibe `{username, password}`, con las mismas reglas que las demás cuentas; el correo solo identifica
+(no se comprueba ni se envía nada). La cuenta nace con rol `viewer` y sin permisos en ningún servidor: un administrador se
+los da en «Usuarios». Un nombre cogido responde `409` con `field: username`, sin más datos. Límite: 5 cada 15 minutos por
+dirección y 30 en total (`429`). Antes de crear el administrador responde `409`. Queda en la auditoría como `register`.
+
+Con Google: `register/google` pide el código y `register/google/poll` responde `need` (con `need: ["password"]` y el
+correo) cuando se aprueba, o `exists` si esa cuenta de Google ya tiene usuario. `register/google/finish` recibe
+`{password}` y crea la cuenta, ya vinculada, con el correo como usuario (o, si ese nombre está cogido, uno parecido). Los
+intentos de registrarse no sirven para entrar ni al revés: «Entrar con Google» nunca crea cuentas.
+
+### Cuentas sin permisos
+Quien no es administrador y no tiene permisos en ningún servidor solo alcanza las rutas `sesión`, las públicas y
+`GET /api/instances` (lista vacía). Las demás responden `403 forbidden` (`message_code: api.no_access`), y las de un
+servidor, `404`.
+
 ### Verificación en dos pasos (TOTP)
 Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada lado. Cada código vale una vez.
 
@@ -821,7 +841,7 @@ components:
       required: [username, password]
       additionalProperties: false
       properties:
-        username: {type: string, pattern: '^[A-Za-z0-9._-]{3,32}$'}
+        username: {type: string, description: Usuario de 3 a 32 caracteres a-z 0-9 . _ - o un correo, maxLength: 254}
         password: {type: string, minLength: 10, maxLength: 128}
         code: {type: string, description: Segundo factor; solo en login}
     Task:
@@ -932,6 +952,11 @@ paths:
   /api/health:
     get: {security: [], responses: {'200': {description: Estado}}}
   /api/setup:
+    post:
+      security: []
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
+      responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}
+  /api/register:
     post:
       security: []
       requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Credentials'}}}}
