@@ -2,7 +2,6 @@
 	import Block from '#lib/components/Block.svelte';
 	import Hero from '#lib/hero/Hero.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
-	import Plus from 'phosphor-svelte/lib/Plus';
 	import { onMount } from 'svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
@@ -180,9 +179,7 @@
 		{:else if !instances.list.length && can.admin}
 			<Welcome />
 		{:else if !instances.list.length}
-			<EmptyState title={t('lib.emptyTitle')} body={t('lib.emptyBody')}>
-				<a class="btn primary" href="/nuevo"><Plus size={16} />{t('nav.new')}</a>
-			</EmptyState>
+			<EmptyState title={t('lib.noAccessTitle')} body={t('lib.noAccessBody')} />
 		{:else if !filtered.length}
 			<EmptyState title={t('lib.noneTitle')} body={t('lib.noneBody')}>
 				<button class="btn" onclick={reset}>{t('lib.clear')}</button>

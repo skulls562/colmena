@@ -236,7 +236,7 @@ export interface GoogleStart {
 	expires_at: string;
 }
 export interface GoogleStep {
-	status: 'pending' | 'denied' | 'expired' | 'unlinked' | 'need' | 'done' | 'confirm';
+	status: 'pending' | 'denied' | 'expired' | 'unlinked' | 'need' | 'done' | 'confirm' | 'exists';
 	interval?: number;
 	need?: string[];
 	email?: string;
@@ -594,6 +594,11 @@ export interface Backend extends MinecraftBackend {
 	openConsole(id: string, handlers: ConsoleHandlers): ConsoleConnection;
 
 	/* Google */
+	/* Crear cuenta: sin permisos hasta que un administrador los dé. */
+	register(c: Credentials): Promise<User>;
+	googleSignupStart(): Promise<GoogleStart>;
+	googleSignupPoll(): Promise<GoogleStep>;
+	googleSignupFinish(b: { password: string }): Promise<GoogleStep>;
 	googleLoginStart(): Promise<GoogleStart>;
 	googleLoginPoll(): Promise<GoogleStep>;
 	googleLoginFinish(b: { password?: string; code?: string }): Promise<GoogleStep>;

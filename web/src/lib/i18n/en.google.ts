@@ -2,6 +2,9 @@ import type es from './es.google';
 
 const google: Record<keyof typeof es, string> = {
 	'google.signIn': 'Sign in with Google',
+	'google.signUp': 'Create account with Google',
+	'google.choosePassword': 'You are creating an account with {email}. Pick a password for Colmena: it is asked when you sign in from another browser.',
+	'google.exists': 'That Google account already has an account here. Use “Sign in with Google”.',
 	'google.step': 'Open the Google page, on this computer or on your phone, and type this code:',
 	'google.open': 'Open google.com/device',
 	'google.codeLabel': 'Code for Google',

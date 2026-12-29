@@ -1,6 +1,9 @@
 // Entrar con Google: entrada, «Mi cuenta» y la credencial propia. Se mezcla en es.ts.
 const google = {
 	'google.signIn': 'Entrar con Google',
+	'google.signUp': 'Crear cuenta con Google',
+	'google.choosePassword': 'Vas a crear una cuenta con {email}. Elige una contraseña para Colmena: la pedirá al entrar desde otro navegador.',
+	'google.exists': 'Esa cuenta de Google ya tiene una cuenta aquí. Usa «Entrar con Google».',
 	'google.step': 'Abre la página de Google, en este equipo o en el móvil, y escribe este código:',
 	'google.open': 'Abrir google.com/device',
 	'google.codeLabel': 'Código para Google',

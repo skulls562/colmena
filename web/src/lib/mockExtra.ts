@@ -4,6 +4,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { parseCron } from './cron';
+import { validName } from './username';
 import { normalize, parent, baseName, validPath } from './paths';
 import { nextRuns } from './weekGrid';
 
@@ -408,7 +409,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			const denied = checkProof(c, findUser(user.username)!, String(body.username ?? '').trim().toLowerCase(), 'user.create');
 			if (denied) return denied;
 		}
-		if (!/^[a-z0-9._-]{3,32}$/i.test(body.username ?? '')) return c.fail(400, 'invalid_request', 'el usuario debe tener entre 3 y 32 caracteres (letras, números, punto, guion y guion bajo)', 'username');
+		if (!validName(body.username ?? '')) return c.fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
 		if (String(body.password ?? '').length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 		if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
 		if (body.can_modify && body.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');

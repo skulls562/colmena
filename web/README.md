@@ -21,6 +21,7 @@ recargar la página.
 ## Qué hay en cada pantalla
 - **Primer arranque** (`/setup`): usuario y contraseña del administrador. Los errores del servidor salen junto a su campo.
 - **Acceso** (`/login`): con verificación en dos pasos pide un segundo paso (código de la aplicación o de recuperación).
+- **Crear cuenta** (`/registro`): usuario o correo y contraseña, o con Google. La cuenta nace sin permisos.
 - **Instancia** (`/i/[id]?tab=`): `consola`, `metricas`, `archivos` (`&dir=` la carpeta, `&edit=` el archivo abierto), `copias`,
   `programador`, `jugadores` (vacío a propósito: llega con la plantilla de cada juego) y `ajustes`.
   - *Archivos*: ruta navegable, subir (arrastrar y soltar o botón, con progreso real por XMLHttpRequest y cancelar),

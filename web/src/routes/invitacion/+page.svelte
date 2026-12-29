@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { validName } from '#lib/username.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '#lib/api.ts';
@@ -43,7 +44,7 @@
 		e.preventDefault();
 		if (busy) return;
 		const err: Record<string, string> = {};
-		if (!/^[A-Za-z0-9._-]{3,32}$/.test(username.trim())) err.username = t('auth.userInvalid');
+		if (!validName(username)) err.username = t('auth.userInvalid');
 		if (password.length < MIN || password.length > 128) err.password = t('auth.pwShort', { n: MIN });
 		else if (confirm !== password) err.confirm = t('auth.pwMismatch');
 		errs = err;

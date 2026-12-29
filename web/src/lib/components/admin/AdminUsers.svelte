@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { validName } from '#lib/username.ts';
 	import { api } from '#lib/api.ts';
 	import AreaPicker from './AreaPicker.svelte';
 	import Avatar from '../Avatar.svelte';
@@ -169,14 +170,14 @@
 	title={t('admin.newUser')}
 	lead={t('admin.newUserLead')}
 	fields={[
-		{ key: 'username', label: t('auth.username'), mono: true, autocomplete: 'off' },
+		{ key: 'username', label: t('auth.userOrEmail'), mono: true, autocomplete: 'off' },
 		{ key: 'password', label: t('admin.tempPassword'), type: 'password', autocomplete: 'new-password', hint: t('auth.pwHelp', { n: 10 }) },
 		{ key: 'role', label: t('admin.role'), type: 'select', value: 'viewer', options: roleOptions, hint: t('admin.roleHelp') },
 		{ key: 'can_modify', label: t('admin.modify'), type: 'checkbox', value: false, hint: t('admin.modifyHelp') }
 	]}
 	submitLabel={t('admin.createUser')}
 	validate={(v) => ({
-		...(/^[A-Za-z0-9._-]{3,32}$/.test(String(v.username).trim()) ? {} : { username: t('auth.userInvalid') }),
+		...(validName(String(v.username)) ? {} : { username: t('auth.userInvalid') }),
 		...(String(v.password).length < 10 || String(v.password).length > 128 ? { password: t('auth.pwShort', { n: 10 }) } : {})
 	})}
 	onsubmit={async (v) => {

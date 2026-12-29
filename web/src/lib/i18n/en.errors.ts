@@ -12,6 +12,9 @@ export type ApiErrorTextFn = string | ((p: Record<string, string>) => string | u
 export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.forbidden': 'Your role does not allow this',
 	'api.no_modify': 'Your account does not have permission to install content or change files; an administrator can grant it under “Users”',
+	'api.no_access': 'Your account does not have access to any server yet; ask an administrator',
+	'auth.name_taken': 'That name is not available; choose another',
+	'store.not_set_up': 'There is no administrator yet; create it first',
 	'api.no_area': 'Your account does not have permission for this on this server; an administrator can grant it under “Users”',
 	'api.internal': 'Something failed on the server; check its log',
 	'api.json_content_type': 'Send JSON with Content-Type: application/json',
@@ -123,8 +126,12 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'usuario o contraseña incorrectos': 'Incorrect username or password',
 	'inicia sesión para continuar': 'Sign in to continue',
 	'la contraseña no puede ser igual al usuario': 'Password cannot be the same as the username',
-	'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones':
-		'Username must be 3 to 32 unaccented letters, numbers, dots or dashes',
+	'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo':
+		'Username must be 3 to 32 unaccented letters, numbers, dots or dashes, or an email',
+	'ese nombre no está disponible; elige otro': 'That name is not available; choose another',
+	'todavía no hay administrador; créalo primero': 'There is no administrator yet; create it first',
+	'tu cuenta todavía no tiene acceso a ningún servidor; pídeselo a un administrador':
+		'Your account does not have access to any server yet; ask an administrator',
 	'el rol debe ser admin, operator o viewer': 'Role must be admin, operator or viewer',
 	'el permiso de instalar y cambiar archivos solo se elige para un operador':
 		'The install and file-editing permission only applies to an operator',

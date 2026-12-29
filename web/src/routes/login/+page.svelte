@@ -88,6 +88,7 @@
 		{#if second}<button class="btn ghost" type="button" onclick={() => { second = false; code = ''; error = null; }}>{t('auth.otherAccount')}</button>{/if}
 	</form>
 	{#if google}<GoogleLogin bind:active={googleActive} />{/if}
+	<a class="btn ghost" href="/registro">{t('auth.register.title')}</a>
 	{#snippet aside()}{t('auth.login.aside')}{/snippet}
 </AuthCard>
 

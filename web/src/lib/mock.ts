@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
 import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, mockUploadInto, totpBlocked, userView, connectMockDrive } from './mockExtra';
+import { validName } from './username';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
@@ -215,6 +216,28 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const user = me ? userView(me) : { id: '', username: '', role: 'viewer', created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
 
 	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true });
+	// Crear cuenta: nace sin permisos en ningún servidor.
+	const signUp = (name: string, password: string) => {
+		const u = ensureUsers(admin ?? '');
+		u.push({ id: 'u' + u.length + Date.now().toString(36), username: name, role: 'viewer', created_at: iso(), totp: false, recovery: 0, password, permissions: { default: [], servers: {} } });
+		localStorage.setItem(SESSION_KEY, name);
+		audit(name, 'register');
+		return userView(u[u.length - 1]);
+	};
+	if (path === '/api/register' && method === 'POST') {
+		if (!admin) return fail(409, 'conflict', 'todavía no hay administrador; créalo primero');
+		const name = String(body.username ?? '').trim().toLowerCase();
+		if (!validName(name)) return fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
+		if (String(body.password ?? '').length < 10) return fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
+		if (findUser(name)) return fail(409, 'conflict', 'ese nombre no está disponible; elige otro', 'username');
+		return json(201, signUp(name, String(body.password)));
+	}
+	if (path === '/api/register/google') return googleStart();
+	if (path === '/api/register/google/poll') return json(200, ++googleAsked < 2 ? { status: 'pending', interval: 1 } : { status: 'need', need: ['password'], email: 'nueva@ejemplo.com' });
+	if (path === '/api/register/google/finish') {
+		if (findUser('nueva@ejemplo.com')) return fail(409, 'conflict', 'este intento con Google ya no vale: empieza de nuevo');
+		return json(200, { status: 'done', user: signUp('nueva@ejemplo.com', String(body.password ?? '')) });
+	}
 	if (path === '/api/login/google') return googleStart();
 	if (path === '/api/login/google/poll') return json(200, ++googleAsked < 2 ? { status: 'pending', interval: 1 } : googleLinks.size ? { status: 'need', need: ['password'] } : { status: 'unlinked' });
 	if (path === '/api/login/google/finish') {
@@ -225,7 +248,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 	if (path === '/api/setup' && method === 'POST') {
 		if (admin) return fail(409, 'conflict', 'Colmena ya tiene un administrador');
-		if (!/^[a-z0-9._-]{3,32}$/i.test(body.username ?? '')) return fail(400, 'invalid_request', 'el usuario debe tener entre 3 y 32 caracteres (letras, números, punto, guion y guion bajo)', 'username');
+		if (!validName(body.username ?? '')) return fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
 		if ((body.password ?? '').length < 10) return fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 		const name = String(body.username).toLowerCase();
 		localStorage.setItem(ADMIN_KEY, name);
