@@ -50,6 +50,8 @@ const (
 	ReasonPreUpdate Reason = "pre_update"
 	// ReasonStaging es la de paso con la que se crea una instancia de pruebas.
 	ReasonStaging Reason = "staging"
+	// ReasonCloud es una traída de la nube.
+	ReasonCloud Reason = "cloud"
 )
 
 const (

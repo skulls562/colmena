@@ -130,33 +130,7 @@ func (s *Service) Verify(ctx context.Context, instanceID, id, user string) (task
 		return task.Task{}, err
 	}
 	return s.Tasks.Start(task.Spec{Instance: instanceID, Kind: "backup_verify", User: user, Ref: id,
-		Run: func(ctx context.Context, p *task.Progress) error {
-			err := s.verify(ctx, r, p)
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			v := &Verification{At: now(), OK: err == nil}
-			if err != nil {
-				v.Error = fault.Text(err)
-				switch {
-				case errors.Is(err, errDamaged):
-					v.ErrorCode = "backup.err.damaged"
-				case fault.Is(err, fault.KindNotFound):
-					v.ErrorCode = "backup.err.missing_file"
-				default:
-					if _, ok := fault.As(err); !ok {
-						v.ErrorCode = "task.internal"
-					}
-				}
-			}
-			// Se relee: pudo cambiar de nombre mientras se comprobaba.
-			current, ferr := s.find(ctx, instanceID, id)
-			if ferr != nil {
-				return errors.Join(err, ferr)
-			}
-			current.Verified = v
-			return errors.Join(err, s.save(ctx, current, false))
-		}})
+		Run: func(ctx context.Context, p *task.Progress) error { return s.check(ctx, instanceID, r, p) }})
 }
 
 func (s *Service) verify(ctx context.Context, r record, p *task.Progress) error {
