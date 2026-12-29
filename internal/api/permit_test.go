@@ -561,15 +561,15 @@ func TestHiddenServerHasNoExistenceOracle(t *testing.T) {
 
 func TestExternalAddressHidesHostnames(t *testing.T) {
 	for addr, want := range map[string]bool{
-		"localhost:25565":         false,
-		"127.0.0.1:25565":         false,
-		"[::1]:25565":             false,
-		"192.168.1.8:25565":       false,
-		"10.0.0.5:25565":          false,
-		"203.0.113.5:25565":       true,
-		"100.74.222.44:25565":     true,
-		"mc.ejemplo.com:25565":    true,
-		"sin-puerto":              true,
+		"localhost:25565":      false,
+		"127.0.0.1:25565":      false,
+		"[::1]:25565":          false,
+		"192.168.1.8:25565":    false,
+		"10.0.0.5:25565":       false,
+		"203.0.113.5:25565":    true,
+		"100.74.222.44:25565":  true,
+		"mc.ejemplo.com:25565": true,
+		"sin-puerto":           true,
 	} {
 		if got := externalAddress(addr); got != want {
 			t.Errorf("externalAddress(%q) = %v, quería %v", addr, got, want)
