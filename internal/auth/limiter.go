@@ -7,19 +7,19 @@ import (
 )
 
 const (
-	attemptWindow       = 15 * time.Minute
-	maxPerAccount       = 5  // por usuario y dirección
-	maxPerAddress       = 20 // por dirección, probando varios usuarios
-	maxPerAccountGlobal = 20 // por cuenta, desde cualquier dirección
-	maxPerFactor        = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
-	maxPerInvite        = 10 // intentos de aceptar una invitación por dirección; no gastan los de entrar
-	maxPerInviteCheck   = 20 // consultas públicas de una invitación por dirección; evita sondeos sin límite
+	attemptWindow        = 15 * time.Minute
+	maxPerAccount        = 5  // por usuario y dirección
+	maxPerAddress        = 20 // por dirección, probando varios usuarios
+	maxPerAccountGlobal  = 20 // por cuenta, desde cualquier dirección
+	maxPerFactor         = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
+	maxPerInvite         = 10 // intentos de aceptar una invitación por dirección; no gastan los de entrar
+	maxPerInviteCheck    = 20 // consultas públicas de una invitación por dirección; evita sondeos sin límite
 	maxPerGoogleStart    = 5  // códigos de Google pedidos por dirección
 	maxGoogleStartGlobal = 30 // códigos de Google públicos/no-admin en total, desde cualquier dirección
 	maxPerSignup         = 5  // cuentas nuevas pedidas por dirección
 	maxSignupGlobal      = 30 // y en total, desde cualquier dirección
-	maxTrackedCount     = 10_000
-	ipv6Prefix          = 64
+	maxTrackedCount      = 10_000
+	ipv6Prefix           = 64
 )
 
 type attempts struct {
