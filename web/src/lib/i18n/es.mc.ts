@@ -12,6 +12,7 @@ const mc = {
 	'mc.nav.more': 'Más',
 	'mc.nav.resumen': 'Resumen',
 	'mc.nav.consola': 'Consola',
+	'mc.nav.graficas': 'Gráficas',
 	'mc.nav.jugadores': 'Jugadores',
 	'mc.nav.contenido': 'Plugins y mods',
 	'mc.nav.pluginsShort': 'Plugins',

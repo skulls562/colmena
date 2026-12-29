@@ -7,12 +7,15 @@
 	import EmptyState from './EmptyState.svelte';
 	import LineChart from './LineChart.svelte';
 
-	let { instance }: { instance: Instance } = $props();
+	let { instance, titled = true }: { instance: Instance; titled?: boolean } = $props();
 	let range = $state<MetricsRange>('24h');
 	let data = $state<MetricsSeries | null>(null);
 	let error = $state<string | null>(null);
 	let loading = $state(true);
 	let seq = 0;
+	// El eje acaba cuando llegaron los datos, así el tiempo apagado también ocupa su sitio.
+	let until = $state(0);
+	const spans: Record<MetricsRange, number> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 604_800_000 };
 
 	async function load(r: MetricsRange) {
 		const mine = ++seq;
@@ -20,7 +23,10 @@
 		error = null;
 		try {
 			const d = await api.metrics(instance.id, r);
-			if (mine === seq) data = d;
+			if (mine === seq) {
+				data = d;
+				until = Date.now();
+			}
 		} catch (e) {
 			if (mine === seq) error = errorMessage(e);
 		} finally {
@@ -36,12 +42,22 @@
 	const cpu = $derived((data?.points ?? []).map((p) => ({ t: p.ts, v: p.cpu })));
 	const ram = $derived((data?.points ?? []).map((p) => ({ t: p.ts, v: p.ram_mb })));
 	const players = $derived((data?.points ?? []).filter((p) => p.players !== undefined).map((p) => ({ t: p.ts, v: p.players ?? 0 })));
+	const domain = $derived<[number, number]>([until - spans[data?.range ?? range], until]);
+	const gap = $derived((data?.step_s ?? 60) * 1500);
+	const percent = (v: number) => `${Math.round(v)}%`;
+	const count = (v: number) => String(Math.round(v));
+
+	function note(hint: string, points: { v: number }[], format: (v: number) => string) {
+		if (!points.length) return hint;
+		const avg = points.reduce((sum, p) => sum + p.v, 0) / points.length;
+		return `${hint} ${t('metrics.stats', { avg: format(avg), max: format(Math.max(...points.map((p) => p.v))) })}`;
+	}
 </script>
 
 <div class="head">
-	<h2>{t('metrics.title')}</h2>
+	{#if titled}<h2>{t('metrics.title')}</h2>{/if}
 	<div class="seg" role="group" aria-label={t('metrics.range')}>
-		{#each ['24h', '7d'] as const as r}
+		{#each ['1h', '24h', '7d'] as const as r}
 			<button class="btn sm" class:on={range === r} aria-pressed={range === r} onclick={() => (range = r)}>{t(`metrics.range.${r}`)}</button>
 		{/each}
 	</div>
@@ -55,15 +71,16 @@
 	<EmptyState tone="error" title={t('metrics.errorTitle')} body={error}>
 		<button class="btn" onclick={() => load(range)}>{t('common.retry')}</button>
 	</EmptyState>
-{:else if !data || data.points.length < 2}
+{:else if !data || !data.points.length}
 	<EmptyState title={t('metrics.emptyTitle')} body={t('metrics.emptyBody')} />
 {:else}
 	<div class="grid" class:busy={loading}>
-		<div class="card pad"><LineChart points={cpu} max={100} label={t('field.cpu')} format={(v) => `${Math.round(v)}%`} formatTime={fmtTime} height={140} /></div>
-		<div class="card pad"><LineChart points={ram} max={instance.ram_max_mb} label={t('field.ram')} format={formatMb} formatTime={fmtTime} height={140} color="var(--ok)" /></div>
-		{#if players.length > 1}
-			<div class="card pad wide"><LineChart points={players} max={Math.max(instance.players_max, ...players.map((p) => p.v))} label={t('field.players')} format={(v) => String(Math.round(v))} formatTime={fmtTime} height={100} color="var(--muted)" /></div>
+		<div class="card pad"><LineChart points={cpu} max={100} label={t('field.cpu')} format={percent} formatTime={fmtTime} height={140} {domain} {gap} note={note(t('metrics.cpu.hint'), cpu, percent)} /></div>
+		<div class="card pad"><LineChart points={ram} max={instance.ram_max_mb} label={t('field.ram')} format={formatMb} formatTime={fmtTime} height={140} color="var(--ok)" {domain} {gap} note={note(t('metrics.ram.hint'), ram, formatMb)} /></div>
+		{#if players.length}
+			<div class="card pad wide"><LineChart points={players} max={Math.max(instance.players_max, ...players.map((p) => p.v))} label={t('field.players')} format={count} formatTime={fmtTime} height={100} color="var(--muted)" {domain} {gap} note={note(t('metrics.players.hint'), players, count)} /></div>
 		{/if}
+		<p class="wide dim gaps">{t('metrics.gaps')}</p>
 	</div>
 {/if}
 
@@ -72,26 +89,9 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 12px;
 		margin-bottom: 14px;
-	}
-	.seg {
-		display: flex;
-	}
-	.seg .btn {
-		background: transparent;
-		color: var(--muted);
-		border-radius: 0;
-	}
-	.seg .btn:first-child {
-		border-radius: var(--r-ctl) 0 0 var(--r-ctl);
-	}
-	.seg .btn:last-child {
-		border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
-	}
-	.seg .btn.on {
-		background: var(--control);
-		color: var(--text);
 	}
 	.grid {
 		display: grid;
@@ -104,6 +104,10 @@
 	}
 	.wide {
 		grid-column: 1 / -1;
+	}
+	.gaps {
+		margin: 0;
+		font-size: 12.5px;
 	}
 	.pad {
 		padding: 14px;

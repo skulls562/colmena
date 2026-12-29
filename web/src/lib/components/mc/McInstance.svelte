@@ -2,6 +2,7 @@
 	import Archive from 'phosphor-svelte/lib/Archive';
 	import Broadcast from 'phosphor-svelte/lib/Broadcast';
 	import CaretRight from 'phosphor-svelte/lib/CaretRight';
+	import ChartLine from 'phosphor-svelte/lib/ChartLine';
 	import ClockCountdown from 'phosphor-svelte/lib/ClockCountdown';
 	import DotsThree from 'phosphor-svelte/lib/DotsThree';
 	import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
@@ -18,6 +19,7 @@
 	import FilesTab from '../FilesTab.svelte';
 	import InstanceHeader from '../InstanceHeader.svelte';
 	import InstanceNotices from '../InstanceNotices.svelte';
+	import MetricsTab from '../MetricsTab.svelte';
 	import { dismissRestartOp, isRestartProblem, restartState } from '#lib/minecraft/restartState.svelte.ts';
 	import SchedulerTab from '../SchedulerTab.svelte';
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
@@ -60,6 +62,7 @@
 		jugadores: UsersThree,
 		contenido: Package,
 		mundos: Globe,
+		graficas: ChartLine,
 		archivos: FolderOpen,
 		copias: Archive,
 		programador: ClockCountdown,
@@ -156,6 +159,8 @@
 			<McContent {inst} />
 		{:else if section === 'mundos'}
 			<McWorlds {inst} />
+		{:else if section === 'graficas'}
+			<MetricsTab instance={inst} titled={false} />
 		{:else if section === 'archivos'}
 			<FilesTab instance={inst} {watcher} />
 		{:else if section === 'copias'}

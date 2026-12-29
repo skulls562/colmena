@@ -130,7 +130,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/instances/{id}/install` | admin | files | `202` Instance (reintenta la instalación) |
 | `POST /api/instances/{id}/folder/move` | admin | files | `202` Task (ver *Carpetas de los servidores*) |
 | `POST /api/instances/{id}/folder/open` | admin | files | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
-| `GET /api/instances/{id}/metrics?range=24h` | viewer | view | `200` MetricsHistory (`range`: `24h` o `7d`) |
+| `GET /api/instances/{id}/metrics?range=24h` | viewer | view | `200` MetricsHistory (`range`: `1h`, `24h` o `7d`) |
 | `GET /api/host/firewall` | admin | global | `200` `{"supported","allowed","asked","local"}`: si desde la red local se puede entrar a los juegos (solo Windows) |
 | `POST /api/host/firewall` | admin | global | `202`. Pide permiso de administrador en el equipo de Colmena y crea la regla del Firewall (TCP entrante, subred local, puertos de juego). Solo desde el mismo equipo (`409`) |
 | `GET /api/host` | viewer | global | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
@@ -722,7 +722,7 @@ cambiarla se crea otro. Borrar uno que usa alguna tarea da `409`. El envío es u
 ```json
 {"range": "24h", "step_s": 60, "points": [{"ts": 1798056000000, "cpu": 1.2, "ram_mb": 34, "players": 2}]}
 ```
-`24h` devuelve un punto por minuto; `7d`, medias de 10 minutos (`step_s: 600`). Los tramos apagados no tienen puntos.
+`1h` y `24h` devuelven un punto por minuto; `7d`, medias de 10 minutos (`step_s: 600`). Los tramos apagados no tienen puntos.
 Se guardan 7 días.
 
 ### AuditEntry
@@ -963,7 +963,7 @@ paths:
   /api/instances/{id}/metrics:
     parameters:
       - {$ref: '#/components/parameters/id'}
-      - {name: range, in: query, schema: {enum: [24h, 7d], default: 24h}}
+      - {name: range, in: query, schema: {enum: [1h, 24h, 7d], default: 24h}}
     get: {responses: {'200': {description: Historial}}}
   /api/instances/{id}/console:
     parameters: [{$ref: '#/components/parameters/id'}]

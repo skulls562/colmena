@@ -6,6 +6,11 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 
 Al publicar una versión, la sección `## [Sin publicar]` se renombra con su número y fecha.
 
+## [Sin publicar]
+
+### Cambiado
+- **Gráficas de cada servidor:** sección nueva «Gráficas» en los de Minecraft (antes no se veía el historial), periodo de 1 hora además de 24 horas y 7 días, huecos cuando no hay datos (servidor apagado), promedio y máximo, y una frase que explica cada una.
+
 ## [1.0.0] - 2026-12-26
 
 La primera versión estable: tu servidor de Minecraft Java en tu propio equipo, desde el navegador. Gratis y de código abierto.

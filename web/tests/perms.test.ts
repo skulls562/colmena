@@ -35,7 +35,7 @@ describe('canOn', () => {
 describe('secciones de Minecraft', () => {
 	it('solo las del área; una sin permiso cae en el resumen', () => {
 		const allowed = mcSections(inst('view', 'console'));
-		expect(allowed).toEqual(['resumen', 'consola']);
+		expect(allowed).toEqual(['resumen', 'consola', 'graficas']);
 		expect(sectionFrom('archivos', allowed)).toBe('resumen');
 		expect(sectionFrom('consola', allowed)).toBe('consola');
 	});

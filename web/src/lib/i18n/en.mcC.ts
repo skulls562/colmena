@@ -11,6 +11,7 @@ const part: Record<string, string> = {
 	'mc.nav.more': 'More',
 	'mc.nav.resumen': 'Overview',
 	'mc.nav.consola': 'Console',
+	'mc.nav.graficas': 'Charts',
 	'mc.nav.jugadores': 'Players',
 	'mc.nav.contenido': 'Plugins and mods',
 	'mc.nav.pluginsShort': 'Plugins',

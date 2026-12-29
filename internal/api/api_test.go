@@ -865,7 +865,7 @@ func TestInstanceFlow(t *testing.T) {
 	c.want(202, "POST", path+"/install", "")
 	c.until(id, func(v instance.View) bool { return v.Install.Status == instance.InstallReady })
 
-	for _, rng := range []string{"", "?range=24h", "?range=7d"} {
+	for _, rng := range []string{"", "?range=1h", "?range=24h", "?range=7d"} {
 		var m struct {
 			Range  string
 			StepS  int `json:"step_s"`

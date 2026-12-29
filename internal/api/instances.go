@@ -260,6 +260,7 @@ func action(name string, do func(*instance.Manager, string) (instance.View, erro
 
 // metricRanges son los historiales disponibles. MetricsRetention cubre el mayor.
 var metricRanges = map[string]struct{ span, step time.Duration }{
+	"1h":  {time.Hour, time.Minute},
 	"24h": {24 * time.Hour, time.Minute},
 	"7d":  {MetricsRetention, 10 * time.Minute},
 }
@@ -274,7 +275,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) error {
 	}
 	rng, ok := metricRanges[name]
 	if !ok {
-		return badRequest("range", "range debe ser 24h o 7d")
+		return badRequest("range", "range debe ser 1h, 24h o 7d")
 	}
 	i, err := s.Manager.Get(r.PathValue("id"))
 	if err != nil {

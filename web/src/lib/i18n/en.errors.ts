@@ -140,7 +140,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'es obligatorio (usa [] para no exigirla)': 'Required (use [] to require none)',
 	'en este equipo los juegos no pueden correr confinados, así que ninguno encendería':
 		'Games cannot run confined on this machine, so none would start',
-	'range debe ser 24h o 7d': 'Range must be 24h or 7d',
+	'range debe ser 1h, 24h o 7d': 'Range must be 1h, 24h or 7d',
 	'los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así':
 		'This instance’s files may contain secrets; only an operator can open them this way',
 	'es obligatorio': 'Required',

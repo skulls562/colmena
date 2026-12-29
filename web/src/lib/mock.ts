@@ -115,15 +115,14 @@ setInterval(() => {
 }, 2000);
 
 function series(range: string) {
-	const n = range === '24h' ? 96 : 168;
-	const step = range === '24h' ? 15 * 60_000 : 60 * 60_000;
+	const [n, step] = range === '1h' ? [60, 60_000] : range === '24h' ? [96, 15 * 60_000] : [168, 60 * 60_000];
 	let cpu = 20;
 	let ram = 2200;
 	return Array.from({ length: n }, (_, k) => {
 		cpu = Math.max(3, Math.min(95, cpu + rand(-6, 6)));
 		ram = Math.max(1200, Math.min(3900, ram + rand(-120, 130)));
 		return { ts: Date.now() - (n - k) * step, cpu: Math.round(cpu * 10) / 10, ram_mb: Math.round(ram), players: Math.max(0, Math.round(rand(0, 6))) };
-	});
+	}).filter((_, k) => k < n * 0.4 || k > n * 0.55); // un rato apagado
 }
 
 const json = (status: number, body?: unknown) =>
@@ -380,7 +379,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 			STATE.instances = STATE.instances.filter((i) => i.id !== inst.id);
 			return json(204);
 		}
-		if (sub === 'metrics') return json(200, { range: url.searchParams.get('range') ?? '24h', step_s: 60, points: series(url.searchParams.get('range') ?? '24h') });
+		if (sub === 'metrics') return json(200, { range: url.searchParams.get('range') ?? '24h', step_s: { '1h': 60, '7d': 3600 }[url.searchParams.get('range') ?? '24h'] ?? 900, points: series(url.searchParams.get('range') ?? '24h') });
 		if (sub === 'install' && method === 'POST') {
 			setInst(inst.id, { install: { status: 'pending', step: 'En cola', error: '' } });
 			installFlow(inst.id);

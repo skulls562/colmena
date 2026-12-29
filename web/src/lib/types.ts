@@ -153,7 +153,7 @@ export interface MetricPoint {
 	ram_mb: number;
 	players?: number;
 }
-export type MetricsRange = '24h' | '7d';
+export type MetricsRange = '1h' | '24h' | '7d';
 export interface MetricsSeries {
 	range: MetricsRange;
 	step_s: number;

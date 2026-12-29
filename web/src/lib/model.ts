@@ -312,7 +312,7 @@ export function fromApiAudit(r: Raw): AuditEntry {
 
 export function fromApiMetrics(r: Raw, range: MetricsRange): MetricsSeries {
 	return {
-		range: r.range === '7d' ? '7d' : range,
+		range: r.range === '1h' || r.range === '24h' || r.range === '7d' ? r.range : range,
 		step_s: num(r.step_s, 60),
 		points: arr<Raw>(r.points).map((p) => ({ ts: num(p.ts), cpu: num(p.cpu), ram_mb: num(p.ram_mb), players: typeof p.players === 'number' ? p.players : undefined }))
 	};
