@@ -36,6 +36,7 @@
 			<p class="muted">{t('admin.areasNone')}</p>
 		{/each}
 	{/if}
+	<p class="hint">{t('admin.areasRoleNote')}</p>
 	<p class="note warn">{t('admin.areasConsoleNote')}</p>
 	<p class="note warn">{t('admin.areasBackupsNote')}</p>
 </fieldset>

@@ -4,7 +4,7 @@ const account: Record<keyof typeof es, string> = {
 	'invite.title': 'Invitations',
 	'invite.lead': 'A link so someone can create their own account. It works once and never creates administrators.',
 	'invite.new': 'Invite',
-	'invite.label': 'Who it is for (optional)',
+	'invite.label': 'Who it is for',
 	'invite.hours': 'How long it lasts',
 	'invite.hoursOption': '{n} hours',
 	'invite.hoursOptionOne': '1 hour',

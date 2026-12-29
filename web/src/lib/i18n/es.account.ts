@@ -3,7 +3,7 @@ const account = {
 	'invite.title': 'Invitaciones',
 	'invite.lead': 'Un enlace para que alguien cree su propia cuenta. Sirve una sola vez y nunca crea administradores.',
 	'invite.new': 'Invitar',
-	'invite.label': 'Para quién (opcional)',
+	'invite.label': 'Para quién',
 	'invite.hours': 'Cuánto dura',
 	'invite.hoursOption': '{n} horas',
 	'invite.hoursOptionOne': '1 hora',
