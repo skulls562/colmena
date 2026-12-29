@@ -213,8 +213,13 @@ func TestVerifyIDToken(t *testing.T) {
 		"iss":          {sign(t, testKey, rs256("k1"), with("iss", "https://accounts.google.com.evil.test")), ErrIDToken},
 		"sub":          {sign(t, testKey, rs256("k1"), with("sub", "")), ErrIDToken},
 		"email":        {sign(t, testKey, rs256("k1"), with("email_verified", false)), ErrIDToken},
+		"email vacío":  {sign(t, testKey, rs256("k1"), with("email", "")), ErrIDToken},
 		"caducado":     {sign(t, testKey, rs256("k1"), with("exp", time.Now().Add(-10*time.Minute).Unix())), ErrClock},
 		"iat futuro":   {sign(t, testKey, rs256("k1"), with("iat", time.Now().Add(10*time.Minute).Unix())), ErrClock},
+		"nbf futuro":   {sign(t, testKey, rs256("k1"), with("nbf", time.Now().Add(10*time.Minute).Unix())), ErrClock},
+		"nbf enorme":   {sign(t, testKey, rs256("k1"), with("nbf", 1e30)), ErrIDToken},
+		"exp enorme":   {sign(t, testKey, rs256("k1"), with("exp", 1e30)), ErrIDToken},
+		"exp negativo": {sign(t, testKey, rs256("k1"), with("exp", -1)), ErrIDToken},
 		"sin exp":      {sign(t, testKey, rs256("k1"), with("exp", nil)), ErrIDToken},
 		"no es un jwt": {"a.b", ErrIDToken},
 	} {
@@ -276,5 +281,25 @@ func TestCredential(t *testing.T) {
 	defer func() { clientID, clientSecret = "", "" }()
 	if got, ok := Builtin(); !ok || got != testCred {
 		t.Fatal(got, ok)
+	}
+}
+
+func TestLoadKeysRejectsWrongUseAndAlg(t *testing.T) {
+	for name, entry := range map[string]map[string]string{
+		"use enc":   {"kid": "k1", "kty": "RSA", "use": "enc", "alg": "RS256", "n": b64(testKey.N.Bytes()), "e": b64(big.NewInt(int64(testKey.E)).Bytes())},
+		"alg RS384": {"kid": "k1", "kty": "RSA", "use": "sig", "alg": "RS384", "n": b64(testKey.N.Bytes()), "e": b64(big.NewInt(int64(testKey.E)).Bytes())},
+		"e par":     {"kid": "k1", "kty": "RSA", "use": "sig", "alg": "RS256", "n": b64(testKey.N.Bytes()), "e": b64([]byte{4})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{entry}})
+			}))
+			t.Cleanup(s.Close)
+			c := New()
+			c.HTTP, c.CertsURL = s.Client(), s.URL
+			if _, err := c.VerifyIDToken(context.Background(), testCred.ClientID, sign(t, testKey, rs256("k1"), goodClaims())); err == nil {
+				t.Fatalf("aceptó clave JWKS inválida (%s)", name)
+			}
+		})
 	}
 }

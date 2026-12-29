@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skulls562/colmena/internal/google"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -32,6 +33,7 @@ type fakeGoogle struct {
 	mu     sync.Mutex
 	ahead  time.Duration
 	codes  int
+	scope  string
 	answer map[string]string // device_code → sub aprobado, o el campo error
 	issued []string
 }
@@ -102,7 +104,11 @@ func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		token := input + "." + b64(sig)
 		f.issued = append(f.issued, token)
-		_ = json.NewEncoder(w).Encode(m{"access_token": "acceso-secreto", "refresh_token": "renovar-secreto", "id_token": token, "scope": "openid email profile"})
+		scope := f.scope
+		if scope == "" {
+			scope = "openid email profile"
+		}
+		_ = json.NewEncoder(w).Encode(m{"access_token": "acceso-secreto", "refresh_token": "renovar-secreto", "id_token": token, "scope": scope})
 	}
 }
 
@@ -346,4 +352,141 @@ func TestGoogleLinkBelongsToItsSession(t *testing.T) {
 	if v := ana.approved(f, "sub-ana"); v.Status != "unlinked" {
 		t.Fatalf("%+v", v)
 	}
+}
+
+func TestGoogleDriveNotSavedWithoutRequestOrAdmin(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	// Aunque Google devuelva el scope de Drive de un permiso previo, sin pedir drive no se guarda el token.
+	f.mu.Lock()
+	f.scope = google.ScopeSignIn + " " + google.ScopeDrive
+	f.mu.Unlock()
+	b := h.browser()
+	b.link(f, "admin", "sub-admin")
+	adminUser, err := h.api.Store.UserByName(ctx, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.api.Store.GoogleByUser(ctx, adminUser.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DriveState != store.DriveOff || got.SealedRefresh != "" {
+		t.Fatalf("guardó Drive sin pedirlo: %+v", got)
+	}
+	// Si la cuenta deja de ser administradora justo antes de LinkGoogle, tampoco conserva Drive.
+	h.member(adm, "ana", store.RoleOperator)
+	ana, err := h.api.Store.UserByName(ctx, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.api.Store.LinkGoogle(ctx, store.GoogleAccount{
+		UserID: ana.ID, Subject: "sub-ana", Email: "ana@ejemplo.com",
+		SealedRefresh: "cifrado", DriveState: store.DriveOK, LinkedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = h.api.Store.GoogleByUser(ctx, ana.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DriveState != store.DriveOff || got.SealedRefresh != "" {
+		t.Fatalf("conservó Drive en un no-administrador: %+v", got)
+	}
+}
+
+func TestGoogleCredentialChangeClearsPending(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	f.mu.Lock()
+	f.scope = google.ScopeSignIn + " " + google.ScopeDrive
+	f.mu.Unlock()
+	h.member(adm, "ana", store.RoleViewer)
+	mine := h.browser()
+	mine.link(f, "ana", "sub-ana")
+
+	// Un login aprobado y un vínculo con Drive a punto de confirmarse.
+	other := h.browser()
+	if v := other.approved(f, "sub-ana"); v.Status != "need" {
+		t.Fatalf("%+v", v)
+	}
+	admBrowser := h.browser()
+	if r := admBrowser.do("POST", "/api/login", creds("admin", password)); r.status != 200 {
+		t.Fatal(r.body)
+	}
+	admBrowser.step(200, "/api/me/google", body(m{"password": password, "drive": true}))
+	f.approve("sub-admin")
+	f.wait()
+	if v := admBrowser.step(200, "/api/me/google/poll", ""); v.Status != "confirm" {
+		t.Fatalf("%+v", v)
+	}
+
+	// Quitar la credencial invalida los intentos en vuelo.
+	adm.want(200, "DELETE", "/api/settings/google", body(m{"admin_password": password}))
+	other.step(409, "/api/login/google/finish", body(m{"password": password}))
+	if other.signedIn() {
+		t.Fatal("entró tras desactivar Google")
+	}
+	admBrowser.step(409, "/api/me/google/confirm", "")
+}
+
+func TestGoogleFinishRaceAndReplacement(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	h.member(adm, "ana", store.RoleViewer)
+	mine := h.browser()
+	mine.link(f, "ana", "sub-ana")
+
+	// Doce finish simultáneos sobre el mismo intento: solo uno puede abrir sesión.
+	other := h.browser()
+	if v := other.approved(f, "sub-ana"); v.Status != "need" {
+		t.Fatalf("%+v", v)
+	}
+	attempt := other.jar[googleCookie]
+	const workers = 12
+	results := make(chan int, workers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			r := (&client{h: h}).request("POST", "/api/login/google/finish", body(m{"password": password}), func(req *http.Request) {
+				req.Header.Set("X-Forwarded-For", other.ip)
+				req.AddCookie(&http.Cookie{Name: googleCookie, Value: attempt})
+			})
+			results <- r.status
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	ok, conflict := 0, 0
+	for code := range results {
+		switch code {
+		case 200:
+			ok++
+		case 409:
+			conflict++
+		default:
+			t.Errorf("estado inesperado en carrera: %d", code)
+		}
+	}
+	if ok != 1 || conflict != workers-1 {
+		t.Fatalf("ok=%d conflict=%d; quería 1 y %d", ok, conflict, workers-1)
+	}
+
+	// Empezar un intento nuevo invalida el anterior del mismo navegador.
+	second := h.browser()
+	if v := second.approved(f, "sub-ana"); v.Status != "need" {
+		t.Fatalf("%+v", v)
+	}
+	oldAttempt := second.jar[googleCookie]
+	second.step(200, "/api/login/google", "")
+	second.jar[googleCookie] = oldAttempt
+	second.step(409, "/api/login/google/finish", body(m{"password": password}))
 }

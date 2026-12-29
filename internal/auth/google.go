@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/skulls562/colmena/internal/google"
@@ -115,6 +116,7 @@ func (s *Service) SetGoogleCredential(ctx context.Context, c google.Credential) 
 	if err := s.store.SetSetting(ctx, googleSetting, sealed); err != nil {
 		return err
 	}
+	s.pending.clear()
 	return s.store.BreakDrive(ctx)
 }
 
@@ -143,8 +145,9 @@ func (s *Service) knownMAC(u store.User, issued int64) string {
 }
 
 type googleAttempt struct {
-	// link, userID y session no cambian: se leen sin el candado.
+	// link, drive, userID y session no cambian: se leen sin el candado.
 	link    bool
+	drive   bool
 	userID  string // de quién se vincula
 	session string // huella de la sesión que vincula
 
@@ -159,7 +162,7 @@ type googleAttempt struct {
 	refresh  string
 	account  string // usuario de Colmena vinculado, al entrar
 	failures int
-	gone     bool
+	gone     atomic.Bool
 
 	created time.Time
 }
@@ -205,7 +208,7 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, userID: u.ID, session: s.currentToken(cookie)}, drive)
+	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
 }
 
 func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, drive bool) (GoogleStart, error) {
@@ -240,12 +243,12 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 	if p.m == nil {
 		p.m = map[string]*googleAttempt{}
 	}
-	delete(p.m, old)
+	p.removeLocked(old)
 	count, oldest := 0, ""
 	for key, other := range p.m {
 		// La caducidad cambia bajo el candado de cada intento; aquí basta con la edad.
 		if now.Sub(other.created) > time.Hour || (a.link && other.link && other.userID == a.userID) {
-			delete(p.m, key)
+			p.removeLocked(key)
 			continue
 		}
 		if other.link != a.link {
@@ -260,10 +263,27 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 	case a.link && count >= maxGoogleLinks:
 		return ErrGoogleBusy
 	case !a.link && count >= maxGoogleLogins:
-		delete(p.m, oldest)
+		p.removeLocked(oldest)
 	}
 	p.m[id] = a
 	return nil
+}
+
+func (p *googleAttempts) removeLocked(id string) {
+	if other, ok := p.m[id]; ok {
+		other.gone.Store(true)
+		delete(p.m, id)
+	}
+}
+
+// clear invalida todos los intentos abiertos (por ejemplo, al cambiar o quitar la credencial).
+func (p *googleAttempts) clear() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, other := range p.m {
+		other.gone.Store(true)
+		delete(p.m, id)
+	}
 }
 
 func (p *googleAttempts) get(id string) *googleAttempt {
@@ -274,7 +294,8 @@ func (p *googleAttempts) get(id string) *googleAttempt {
 
 // drop olvida un intento. Se llama con su candado tomado.
 func (p *googleAttempts) drop(id string, a *googleAttempt) {
-	a.gone = true
+	a.gone.Store(true)
+	a.code, a.refresh = "", ""
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.m, id)
@@ -283,7 +304,7 @@ func (p *googleAttempts) drop(id string, a *googleAttempt) {
 // ask pregunta a Google si toca. Devuelve un estado final o "" cuando ya está aprobado. Con su candado tomado.
 func (s *Service) ask(ctx context.Context, id string, a *googleAttempt) (string, error) {
 	now := s.Google.Now()
-	if a.gone || now.After(a.expires) {
+	if a.gone.Load() || now.After(a.expires) {
 		s.pending.drop(id, a)
 		return GoogleExpired, nil
 	}
@@ -314,10 +335,13 @@ func (s *Service) ask(ctx context.Context, id string, a *googleAttempt) (string,
 	identity, err := s.Google.VerifyIDToken(ctx, a.cred.ClientID, tokens.IDToken)
 	if err != nil {
 		s.pending.drop(id, a) // el código ya se gastó
+		if !errors.Is(err, google.ErrIDToken) && !errors.Is(err, google.ErrClock) {
+			return "", fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
+		}
 		return "", err
 	}
 	a.identity, a.expires = &identity, now.Add(googleConfirmLife)
-	if tokens.HasDrive() {
+	if a.link && a.drive && tokens.HasDrive() {
 		a.refresh = tokens.Refresh // los demás se descartan
 	}
 	return "", nil
@@ -326,22 +350,12 @@ func (s *Service) ask(ctx context.Context, id string, a *googleAttempt) (string,
 // PollGoogleLogin pregunta por un intento de entrar. known da la cookie de navegador conocido de una cuenta.
 // Si no falta nada, abre la sesión.
 func (s *Service) PollGoogleLogin(ctx context.Context, ip, id string, known func(userID string) string) (GoogleStep, error) {
-	return s.googleLogin(ctx, ip, id, "", "", known)
+	return s.googleLogin(ctx, ip, id, "", "", false, known)
 }
 
 // FinishGoogleLogin completa con la contraseña o el código que faltaban.
 func (s *Service) FinishGoogleLogin(ctx context.Context, ip, id, password, code string, known func(userID string) string) (GoogleStep, error) {
-	a := s.pending.get(id)
-	if a == nil || a.link {
-		return GoogleStep{}, ErrGoogleAttempt
-	}
-	a.mu.Lock()
-	approved := a.identity != nil && !a.gone
-	a.mu.Unlock()
-	if !approved {
-		return GoogleStep{}, ErrGoogleAttempt
-	}
-	step, err := s.googleLogin(ctx, ip, id, password, code, known)
+	step, err := s.googleLogin(ctx, ip, id, password, code, true, known)
 	if err == nil && (step.Status == GoogleExpired || step.Status == GoogleUnlinked) {
 		return GoogleStep{}, ErrGoogleAttempt
 	}
@@ -349,13 +363,19 @@ func (s *Service) FinishGoogleLogin(ctx context.Context, ip, id, password, code 
 }
 
 // googleLogin es el único sitio que abre una sesión con Google, todo bajo el candado del intento.
-func (s *Service) googleLogin(ctx context.Context, ip, id, password, code string, known func(string) string) (step GoogleStep, err error) {
+func (s *Service) googleLogin(ctx context.Context, ip, id, password, code string, finish bool, known func(string) string) (step GoogleStep, err error) {
 	a := s.pending.get(id)
 	if a == nil || a.link {
+		if finish {
+			return GoogleStep{}, ErrGoogleAttempt
+		}
 		return GoogleStep{Status: GoogleExpired}, nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if finish && (a.gone.Load() || a.identity == nil) {
+		return GoogleStep{}, ErrGoogleAttempt
+	}
 	status, err := s.ask(ctx, id, a)
 	if err != nil || status != "" {
 		return GoogleStep{Status: status, Interval: a.interval}, err
@@ -461,11 +481,14 @@ func (s *Service) ConfirmGoogleLink(ctx context.Context, id string, u store.User
 		return store.GoogleAccount{}, ErrGoogleAttempt
 	}
 	defer a.mu.Unlock()
-	if a.gone || a.identity == nil || s.Google.Now().After(a.expires) {
+	if a.gone.Load() || a.identity == nil || s.Google.Now().After(a.expires) {
+		if !a.gone.Load() && s.Google.Now().After(a.expires) {
+			s.pending.drop(id, a)
+		}
 		return store.GoogleAccount{}, ErrGoogleAttempt
 	}
 	g := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	if a.refresh != "" && u.Role.AtLeast(store.RoleAdmin) {
+	if a.drive && a.refresh != "" && u.Role.AtLeast(store.RoleAdmin) {
 		g.SealedRefresh, g.DriveState = s.SealSecret("google.refresh."+u.ID, a.refresh), store.DriveOK
 	}
 	s.pending.drop(id, a)

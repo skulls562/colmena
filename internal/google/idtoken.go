@@ -23,6 +23,7 @@ const (
 	defaultKeysLife = time.Hour
 	maxKeysLife     = 24 * time.Hour
 	minKeyBits      = 2048
+	maxUnix         = 1e12
 )
 
 var (
@@ -78,16 +79,26 @@ func (c *Client) VerifyIDToken(ctx context.Context, clientID, idToken string) (I
 		EmailVerified any     `json:"email_verified"`
 		Exp           float64 `json:"exp"`
 		Iat           float64 `json:"iat"`
+		Nbf           float64 `json:"nbf"`
 	}
 	if !decodePart(parts[1], &claims) {
 		return Identity{}, ErrIDToken
 	}
 	verified := claims.EmailVerified == true || claims.EmailVerified == "true"
 	if (claims.Iss != "https://accounts.google.com" && claims.Iss != "accounts.google.com") ||
-		clientID == "" || claims.Aud != clientID || claims.Sub == "" || !verified || claims.Exp == 0 || claims.Iat == 0 {
+		clientID == "" || claims.Aud != clientID || claims.Sub == "" || claims.Email == "" || !verified ||
+		claims.Exp <= 0 || claims.Iat <= 0 || claims.Exp > maxUnix || claims.Iat > maxUnix {
 		return Identity{}, ErrIDToken
 	}
 	now := c.Now()
+	if claims.Nbf != 0 {
+		if claims.Nbf < 0 || claims.Nbf > maxUnix {
+			return Identity{}, ErrIDToken
+		}
+		if now.Add(clockSkew).Before(time.Unix(int64(claims.Nbf), 0)) {
+			return Identity{}, ErrClock
+		}
+	}
 	if now.After(time.Unix(int64(claims.Exp), 0).Add(clockSkew)) || now.Add(clockSkew).Before(time.Unix(int64(claims.Iat), 0)) {
 		return Identity{}, ErrClock
 	}
@@ -136,6 +147,8 @@ func (c *Client) loadKeys(ctx context.Context) error {
 		Keys []struct {
 			Kid string `json:"kid"`
 			Kty string `json:"kty"`
+			Use string `json:"use"`
+			Alg string `json:"alg"`
 			N   string `json:"n"`
 			E   string `json:"e"`
 		} `json:"keys"`
@@ -147,11 +160,12 @@ func (c *Client) loadKeys(ctx context.Context) error {
 	for _, k := range set.Keys {
 		n, errN := base64.RawURLEncoding.DecodeString(k.N)
 		e, errE := base64.RawURLEncoding.DecodeString(k.E)
-		if k.Kty != "RSA" || k.Kid == "" || errN != nil || errE != nil || len(e) == 0 || len(e) > 3 {
+		if k.Kty != "RSA" || k.Kid == "" || (k.Use != "" && k.Use != "sig") || (k.Alg != "" && k.Alg != "RS256") ||
+			errN != nil || errE != nil || len(e) == 0 || len(e) > 3 {
 			continue
 		}
 		key := &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(new(big.Int).SetBytes(e).Int64())}
-		if key.N.BitLen() < minKeyBits || key.E < 3 {
+		if key.N.BitLen() < minKeyBits || key.E < 3 || key.E%2 == 0 {
 			continue
 		}
 		keys[k.Kid] = key
