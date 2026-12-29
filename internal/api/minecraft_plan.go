@@ -58,6 +58,8 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 		Port  *int      `json:"port"`
 		// Whitelist, si falta, queda como venga el juego.
 		Whitelist *bool `json:"whitelist"`
+		// ViewDistance solo llega si el equipo va corto: vale para la vista y la simulación.
+		ViewDistance *int `json:"view_distance"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -74,7 +76,7 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 	if in.Items != nil {
 		ids = append([]string{}, *in.Items...)
 	}
-	view, t, err := s.startPlan(r, user, d, in.Name, ids, in.RAMMB, in.Port, in.Whitelist)
+	view, t, err := s.startPlan(r, user, d, in.Name, ids, in.RAMMB, in.Port, in.Whitelist, in.ViewDistance)
 	if err != nil {
 		s.Planner.Return(d)
 		return err
@@ -84,7 +86,7 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name string, ids []string, ram, port *int, whitelist *bool) (instance.View, *task.Task, error) {
+func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name string, ids []string, ram, port *int, whitelist *bool, distance *int) (instance.View, *task.Task, error) {
 	items, err := d.Only(ids)
 	if err != nil {
 		return instance.View{}, nil, err
@@ -98,6 +100,9 @@ func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name s
 	}
 	if whitelist != nil {
 		vars["whitelist"] = *whitelist
+	}
+	if distance != nil {
+		vars["view_distance"], vars["simulation_distance"] = float64(*distance), float64(*distance)
 	}
 	id := minecraftID
 	input := instance.Input{Name: &name, Template: &id, Variables: vars}

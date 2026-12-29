@@ -3,7 +3,7 @@
  * asistente de creación. Sin interfaz ni red, para poder probarla.
  */
 import { getLocale } from '../i18n';
-import type { CreateDraft } from './create';
+import { lowDistance, type CreateDraft } from './create';
 import { cleanText, oneLine } from './text';
 import type { CodedText, PlanAnswers, PlanContent, PlanDraft, PlanItem, PlanStep } from './types';
 
@@ -161,6 +161,7 @@ export function wizardFromPlan(base: CreateDraft, d: PlanDraft, kind: CreateDraf
 }
 
 /** Cuerpo de `POST …/plans/{plan}/create`: la casilla del EULA solo sale `true` si la persona la marcó. */
-export function planCreateBody(w: Pick<CreateDraft, 'name' | 'eula' | 'ram_mb' | 'port' | 'access'>, d: PlanDraft, selected: ReadonlySet<string>) {
-	return { name: w.name.trim(), eula_accepted: w.eula === true, items: itemsToSend(d, selected), ram_mb: w.ram_mb, port: w.port, ...(w.access === 'gate' ? {} : { whitelist: w.access === 'whitelist' }) };
+export function planCreateBody(w: Pick<CreateDraft, 'name' | 'eula' | 'ram_mb' | 'port' | 'access' | 'kind' | 'max_players'>, d: PlanDraft, selected: ReadonlySet<string>) {
+	const distance = lowDistance(w);
+	return { name: w.name.trim(), eula_accepted: w.eula === true, items: itemsToSend(d, selected), ram_mb: w.ram_mb, port: w.port, ...(w.access === 'gate' ? {} : { whitelist: w.access === 'whitelist' }), ...(distance ? { view_distance: distance } : {}) };
 }

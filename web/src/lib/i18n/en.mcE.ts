@@ -187,6 +187,7 @@ const part: Record<string, string> = {
 	'mc.cr.resTitle': 'Server resources',
 	'mc.cr.ramHelp': 'Recommended for what you chose: {size}.',
 	'mc.cr.useRecommended': 'Use the recommended amount',
+	'mc.cr.lowDistance': 'With less memory than recommended, the server will start with view and simulation distance {n} instead of 10 so it does not lag. You can change it later in Settings.',
 	'mc.cr.port': 'Game port',
 	'mc.cr.portHelp': 'The usual one is 25565; Colmena suggests a free one.',
 	'mc.cr.motd': 'Welcome message',

@@ -69,6 +69,18 @@ variables:
     label: Lista blanca
     description: Solo entran los nombres de la lista. Sin elegir, lo que traiga esa versión de Minecraft.
     type: bool
+  - key: view_distance
+    label: Distancia de vista
+    description: Sin elegir, la de Minecraft (10). Bájala si el equipo va corto de memoria.
+    type: int
+    min: 2
+    max: 32
+  - key: simulation_distance
+    label: Distancia de simulación
+    description: Sin elegir, la de Minecraft (10).
+    type: int
+    min: 2
+    max: 32
   - key: ram_mb
     label: Memoria para el juego (MB)
     description: Java usa además unos 500 MB o una cuarta parte más, lo que sea mayor.
@@ -141,6 +153,8 @@ install:
       gamemode: "{{vars.gamemode}}"
       online_mode: "{{vars.online_mode}}"
       whitelist: "{{vars.whitelist}}"
+      view_distance: "{{vars.view_distance}}"
+      simulation_distance: "{{vars.simulation_distance}}"
 
 commands:
   - key: say

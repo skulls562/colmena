@@ -67,6 +67,9 @@ type config struct {
 
 var errEULA = fault.Invalid("variables.eula_accepted", "para usar un servidor de Minecraft tienes que aceptar el EULA de Mojang: https://aka.ms/MinecraftEULA")
 
+// optionalParams son los que la plantilla manda vacíos cuando nadie los elige.
+var optionalParams = map[string]bool{"whitelist": true, "view_distance": true, "simulation_distance": true}
+
 func parse(p map[string]string) (config, error) {
 	// La plantilla y la API ya lo exigen; sin esto no se escribe eula.txt pase lo que pase.
 	if p["eula"] != "true" {
@@ -83,9 +86,10 @@ func parse(p map[string]string) (config, error) {
 	c := config{software: sw, version: p["mc_version"], loader: p["loader_version"], ramMB: ram, profile: p["jvm_profile"], extra: p["jvm_args"], wanted: map[string]string{}}
 	for param, key := range map[string]string{
 		"port": props.ServerPort, "motd": "motd", "max_players": "max-players", "difficulty": "difficulty", "gamemode": "gamemode", "online_mode": "online-mode", "whitelist": "white-list",
+		"view_distance": "view-distance", "simulation_distance": "simulation-distance",
 	} {
 		// Vacía es «sin elegir»: se queda lo que traiga el juego o lo que ya hubiera.
-		if value, given := p[param]; given && (param != "whitelist" || value != "") {
+		if value, given := p[param]; given && (value != "" || !optionalParams[param]) {
 			c.wanted[key] = value
 		}
 	}

@@ -37,6 +37,7 @@
 		MIN_RAM_MB,
 		recommendedAccess,
 		recommendedRam,
+		lowDistance,
 		softwareForKind,
 		suggestPort,
 		validateStep,
@@ -691,6 +692,7 @@
 								{e('ram_mb') || t('mc.cr.ramHelp', { size: formatMb(recommendedRam(d.kind, d.max_players)) })}
 								{#if d.ram_mb !== recommendedRam(d.kind, d.max_players)}<button type="button" class="arrow-link" onclick={() => { ramTouched = false; d.ram_mb = recommendedRam(d.kind, d.max_players); }}>{t('mc.cr.useRecommended')}</button>{/if}
 							</p>
+							{#if lowDistance(d)}<p class="hint" role="status">{t('mc.cr.lowDistance', { n: lowDistance(d) ?? 10 })}</p>{/if}
 						</div>
 						<div class="two">
 							<div class="field">

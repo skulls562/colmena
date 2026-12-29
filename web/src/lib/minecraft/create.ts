@@ -82,6 +82,17 @@ export function fitRam(kind: McCreateKind | null, maxPlayers: number, fits?: num
 	return fits && fits > 0 ? Math.min(want, fits) : want;
 }
 
+/**
+ * Distancia de vista y de simulación con la que nacer, o `null` para dejar la estándar de Minecraft (10).
+ * Solo baja si la memoria elegida no llega a la recomendada: 8, o 6 si no llega ni a dos tercios.
+ */
+export function lowDistance(d: Pick<CreateDraft, 'kind' | 'max_players' | 'ram_mb'>): 8 | 6 | null {
+	if (!d.kind) return null;
+	const want = recommendedRam(d.kind, d.max_players);
+	if (d.ram_mb >= want) return null;
+	return d.ram_mb * 3 >= want * 2 ? 8 : 6;
+}
+
 export const softwareForKind = (list: readonly McSoftware[], kind: McCreateKind | null): McSoftware[] => (kind === 'vanilla' || kind === 'plugins' || kind === 'mods' ? list.filter((s) => s.kind === kind) : []);
 
 /** Lista buscable. Las versiones sin estable salen igual (apagadas y con su motivo): quien las busca sabe por qué no puede elegirlas. Conserva el orden del servidor. */
@@ -159,6 +170,7 @@ export function firstInvalidStep(d: CreateDraft, ctx: CreateContext): CreateStep
  * `limits.ram_mb` va a 0 a propósito: la memoria del juego es `variables.ram_mb`; con un límite igual, el juego recibiría solo un 80 %.
  */
 export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
+	const distance = lowDistance(d);
 	return {
 		name: d.name.trim(),
 		template: MC_TEMPLATE,
@@ -175,6 +187,7 @@ export function buildCreateBody(d: CreateDraft): CreateInstanceBody {
 			// Se escribe ya al instalar, aunque se cierre la página. Con portería no se toca: la apaga al ponerse.
 			...(d.access === 'gate' ? {} : { whitelist: d.access === 'whitelist' }),
 			ram_mb: d.ram_mb,
+			...(distance ? { view_distance: distance, simulation_distance: distance } : {}),
 			jvm_profile: d.jvm_profile
 		},
 		ports: { game: d.port },

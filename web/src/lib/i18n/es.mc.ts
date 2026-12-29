@@ -1031,6 +1031,7 @@ const mc = {
 	'mc.cr.resTitle': 'Recursos del servidor',
 	'mc.cr.ramHelp': 'Recomendado para lo que elegiste: {size}.',
 	'mc.cr.useRecommended': 'Usar la recomendada',
+	'mc.cr.lowDistance': 'Con menos memoria de la recomendada, el servidor nacerá con distancia de vista y de simulación {n} en vez de 10, para que no se trabe. Puedes cambiarla luego en Ajustes.',
 	'mc.cr.port': 'Puerto del juego',
 	'mc.cr.portHelp': 'El habitual es 25565; Colmena sugiere uno libre.',
 	'mc.cr.motd': 'Mensaje de bienvenida',
