@@ -195,11 +195,14 @@ func (s *Server) confirmGoogleLink(w http.ResponseWriter, r *http.Request) error
 // unlinkGoogle borra lo local. No llama a /revoke de Google: anularía también los permisos de esa persona en
 // sus otras Colmenas.
 func (s *Server) unlinkGoogle(w http.ResponseWriter, r *http.Request) error {
-	if err := s.Store.UnlinkGoogle(r.Context(), currentUser(r).ID); err != nil {
+	removed, err := s.Store.UnlinkGoogle(r.Context(), currentUser(r).ID)
+	if err != nil {
 		return err
 	}
-	name := currentUser(r).Username
-	s.record(r, name, "google.unlink", name, "", nil)
+	if removed {
+		name := currentUser(r).Username
+		s.record(r, name, "google.unlink", name, "", nil)
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

@@ -28,8 +28,9 @@ const (
 	// googleConfirmLife es lo que queda para terminar una vez aprobado el código en Google.
 	googleConfirmLife = 5 * time.Minute
 	googleSlowDown    = 5 * time.Second
-	// Cupos separados: llenar el de entrar, que es público, no debe impedir vincular.
+	// Cupos separados: el registro o cuentas recién creadas no deben expulsar entradas ni bloquear a un administrador.
 	maxGoogleLogins  = 40
+	maxGoogleSignups = 20
 	maxGoogleLinks   = 10
 	maxGoogleFailure = 5
 
@@ -149,9 +150,10 @@ func (s *Service) knownMAC(u store.User, issued int64) string {
 }
 
 type googleAttempt struct {
-	// link, drive, userID y session no cambian: se leen sin el candado.
+	// link, signup, admin, drive, userID y session no cambian: se leen sin el candado.
 	link    bool
 	signup  bool
+	admin   bool
 	drive   bool
 	userID  string // de quién se vincula
 	session string // huella de la sesión que vincula
@@ -218,7 +220,7 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
+	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, admin: u.Role.AtLeast(store.RoleAdmin), drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
 }
 
 func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, drive bool) (GoogleStart, error) {
@@ -229,7 +231,11 @@ func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAtte
 	if cred.Validate() != nil {
 		return GoogleStart{}, ErrGoogleOff
 	}
-	if wait := s.limiter.takeKeys([]limitKey{{key: "gs|" + addressKey(ip), max: maxPerGoogleStart}}, s.now()); wait > 0 {
+	keys := []limitKey{{key: "gs|" + addressKey(ip), max: maxPerGoogleStart}}
+	if !a.admin {
+		keys = append(keys, limitKey{key: "gs", max: maxGoogleStartGlobal, protected: true})
+	}
+	if wait := s.limiter.takeKeys(keys, s.now()); wait > 0 {
 		return GoogleStart{}, &ThrottledError{wait}
 	}
 	d, err := s.Google.RequestCode(ctx, cred, drive)
@@ -245,8 +251,41 @@ func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAtte
 	return GoogleStart{ID: id, UserCode: d.UserCode, VerificationURL: d.VerificationURL, Interval: d.Interval, Expires: a.expires}, nil
 }
 
-// add guarda un intento en lugar del que hubiera en ese navegador (old). Con el cupo de entrar lleno se
-// expulsa el más viejo; el de vincular, que pide contraseña, se rechaza.
+type googlePool uint8
+
+const (
+	poolLogin googlePool = iota
+	poolSignup
+	poolLink
+	poolAdminLink
+)
+
+func (a *googleAttempt) pool() googlePool {
+	switch {
+	case a.link && a.admin:
+		return poolAdminLink
+	case a.link:
+		return poolLink
+	case a.signup:
+		return poolSignup
+	default:
+		return poolLogin
+	}
+}
+
+func (p googlePool) limit() int {
+	switch p {
+	case poolAdminLink, poolLink:
+		return maxGoogleLinks
+	case poolSignup:
+		return maxGoogleSignups
+	default:
+		return maxGoogleLogins
+	}
+}
+
+// add guarda un intento en lugar del que hubiera en ese navegador (old). Con el cupo lleno se expulsa el más viejo,
+// salvo en el de vincular de administradores, que se rechaza para no cortar un enlace a Drive en marcha.
 func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -254,6 +293,7 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 		p.m = map[string]*googleAttempt{}
 	}
 	p.removeLocked(old)
+	pool := a.pool()
 	count, oldest := 0, ""
 	for key, other := range p.m {
 		// La caducidad cambia bajo el candado de cada intento; aquí basta con la edad.
@@ -261,7 +301,7 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 			p.removeLocked(key)
 			continue
 		}
-		if other.link != a.link {
+		if other.pool() != pool {
 			continue
 		}
 		count++
@@ -269,10 +309,10 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 			oldest = key
 		}
 	}
-	switch {
-	case a.link && count >= maxGoogleLinks:
-		return ErrGoogleBusy
-	case !a.link && count >= maxGoogleLogins:
+	if count >= pool.limit() {
+		if pool == poolAdminLink {
+			return ErrGoogleBusy
+		}
 		p.removeLocked(oldest)
 	}
 	p.m[id] = a
