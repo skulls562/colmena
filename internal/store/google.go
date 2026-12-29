@@ -45,12 +45,22 @@ func (s *Store) GoogleBySubject(ctx context.Context, subject string) (GoogleAcco
 }
 
 // LinkGoogle vincula o cambia el vínculo de una cuenta. Da ErrDuplicate si esa cuenta de Google ya es de otra.
+// Solo conserva el token de Drive si la cuenta sigue siendo administradora dentro de la misma transacción.
 func (s *Store) LinkGoogle(ctx context.Context, g GoogleAccount) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
-		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET sub = excluded.sub, email = excluded.email,
-		sealed_refresh = excluded.sealed_refresh, drive_state = excluded.drive_state, linked_at = excluded.linked_at`,
-		g.UserID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli())
-	return mapError(err)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		var role Role
+		if err := tx.QueryRowContext(ctx, "SELECT role FROM users WHERE id = ?", g.UserID).Scan(&role); err != nil {
+			return mapError(err)
+		}
+		if role != RoleAdmin {
+			g.SealedRefresh, g.DriveState = "", DriveOff
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET sub = excluded.sub, email = excluded.email,
+			sealed_refresh = excluded.sealed_refresh, drive_state = excluded.drive_state, linked_at = excluded.linked_at`,
+			g.UserID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli())
+		return mapError(err)
+	})
 }
 
 // UnlinkGoogle olvida el vínculo de una cuenta; si no tenía, no es un fallo.
