@@ -1,4 +1,5 @@
 import account from './es.account';
+import cloud from './es.cloud';
 import google from './es.google';
 import extra from './es.extra';
 import mc from './es.mc';
@@ -854,6 +855,7 @@ const es = {
 	...power,
 	...extra,
 	...account,
+	...cloud,
 	...google
 } as const;
 

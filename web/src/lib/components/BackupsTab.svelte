@@ -11,7 +11,7 @@
 	import { can, errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
 	import { isBackupTask, restoring, visibleTasks } from '#lib/tasks.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
-	import type { Backup, BackupSettings, Instance, Task } from '#lib/types.ts';
+	import type { Backup, BackupSettings, CloudCopy, Instance, Task } from '#lib/types.ts';
 	import BackupSettingsForm from './BackupSettings.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -29,6 +29,8 @@
 	let error = $state<string | null>(null);
 	let hidden = $state<Set<string>>(new Set());
 	let seq = 0;
+	let cloud = $state<{ ready: boolean; backups: CloudCopy[] } | null>(null);
+	let cloudError = $state('');
 
 	const rows = $derived(sortBackups(list ?? []));
 	const tasks = $derived(watcher ? visibleTasks(watcher.list, isBackupTask, hidden) : []);
@@ -50,10 +52,22 @@
 			if (mine === seq) error = errorMessage(e);
 		}
 	}
+	// Aparte: preguntar a la nube tarda, y la lista de aquí no tiene que esperarla.
+	async function loadCloud() {
+		const mine = id;
+		cloudError = '';
+		try {
+			const c = await api.listCloud(mine);
+			if (mine === id) cloud = c;
+		} catch (e) {
+			if (mine === id) cloudError = errorMessage(e);
+		}
+	}
 	$effect(() => {
 		void id;
-		list = null;
+		list = cloud = null;
 		load();
+		loadCloud();
 	});
 	$effect(() => {
 		if (!watcher) return;
@@ -62,6 +76,7 @@
 			if (task.status === 'done') toast(t('task.finished', { what: t(`task.${task.kind}` as MessageKey) }));
 			else if (task.status === 'failed') toast(tSavedError(task) || t('task.status.failed'), 'error');
 			load();
+			if (task.kind === 'backup_upload' && task.status === 'done') loadCloud();
 		});
 	});
 
@@ -95,6 +110,7 @@
 		return [
 			{ key: 'pin', label: b.pinned ? t('backups.unpin') : t('backups.pin'), disabled: !op.ok || (b.pinned && !ad.ok), reason: !op.ok ? op.reason : t('backups.unpinAdmin') },
 			{ key: 'verify', label: t('backups.verify'), disabled: !ready || !lock.ok, reason: !ready ? t('backups.notReady') : lock.reason },
+			{ key: 'upload', label: t('cloud.upload'), disabled: !ready || !cloud?.ready || !lock.ok, reason: !ready ? t('backups.notReady') : !cloud?.ready ? t('cloud.uploadOff') : lock.reason },
 			{ key: 'download', label: t('files.download'), disabled: !ready || !down.ok, reason: !ready ? t('backups.notReady') : down.reason },
 			{ key: 'restore', label: t('backups.restore'), disabled: !ready || !ad.ok || lockedByRestore || busyTask, reason: !ready ? t('backups.notReady') : !ad.ok ? ad.reason : lockedByRestore ? t('backups.restoringNow') : t('backups.otherTask'), separator: true },
 			{ key: 'delete', label: t('backups.delete'), disabled: !ad.ok || b.status === 'running', reason: !ad.ok ? ad.reason : t('backups.notReady'), danger: true }
@@ -103,6 +119,7 @@
 	function pick(b: Backup, key: string) {
 		if (key === 'pin') simple(async () => ((await api.patchBackup(id, b.id, { pinned: !b.pinned })), load()));
 		else if (key === 'verify') simple(async () => watcher?.apply(await api.verifyBackup(id, b.id)));
+		else if (key === 'upload') simple(async () => watcher?.apply(await api.uploadBackup(id, b.id)));
 		else if (key === 'download') api.download({ kind: 'backup', id, backup: b.id });
 		else if (key === 'restore') ((restoreFor = b), (restoreOpen = true));
 		else if (key === 'delete') ((deleteFor = b), (deleteOpen = true));
@@ -190,6 +207,27 @@
 		{#if estimate}· {t('backups.estimate', { size: formatBytes(estimate) })}{/if}
 		{#if settings}· {t('backups.keepsFree', { size: formatMb(settings.min_free_mb) })}{/if}
 	</p>
+{/if}
+
+{#if cloudError || cloud?.ready}
+	<section class="settings" aria-labelledby="bk-cloud">
+		<h2 id="bk-cloud">{t('cloud.list')}</h2>
+		{#if cloudError}
+			<p class="note bad" role="alert">{cloudError}</p>
+			<div><button type="button" class="btn" onclick={loadCloud}>{t('common.retry')}</button></div>
+		{:else if !cloud?.backups.length}
+			<p class="muted">{t('cloud.note')}</p>
+		{:else}
+			<ul class="clouds">
+				{#each cloud.backups as c (c.id)}
+					<li>
+						<span>{formatDateTime(c.created_at)} <span class="muted mono">{formatBytes(c.size)}</span></span>
+						<button type="button" class="btn sm" disabled={!need(role, 'admin').ok || busyTask} title={need(role, 'admin').ok ? '' : need(role, 'admin').reason} onclick={() => simple(async () => watcher?.apply(await api.fetchCloud(id, c.id)))}>{t('cloud.fetch')}</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 {/if}
 
 <section class="settings" aria-labelledby="bk-set">
@@ -305,6 +343,20 @@
 		margin-top: 32px;
 		display: grid;
 		gap: 12px;
+	}
+	.clouds {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 8px;
+	}
+	.clouds li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 16px;
+		align-items: center;
+		justify-content: space-between;
 	}
 	@media (max-width: 640px) {
 		.ver {

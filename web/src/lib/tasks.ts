@@ -17,7 +17,7 @@ export function taskPercent(t: Pick<Task, 'done' | 'total'>): number | null {
 	return Math.max(0, Math.min(100, Math.round((t.done / t.total) * 100)));
 }
 
-const OPERATOR_CANCEL = new Set(['backup', 'backup_verify', 'minecraft.profile']);
+const OPERATOR_CANCEL = new Set(['backup', 'backup_verify', 'backup_upload', 'minecraft.profile']);
 const EDITOR_CANCEL = new Set([
 	'file.copy',
 	'file.compress',
@@ -41,8 +41,8 @@ export function canCancel(task: Pick<Task, 'kind' | 'status'>, role: Role | unde
 export const finishedStatus = (s: TaskStatus) => s === 'done' || s === 'failed' || s === 'canceled';
 
 /** Tareas que afectan a los archivos de la carpeta: al terminar conviene recargar el listado. */
-export const touchesFiles = (kind: string) => kind.startsWith('file.') || kind === 'backup_restore';
-export const isBackupTask = (kind: string) => kind === 'backup' || kind === 'backup_verify' || kind === 'backup_restore';
+export const touchesFiles = (kind: string) => kind.startsWith('file.') || kind === 'backup_restore' || kind === 'backup_recover';
+export const isBackupTask = (kind: string) => kind === 'backup' || kind.startsWith('backup_');
 
 /** ¿Hay una restauración en curso? Mientras dura no se puede encender ni cambiar archivos. */
 export const restoring = (list: readonly Task[]) => list.some((t) => t.kind === 'backup_restore' && isActive(t));

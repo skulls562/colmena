@@ -167,3 +167,33 @@ describe('rutas nuevas del cliente', () => {
 		expect([t.commands, t.events, t.saves_before_backup]).toEqual([[], [], false]);
 	});
 });
+
+describe('copias en la nube', () => {
+	it('rutas, métodos y la prueba de identidad en el cuerpo', async () => {
+		const h = harness();
+		const proof = { admin_password: 'x' };
+		await h.api.cloudStatus();
+		await h.api.createCloudKey(proof);
+		await h.api.showCloudKey(proof);
+		await h.api.importCloudKey('AAAAA', proof);
+		await h.api.disconnectDrive();
+		await h.api.listAllCloud();
+		await h.api.recoverCloud('s1', 'c1', 'Nuevo');
+		await h.api.listCloud('i1');
+		await h.api.uploadBackup('i1', 'b1');
+		await h.api.fetchCloud('i1', 'c1');
+		expect(h.calls().map(([u, i]) => `${i.method} ${u}`)).toEqual([
+			'GET /api/cloud',
+			'POST /api/cloud/key',
+			'POST /api/cloud/key/show',
+			'PUT /api/cloud/key',
+			'DELETE /api/cloud/drive',
+			'GET /api/cloud/backups',
+			'POST /api/cloud/backups/s1/c1/recover',
+			'GET /api/instances/i1/cloud',
+			'POST /api/instances/i1/backups/b1/upload',
+			'POST /api/instances/i1/cloud/c1/fetch'
+		]);
+		expect(JSON.parse(h.calls()[3][1].body as string)).toEqual({ key: 'AAAAA', admin_password: 'x' });
+	});
+});

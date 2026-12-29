@@ -1,5 +1,6 @@
 import type es from './es';
 import account from './en.account';
+import cloud from './en.cloud';
 import google from './en.google';
 import extra from './en.extra';
 import partA from './en.partA';
@@ -30,6 +31,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...power,
 	...extra,
 	...account,
+	...cloud,
 	...google
 };
 export default en;

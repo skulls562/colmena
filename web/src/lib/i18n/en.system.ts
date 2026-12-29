@@ -17,7 +17,9 @@ export const BACKUP_WARNINGS_EN: Record<string, TaskTextFn> = {
 	'backup.warn.changed': (p) =>
 		p.path ? `${p.path}: changed while being backed up` : undefined,
 	'backup.warn.skip_locked': (p) =>
-		p.path ? `${p.path}: locked by the game and was skipped` : undefined
+		p.path ? `${p.path}: locked by the game and was skipped` : undefined,
+	'backup.warn.redacted': (p) =>
+		p.path ? `${p.path}: passwords and keys were left out` : undefined
 };
 
 export function translateBackupWarningEn(text: string): string {

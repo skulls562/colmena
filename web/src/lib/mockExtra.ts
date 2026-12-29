@@ -199,6 +199,8 @@ export function startTask(c: Ctx, id: string, kind: string, o: { ref?: string; t
 }
 
 /* ---------- Copias ---------- */
+const CLOUD: { email: string; key: string; copies: any[] } = { email: '', key: '', copies: [] };
+export const connectMockDrive = (email: string) => (CLOUD.email = email);
 const BACKUPS = new Map<string, any[]>();
 const BSET = new Map<string, any>();
 function backupsOf(id: string) {
@@ -562,6 +564,25 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(tell ? news : {}) });
 	}
 
+	/* copias en la nube */
+	if (path.startsWith('/api/cloud')) {
+		if (user.role !== 'admin') return c.fail(403, 'forbidden', 'tu rol no permite hacer esto');
+		const view = () => c.json(200, { google: true, drive: CLOUD.email ? 'ok' : 'off', email: CLOUD.email, key: CLOUD.key ? 'ready' : 'none' });
+		if (path === '/api/cloud') return view();
+		if (path === '/api/cloud/drive') return (CLOUD.email = ''), view();
+		if (path.startsWith('/api/cloud/key')) {
+			if (!body.admin_password) return c.fail(400, 'invalid_request', 'la contraseña no es correcta', 'admin_password');
+			if (method === 'PUT') return (CLOUD.key = String(body.key)), view();
+			CLOUD.key ||= 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z';
+			return c.json(200, { key: CLOUD.key });
+		}
+		if (path === '/api/cloud/backups') return c.json(200, CLOUD.copies);
+		const source = CLOUD.copies[0];
+		const target = source ? c.inst(source.server) : undefined;
+		if (!target) return c.fail(404, 'not_found', 'esa copia no está en la nube');
+		return c.json(202, { instance: target.id, task: startTask(c, target.id, 'backup_recover', { total: source.size, steps: ['Bajando de Google Drive'] }) });
+	}
+
 	/* instancias */
 	const im = /^\/api\/instances\/([a-z0-9]+)\/(.+)$/.exec(path);
 	if (!im) return null;
@@ -755,6 +776,17 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	}
 
 	/* copias */
+	if (rest === 'cloud') return c.json(200, { ready: !!(CLOUD.email && CLOUD.key), backups: CLOUD.copies.filter((x) => x.server === id) });
+	let up: RegExpExecArray | null;
+	if ((up = /^backups\/([a-z0-9]+)\/upload$/.exec(rest))) {
+		const b = backupsOf(id).find((x) => x.id === up![1]);
+		if (!b) return c.fail(404, 'not_found', 'esa copia no existe');
+		return c.json(202, startTask(c, id, 'backup_upload', {
+			ref: b.id, total: b.size, steps: ['Subiendo a Google Drive'],
+			onDone: () => CLOUD.copies.unshift({ id: b.id, server: id, label: String(inst.name).toLowerCase(), created_at: b.created_at, size: b.size })
+		}));
+	}
+	if (/^cloud\/[a-z0-9]+\/fetch$/.test(rest)) return c.json(202, startTask(c, id, 'backup_fetch', { total: 1000, steps: ['Bajando de Google Drive'] }));
 	if (rest === 'backups' && method === 'GET') return c.json(200, backupsOf(id));
 	if (rest === 'backups' && method === 'POST') {
 		const f = forbid('operator', 'crear copias') ?? locked();

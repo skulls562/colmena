@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
-import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView } from './mockExtra';
+import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView, connectMockDrive } from './mockExtra';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
@@ -194,6 +194,7 @@ export function mockDownload(href: string) {
 let googleAsked = 0;
 const googleLinks = new Map<string, string>();
 let googleClient = '';
+let googleDrive = false;
 
 const googleStart = () => {
 	googleAsked = 0;
@@ -255,6 +256,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	if (path === '/api/me') return json(200, user.role === 'admin' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
 	if (path === '/api/me/google') {
+		if (method === 'POST') googleDrive = !!body.drive;
 		if (method === 'POST') return body.password ? googleStart() : fail(400, 'invalid_request', 'la contraseña no es correcta', 'password');
 		if (method === 'DELETE') {
 			googleLinks.delete(user.username);
@@ -266,6 +268,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	if (path === '/api/me/google/poll') return json(200, ++googleAsked < 2 ? { status: 'pending', interval: 1 } : { status: 'confirm', email: `${user.username}@ejemplo.com` });
 	if (path === '/api/me/google/confirm') {
 		googleLinks.set(user.username, `${user.username}@ejemplo.com`);
+		if (googleDrive) connectMockDrive(`${user.username}@ejemplo.com`);
 		return json(200, { linked: true, email: googleLinks.get(user.username), drive: 'off' });
 	}
 	if (path === '/api/settings/google') {

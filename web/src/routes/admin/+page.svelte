@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
+	import AdminCloud from '#lib/components/admin/AdminCloud.svelte';
 	import AdminGoogle from '#lib/components/admin/AdminGoogle.svelte';
 	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
@@ -23,7 +24,8 @@
 		{ key: 'avisos', label: 'admin.webhooks' },
 		{ key: 'seguridad', label: 'admin.security' },
 		{ key: 'contenido', label: 'admin.content' },
-		{ key: 'carpetas', label: 'admin.folders' }
+		{ key: 'carpetas', label: 'admin.folders' },
+		{ key: 'nube', label: 'admin.cloud' }
 	] as const satisfies readonly { key: string; label: MessageKey }[];
 	type Key = (typeof SECTIONS)[number]['key'];
 	const section = $derived<Key>((SECTIONS.find((s) => s.key === page.url.searchParams.get('seccion'))?.key ?? 'usuarios') as Key);
@@ -71,6 +73,7 @@
 			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else if section === 'carpetas'}<AdminFolders />
+			{:else if section === 'nube'}<AdminCloud />
 			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity /><AdminGoogle />{/if}
 		</div>
 	{/if}

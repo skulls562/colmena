@@ -402,7 +402,7 @@ export interface TrashEntry {
 	deleted_by: string;
 }
 export type TaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled';
-export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore' | 'instance.move';
+export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore' | 'backup_upload' | 'backup_fetch' | 'backup_recover' | 'instance.move';
 export interface Task {
 	id: string;
 	kind: TaskKind | string;
@@ -440,7 +440,23 @@ export interface UploadHandle {
 }
 
 /* ---------- Copias ---------- */
-export type BackupReason = 'manual' | 'scheduled' | 'pre_restore';
+export type BackupReason = 'manual' | 'scheduled' | 'pre_restore' | 'cloud';
+/* ---------- Copias en la nube ---------- */
+export interface CloudStatus {
+	/** Hay credencial de Google con la que conectar Drive. */
+	google: boolean;
+	drive: 'off' | 'ok' | 'broken';
+	email: string;
+	key: 'none' | 'ready' | 'unreadable';
+}
+export interface CloudCopy {
+	/** El de la copia de la que salió. */
+	id: string;
+	server: string;
+	label: string;
+	created_at: string;
+	size: number;
+}
 export interface Backup {
 	id: string;
 	name: string;
@@ -584,13 +600,25 @@ export interface Backend extends MinecraftBackend {
 	googleLoginPoll(): Promise<GoogleStep>;
 	googleLoginFinish(b: { password?: string; code?: string }): Promise<GoogleStep>;
 	googleAccount(): Promise<GoogleAccount>;
-	googleLinkStart(b: { password: string; code?: string }): Promise<GoogleStart>;
+	googleLinkStart(b: { password: string; code?: string; drive?: boolean }): Promise<GoogleStart>;
 	googleLinkPoll(): Promise<GoogleStep>;
 	googleLinkConfirm(): Promise<GoogleAccount>;
 	googleUnlink(): Promise<void>;
 	getGoogleSettings(): Promise<GoogleSettings>;
 	putGoogleSettings(b: { client_id: string; client_secret: string }, proof: AdminProof): Promise<GoogleSettings>;
 	deleteGoogleSettings(proof: AdminProof): Promise<GoogleSettings>;
+
+	/* Copias en la nube */
+	cloudStatus(): Promise<CloudStatus>;
+	createCloudKey(proof: AdminProof): Promise<{ key: string }>;
+	showCloudKey(proof: AdminProof): Promise<{ key: string }>;
+	importCloudKey(key: string, proof: AdminProof): Promise<CloudStatus>;
+	disconnectDrive(): Promise<CloudStatus>;
+	listAllCloud(): Promise<CloudCopy[]>;
+	recoverCloud(server: string, copy: string, name: string): Promise<{ instance: string; task: Task }>;
+	listCloud(id: string): Promise<{ ready: boolean; backups: CloudCopy[] }>;
+	uploadBackup(id: string, backup: string): Promise<Task>;
+	fetchCloud(id: string, copy: string): Promise<Task>;
 
 	/* cuenta */
 	/** Clave con la que este navegador reconoce los avisos de esta Colmena. */
