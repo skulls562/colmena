@@ -117,6 +117,9 @@ func (s *Service) SetGoogleCredential(ctx context.Context, c google.Credential) 
 		return err
 	}
 	s.pending.clear()
+	s.driveMu.Lock()
+	s.drive = cachedDrive{}
+	s.driveMu.Unlock()
 	return s.store.BreakDrive(ctx)
 }
 
@@ -205,6 +208,11 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if drive && !u.Role.AtLeast(store.RoleAdmin) {
 		return GoogleStart{}, &InputError{"drive", "las copias en Drive son cosa de administradores"}
 	}
+	if drive {
+		if err := s.Enforce(ctx, u); err != nil {
+			return GoogleStart{}, err
+		}
+	}
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
@@ -276,13 +284,26 @@ func (p *googleAttempts) removeLocked(id string) {
 	}
 }
 
-// clear invalida todos los intentos abiertos (por ejemplo, al cambiar o quitar la credencial).
-func (p *googleAttempts) clear() {
+// clear invalida todos los intentos abiertos (por ejemplo, al cambiar o quitar la credencial),
+// esperando a los que estén confirmándose.
+func (p *googleAttempts) clear() { p.cancelWhere(func(*googleAttempt) bool { return true }) }
+
+// cancelWhere anula los intentos que cumplen match, esperando a los que estén confirmándose.
+func (p *googleAttempts) cancelWhere(match func(*googleAttempt) bool) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	for id, other := range p.m {
-		other.gone.Store(true)
-		delete(p.m, id)
+	var found []*googleAttempt
+	for id, a := range p.m {
+		if match(a) {
+			found = append(found, a)
+			delete(p.m, id)
+		}
+	}
+	p.mu.Unlock() // drop toma este candado con el del intento tomado: aquí no se pueden anidar
+	for _, a := range found {
+		a.mu.Lock()
+		a.gone.Store(true)
+		a.code, a.refresh = "", ""
+		a.mu.Unlock()
 	}
 }
 
@@ -487,11 +508,18 @@ func (s *Service) ConfirmGoogleLink(ctx context.Context, id string, u store.User
 		}
 		return store.GoogleAccount{}, ErrGoogleAttempt
 	}
+	if a.drive {
+		if err := s.Enforce(ctx, u); err != nil {
+			return store.GoogleAccount{}, err
+		}
+	}
 	g := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
 	if a.drive && a.refresh != "" && u.Role.AtLeast(store.RoleAdmin) {
 		g.SealedRefresh, g.DriveState = s.SealSecret("google.refresh."+u.ID, a.refresh), store.DriveOK
 	}
-	s.pending.drop(id, a)
+	// Se quita del mapa al terminar LinkGoogle (aún bajo a.mu): así DisconnectDrive y SetGoogleCredential
+	// esperan a que esta escritura acabe antes de borrar Drive en la base.
+	defer s.pending.drop(id, a)
 	if err := s.store.LinkGoogle(ctx, g); errors.Is(err, store.ErrDuplicate) {
 		return store.GoogleAccount{}, ErrGoogleTaken
 	} else if err != nil {

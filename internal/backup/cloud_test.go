@@ -174,16 +174,25 @@ func TestImportRejectsHostileArchives(t *testing.T) {
 	cases := map[string]string{
 		"sale de la carpeta": evil(t, nil, evilEntry{"../fuera.txt", "x"}),
 		"ruta absoluta":      evil(t, nil, evilEntry{"/etc/passwd", "x"}),
-		"carpeta interna":    evil(t, nil, evilEntry{".colmena/restore/commit", "{}"}),
-		"interna con mayús":  evil(t, nil, evilEntry{".Colmena/x", "x"}),
-		"repetido":           evil(t, nil, evilEntry{"a.txt", "1"}, evilEntry{"a.txt", "1"}),
-		"huella distinta":    evil(t, func(m *Manifest) { m.Files[0].SHA256 = sumOf("otro") }, evilEntry{"a.txt", "1"}),
-		"archivo de más":     evil(t, func(m *Manifest) { m.Files = m.Files[:0] }, evilEntry{"a.txt", "1"}),
-		"patrón imposible":   evil(t, func(m *Manifest) { m.Exclude = []string{"../x"} }, evilEntry{"a.txt", "1"}),
-		"no es un archivo":   write(t, "esto no es zstd"),
-		"sin manifiesto":     empty(t),
-		"enlace simbólico":   symlinkArchive(t),
-		"se infla demasiado": bomb(t),
+		"carpeta interna":             evil(t, nil, evilEntry{".colmena/restore/commit", "{}"}),
+		"interna con mayús":           evil(t, nil, evilEntry{".Colmena/x", "x"}),
+		"interna con punto":           evil(t, nil, evilEntry{"./.colmena/restore/commit", "{}"}),
+		"interna con subir":           evil(t, nil, evilEntry{"a/../.colmena/restore/commit", "{}"}),
+		"interna con barra invertida": evil(t, nil, evilEntry{`.colmena\restore\commit`, "{}"}),
+		"interna con punto final":     evil(t, nil, evilEntry{".colmena./restore/commit", "{}"}),
+		"interna con espacio final":   evil(t, nil, evilEntry{".colmena /restore/commit", "{}"}),
+		"punto suelto":                evil(t, nil, evilEntry{".", "x"}),
+		"repetido":                    evil(t, nil, evilEntry{"a.txt", "1"}, evilEntry{"a.txt", "1"}),
+		"repetido con punto":          evil(t, nil, evilEntry{"a.txt", "1"}, evilEntry{"./a.txt", "1"}),
+		"redacted falso":              evil(t, func(m *Manifest) { m.Redacted = []string{"noexiste.properties"} }, evilEntry{"a.txt", "1"}),
+		"huella distinta":             evil(t, func(m *Manifest) { m.Files[0].SHA256 = sumOf("otro") }, evilEntry{"a.txt", "1"}),
+		"archivo de más":              evil(t, func(m *Manifest) { m.Files = m.Files[:0] }, evilEntry{"a.txt", "1"}),
+		"patrón imposible":            evil(t, func(m *Manifest) { m.Exclude = []string{"../x"} }, evilEntry{"a.txt", "1"}),
+		"no es un archivo":            write(t, "esto no es zstd"),
+		"sin manifiesto":              empty(t),
+		"enlace simbólico":            symlinkArchive(t),
+		"se infla demasiado":          bomb(t),
+		"manifiesto bomba":            manifestBomb(t),
 	}
 	before, err := f.List(ctx, f.id)
 	must(t, err)
@@ -242,4 +251,20 @@ func bomb(t *testing.T) string {
 	cloudFreeGrowth = 1 << 20
 	t.Cleanup(func() { cloudFreeGrowth = old })
 	return evil(t, nil, evilEntry{"ceros", strings.Repeat("\x00", 16<<20)})
+}
+
+// manifestBomb es un archivo pequeño cuyo manifiesto se infla por encima del límite.
+func manifestBomb(t *testing.T) string {
+	old := cloudFreeGrowth
+	cloudFreeGrowth = 1 << 20
+	t.Cleanup(func() { cloudFreeGrowth = old })
+	var buf bytes.Buffer
+	w, err := archive.NewWriter(archive.TarZst, &buf)
+	must(t, err)
+	raw, err := json.Marshal(Manifest{Schema: manifestSchema, Files: []ManifestFile{}, Skipped: []string{}, Exclude: []string{}})
+	must(t, err)
+	padded := append(raw, bytes.Repeat([]byte(" "), 2<<20)...)
+	must(t, w.File(manifestName, int64(len(padded)), false, time.Now(), bytes.NewReader(padded)))
+	must(t, w.Close())
+	return write(t, buf.String())
 }
