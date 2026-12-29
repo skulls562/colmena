@@ -55,7 +55,7 @@ func TestExportLeavesSecretsBehind(t *testing.T) {
 	var out bytes.Buffer
 	got, err := f.Export(ctx, f.id, b.ID, &out, nil)
 	must(t, err)
-	if got.ID != b.ID {
+	if got.Backup.ID != b.ID || got.Server.Template != "testgame" || !strings.HasPrefix(got.Name, f.id+"/") || !strings.HasSuffix(got.Name, b.ID+".tar.zst") {
 		t.Fatalf("%+v", got)
 	}
 	files, m := unpacked(t, out.Bytes())
@@ -85,11 +85,11 @@ func TestExportLeavesSecretsBehind(t *testing.T) {
 	if !json.Valid([]byte(files["plugins/web/settings.json"])) || !strings.Contains(files["plugins/web/settings.json"], `"name":"x"`) {
 		t.Errorf("json: %q", files["plugins/web/settings.json"])
 	}
-	if files["mundo/nivel.dat"] != "mundo" || m.Server == nil || m.Server.Template != "testgame" || len(m.Redacted) != 3 {
-		t.Errorf("manifiesto: %+v %v", m.Server, m.Redacted)
+	if files["mundo/nivel.dat"] != "mundo" || len(m.Redacted) != 3 {
+		t.Errorf("manifiesto: %v", m.Redacted)
 	}
 	// Las variables secretas de la plantilla no viajan.
-	raw, _ := json.Marshal(m.Server)
+	raw, _ := json.Marshal(got.Server)
 	if strings.Contains(string(raw), "token") {
 		t.Errorf("variables: %s", raw)
 	}

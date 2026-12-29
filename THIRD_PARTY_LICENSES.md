@@ -6,6 +6,11 @@ están en el repositorio de cada proyecto (y en su carpeta del módulo de Go o d
 `0.1.0-alpha`; se puede regenerar con `go list -deps -f '{{with .Module}}{{.Path}} {{.Version}}{{end}}' ./cmd/...` y con las
 licencias de `web/node_modules`.
 
+## rclone (se baja aparte, solo para las copias en la nube)
+
+No va dentro de Colmena: se descarga de su publicación oficial (versión fijada en `internal/cloud/rclone.go`, con su huella
+SHA-256) la primera vez que se usan las copias en la nube. Licencia MIT, © Nick Craig-Wood. <https://rclone.org>
+
 ## Go (en los ejecutables `colmena`, `colmena-relay` y `colmena-app`)
 
 | Módulo | Versión | Licencia | Dónde |

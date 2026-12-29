@@ -145,36 +145,46 @@ func (s *Service) check(ctx context.Context, instanceID string, r record, p *tas
 	return errors.Join(err, s.save(ctx, current, false))
 }
 
+// Exported es lo que se sube de una copia, además de lo escrito en el archivo.
+type Exported struct {
+	Backup Backup
+	// Name es la ruta con la que se guarda: «<servidor>/<nombre>.tar.zst».
+	Name string
+	// Server es con qué volver a crear el servidor.
+	Server instance.Portable
+}
+
 // Export escribe en out la copia para la nube: la comprueba entera antes de escribir nada, deja fuera los
 // archivos que son claves, vacía las contraseñas de los ajustes y añade lo necesario para volver a crear el
 // servidor. El resultado siempre es tar.zst.
-func (s *Service) Export(ctx context.Context, instanceID, id string, out io.Writer, p *task.Progress) (Backup, error) {
+func (s *Service) Export(ctx context.Context, instanceID, id string, out io.Writer, p *task.Progress) (Exported, error) {
 	r, err := s.ready(ctx, instanceID, id)
 	if err != nil {
-		return Backup{}, err
+		return Exported{}, err
 	}
 	inst, err := s.Manager.Get(instanceID)
 	if err != nil {
-		return Backup{}, err
+		return Exported{}, err
 	}
 	defer s.Hold(id)()
 	if err := s.check(ctx, instanceID, r, p); err != nil {
-		return Backup{}, err
+		return Exported{}, err
 	}
 	server, secrets := inst.Portable()
 	obj, err := s.openChecked(ctx, r, p)
 	if err != nil {
-		return Backup{}, err
+		return Exported{}, err
 	}
 	defer obj.Close()
 	p.StepCoded("Preparando lo que se sube", "backup.step.cloud_pack", nil, r.Size)
-	if err := s.repack(ctx, r, obj, out, server, secrets, p); err != nil {
-		return Backup{}, err
+	if err := s.repack(ctx, r, obj, out, secrets, p); err != nil {
+		return Exported{}, err
 	}
-	return r.Backup, nil
+	name := strings.TrimSuffix(r.Key, "."+string(r.Format)) + "." + string(archive.TarZst)
+	return Exported{r.Backup, name, server}, nil
 }
 
-func (s *Service) repack(ctx context.Context, r record, obj Object, out io.Writer, server instance.Portable, secrets []string, p *task.Progress) error {
+func (s *Service) repack(ctx context.Context, r record, obj Object, out io.Writer, secrets []string, p *task.Progress) error {
 	w, err := archive.NewWriter(archive.TarZst, out)
 	if err != nil {
 		return err
@@ -221,7 +231,7 @@ func (s *Service) repack(ctx context.Context, r record, obj Object, out io.Write
 		return errDamaged
 	}
 	m := *source
-	m.Files, m.Redacted, m.Server = files, redacted, &server
+	m.Files, m.Redacted = files, redacted
 	m.Skipped = append(append([]string{}, source.Skipped...), skipped...)
 	data, err := json.Marshal(m)
 	if err != nil {

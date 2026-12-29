@@ -49,10 +49,8 @@ type Manifest struct {
 	// Skipped son rutas que existían y no se pudieron copiar.
 	Skipped []string       `json:"skipped"`
 	Files   []ManifestFile `json:"files"`
-	// Redacted y Server solo van en las copias en la nube: a qué archivos se les vaciaron claves y con qué
-	// volver a crear el servidor.
-	Redacted []string           `json:"redacted,omitempty"`
-	Server   *instance.Portable `json:"server,omitempty"`
+	// Redacted solo va en las copias en la nube: a qué archivos se les vaciaron claves.
+	Redacted []string `json:"redacted,omitempty"`
 }
 
 // ManifestFile es un archivo copiado y su huella.
