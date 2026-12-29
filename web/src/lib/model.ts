@@ -23,7 +23,9 @@ import type {
 	TrashEntry,
 	Updates,
 	User,
-	Webhook
+	Webhook,
+	Accent,
+	Profile
 } from './types';
 
 type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -144,6 +146,7 @@ export function fromApiUser(r: Raw): User {
 		can_modify_inherited: !!r.can_modify_inherited,
 		warning: str(r.warning),
 		modify_inherited_users: arr<unknown>(r.modify_inherited_users).map((n) => str(n)),
+		...(r.profile ? { profile: { display_name: str(r.profile.display_name), accent: str(r.profile.accent) as Accent, lang: str(r.profile.lang) as Profile['lang'], home: str(r.profile.home), avatar: num(r.profile.avatar) } } : {}),
 		...(r.permissions ? { permissions: { default: arr(r.permissions.default), servers: r.permissions.servers ?? {} } } : {})
 	};
 }

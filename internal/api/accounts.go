@@ -39,6 +39,7 @@ type userView struct {
 	ModifyInherited bool `json:"can_modify_inherited"`
 	// Permissions son sus áreas; no salen al hablar de la cuenta propia, que nombraría servidores escondidos.
 	Permissions *permissionsBody `json:"permissions,omitempty"`
+	Profile     profileView      `json:"profile"`
 }
 
 // permissionsBody son las áreas de una cuenta en la API.
@@ -108,7 +109,11 @@ func (s *Server) permissionsDetail(p *store.Permissions) string {
 
 func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
 	f, err := s.Auth.Factor(ctx, u)
-	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited, viewPermissions(u)}, err
+	if err != nil {
+		return userView{}, err
+	}
+	p, err := s.profile(ctx, u.ID)
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited, viewPermissions(u), p}, err
 }
 
 func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
@@ -133,6 +138,10 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 		Inherited []string `json:"modify_inherited_users,omitempty"`
 	}{userView: v}
 	self.Permissions = nil
+	// Un servidor que dejó de ver, o que ya no existe, no sigue siendo su inicio.
+	if !s.validHome(u, self.Profile.Home) {
+		self.Profile.Home = ""
+	}
 	if u.Role == store.RoleAdmin {
 		self.Warning = s.warnings()
 		users, err := s.Store.Users(r.Context())
@@ -401,6 +410,9 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
 		return err
+	}
+	if err := s.removeAvatar(u.ID); err != nil {
+		s.Log.Warn("borrar la foto de la cuenta", "error", err)
 	}
 	s.recheckAccounts()
 	s.record(r, currentUser(r).Username, "user.delete", u.Username, "", nil)

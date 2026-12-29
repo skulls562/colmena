@@ -1,7 +1,7 @@
 <script lang="ts">
 	import About from '#lib/components/About.svelte';
 	import Scene from '#lib/components/Scene.svelte';
-	import LanguageSelect from '#lib/components/LanguageSelect.svelte';
+	import ProfileCard from '#lib/components/ProfileCard.svelte';
 	import { api, ApiError } from '#lib/api.ts';
 	import PushSettings from '#lib/components/PushSettings.svelte';
 	import QrCode from '#lib/components/QrCode.svelte';
@@ -157,8 +157,9 @@
 			<p class="note bad lock" role="alert"><strong>{t('acct.requiredTitle')}</strong> {t('acct.requiredBody')}</p>
 		{/if}
 
-		<section aria-label={t('lang.label')} class="blk">
-			<div class="form"><LanguageSelect id="lang-acct" /></div>
+		<section aria-labelledby="h-profile" class="blk">
+			<h2 id="h-profile">{t('profile.title')}</h2>
+			<ProfileCard />
 		</section>
 
 		<section aria-labelledby="h-push" class="blk">

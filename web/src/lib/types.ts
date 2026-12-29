@@ -198,6 +198,19 @@ export interface User {
 	modify_inherited_users?: string[];
 	/** Sus áreas; no vienen al hablar de la cuenta propia. */
 	permissions?: Permissions;
+	profile?: Profile;
+}
+
+export type Accent = '' | 'cesped' | 'agua' | 'lava' | 'amatista';
+/** Adorno y preferencias; vacío es lo de siempre. */
+export interface Profile {
+	display_name: string;
+	accent: Accent;
+	lang: '' | 'es' | 'en';
+	/** `library`, `today` o `instance:<id>`: dónde se abre al entrar. */
+	home: string;
+	/** Cuándo se subió la foto; 0, sin foto. */
+	avatar: number;
 }
 
 export interface Credentials {
@@ -327,6 +340,7 @@ export interface InviteAcceptBody {
 	token: string;
 	username: string;
 	password: string;
+	display_name?: string;
 }
 
 /* ---------- Archivos y tareas ---------- */
@@ -556,6 +570,7 @@ export interface Backend extends MinecraftBackend {
 	/** Con la prueba de identidad de quien actúa (`admin_password`, `admin_code?`) en el cuerpo. */
 	deleteUser(id: string, proof?: AdminProof): Promise<void>;
 	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
+	patchProfile(b: Partial<Omit<Profile, 'avatar'>>): Promise<User>;
 	listInvites(): Promise<AccountInvite[]>;
 	createInvite(b: CreateInviteBody): Promise<AccountInvite & { token: string }>;
 	revokeInvite(id: string): Promise<void>;

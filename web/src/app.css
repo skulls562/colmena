@@ -99,6 +99,40 @@
 	}
 }
 
+/* Acento elegido en el perfil. Los colores de estado no cambian. */
+:root[data-accent='agua'] {
+	--accent-fill: #1f6f9e;
+	--accent-hover: #2478aa;
+	--accent: #2f8fc4;
+	--accent-text: #7fcdf5;
+}
+:root[data-accent='lava'] {
+	--accent-fill: #a8451a;
+	--accent-hover: #bd5122;
+	--accent: #d9632b;
+	--accent-text: #ffab82;
+}
+:root[data-accent='amatista'] {
+	--accent-fill: #7a4bb8;
+	--accent-hover: #8a5bc8;
+	--accent: #9a6bd6;
+	--accent-text: #cdaef5;
+}
+@media (prefers-color-scheme: light) {
+	:root[data-accent='agua'] {
+		--accent: #1f6f9e;
+		--accent-text: #17567b;
+	}
+	:root[data-accent='lava'] {
+		--accent: #a8451a;
+		--accent-text: #7f3312;
+	}
+	:root[data-accent='amatista'] {
+		--accent: #7a4bb8;
+		--accent-text: #5d3591;
+	}
+}
+
 @media (pointer: coarse) {
 	:root {
 		--ctl-h: 44px;

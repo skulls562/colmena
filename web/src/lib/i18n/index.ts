@@ -116,6 +116,22 @@ export function chooseLocale(l: Locale, reload: () => void = () => location.relo
 }
 
 /**
+ * El idioma del perfil manda sobre el de este navegador: si difiere se guarda y se recarga una vez. Si no se
+ * puede guardar no se recarga, para no hacerlo sin fin.
+ */
+export function applyProfileLocale(l: string, reload: () => void = () => location.reload()) {
+	if (!isLocale(l)) return;
+	try {
+		if (localStorage.getItem(LOCALE_STORAGE_KEY) === l) return;
+		localStorage.setItem(LOCALE_STORAGE_KEY, l);
+		if (localStorage.getItem(LOCALE_STORAGE_KEY) !== l) return;
+	} catch {
+		return;
+	}
+	reload();
+}
+
+/**
  * Traduce con marcadores {nombre}. Si falta la clave en el idioma actual, cae al español.
  * Plural: con `n: 1`, si existe la clave hermana `<clave>One` se usa esa («1 cosa», no «1 cosas»).
  */

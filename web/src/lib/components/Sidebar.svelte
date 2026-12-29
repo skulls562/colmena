@@ -4,9 +4,10 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import SignOut from 'phosphor-svelte/lib/SignOut';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
-	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import { page } from '$app/state';
 	import About from './About.svelte';
+	import Avatar from './Avatar.svelte';
+	import { shownName } from '#lib/profile.ts';
 	import Cover from './Cover.svelte';
 	import { sortInstances } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -20,8 +21,8 @@
 <aside class="side">
 	<div class="who">
 		<a class="it" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={path === '/cuenta' ? 'page' : undefined}>
-			<UserCircle size={30} />
-			<span class="txt"><strong>{session.user?.username}</strong><span>{t('nav.accountShort')}</span></span>
+			<Avatar at={session.user?.profile?.avatar} size={30} />
+			<span class="txt"><strong>{shownName(session.user)}</strong><span>{t('nav.accountShort')}</span></span>
 		</a>
 		<button type="button" class="out" onclick={onlogout} aria-label={t('nav.logout')} title={t('nav.logout')}><SignOut size={18} /></button>
 	</div>

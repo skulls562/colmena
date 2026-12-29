@@ -100,6 +100,10 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/me/totp/confirm` | sesión | global | `200` `{recovery_codes}` |
 | `POST /api/me/totp/disable` | sesión | global | `204` |
 | `POST /api/me/totp/recovery-codes` | sesión | global | `200` `{recovery_codes}` |
+| `PATCH /api/me/profile` | sesión | global | `200` User (ver *Perfil*) |
+| `GET /api/me/avatar` | sesión | global | `200` PNG, o `404` |
+| `PUT /api/me/avatar` | sesión | global | `204`. Cuerpo: la imagen tal cual (PNG, JPG o GIF, 5 MB); 5 por minuto |
+| `DELETE /api/me/avatar` | sesión | global | `204` |
 | `GET /api/me/push` | sesión | global | `200` `{public_key}` (ver *Avisos push*) |
 | `PUT /api/me/push` | sesión | global | `204` (activa este navegador) |
 | `DELETE /api/me/push` | sesión | global | `204`, también si no estaba. Cuerpo `{endpoint}` |
@@ -183,6 +187,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/users` | admin | global | `201` User |
 | `PATCH /api/users/{id}` | admin | global | `200` User (pide la prueba de identidad, ver *User*) |
 | `DELETE /api/users/{id}` | admin | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
+| `GET /api/users/{id}/avatar` | admin | global | `200` PNG, o `404` |
 | `DELETE /api/users/{id}/totp` | admin | global | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
 | `GET /api/invites` | admin | global | `200` AccountInvite[] pendientes |
 | `POST /api/invites` | admin | global | `201` AccountInvite con `token` (pide la prueba de identidad) |
@@ -345,6 +350,16 @@ fallo no cambia nada, pero un código de la aplicación aceptado se gasta aunque
 pedir `admin_code` por `totp.enabled` de `GET /api/me`. Los intentos fallidos quedan en la auditoría (`user.create`,
 `user.update`, `totp.reset`) sin la contraseña ni el código.
 
+### Perfil
+Cada `User` lleva `profile`: `{"display_name": "Ana", "accent": "agua", "lang": "es", "home": "today", "avatar": 1798000000000}`.
+Es solo adorno: la auditoría, la entrada y las confirmaciones usan siempre `username`.
+
+`PATCH /api/me/profile` recibe los que cambien de `{display_name?, accent?, lang?, home?}`; vacío vuelve a lo de siempre.
+`display_name`: hasta 40 caracteres, sin controles ni marcas invisibles o de dirección. `accent`: `cesped`, `agua`, `lava` o
+`amatista`. `lang`: `es` o `en`. `home` (dónde se abre al entrar): `library`, `today` o `instance:<id>` de un servidor que se
+vea; en la cuenta propia llega vacío si dejó de verse. `avatar` es cuándo se subió la foto (`0`, sin foto); se guarda
+recortada a 256×256.
+
 ### Invitaciones de cuenta
 Un enlace para que alguien cree su propia cuenta. No tiene que ver con las invitaciones de la portería del juego.
 
@@ -353,7 +368,7 @@ o `viewer`: nunca `admin`. `hours` va de 1 a 168 (72 si falta) y caben 20 pendie
 `{id, label, role, can_modify, permissions, created_at, expires_at, token}`; el `token` solo sale esa vez, en la base queda su
 huella. La interfaz enlaza `/invitacion#<token>`: lo de detrás de `#` no viaja al servidor ni en `Referer`.
 
-`POST /api/invites/accept` recibe `{token, username, password}` y deja la sesión abierta. Admite 10 intentos por dirección cada
+`POST /api/invites/accept` recibe `{token, username, password, display_name?}` y deja la sesión abierta. Admite 10 intentos por dirección cada
 15 minutos, aparte de los de entrar. Una invitación inventada, usada, caducada, revocada o de quien ya no es administrador
 contesta siempre el mismo `404` con `code` `invite_invalid`. Un nombre repetido es `409` y no la gasta. Las áreas de servidores
 que ya no existen se ignoran, y al hacer una copia de un servidor las pendientes heredan su regla.
@@ -932,6 +947,15 @@ paths:
   /api/me/totp/{action}:
     parameters: [{name: action, in: path, required: true, schema: {enum: [confirm, disable, recovery-codes]}}]
     post: {responses: {'200': {description: Códigos de recuperación}, '204': {description: Desactivada}}}
+  /api/me/profile:
+    patch: {responses: {'200': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/me/avatar:
+    get: {responses: {'200': {description: Foto}}}
+    put: {responses: {'204': {description: Guardada}, default: {$ref: '#/components/responses/Error'}}}
+    delete: {responses: {'204': {description: Quitada}}}
+  /api/users/{id}/avatar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Foto}}}
   /api/me/push:
     get: {responses: {'200': {description: Clave pública}}}
     put:

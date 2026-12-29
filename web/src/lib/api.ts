@@ -254,6 +254,7 @@ export function createHttpBackend(
 		// Borrar una cuenta pide la prueba de identidad en el cuerpo (como `DELETE …/totp`).
 		deleteUser: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}`, proof),
 		resetUserTotp: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}/totp`, proof),
+		patchProfile: async (b) => fromApiUser(await request('PATCH', '/api/me/profile', b)),
 		listInvites: async () => await request('GET', '/api/invites'),
 		createInvite: (b) => request('POST', '/api/invites', b),
 		revokeInvite: (id) => request<void>('DELETE', `/api/invites/${enc(id)}`),

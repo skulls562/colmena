@@ -28,7 +28,22 @@ const account = {
 	'invite.signedIn': 'Ya has entrado como {name}. Cierra la sesión para usar la invitación.',
 	'invite.logout': 'Cerrar sesión',
 	'invite.accept': 'Crear mi cuenta',
-	'invite.toLogin': 'Ir a iniciar sesión'
+	'invite.toLogin': 'Ir a iniciar sesión',
+	'profile.title': 'Perfil',
+	'profile.name': 'Nombre visible (opcional)',
+	'profile.nameHelp': 'Solo adorno: para entrar y en la auditoría cuenta el usuario.',
+	'profile.photo': 'Foto',
+	'profile.photoUp': 'Subir foto',
+	'profile.photoRemove': 'Quitar foto',
+	'profile.photoSaved': 'Foto guardada.',
+	'profile.accent': 'Color de acento',
+	'profile.accent.cesped': 'Césped',
+	'profile.accent.agua': 'Agua',
+	'profile.accent.lava': 'Lava',
+	'profile.accent.amatista': 'Amatista',
+	'profile.langAuto': 'El de este navegador',
+	'profile.home': 'Al entrar, abrir',
+	'profile.saved': 'Perfil guardado.'
 } as const;
 
 export default account;

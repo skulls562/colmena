@@ -3,6 +3,7 @@
 	import { api, ApiError } from '#lib/api.ts';
 	import AuthCard from '#lib/components/AuthCard.svelte';
 	import { t } from '#lib/i18n/index.ts';
+	import { homePath } from '#lib/profile.ts';
 	import { errorMessage, loadSession, session } from '#lib/stores.svelte.ts';
 	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
 
@@ -35,7 +36,7 @@
 		try {
 			session.user = await api.login({ username: username.trim(), password, ...(second ? { code: cleanCode(code) } : {}) });
 			session.status = 'authed';
-			goto('/');
+			goto(homePath(session.user));
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'totp_required') {
 				second = true;

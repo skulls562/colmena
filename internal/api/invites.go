@@ -116,8 +116,13 @@ func (s *Server) acceptAccountInvite(w http.ResponseWriter, r *http.Request) err
 	var in struct {
 		Token string `json:"token"`
 		credentials
+		DisplayName string `json:"display_name"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	name, err := displayName(in.DisplayName) // antes de gastar la invitación
+	if err != nil {
 		return err
 	}
 	a, err := s.Auth.AcceptInvite(r.Context(), s.clientIP(r), in.Token, in.Username, in.Password)
@@ -125,6 +130,11 @@ func (s *Server) acceptAccountInvite(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	s.record(r, a.User.Username, "invite.use", a.InviteID, "rol "+string(a.User.Role), nil)
+	if name != "" {
+		if err := s.Store.SaveProfile(r.Context(), a.User.ID, store.Profile{DisplayName: name}); err != nil {
+			s.Log.Warn("guardar el nombre visible", "error", err)
+		}
+	}
 	s.setSession(w, r, a.Cookie)
 	return s.writeSelf(w, r, http.StatusCreated, a.User)
 }

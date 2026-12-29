@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import AreaPicker from './AreaPicker.svelte';
+	import Avatar from '../Avatar.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import FormDialog from '../FormDialog.svelte';
@@ -136,7 +137,7 @@
 			<tbody>
 				{#each list as u (u.id)}
 					<tr>
-						<td class="mono">{u.username}{#if u.id === session.user?.id}<span class="muted">&nbsp;·&nbsp;{t('admin.you')}</span>{/if}</td>
+						<td class="mono">{#if u.profile?.avatar}<Avatar at={u.profile.avatar} userId={u.id} size={24} />&nbsp;{/if}{u.username}{#if u.profile?.display_name}<span class="muted dn">{u.profile.display_name}</span>{/if}{#if u.id === session.user?.id}<span class="muted">&nbsp;·&nbsp;{t('admin.you')}</span>{/if}</td>
 						<td>
 							<label class="sr-only" for="role-{u.id}">{t('admin.roleOf', { name: u.username })}</label>
 							<select id="role-{u.id}" class="input role" value={u.role} disabled={u.role === 'admin' && admins <= 1} title={u.role === 'admin' && admins <= 1 ? t('admin.lastAdmin') : ''} onchange={(e) => setRole(u, e.currentTarget.value as Role, e.currentTarget)}>
@@ -293,6 +294,11 @@
 	}
 	.lead {
 		font-size: 14px;
+	}
+	.dn {
+		display: block;
+		font-family: var(--font);
+		font-size: 13px;
 	}
 	.role {
 		min-height: 36px;

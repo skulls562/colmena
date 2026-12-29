@@ -124,6 +124,8 @@ type Server struct {
 	untrustedProxy atomic.Bool
 	// preflights limita las comprobaciones completas, que preguntan a Internet.
 	preflights perUserLimit
+	// avatarUploads limita las fotos que se suben: decodificarlas gasta memoria.
+	avatarUploads perUserLimit
 	// accounts avisa a los WebSocket abiertos de que alguna cuenta cambió.
 	accountsMu sync.Mutex
 	accounts   chan struct{}
@@ -186,6 +188,10 @@ var routes = []route{
 	{"POST", "/api/me/push/test", anySession, global, (*Server).testPush},
 	{"POST", "/api/invites/check", public, global, (*Server).checkAccountInvite},
 	{"POST", "/api/invites/accept", public, global, (*Server).acceptAccountInvite},
+	{"PATCH", "/api/me/profile", anySession, global, (*Server).updateProfile},
+	{"GET", "/api/me/avatar", anySession, global, (*Server).getAvatar},
+	{"PUT", "/api/me/avatar", anySession, global, (*Server).putAvatar},
+	{"DELETE", "/api/me/avatar", anySession, global, (*Server).deleteAvatar},
 	{"GET", "/api/templates", viewer, global, (*Server).templates},
 	{"GET", "/api/instances", viewer, filtered, (*Server).listInstances},
 	{"POST", "/api/instances", admin, global, (*Server).createInstance},
@@ -349,6 +355,7 @@ var routes = []route{
 	{"POST", "/api/users", admin, global, (*Server).createUser},
 	{"PATCH", "/api/users/{id}", admin, global, (*Server).updateUser},
 	{"DELETE", "/api/users/{id}", admin, global, (*Server).deleteUser},
+	{"GET", "/api/users/{id}/avatar", admin, global, (*Server).getUserAvatar},
 	{"DELETE", "/api/users/{id}/totp", admin, global, (*Server).resetTOTP},
 	{"GET", "/api/invites", admin, global, (*Server).listAccountInvites},
 	{"POST", "/api/invites", admin, global, (*Server).createAccountInvite},
@@ -360,8 +367,9 @@ var routes = []route{
 func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
-		pushTests:  perUserLimit{max: pushTestsPerMinute, window: time.Minute},
-		preflights: perUserLimit{max: preflightsPerMinute, window: time.Minute}, accounts: make(chan struct{})}
+		pushTests:     perUserLimit{max: pushTestsPerMinute, window: time.Minute},
+		preflights:    perUserLimit{max: preflightsPerMinute, window: time.Minute},
+		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute}, accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()
 	}

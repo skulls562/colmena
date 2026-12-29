@@ -238,6 +238,16 @@ CREATE TABLE account_invites (
 	expires_at INTEGER NOT NULL,
 	used_at INTEGER
 ) STRICT;
+`, `
+-- Perfil: solo adorno y preferencias. Sin fila, los valores de siempre.
+CREATE TABLE profiles (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	display_name TEXT NOT NULL DEFAULT '',
+	accent TEXT NOT NULL DEFAULT '',
+	lang TEXT NOT NULL DEFAULT '',
+	home TEXT NOT NULL DEFAULT '',
+	avatar_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

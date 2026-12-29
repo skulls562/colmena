@@ -9,10 +9,9 @@
 	import Plus from 'phosphor-svelte/lib/Plus';
 	import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
 	import SignOut from 'phosphor-svelte/lib/SignOut';
-	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { api, MOCK, setTotpSetupHandler, setUnauthorizedHandler } from '#lib/api.ts';
 	import BottomNav from '#lib/components/BottomNav.svelte';
 	import FirewallNotice from '#lib/components/FirewallNotice.svelte';
@@ -21,7 +20,9 @@
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
-	import { initLocale, t } from '#lib/i18n/index.ts';
+	import { applyProfileLocale, initLocale, t } from '#lib/i18n/index.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import { homePath, shownName } from '#lib/profile.ts';
 	import { disablePush, syncPush } from '#lib/pwa/push.ts';
 	import { registerWorker } from '#lib/pwa/register.ts';
 	import { pwaState } from '#lib/pwa/state.svelte.ts';
@@ -60,8 +61,31 @@
 		if (session.status === 'loading') return;
 		if (session.status === 'setup' && path !== '/setup') goto('/setup', { replace: true });
 		else if (session.status === 'anon' && path !== '/login' && path !== '/setup' && path !== '/invitacion') goto('/login', { replace: true });
-		else if (session.status === 'authed' && (path === '/login' || path === '/setup')) goto('/', { replace: true });
+		else if (session.status === 'authed' && (path === '/login' || path === '/setup')) goto(homePath(session.user), { replace: true });
 		else if (session.status === 'authed' && session.user?.totp.required && !session.user.totp.enabled && path !== '/cuenta') goto('/cuenta', { replace: true });
+	});
+
+	// El inicio del perfil solo vale al entrar, no al pulsar «Inicio» después.
+	let entered = false;
+	$effect(() => {
+		if (session.status !== 'authed') {
+			entered = false;
+			return;
+		}
+		if (entered) return;
+		entered = true;
+		untrack(() => {
+			const home = homePath(session.user);
+			if (page.url.pathname === '/' && home !== '/') goto(home, { replace: true });
+		});
+	});
+	$effect(() => {
+		const accent = session.status === 'authed' ? session.user?.profile?.accent : '';
+		if (accent) document.documentElement.dataset.accent = accent;
+		else delete document.documentElement.dataset.accent;
+	});
+	$effect(() => {
+		if (session.status === 'authed') applyProfileLocale(session.user?.profile?.lang ?? '');
 	});
 
 	$effect(() => {
@@ -127,7 +151,7 @@
 				</button>
 				{#if can.admin}<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>{/if}
 				{#if can.admin}<a class="btn sm ghost who" href="/admin" aria-label={t('nav.admin')} aria-current={page.url.pathname === '/admin' ? 'page' : undefined}><ShieldCheck size={18} /><span class="lbl">{t('nav.admin')}</span></a>{/if}
-				<a class="btn sm ghost who" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={page.url.pathname === '/cuenta' ? 'page' : undefined}><UserCircle size={18} /><span class="lbl">{session.user?.username}</span></a>
+				<a class="btn sm ghost who" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={page.url.pathname === '/cuenta' ? 'page' : undefined}><Avatar at={session.user?.profile?.avatar} size={18} /><span class="lbl">{shownName(session.user)}</span></a>
 				<button class="btn sm ghost icon out" onclick={logout} aria-label={t('nav.logout')} title="{t('nav.logout')} ({session.user?.username})"><SignOut size={18} /></button>
 			</div>
 		</div>

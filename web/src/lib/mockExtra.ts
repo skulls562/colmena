@@ -36,7 +36,7 @@ export const MOCK_PROOF_FAILS = 5;
 export const MOCK_RETRY_S = 20;
 
 /* ---------- Usuarios ---------- */
-interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean; permissions?: { default: string[]; servers: Record<string, string[]> } }
+interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean; permissions?: { default: string[]; servers: Record<string, string[]> }; profile?: Record<string, unknown> }
 let users: MUser[] = [];
 let invites: any[] = [];
 export function ensureUsers(admin: string): MUser[] {
@@ -73,7 +73,7 @@ export function capsOn(name: string, instanceId: string): string[] {
 }
 export function userView(u: MUser) {
 	return {
-		id: u.id, username: u.username, role: u.role, created_at: u.created_at,
+		id: u.id, username: u.username, role: u.role, created_at: u.created_at, profile: u.profile,
 		can_modify: u.role === 'admin' || (u.role === 'operator' && !!u.modify), can_modify_inherited: !!u.inherited,
 		...(u.role === 'admin' && users.some((x) => x.inherited) ? { modify_inherited_users: users.filter((x) => x.inherited).map((x) => x.username) } : {}),
 		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery },
@@ -337,6 +337,10 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		// Clave pública de ejemplo de la RFC 8291: el navegador se suscribe con ella, pero nadie le manda nada.
 		if (path === '/api/me/push' && method === 'GET') return c.json(200, { public_key: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' });
 		if (path.startsWith('/api/me/push')) return c.json(204);
+		if (path === '/api/me/profile') {
+			me.profile = { display_name: '', accent: '', lang: '', home: '', avatar: 0, ...me.profile, ...body };
+			return c.json(200, userView(me));
+		}
 		const badPw = () => (!body.password || body.password === 'mal' ? c.fail(400, 'invalid_request', 'la contraseña no es correcta', 'password') : null);
 		if (path === '/api/me/password') {
 			if (body.password === 'mal') return c.fail(409, 'conflict', 'la contraseña actual no es correcta', 'password');

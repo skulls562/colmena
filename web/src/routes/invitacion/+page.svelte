@@ -11,6 +11,7 @@
 	let token = '';
 	let phase = $state<'checking' | 'bad' | 'ready'>('checking');
 	let username = $state('');
+	let displayName = $state('');
 	let password = $state('');
 	let confirm = $state('');
 	let errs = $state<Record<string, string>>({});
@@ -50,12 +51,12 @@
 		if (Object.keys(err).length) return;
 		busy = true;
 		try {
-			session.user = await api.acceptInvite({ token, username: username.trim().toLowerCase(), password });
+			session.user = await api.acceptInvite({ token, username: username.trim().toLowerCase(), password, ...(displayName.trim() ? { display_name: displayName.trim() } : {}) });
 			session.status = 'authed';
 			goto('/');
 		} catch (er) {
 			if (er instanceof ApiError && er.code === 'invite_invalid') phase = 'bad';
-			else if (er instanceof ApiError && ['username', 'password'].includes(er.field)) errs = { [er.field]: er.message };
+			else if (er instanceof ApiError && ['username', 'password', 'display_name'].includes(er.field)) errs = { [er.field]: er.message };
 			else error = errorMessage(er);
 		} finally {
 			busy = false;
@@ -80,6 +81,11 @@
 				<label for="user">{t('auth.username')}</label>
 				<input id="user" class="input" bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={errs.username ? 'true' : undefined} aria-describedby="user-e" />
 				<p class="err" id="user-e" aria-live="polite">{errs.username ?? ''}</p>
+			</div>
+			<div class="field">
+				<label for="name">{t('profile.name')}</label>
+				<input id="name" class="input" bind:value={displayName} maxlength="40" autocomplete="nickname" aria-invalid={errs.display_name ? 'true' : undefined} aria-describedby="name-e" />
+				<p class="err" id="name-e" aria-live="polite">{errs.display_name ?? ''}</p>
 			</div>
 			<div class="field">
 				<label for="pw">{t('auth.password')}</label>
