@@ -248,6 +248,16 @@ CREATE TABLE profiles (
 	home TEXT NOT NULL DEFAULT '',
 	avatar_at INTEGER NOT NULL DEFAULT 0
 ) STRICT;
+`, `
+-- Cuenta de Google vinculada. Solo se guarda el token de renovación si trae Drive, y cifrado.
+CREATE TABLE google_accounts (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	sub TEXT NOT NULL UNIQUE,
+	email TEXT NOT NULL,
+	sealed_refresh TEXT NOT NULL DEFAULT '',
+	drive_state TEXT NOT NULL DEFAULT 'off' CHECK (drive_state IN ('off','ok','broken')),
+	linked_at INTEGER NOT NULL
+) STRICT;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

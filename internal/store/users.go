@@ -173,6 +173,9 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 			if _, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE created_by = ? AND used_at IS NULL", id); err != nil {
 				return err
 			}
+			if err := dropDrive(ctx, tx, id); err != nil {
+				return err
+			}
 		}
 		if p := c.Permissions; p != nil {
 			if _, err := tx.ExecContext(ctx, "UPDATE users SET default_caps = ? WHERE id = ?", p.Default.withView(), id); err != nil {
