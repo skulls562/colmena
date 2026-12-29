@@ -107,6 +107,7 @@ func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	s.writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
 	return nil
 }
@@ -126,6 +127,7 @@ func (s *Server) disableTOTP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -209,6 +211,7 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Auth.SetRequiredRoles(r.Context(), currentUser(r), in.TOTPRequiredRoles); err != nil {
 		return err
 	}
+	s.recheckAccounts()
 	if confined != before {
 		if err := s.setRequireConfined(r.Context(), confined); err != nil {
 			return err

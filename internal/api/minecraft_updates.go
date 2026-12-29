@@ -167,6 +167,10 @@ func (s *Server) listUpdates(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	user := currentUser(r)
+	for i := range list {
+		list[i] = s.updateFor(user, inst.ID(), list[i])
+	}
 	var current *installedView
 	if now, err := server.Installation(inst.Dir()); err == nil {
 		current = &installedView{now.Software, now.MCVersion, now.Build}
@@ -187,7 +191,7 @@ func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, u)
+	s.writeJSON(w, http.StatusOK, s.updateFor(currentUser(r), inst.ID(), u))
 	return nil
 }
 
@@ -224,6 +228,11 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
+	}
+	if !in.DryRun {
+		if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+			return err
+		}
 	}
 	if in.Kind == updates.Content || in.Kind == updates.Modpack {
 		if err := s.limitSources(w, r); err != nil {
@@ -332,6 +341,11 @@ func (s *Server) promoteStaging(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if !in.DryRun {
+		if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+			return err
+		}
+	}
 	patient(w, contentTimeout)
 	plan, err := s.upkeep.staging.Plan(r.Context(), inst, r.PathValue("copy"), staging.Promotion{World: in.World})
 	if err != nil {
@@ -426,6 +440,9 @@ func (s *Server) applyRecipe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+		return err
+	}
 	if err := s.limitSources(w, r); err != nil {
 		return err
 	}
@@ -458,7 +475,7 @@ func (s *Server) getPerformance(w http.ResponseWriter, r *http.Request) error {
 			reports[i].File, reports[i].Link = "", ""
 		}
 		if !console { // los avisos del doctor salen de la consola
-			reports[i].Incidents = []string{}
+			reports[i].Incidents, reports[i].IncidentRules = []string{}, nil
 		}
 	}
 	v.Reports = reports
@@ -477,6 +494,11 @@ func (s *Server) installSpark(w http.ResponseWriter, r *http.Request) error {
 	inst, _, err := s.minecraft(r)
 	if err != nil {
 		return err
+	}
+	if !in.DryRun {
+		if err := s.require(r, inst.ID(), store.CapPower); err != nil {
+			return err
+		}
 	}
 	patient(w, contentTimeout)
 	plan, err := s.upkeep.perf.Plan(r.Context(), inst)

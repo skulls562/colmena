@@ -184,6 +184,11 @@ func (c *consoleSession) write(ctx context.Context, v any) error {
 		if !c.s.sees(user, c.inst.ID(), eventArea(e)) {
 			return nil
 		}
+		if e.Task != nil {
+			t := c.s.taskFor(user, c.inst.ID(), *e.Task)
+			e.Task = &t
+			v = e
+		}
 		if e.Line != nil && !user.Role.AtLeast(store.RoleOperator) {
 			line := *e.Line // la línea es compartida con los demás: se cambia una copia
 			line.Text = doctor.HideAddresses(line.Text)

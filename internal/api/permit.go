@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/task"
 )
 
 // Aquí están las reglas de las áreas por servidor. Nadie más mira las filas de una cuenta.
@@ -179,14 +181,104 @@ func incidentsWithoutConsole(list []doctor.Incident) []doctor.Incident {
 	return out
 }
 
-// externalAddress indica si una dirección sirve desde fuera de la red de casa.
-func externalAddress(address string) bool {
-	a, err := netip.ParseAddrPort(address)
-	if err != nil {
+// scheduleRunFor oculta el error de una ejecución programada a quien no alcanza el área del paso que falló
+// (o no es administrador, si es un aviso o la tarea cambió después).
+func (s *Server) scheduleRunFor(user store.User, instanceID string, v schedule.Schedule, run schedule.Run) schedule.Run {
+	if run.Error == "" {
+		return run
+	}
+	switch run.ErrorCode {
+	case "schedule.err.missed", "schedule.err.overlap", "schedule.err.interrupted", "task.canceled":
+		return run
+	}
+	if s.canSeeRunError(user, instanceID, v, run) {
+		return run
+	}
+	run.Error, run.ErrorCode, run.ErrorParams = "", "", nil
+	return run
+}
+
+func (s *Server) canSeeRunError(user store.User, instanceID string, v schedule.Schedule, run schedule.Run) bool {
+	if user.Role.AtLeast(store.RoleAdmin) {
+		return true
+	}
+	if run.Step < 0 || run.Step >= len(v.Steps) || v.UpdatedAt.After(run.StartedAt) {
 		return false
 	}
-	ip := a.Addr().Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate()
+	st := v.Steps[run.Step]
+	if st.Action == schedule.ActionNotify {
+		return false
+	}
+	return s.sees(user, instanceID, stepsArea([]schedule.Step{st}))
+}
+
+// updateFor quita de una actualización los avisos del doctor y detalles de consola a quien no tiene consola.
+func (s *Server) updateFor(user store.User, instanceID string, u updates.Update) updates.Update {
+	if s.sees(user, instanceID, store.CapConsole) {
+		return u
+	}
+	var scrubbed, revertScrubbed bool
+	u.Check, scrubbed = scrubUpdateCheck(u.Check)
+	u.RevertCheck, revertScrubbed = scrubUpdateCheck(u.RevertCheck)
+	if (scrubbed || revertScrubbed) && u.Error != "" {
+		switch u.ErrorCode {
+		case "update.auto_reverted":
+			u.Error = "el servidor no arrancó bien y se volvió a la copia de antes; los detalles están en la consola"
+		case "update.revert_check_failed":
+			u.Error = "se volvió a la copia de antes, pero el servidor no arranca bien; los detalles están en la consola"
+		default:
+			u.Error = "el servidor no arrancó bien después del cambio; los detalles están en la consola"
+		}
+		u.ErrorParams = nil
+	}
+	return u
+}
+
+func scrubUpdateCheck(c *updates.Check) (*updates.Check, bool) {
+	if c == nil {
+		return nil, false
+	}
+	out := *c
+	scrubbed := len(out.Incidents) > 0
+	if scrubbed {
+		out.Incidents = []updates.Incident{}
+	}
+	if out.ErrorCode == "check.exited" && len(out.ErrorParams) > 0 {
+		out.Error, out.ErrorParams = "se cerró antes de terminar de arrancar", nil
+		scrubbed = true
+	}
+	return &out, scrubbed
+}
+
+// taskFor recorta los detalles de una tarea que piden otro permiso: errores de comprobación de consola en
+// actualizaciones y rutas locales del equipo en mudanzas.
+func (s *Server) taskFor(user store.User, instanceID string, t task.Task) task.Task {
+	if t.Kind == updates.TaskKind && t.Status == task.Failed && !s.sees(user, instanceID, store.CapConsole) &&
+		strings.Contains(t.Error, "no arrancó bien") {
+		t.Error, t.ErrorParams = "el servidor no arrancó bien después del cambio; los detalles están en la consola", nil
+	}
+	if t.Kind == taskMove && !user.Role.AtLeast(store.RoleAdmin) &&
+		(t.MessageCode == "instance.move.msg.leftover" || t.MessageParams["dir"] != "") {
+		t.Message, t.MessageCode, t.MessageParams = "El servidor ya está en su carpeta nueva, pero la de antes no se pudo borrar del todo.", "", nil
+	}
+	return t
+}
+
+// externalAddress indica si una dirección sirve desde fuera de la red de casa.
+func externalAddress(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return true
+	}
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return true // un nombre de dominio puede apuntar fuera de la red local
+	}
+	ip = ip.Unmap()
+	return !ip.IsLoopback() && !ip.IsPrivate() && !ip.IsLinkLocalUnicast()
 }
 
 // checksFor deja a cada cuenta las comprobaciones de un servidor que puede ver: las de server.properties piden

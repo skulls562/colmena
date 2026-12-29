@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,7 +15,9 @@ import (
 
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/perf"
 	"github.com/skulls562/colmena/internal/mc/players"
+	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
@@ -368,5 +373,255 @@ func TestPermissionsOverTheAPI(t *testing.T) {
 	role.into(t, &u)
 	if len(u.Permissions.Default) != 0 {
 		t.Errorf("cambiar de rol conserva las áreas: %+v", u.Permissions)
+	}
+}
+
+// Sin consola, el historial de actualizaciones, las tareas y el rendimiento no filtran incidentes ni rutas locales.
+func TestUpdatesAndTasksHideConsoleIncidents(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.minecraft()
+	c := h.editor(adm, "edita")
+
+	// Guardar una actualización con incidentes y error de consola.
+	u := updates.Update{
+		ID: "upd0000001", Kind: updates.Content, Title: "Actualizar", Status: updates.Failed,
+		Error:     "el servidor no arrancó bien después del cambio: Falla el plugin Secreto",
+		ErrorCode: "update.check_failed", CreatedAt: time.Now().UTC(),
+		Check: &updates.Check{
+			Error: "se cerró antes de terminar de arrancar: /ruta/privada/java", ErrorCode: "check.exited", ErrorParams: map[string]string{"last": "/ruta/privada/java"},
+			Incidents: []updates.Incident{{ID: "i1", Rule: "plugin", Title: "Falla el plugin Secreto", Detail: "traza-privada", Params: map[string]string{"plugin": "Secreto"}}},
+		},
+		RevertCheck: &updates.Check{
+			Incidents: []updates.Incident{{ID: "i2", Rule: "plugin", Title: "Falla el plugin Revert", Detail: "traza-revert", Params: map[string]string{"plugin": "Revert"}}},
+		},
+	}
+	raw, _ := json.Marshal(u)
+	if err := h.api.Store.PutDoc(ctx, store.MinecraftUpdates, store.Doc{ID: u.ID, InstanceID: id, Data: raw, CreatedAt: u.CreatedAt}); err != nil {
+		t.Fatal(err)
+	}
+	// Informe de rendimiento con incident_rules.
+	rep, _ := json.Marshal([]perf.Report{{ID: "r1", Source: "colmena", At: time.Now().UTC(), Incidents: []string{"lag"}, IncidentRules: []string{"lag"}}})
+	if err := h.api.Store.SetSetting(ctx, "mc.performance."+id, string(rep)); err != nil {
+		t.Fatal(err)
+	}
+	// Tarea fallida de actualización con título de incidente en el error.
+	tk, err := h.api.Tasks.Start(task.Spec{
+		Instance: id, Kind: updates.TaskKind, User: "admin",
+		Run: func(context.Context, *task.Progress) error {
+			return errors.New("el servidor no arrancó bien después del cambio: Falla el plugin Secreto")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = h.api.Tasks.Wait(ctx, id, tk.ID)
+
+	h.areas("edita", 0, map[string]store.Caps{id: store.CapView | store.CapFiles})
+	for _, path := range []string{"/api/instances/" + id + "/minecraft/updates", "/api/instances/" + id + "/minecraft/updates/" + u.ID} {
+		r := c.want(200, "GET", path, "").body
+		for _, leak := range []string{"Secreto", "Revert", "/ruta/privada/java", "traza-privada", "traza-revert"} {
+			if strings.Contains(r, leak) {
+				t.Errorf("%s sin consola filtró %q: %s", path, leak, r)
+			}
+		}
+	}
+	if r := c.want(200, "GET", "/api/instances/"+id+"/minecraft/performance", "").body; strings.Contains(r, "incident_rules") || strings.Contains(r, `"lag"`) {
+		t.Errorf("performance sin consola filtró incidentes: %s", r)
+	}
+	if r := c.want(200, "GET", "/api/instances/"+id+"/tasks/"+tk.ID, "").body; strings.Contains(r, "Secreto") {
+		t.Errorf("tarea sin consola filtró incidente: %s", r)
+	}
+	moved := h.api.taskFor(h.account("edita"), id, task.Task{Kind: taskMove, Message: "sobra C:/secreto", MessageCode: "instance.move.msg.leftover", MessageParams: map[string]string{"dir": "C:/secreto"}})
+	if strings.Contains(moved.Message, "secreto") || moved.MessageParams != nil {
+		t.Errorf("mudanza filtró ruta local: %+v", moved)
+	}
+
+	h.areas("edita", 0, map[string]store.Caps{id: store.CapView | store.CapFiles | store.CapConsole})
+	if r := c.want(200, "GET", "/api/instances/"+id+"/minecraft/updates/"+u.ID, "").body; !strings.Contains(r, "Secreto") {
+		t.Errorf("con consola debía ver el incidente: %s", r)
+	}
+}
+
+// Los errores de ejecuciones programadas respetan el área del paso que falló y el rol admin para avisos.
+func TestScheduleRunsHideForeignStepErrors(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	op := h.member(adm, "opera", store.RoleOperator)
+
+	var wh schedule.Webhook
+	adm.want(201, "POST", "/api/webhooks", `{"name":"DiscordPrivado","url":"https://example.com/hook"}`).into(t, &wh)
+	makeSched := func(name, stepJSON string) schedule.Schedule {
+		t.Helper()
+		var s schedule.Schedule
+		adm.want(201, "POST", "/api/instances/"+id+"/schedules", `{"name":"`+name+`","trigger":{"type":"interval","every_s":3600},"steps":[`+stepJSON+`]}`).into(t, &s)
+		return s
+	}
+	sCmd := makeSched("cmd", `{"action":"command","command":"say","args":{"text":"hola"}}`)
+	sBak := makeSched("bak", `{"action":"backup"}`)
+	sHook := makeSched("hook", `{"action":"notify","webhook":"`+wh.ID+`","message":"aviso"}`)
+
+	addRun := func(schedID string, run schedule.Run) {
+		t.Helper()
+		data, _ := json.Marshal(run)
+		if _, err := h.api.Store.AddRun(ctx, schedID, data, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC().Add(time.Second)
+	addRun(sCmd.ID, schedule.Run{Cause: "manual", Status: schedule.RunFailed, Step: 0, Error: "error de consola secreto", StartedAt: now})
+	addRun(sCmd.ID, schedule.Run{Cause: "missed", Status: schedule.RunSkipped, Step: 0, Error: "Colmena no estaba en marcha a esa hora", ErrorCode: "schedule.err.missed", StartedAt: now})
+	addRun(sBak.ID, schedule.Run{Cause: "manual", Status: schedule.RunFailed, Step: 0, Error: "fallo de copia secreto", StartedAt: now})
+	addRun(sHook.ID, schedule.Run{Cause: "manual", Status: schedule.RunFailed, Step: 0, Error: "el servidor del aviso «DiscordPrivado» respondió 500", StartedAt: now})
+
+	// Con power sin console ni backups: ni errores de consola, ni de copias, ni de webhook; los del sistema sí.
+	h.areas("opera", 0, map[string]store.Caps{id: store.CapView | store.CapPower})
+	if r := op.want(200, "GET", "/api/instances/"+id+"/schedules/"+sCmd.ID+"/runs", "").body; strings.Contains(r, "secreto") || !strings.Contains(r, "schedule.err.missed") {
+		t.Errorf("cmd sin console: %s", r)
+	}
+	if r := op.want(200, "GET", "/api/instances/"+id+"/schedules/"+sBak.ID+"/runs", "").body; strings.Contains(r, "secreto") {
+		t.Errorf("bak sin backups: %s", r)
+	}
+	// Con backups ve su error, pero no el del webhook aunque tenga todas las áreas.
+	h.areas("opera", 0, map[string]store.Caps{id: store.CapsAll})
+	if r := op.want(200, "GET", "/api/instances/"+id+"/schedules/"+sBak.ID+"/runs", "").body; !strings.Contains(r, "fallo de copia secreto") {
+		t.Errorf("bak con backups: %s", r)
+	}
+	if r := op.want(200, "GET", "/api/instances/"+id+"/schedules/"+sHook.ID+"/runs", "").body; strings.Contains(r, "DiscordPrivado") {
+		t.Errorf("notify sin admin filtró webhook: %s", r)
+	}
+	if r := adm.want(200, "GET", "/api/instances/"+id+"/schedules/"+sHook.ID+"/runs", "").body; !strings.Contains(r, "DiscordPrivado") {
+		t.Errorf("admin debía ver el error de notify: %s", r)
+	}
+}
+
+// last_error e install.error no se enseñan sin su área.
+func TestLastErrorAndInstallErrorFollowAreas(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	_ = h.member(adm, "mira", store.RoleViewer)
+
+	sample := instance.View{
+		ID: id, LastError: "no se pudo encender: /ruta/secreta", LastErrorCode: "instance.err.start_failed",
+		LastErrorParams: map[string]string{"error": "/ruta/secreta"},
+		Install:         instance.Install{Status: instance.InstallFailed, Error: "error de instalación", ErrorCode: "x", ErrorParams: map[string]string{"a": "b"}},
+	}
+	reqFor := func(u store.User) *instance.View {
+		r := httptest.NewRequest("GET", "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), userKey{}, u))
+		v := visible(r, sample)
+		return &v
+	}
+
+	h.areas("mira", 0, map[string]store.Caps{id: store.CapView})
+	v := reqFor(h.account("mira"))
+	if v.LastError != "" || v.LastErrorCode != "" || v.LastErrorParams != nil || v.Install.Error != "" || v.Install.ErrorParams != nil {
+		t.Errorf("solo view filtró errores: %+v", v)
+	}
+	h.areas("mira", 0, map[string]store.Caps{id: store.CapView | store.CapFiles})
+	v = reqFor(h.account("mira"))
+	if v.LastError != "" || v.Install.Error == "" {
+		t.Errorf("con files sin console: %+v", v)
+	}
+	h.areas("mira", 0, map[string]store.Caps{id: store.CapView | store.CapConsole})
+	v = reqFor(h.account("mira"))
+	if v.LastError == "" {
+		t.Errorf("con console debía ver last_error: %+v", v)
+	}
+}
+
+// Ni las áreas por defecto parciales ni el 2FA pendiente revelan si un servidor existe y está escondido.
+func TestHiddenServerHasNoExistenceOracle(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	c := h.editor(adm, "edita")
+
+	// DefaultCaps = view (sin files), id escondido (0): id e inventado deben devolver el mismo 404.
+	h.areas("edita", store.CapView, map[string]store.Caps{id: 0})
+	hidden, none := c.do("GET", "/api/instances/"+id+"/files", ""), c.do("GET", "/api/instances/noexiste00/files", "")
+	if hidden.status != 404 || none.status != 404 || hidden.body != none.body {
+		t.Errorf("oráculo en ruta: escondido=%d %s, inventado=%d %s", hidden.status, hidden.body, none.status, none.body)
+	}
+	h2, n2 := c.do("GET", "/api/minecraft/content/modrinth/x?instance="+id, ""), c.do("GET", "/api/minecraft/content/modrinth/x?instance=noexiste00", "")
+	if h2.status != 404 || n2.status != 404 || h2.body != n2.body {
+		t.Errorf("oráculo en ?instance=: escondido=%d %s, inventado=%d %s", h2.status, h2.body, n2.status, n2.body)
+	}
+
+	// Con 2FA pendiente, un servidor escondido y uno inventado devuelven el mismo totp_setup_required.
+	h.areas("edita", store.CapsAll, map[string]store.Caps{id: 0})
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["operator"]}`)
+	h3, n3 := c.do("GET", "/api/instances/"+id, ""), c.do("GET", "/api/instances/noexiste00", "")
+	if h3.status != 403 || h3.code() != "totp_setup_required" || h3.body != n3.body {
+		t.Errorf("oráculo con 2FA: escondido=%d %s, inventado=%d %s", h3.status, h3.body, n3.status, n3.body)
+	}
+}
+
+func TestExternalAddressHidesHostnames(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"localhost:25565":         false,
+		"127.0.0.1:25565":         false,
+		"[::1]:25565":             false,
+		"192.168.1.8:25565":       false,
+		"10.0.0.5:25565":          false,
+		"203.0.113.5:25565":       true,
+		"100.74.222.44:25565":     true,
+		"mc.ejemplo.com:25565":    true,
+		"sin-puerto":              true,
+	} {
+		if got := externalAddress(addr); got != want {
+			t.Errorf("externalAddress(%q) = %v, quería %v", addr, got, want)
+		}
+	}
+}
+
+// Actualizar, aplicar receta o instalar spark sin dry_run exige power antes de planear.
+func TestUpkeepRequiresPowerBeforePlanning(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.minecraft()
+	c := h.editor(adm, "edita")
+	h.areas("edita", 0, map[string]store.Caps{id: store.CapView | store.CapFiles})
+	base := "/api/instances/" + id + "/minecraft/"
+	for _, tc := range []struct{ path, body string }{
+		{base + "updates", `{"kind":"content","ids":["x"]}`},
+		{base + "recipes/noexiste/apply", `{"items":[],"confirm":"x"}`},
+		{base + "performance/install", `{}`},
+	} {
+		if r := c.do("POST", tc.path, tc.body); r.status != 403 || !strings.Contains(r.body, "api.no_area") {
+			t.Errorf("%s sin power = %d %s", tc.path, r.status, r.body)
+		}
+	}
+}
+
+// Exigir 2FA o activarlo cierra al instante los WebSocket afectados, sin esperar a la revisión periódica.
+func TestSecurityPolicyAndTOTPCloseOpenSockets(t *testing.T) {
+	h := setup(t, "")
+	h.api.sessionCheck = time.Hour
+	adm := h.admin()
+	id := adm.instance()
+	op := h.member(adm, "opera", store.RoleOperator)
+	other := &client{h: h}
+	other.want(200, "POST", "/api/login", creds("opera", password))
+
+	// Activar 2FA en una sesión cierra el WebSocket de la otra al instante.
+	sOther := other.socket(id)
+	sOther.next("estado", func(m wsMessage) bool { return m.Type == "state" })
+	var begun struct{ Secret string }
+	op.want(200, "POST", "/api/me/totp", `{"password":"`+password+`"}`).into(t, &begun)
+	op.want(200, "POST", "/api/me/totp/confirm", `{"code":"`+appCode(t, begun.Secret, 0)+`"}`)
+	if code := sOther.closed(); code != websocket.StatusCode(4401) {
+		t.Errorf("confirmTOTP no cerró el WS de la otra sesión: %d", code)
+	}
+
+	// Exigir 2FA a un rol cierra al instante el WebSocket de quien no lo tiene.
+	view := h.member(adm, "mira", store.RoleViewer)
+	sView := view.socket(id)
+	sView.next("estado", func(m wsMessage) bool { return m.Type == "state" })
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["viewer"]}`)
+	if code := sView.closed(); code != websocket.StatusCode(4401) {
+		t.Errorf("putSecurity no cerró el WS sin 2FA: %d", code)
 	}
 }
