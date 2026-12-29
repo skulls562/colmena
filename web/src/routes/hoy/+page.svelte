@@ -207,7 +207,7 @@
 			<section aria-labelledby="h-srv" class="blk">
 				<h2 id="h-srv">{t('hoy.servers')}</h2>
 				{#if instances.loaded && instances.list.length === 0}
-					<p class="muted">{t('hoy.noServers')}</p>
+					<p class="muted">{t(can.admin ? 'hoy.noServers' : 'lib.noAccessBody')}</p>
 				{:else}
 					<ul class="srv-list">
 						{#each instances.list as i (i.id)}
@@ -305,7 +305,7 @@
 			<section aria-labelledby="h-bk" class="blk">
 				<h2 id="h-bk">{t('hoy.backups')}</h2>
 				{#if !sel}
-					<p class="muted">{t('hoy.noServers')}</p>
+					<p class="muted">{t(can.admin ? 'hoy.noServers' : 'lib.noAccessBody')}</p>
 				{:else if !mayCopies}
 					<p class="muted">{t('perm.noArea')}</p>
 				{:else if backupError}

@@ -66,7 +66,7 @@
 <AuthCard title={t('auth.login.title')} lead={t('auth.login.lead')}>
 	<form class="form" hidden={googleActive} onsubmit={submit} novalidate>
 		<div class="field">
-			<label for="user">{t('auth.username')}</label>
+			<label for="user">{t('auth.userOrEmail')}</label>
 			<input id="user" class="input" bind:this={userEl} bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} />
 		</div>
 		<div class="field">
