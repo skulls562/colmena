@@ -105,12 +105,24 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 	})
 }
 
+const waitingUsersQuery = `SELECT count(*) FROM users
+	WHERE role != ? AND (default_caps & ?) = 0
+	AND NOT EXISTS (SELECT 1 FROM user_grants g WHERE g.user_id = users.id AND (g.caps & ?) != 0)`
+
+// WaitingUsers cuenta las cuentas sin permisos en ningún servidor, a la espera de aprobación.
+func (s *Store) WaitingUsers(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, waitingUsersQuery, RoleAdmin, CapView, CapView).Scan(&n)
+	return n, err
+}
+
 // CreateRegisteredUser guarda una cuenta creada por quien la va a usar, sin filas por servidor y, si g no es nil,
 // ya vinculada con Google. Todo o nada: da ErrNotSetUp sin ningún usuario (no puede ocupar el sitio del primer
-// administrador), ErrGoogleLinked si esa cuenta de Google ya es de alguien y ErrDuplicate si el nombre está cogido.
-func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccount) error {
+// administrador), ErrGoogleLinked si esa cuenta de Google ya es de alguien, ErrTooManyUsers si ya hay maxWaiting
+// cuentas pendientes de aprobación y ErrDuplicate si el nombre está cogido.
+func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccount, maxWaiting int) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var users, linked int
+		var users, waiting, linked int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&users); err != nil {
 			return err
 		}
@@ -123,6 +135,14 @@ func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccou
 			}
 			if linked > 0 {
 				return ErrGoogleLinked
+			}
+		}
+		if maxWaiting > 0 {
+			if err := tx.QueryRowContext(ctx, waitingUsersQuery, RoleAdmin, CapView, CapView).Scan(&waiting); err != nil {
+				return err
+			}
+			if waiting >= maxWaiting {
+				return ErrTooManyUsers
 			}
 		}
 		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {

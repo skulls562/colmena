@@ -14,6 +14,8 @@ import (
 
 const (
 	maxEmail = 254
+	// maxPendingAccounts acota cuántas cuentas sin permisos se acumulan esperando a un administrador.
+	maxPendingAccounts = 50
 	// suffixLength y maxSuggested arman un nombre libre para quien entra con Google y ya tiene su correo cogido.
 	suffixLength = 6
 	maxSuggested = 23
@@ -39,7 +41,7 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 	if err != nil {
 		return Entry{}, err
 	}
-	if err := s.store.CreateRegisteredUser(ctx, u, nil); errors.Is(err, store.ErrDuplicate) {
+	if err := s.store.CreateRegisteredUser(ctx, u, nil, maxPendingAccounts); errors.Is(err, store.ErrDuplicate) {
 		return Entry{}, ErrNameTaken
 	} else if err != nil {
 		return Entry{}, err
@@ -50,8 +52,15 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 
 func (s *Service) canRegister(ctx context.Context) error {
 	has, err := s.store.HasUsers(ctx)
-	if err == nil && !has {
+	if err != nil {
+		return err
+	}
+	if !has {
 		return store.ErrNotSetUp
+	}
+	waiting, err := s.store.WaitingUsers(ctx)
+	if err == nil && waiting >= maxPendingAccounts {
+		return store.ErrTooManyUsers
 	}
 	return err
 }
@@ -123,6 +132,9 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 	}
 	defer a.mu.Unlock()
 	if a.gone.Load() || a.identity == nil || s.Google.Now().After(a.expires) {
+		if !a.gone.Load() && s.Google.Now().After(a.expires) {
+			s.pending.drop(id, a)
+		}
 		return GoogleStep{}, ErrGoogleAttempt
 	}
 	username := normalize(a.identity.Email)
@@ -140,11 +152,11 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 		return GoogleStep{}, err
 	}
 	link := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	err = s.store.CreateRegisteredUser(ctx, u, &link)
+	err = s.store.CreateRegisteredUser(ctx, u, &link, maxPendingAccounts)
 	if errors.Is(err, store.ErrDuplicate) {
 		// Alguien registró ese correo como nombre. Nunca se vincula a su cuenta: nace otra.
 		u.Username = suggestName(username)
-		err = s.store.CreateRegisteredUser(ctx, u, &link)
+		err = s.store.CreateRegisteredUser(ctx, u, &link, maxPendingAccounts)
 	}
 	if errors.Is(err, store.ErrGoogleLinked) {
 		s.pending.drop(id, a)

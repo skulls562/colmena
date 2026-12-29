@@ -63,10 +63,14 @@ func (s *Store) LinkGoogle(ctx context.Context, g GoogleAccount) error {
 	})
 }
 
-// UnlinkGoogle olvida el vínculo de una cuenta; si no tenía, no es un fallo.
-func (s *Store) UnlinkGoogle(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM google_accounts WHERE user_id = ?", userID)
-	return err
+// UnlinkGoogle olvida el vínculo de una cuenta e indica si existía; si no tenía, no es un fallo.
+func (s *Store) UnlinkGoogle(ctx context.Context, userID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM google_accounts WHERE user_id = ?", userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // BreakDrive marca para volver a conectar los permisos de Drive guardados: con otro cliente ya no valen.

@@ -25,6 +25,8 @@ var (
 	ErrLastAdmin = errors.New("debe quedar al menos un administrador")
 	// ErrNotSetUp indica que todavía no hay ningún usuario.
 	ErrNotSetUp = errors.New("todavía no hay administrador; créalo primero")
+	// ErrTooManyUsers limita cuántas cuentas sin permisos se acumulan a la espera de aprobación.
+	ErrTooManyUsers = errors.New("hay demasiadas cuentas pendientes de aprobación; pide a un administrador que revise «Usuarios»")
 	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
 	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
 	// ErrAlreadySetup indica que ya hay usuarios.

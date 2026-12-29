@@ -255,3 +255,51 @@ func TestRegisterWithGoogle(t *testing.T) {
 		t.Error(audit)
 	}
 }
+
+// Una cuenta sin permisos no puede activar ni probar avisos push, ni llenar la auditoría desvinculando Google en vacío.
+func TestAccountWithoutGrantsCannotUsePushOrFloodGoogleUnlink(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	c := &client{h: h}
+	c.want(201, "POST", "/api/register", creds("recien", password))
+
+	for _, req := range []struct{ method, path, body string }{
+		{"GET", "/api/me/push", ""},
+		{"PUT", "/api/me/push", subscription(t, "intruso")},
+		{"POST", "/api/me/push/test", "{" + endpoint("intruso") + "}"},
+	} {
+		r := c.want(403, req.method, req.path, req.body)
+		if !strings.Contains(r.body, "api.no_access") {
+			t.Errorf("%s %s = %s", req.method, req.path, r.body)
+		}
+	}
+	for range 5 {
+		c.want(204, "DELETE", "/api/me/google", "")
+	}
+	if audit := adm.want(200, "GET", "/api/audit", "").body; strings.Contains(audit, "google.unlink") {
+		t.Errorf("DELETE /api/me/google sin vínculo llenó la auditoría: %s", audit)
+	}
+}
+
+// Llenar enlaces de Google con cuentas recién registradas no bloquea al administrador para conectar Google Drive.
+func TestAdminGoogleLinkSurvivesNonAdminFlood(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	newFakeGoogle(t, h, adm)
+
+	for i := range 10 {
+		ip := "10.3.0." + strconv.Itoa(i/5+1)
+		c := &client{h: h}
+		r := c.request("POST", "/api/register", creds("invitado"+strconv.Itoa(i), password), from(ip))
+		if r.status != 201 {
+			t.Fatal(i, r.status, r.body)
+		}
+		linkIP := "10.4.0." + strconv.Itoa(i/5+1)
+		if r := c.request("POST", "/api/me/google", body(m{"password": password}), from(linkIP)); r.status != 200 {
+			t.Fatal(i, r.status, r.body)
+		}
+	}
+	if r := adm.request("POST", "/api/me/google", body(m{"password": password, "drive": true}), from("10.5.0.1")); r.status != 200 {
+		t.Fatalf("el administrador quedó bloqueado para vincular Drive: %d %s", r.status, r.body)
+	}
+}

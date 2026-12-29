@@ -117,6 +117,8 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), Field: "username", MessageCode: "auth.name_taken"}
 	case errors.Is(err, store.ErrNotSetUp):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.not_set_up"}
+	case errors.Is(err, store.ErrTooManyUsers):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.too_many_users"}
 	case errors.Is(err, store.ErrDuplicate):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: "ya existe un usuario con ese nombre", Field: "username", MessageCode: "store.duplicate_user"}
 	case errors.Is(err, store.ErrLastAdmin):
