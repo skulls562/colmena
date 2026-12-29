@@ -27,7 +27,6 @@ const rid = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvw
 const OTP_CODE = '123456';
 /** El mismo mensaje que da el servidor cuando falta el permiso de archivos. */
 export const NO_MODIFY = 'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»';
-export const MOCK_SETUP_CODE = 'K7QM-2XPD-RT5A';
 export const MOCK_OTP_CODE = OTP_CODE;
 /** Contraseña de quien actúa en la maqueta cuando no se conoce (cuentas de ejemplo o tras recargar la página). */
 export const MOCK_PASSWORD = 'colmena-ejemplo-2026';

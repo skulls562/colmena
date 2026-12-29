@@ -287,35 +287,3 @@ func TestChangePassword(t *testing.T) {
 		t.Errorf("sin límite de intentos: %v", err)
 	}
 }
-
-func TestSetupCode(t *testing.T) {
-	s, _ := service(t)
-	if _, err := s.SetupWithCode(ctx, "1", "", "admin", password); !errors.Is(err, ErrSetupCode) {
-		t.Errorf("sin código generado: %v", err)
-	}
-	first := s.NewSetupCode()
-	code := s.NewSetupCode()
-	if first == code || !regexp.MustCompile(`^[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}$`).MatchString(code) {
-		t.Errorf("%s %s", first, code)
-	}
-	if _, err := s.SetupWithCode(ctx, "1", first, "admin", password); !errors.Is(err, ErrSetupCode) {
-		t.Errorf("el código anterior siguió valiendo: %v", err)
-	}
-	_, err := s.SetupWithCode(ctx, "2", code, "admin", "corta")
-	wantField(t, "un dato malo no gasta el código", err, "password")
-	if u, err := s.SetupWithCode(ctx, "2", " "+strings.ToLower(code)+" ", "admin", password); err != nil || u.Role != store.RoleAdmin {
-		t.Fatalf("%+v %v", u, err)
-	}
-	if _, err := s.SetupWithCode(ctx, "2", code, "otro", password); !errors.Is(err, store.ErrAlreadySetup) {
-		t.Errorf("%v", err)
-	}
-	s, _ = service(t)
-	s.NewSetupCode()
-	var te *ThrottledError
-	for range maxPerAccount {
-		_, _ = s.SetupWithCode(ctx, "1", "AAAA-AAAA-AAAA", "admin", password)
-	}
-	if _, err := s.SetupWithCode(ctx, "1", "AAAA-AAAA-AAAA", "admin", password); !errors.As(err, &te) {
-		t.Errorf("sin límite de intentos: %v", err)
-	}
-}

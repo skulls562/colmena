@@ -214,24 +214,17 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	} else if has {
 		return store.ErrAlreadySetup
 	}
-	var in struct {
-		credentials
-		SetupCode string `json:"setup_code"`
-	}
+	// Sin usuarios, quien llegue primero crea el administrador. Lo que protege la ruta es el Host y el Origin
+	// (secure): otra web abierta en el navegador no puede hacerlo por nadie.
+	var in credentials
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	u, err := s.Auth.SetupWithCode(r.Context(), s.clientIP(r), in.SetupCode, in.Username, in.Password)
-	if errors.Is(err, auth.ErrSetupCode) {
-		s.record(r, unknownUser, "setup", "", "código de configuración incorrecto", err)
-	}
+	u, err := s.Auth.Setup(r.Context(), in.Username, in.Password)
 	if err != nil {
 		return err
 	}
 	s.record(r, u.Username, "setup", u.Username, "", nil)
-	if s.OnSetup != nil {
-		s.OnSetup()
-	}
 	cookie, err := s.Auth.OpenSession(r.Context(), u)
 	if err != nil {
 		return err

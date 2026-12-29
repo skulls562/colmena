@@ -70,9 +70,10 @@ Download from the [latest release](https://github.com/skulls562/colmena/releases
 
 **macOS** is untested and has no downloads; you can [build from source](docs/INSTALACION.md#compilar-desde-el-código).
 
-**First run:** open <http://127.0.0.1:8420> and create your administrator with the setup code (the Windows app fills it in; on
-Linux with the `.deb`, `sudo cat /var/lib/colmena/codigo-inicial.txt`). To look for a new version use "Check for updates" at the
-bottom of the menu. LAN, HTTPS, verifying downloads and updating: [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
+**First run:** open <http://127.0.0.1:8420> and create your administrator with a username and a password. Do it right away:
+no code is asked, and until then whoever reaches the page first owns the panel. To look for a new version use "Check for
+updates" at the bottom of the menu. LAN, HTTPS, verifying downloads and updating:
+[docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
 
 ## Invite your friends
 

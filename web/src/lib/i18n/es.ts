@@ -309,13 +309,6 @@ const es = {
 	'auth.codeBad': 'Escribe los 6 números de tu aplicación o un código de recuperación.',
 	'auth.verify': 'Verificar y entrar',
 	'auth.otherAccount': 'Usar otra cuenta',
-	'auth.setupCode': 'Código de configuración',
-	'auth.setupCodeHelp': 'Es un código de un solo uso con la forma K7QM-2XPD-RT5A. Sin él nadie puede crear la cuenta.',
-	'auth.setupCodeShort': 'Escribe el código que Colmena mostró al arrancar.',
-	'auth.setupCodeWhere': '¿Dónde está el código?',
-	'auth.setupCodeWhere1': 'En la terminal o ventana donde arrancaste Colmena: aparece al iniciar.',
-	'auth.setupCodeWhere2': 'Si Colmena corre como servicio, en su registro (por ejemplo con journalctl).',
-	'auth.setupCodeWhere3': 'En el archivo codigo-inicial.txt, dentro de la carpeta de datos de Colmena. Cambia en cada arranque y se borra al usarlo.',
 
 	'detail.restoringTitle': 'Se está restaurando una copia',
 	'detail.restoringBody': 'Mientras dura no se puede encender la instancia ni cambiar sus archivos.',

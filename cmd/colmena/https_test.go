@@ -30,8 +30,7 @@ func TestServeHTTPS(t *testing.T) {
 		done <- run(ctx, []string{"--https", "--listen", "127.0.0.1:0", "--data", dir}, nil, &out, &out)
 	}()
 	address := regexp.MustCompile(`https://127\.0\.0\.1:\d+`)
-	code := regexp.MustCompile(`una vez\): (\S+)`)
-	wait(t, func() bool { return code.MatchString(out.String()) })
+	wait(t, func() bool { return strings.Contains(out.String(), "Todavía no hay ningún usuario") })
 	base := address.FindString(out.String())
 
 	pem, err := os.ReadFile(filepath.Join(dir, "colmena-https.crt"))
@@ -62,7 +61,7 @@ func TestServeHTTPS(t *testing.T) {
 		t.Errorf("%d, falta la huella %s en %s", resp.StatusCode, sum, out.String())
 	}
 	plain := "http" + strings.TrimPrefix(base, "https")
-	setup := `{"username":"admin","password":"` + password + `","setup_code":"` + code.FindStringSubmatch(out.String())[1] + `"}`
+	setup := `{"username":"admin","password":"` + password + `"}`
 	if resp, body := call("POST", "/api/setup", plain, setup); resp.StatusCode != 403 {
 		t.Errorf("Origin sin cifrar = %d %s", resp.StatusCode, body)
 	}

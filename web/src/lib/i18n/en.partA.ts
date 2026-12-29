@@ -296,13 +296,6 @@ const part: Record<string, string> = {
 	'auth.codeBad': 'Enter the 6 digits from your app or a recovery code.',
 	'auth.verify': 'Verify and sign in',
 	'auth.otherAccount': 'Use another account',
-	'auth.setupCode': 'Setup code',
-	'auth.setupCodeHelp': 'It is a one-time code shaped like K7QM-2XPD-RT5A. Without it, nobody can create the account.',
-	'auth.setupCodeShort': 'Enter the code Colmena showed at startup.',
-	'auth.setupCodeWhere': 'Where is the code?',
-	'auth.setupCodeWhere1': 'In the terminal or window where you started Colmena: it appears at launch.',
-	'auth.setupCodeWhere2': 'If Colmena runs as a service, in its log (for example with journalctl).',
-	'auth.setupCodeWhere3': 'In the codigo-inicial.txt file inside the Colmena data folder. It changes on every start and is deleted once used.',
 
 	'detail.restoringTitle': 'A backup is being restored',
 	'detail.restoringBody': 'While it lasts, the instance cannot be started and its files cannot be changed.',

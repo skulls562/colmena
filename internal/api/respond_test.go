@@ -29,7 +29,6 @@ func TestToAPIErrorCarriesMessageCodes(t *testing.T) {
 		{"totp required", auth.ErrCodeRequired, http.StatusUnauthorized, "totp_required", "auth.code_required", ""},
 		{"totp invalid", auth.ErrBadCode, http.StatusUnauthorized, "totp_invalid", "auth.bad_code", ""},
 		{"totp setup", auth.ErrFactorSetup, http.StatusForbidden, "totp_setup_required", "auth.factor_setup", ""},
-		{"setup code", auth.ErrSetupCode, http.StatusForbidden, "setup_code_invalid", "auth.setup_code", ""},
 		{"no session", auth.ErrNoSession, http.StatusUnauthorized, "unauthorized", "auth.no_session", ""},
 		{"throttled", &auth.ThrottledError{RetryAfter: 90 * time.Second}, http.StatusTooManyRequests, "too_many_requests", "auth.throttled", "2"},
 		{"not found", store.ErrNotFound, http.StatusNotFound, "not_found", "store.not_found", ""},

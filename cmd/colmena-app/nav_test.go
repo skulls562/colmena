@@ -6,7 +6,7 @@ func TestJudgeOnlyLetsThePanelIn(t *testing.T) {
 	const panel = "http://127.0.0.1:8420"
 	for target, want := range map[string]verdict{
 		"http://127.0.0.1:8420/":                   allow,
-		"HTTP://127.0.0.1:8420/setup#codigo=A":     allow,
+		"HTTP://127.0.0.1:8420/setup":              allow,
 		"https://127.0.0.1:8420/":                  block,
 		"http://127.0.0.1:8421/":                   block,
 		"http://localhost:8420/":                   block,

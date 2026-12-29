@@ -53,7 +53,3 @@ export const isTotpCode = (s: string) => /^\d{6}$/.test(s.replace(/\s+/g, ''));
 export const isRecoveryCode = (s: string) => /^[a-z0-9]{5}-?[a-z0-9]{5}$/i.test(s.trim());
 export const isSecondFactor = (s: string) => isTotpCode(s) || isRecoveryCode(s);
 export const cleanCode = (s: string) => (isTotpCode(s) ? s.replace(/\s+/g, '') : s.trim().toLowerCase());
-
-/** Código de configuración inicial: se acepta con o sin guiones y en minúsculas; el servidor lo normaliza igual. */
-export const normalizeSetupCode = (s: string) => s.replace(/[\s-]+/g, '').toUpperCase();
-export const looksLikeSetupCode = (s: string) => normalizeSetupCode(s).length >= 8;

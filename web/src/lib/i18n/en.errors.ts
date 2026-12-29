@@ -42,7 +42,6 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'auth.code_required': 'Enter the code from your authenticator app',
 	'auth.bad_code': 'The code is invalid or was already used',
 	'auth.factor_setup': 'Your role requires two-factor authentication; enable it to continue',
-	'auth.setup_code': 'The setup code is incorrect; check the window where you started Colmena',
 	'auth.no_session': 'Sign in to continue',
 	'store.not_found': 'Not found',
 	'store.duplicate_user': 'A user with that name already exists',
@@ -132,8 +131,6 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'escribe el código de tu aplicación de verificación': 'Enter the code from your authenticator app',
 	'el código no es válido o ya se usó': 'The code is invalid or was already used',
 	'tu rol exige verificación en dos pasos; actívala para continuar': 'Your role requires two-factor authentication; enable it to continue',
-	'el código de configuración no es correcto; míralo en la ventana donde arrancaste Colmena':
-		'The setup code is incorrect; check the window where you started Colmena',
 	'los roles son admin, operator y viewer': 'Roles are admin, operator and viewer',
 	'activa antes la verificación en dos pasos en tu propia cuenta': 'Enable two-factor authentication on your own account first',
 	'la contraseña no es correcta': 'Incorrect password',

@@ -218,8 +218,6 @@ export interface Credentials {
 	password: string;
 	/** Segundo factor; solo en el acceso. */
 	code?: string;
-	/** Código de configuración inicial; solo en el primer arranque. */
-	setup_code?: string;
 }
 
 export interface Health {

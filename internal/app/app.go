@@ -55,9 +55,6 @@ const (
 	// DefaultListen solo acepta conexiones de este equipo.
 	DefaultListen = "127.0.0.1:8420"
 
-	// SetupCodeFile guarda el código de configuración inicial mientras no hay usuarios.
-	SetupCodeFile = "codigo-inicial.txt"
-
 	dataDirPerm     = 0o700
 	auditRetention  = 90 * 24 * time.Hour
 	cleanEvery      = time.Hour
@@ -79,10 +76,9 @@ type Config struct {
 	NoConfine bool
 	Version   string
 	Log       *slog.Logger
-	// Ready se llama con la dirección real cuando ya se aceptan conexiones. setupCode es el
-	// código para crear el primer administrador, o "" si ya hay usuarios; fingerprint, la huella del
-	// certificado, o "" si Colmena no cifra.
-	Ready func(addr net.Addr, setupCode, fingerprint string)
+	// Ready se llama con la dirección real cuando ya se aceptan conexiones. needsAdmin avisa de que todavía no hay
+	// ningún usuario y fingerprint es la huella del certificado propio, vacía sin HTTPS.
+	Ready func(addr net.Addr, needsAdmin bool, fingerprint string)
 }
 
 // DefaultDataDir es la carpeta de datos habitual del sistema.
@@ -118,6 +114,9 @@ func open(dataDir string, log *slog.Logger) (*core, error) {
 	if err := os.MkdirAll(dir, dataDirPerm); err != nil {
 		return nil, fmt.Errorf("crear la carpeta de datos: %w", err)
 	}
+	// Versiones anteriores dejaban aquí un código de configuración; ya no existe y, sin borrarlo, la carpeta
+	// parecería tener cosas ajenas.
+	_ = os.Remove(filepath.Join(dir, "codigo-inicial.txt"))
 	// Antes de crear nada dentro: los archivos nuevos heredan los permisos de la carpeta.
 	warning, reason := protectDataDir(dir)
 	key, err := auth.LoadKey(filepath.Join(dir, "session.key"))
@@ -148,9 +147,6 @@ func CreateAdmin(ctx context.Context, dataDir, username, password string) (strin
 	}
 	defer c.store.Close()
 	u, err := c.auth.Setup(ctx, username, password)
-	if err == nil {
-		err = dropSetupCode(c.dir)
-	}
 	return u.Username, err
 }
 
@@ -292,11 +288,6 @@ func Run(ctx context.Context, cfg Config) error {
 		Updates:  updates,
 		Textures: games.textures,
 		Items:    games.items, Folders: newFolders(), DataDir: c.dir, Playit: games.playit,
-		OnSetup: func() {
-			if err := dropSetupCode(c.dir); err != nil {
-				cfg.Log.Warn("configuración inicial terminada", "error", err)
-			}
-		},
 	})
 	if err != nil {
 		return err
@@ -312,7 +303,7 @@ func Run(ctx context.Context, cfg Config) error {
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 		ErrorLog: slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug),
 	}
-	code, err := setupCode(ctx, c)
+	hasUsers, err := c.store.HasUsers(ctx)
 	if err != nil {
 		return err
 	}
@@ -336,7 +327,7 @@ func Run(ctx context.Context, cfg Config) error {
 	games.playit.Resume(live, ids)
 	jobs.schedules.Run()
 	if cfg.Ready != nil {
-		cfg.Ready(addr, code, fingerprint)
+		cfg.Ready(addr, !hasUsers, fingerprint)
 	}
 
 	select {
@@ -364,36 +355,6 @@ func Run(ctx context.Context, cfg Config) error {
 		err = errors.Join(err, serr)
 	}
 	return err
-}
-
-// setupCode crea el código de configuración inicial si todavía no hay usuarios. Además de
-// mostrarse, queda en un archivo de la carpeta de datos que solo lee su dueño (ver protect.go): abierto desde un
-// acceso directo o como servicio, Colmena no tiene una ventana donde enseñarlo.
-func setupCode(ctx context.Context, c *core) (string, error) {
-	if err := dropSetupCode(c.dir); err != nil {
-		return "", err
-	}
-	has, err := c.store.HasUsers(ctx)
-	if err != nil || has {
-		return "", err
-	}
-	code := c.auth.NewSetupCode()
-	f, err := os.OpenFile(filepath.Join(c.dir, SetupCodeFile), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return "", fmt.Errorf("guardar el código de configuración: %w", err)
-	}
-	// En una carpeta protegida ya lo hereda; si no se pudo proteger, el dueño ya tiene el aviso y
-	// esto cierra al menos el archivo, antes de escribir en él.
-	_ = secureFile(f.Name())
-	_, err = f.WriteString(code + "\n")
-	return code, errors.Join(err, f.Close())
-}
-
-func dropSetupCode(dir string) error {
-	if err := os.Remove(filepath.Join(dir, SetupCodeFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("borrar el código de configuración: %w", err)
-	}
-	return nil
 }
 
 // jobs son las piezas que trabajan en segundo plano sobre las instancias.
@@ -504,7 +465,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 func isolateOptions(dir string, cfg Config, require *atomic.Bool) isolate.Options {
 	hidden := []string{dir}
 	secrets := []string{}
-	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", httpsKeyFile, SetupCodeFile} {
+	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", httpsKeyFile} {
 		secrets = append(secrets, filepath.Join(dir, name))
 	}
 	if key, err := filepath.Abs(cfg.TLSKey); err == nil && cfg.TLSKey != "" {

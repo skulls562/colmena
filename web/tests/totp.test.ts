@@ -1,6 +1,6 @@
 import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
-import { cleanCode, groupSecret, isRecoveryCode, isSecondFactor, isTotpCode, looksLikeSetupCode, normalizeSetupCode, qrMatrix, qrPath, recoveryFile } from '../src/lib/totp';
+import { cleanCode, groupSecret, isRecoveryCode, isSecondFactor, isTotpCode, qrMatrix, qrPath, recoveryFile } from '../src/lib/totp';
 
 /** Pinta la matriz como imagen en escala de grises (con margen) para que un lector real la decodifique. */
 function render(m: boolean[][], scale = 6, quiet = 4) {
@@ -65,10 +65,5 @@ describe('códigos', () => {
 		expect(f).toContain('admin');
 		expect(f).toContain('2026-12-23');
 		expect(f).toContain('abcde-fgh23\nzzzzz-11111');
-	});
-	it('el código inicial vale con o sin guiones y en minúsculas', () => {
-		expect(normalizeSetupCode(' k7qm-2xpd-rt5a ')).toBe('K7QM2XPDRT5A');
-		expect(looksLikeSetupCode('k7qm-2xpd-rt5a')).toBe(true);
-		expect(looksLikeSetupCode('abc')).toBe(false);
 	});
 });

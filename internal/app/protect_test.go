@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,7 +22,7 @@ func write(t *testing.T, path, text string) {
 func TestOnlyOurs(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "instances", "a", "lo que sea.jar"), "")
-	for _, name := range []string{"colmena.db", "colmena.lock", "session.key", ".DS_Store", SetupCodeFile} {
+	for _, name := range []string{"colmena.db", "colmena.lock", "session.key", ".DS_Store"} {
 		write(t, filepath.Join(dir, name), "")
 	}
 	if err := onlyOurs(dir); err != nil {
@@ -62,14 +61,10 @@ func TestOpenWarnsAndWorks(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, err := setupCode(context.Background(), c)
-		if err != nil || code == "" {
-			t.Errorf("%q, %v", code, err)
-		}
 		if c.warning != unprotectedWarning || strings.Count(out.String(), unprotectedWarning) != 1 || !strings.Contains(out.String(), "fotos") {
 			t.Errorf("aviso %q, registro %s", c.warning, out.String())
 		}
-		for _, name := range []string{"session.key", "colmena.db", SetupCodeFile} {
+		for _, name := range []string{"session.key", "colmena.db"} {
 			if !closedToOthers(t, filepath.Join(dir, name)) {
 				t.Errorf("%s queda abierto", name)
 			}
@@ -96,13 +91,10 @@ func TestOpenProtects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := setupCode(context.Background(), c); err != nil {
-			t.Error(err)
-		}
 		if c.warning != "" || out.Len() != 0 {
 			t.Errorf("aviso %q, registro %s", c.warning, out.String())
 		}
-		for _, name := range []string{"", "session.key", "colmena.db", SetupCodeFile} {
+		for _, name := range []string{"", "session.key", "colmena.db"} {
 			if !closedToOthers(t, filepath.Join(dir, name)) {
 				t.Errorf("%q queda abierto", name)
 			}
@@ -139,5 +131,21 @@ func TestOnlyOursAndOpenProtectNewDataDirs(t *testing.T) {
 	}
 	if !closedToOthers(t, dir) {
 		t.Error("la carpeta de datos quedó abierta al tener covers/items/playit")
+	}
+}
+
+// TestOpenDropsTheOldSetupCode: el archivo que dejaban las versiones anteriores se borra y no cuenta como ajeno.
+func TestOpenDropsTheOldSetupCode(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "codigo-inicial.txt")
+	write(t, old, "ABCD-EFGH-IJKL\n")
+	var out bytes.Buffer
+	c, err := open(dir, slog.New(slog.NewTextHandler(&out, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.store.Close()
+	if _, err := os.Stat(old); !os.IsNotExist(err) || c.warning != "" {
+		t.Errorf("%v, aviso %q", err, c.warning)
 	}
 }

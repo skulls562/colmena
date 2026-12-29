@@ -12,16 +12,10 @@ function harness(r: Response | (() => Response) = res(200, {})) {
 }
 
 describe('rutas nuevas del cliente', () => {
-	it('el primer arranque manda el código de configuración', async () => {
+	it('el primer arranque manda solo usuario y contraseña', async () => {
 		const h = harness(res(201, { id: 'u', username: 'admin', role: 'admin' }));
-		await h.api.setup({ username: 'admin', password: 'x'.repeat(10), setup_code: 'K7QM2XPDRT5A' });
-		expect(JSON.parse(h.calls()[0][1].body as string)).toEqual({ username: 'admin', password: 'xxxxxxxxxx', setup_code: 'K7QM2XPDRT5A' });
-	});
-	it('el error del código inicial llega con su campo', async () => {
-		const h = harness(res(403, { error: { code: 'setup_code_invalid', message: 'el código de configuración no es correcto', field: 'setup_code' } }));
-		const e = await h.api.setup({ username: 'admin', password: 'x'.repeat(10), setup_code: 'MAL' }).catch((x) => x);
-		expect(e).toBeInstanceOf(ApiError);
-		expect(e).toMatchObject({ status: 403, code: 'setup_code_invalid', field: 'setup_code' });
+		await h.api.setup({ username: 'admin', password: 'x'.repeat(10) });
+		expect(JSON.parse(h.calls()[0][1].body as string)).toEqual({ username: 'admin', password: 'xxxxxxxxxx' });
 	});
 	it('el acceso en dos pasos: totp_required y luego el código', async () => {
 		const h = harness(res(401, { error: { code: 'totp_required', message: 'escribe el código', field: 'code' } }));

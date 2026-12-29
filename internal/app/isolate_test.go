@@ -17,7 +17,7 @@ func TestGamesNeverSeeTheOwnKeys(t *testing.T) {
 	if !slices.Equal(o.Hidden, []string{dir, key}) {
 		t.Errorf("oculto: %q", o.Hidden)
 	}
-	for _, path := range []string{key, filepath.Join(dir, "session.key"), filepath.Join(dir, "colmena.db"), filepath.Join(dir, httpsKeyFile), filepath.Join(dir, SetupCodeFile)} {
+	for _, path := range []string{key, filepath.Join(dir, "session.key"), filepath.Join(dir, "colmena.db"), filepath.Join(dir, httpsKeyFile)} {
 		if !slices.Contains(o.Secrets, path) {
 			t.Errorf("falta %s", path)
 		}

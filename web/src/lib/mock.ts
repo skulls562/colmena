@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
-import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, MOCK_SETUP_CODE, mockUploadInto, totpBlocked, userView, connectMockDrive } from './mockExtra';
+import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, mockUploadInto, totpBlocked, userView, connectMockDrive } from './mockExtra';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
 import { arriveRequest } from './minecraft/mockAccess';
@@ -225,8 +225,6 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 	if (path === '/api/setup' && method === 'POST') {
 		if (admin) return fail(409, 'conflict', 'Colmena ya tiene un administrador');
-		if (String(body.setup_code ?? '').replace(/[\s-]+/g, '').toUpperCase() !== MOCK_SETUP_CODE.replace(/-/g, ''))
-			return fail(403, 'setup_code_invalid', 'el código de configuración no es correcto; míralo en la ventana donde arrancaste Colmena', 'setup_code');
 		if (!/^[a-z0-9._-]{3,32}$/i.test(body.username ?? '')) return fail(400, 'invalid_request', 'el usuario debe tener entre 3 y 32 caracteres (letras, números, punto, guion y guion bajo)', 'username');
 		if ((body.password ?? '').length < 10) return fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 		const name = String(body.username).toLowerCase();

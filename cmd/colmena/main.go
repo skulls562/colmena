@@ -12,7 +12,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	_ "time/tzdata" // Windows no trae la base de zonas horarias
@@ -141,7 +140,7 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 		DataDir: dir, Listen: *listen, PublicURL: *public, TrustProxy: *trust, Version: version,
 		HTTPS: *https, TLSCert: *cert, TLSKey: *key, NoConfine: *noConfine,
 		Log: slog.New(slog.NewTextHandler(errOut, &slog.HandlerOptions{Level: level})),
-		Ready: func(addr net.Addr, setupCode, fingerprint string) {
+		Ready: func(addr net.Addr, needsAdmin bool, fingerprint string) {
 			scheme := "http"
 			if fingerprint != "" {
 				scheme = "https"
@@ -151,10 +150,9 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 				fmt.Fprintf(out, "\nHuella SHA-256 del certificado: %s\n"+
 					"Si el navegador avisa de que no lo conoce, acéptalo solo si enseña esta misma huella.\n", fingerprint)
 			}
-			if setupCode != "" {
-				fmt.Fprintf(out, "\nTodavía no hay ningún usuario. Código de configuración inicial (sirve una vez): %s\n"+
-					"Escríbelo en la página para crear el administrador, o usa «colmena init» en este equipo.\n"+
-					"También está en %s\n", setupCode, filepath.Join(dir, app.SetupCodeFile))
+			if needsAdmin {
+				fmt.Fprintf(out, "\nTodavía no hay ningún usuario: abre la página y crea el administrador, o usa «colmena init» en este equipo.\n"+
+					"Hazlo ya: hasta entonces, el primero que llegue a la página se queda con el panel.\n")
 			}
 		},
 	})
@@ -288,7 +286,7 @@ func selfCheck(ctx context.Context) error {
 	ready := false
 	err = app.Run(ctx, app.Config{
 		DataDir: dir, Listen: "127.0.0.1:0", Version: version, Log: slog.New(slog.DiscardHandler),
-		Ready: func(net.Addr, string, string) { ready = true; stop() },
+		Ready: func(net.Addr, bool, string) { ready = true; stop() },
 	})
 	if err == nil && !ready {
 		err = errors.New("no llegó a encenderse")

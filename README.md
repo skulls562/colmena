@@ -70,9 +70,10 @@ Descarga de la [última versión](https://github.com/skulls562/colmena/releases/
 
 **macOS** no está probado y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
-**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con el código inicial (la aplicación de Windows lo pone
-sola; en Linux con el `.deb`, `sudo cat /var/lib/colmena/codigo-inicial.txt`). Para saber si hay versión nueva, «Buscar
-actualizaciones» al pie del menú. Red local, HTTPS, comprobar la descarga y actualizar: [docs/INSTALACION.md](docs/INSTALACION.md).
+**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con un usuario y una contraseña. Hazlo nada más
+arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para saber si
+hay versión nueva, «Buscar actualizaciones» al pie del menú. Red local, HTTPS, comprobar la descarga y actualizar:
+[docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## Invitar a tus amigos
 

@@ -12,16 +12,14 @@ npm run check        # svelte-check
 npm test             # Vitest (lógica pura, cliente de la API y un lector de QR real que decodifica el que dibujamos)
 ```
 
-En la maqueta, el primer arranque pide el código de configuración `K7QM-2XPD-RT5A` y crear un administrador (queda en
+En la maqueta, el primer arranque pide crear un administrador (queda en
 `localStorage`); después entras con ese usuario y cualquier contraseña no vacía. Es solo para desarrollar. La maqueta trae
 dos cuentas más para ver los permisos por rol: `ana` (operador, con verificación en dos pasos: el código siempre es `123456`)
 y `leo` (solo lectura). Los datos (archivos, copias, tareas, usuarios, auditoría) viven en memoria y se reinician al
 recargar la página.
 
 ## Qué hay en cada pantalla
-- **Primer arranque** (`/setup`): código de configuración (se imprime en la consola de Colmena y está en `codigo-inicial.txt`
-  dentro de la carpeta de datos), usuario y contraseña. Los errores del servidor (`setup_code_invalid` y validaciones) salen
-  junto a su campo.
+- **Primer arranque** (`/setup`): usuario y contraseña del administrador. Los errores del servidor salen junto a su campo.
 - **Acceso** (`/login`): con verificación en dos pasos pide un segundo paso (código de la aplicación o de recuperación).
 - **Instancia** (`/i/[id]?tab=`): `consola`, `metricas`, `archivos` (`&dir=` la carpeta, `&edit=` el archivo abierto), `copias`,
   `programador`, `jugadores` (vacío a propósito: llega con la plantilla de cada juego) y `ajustes`.

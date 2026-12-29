@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/skulls562/colmena/internal/app"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/testgame"
 	"github.com/skulls562/colmena/internal/update"
@@ -140,18 +139,8 @@ func TestServeEndToEnd(t *testing.T) {
 	if resp, err := client.Get(base + "/"); err != nil || resp.StatusCode != 200 {
 		t.Errorf("interfaz: %v", err)
 	}
-	code := regexp.MustCompile(`: ([A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4})`).FindStringSubmatch(out.String())
-	if code == nil {
-		t.Fatalf("no mostró el código de configuración: %s", out.String())
-	}
-	file := filepath.Join(dir, app.SetupCodeFile)
-	if data, err := os.ReadFile(file); err != nil || strings.TrimSpace(string(data)) != code[1] {
-		t.Errorf("archivo del código: %q %v", data, err)
-	}
-	call("POST", "/api/setup", `{"username":"admin","password":"`+password+`","setup_code":"`+code[1]+`"}`)
-	if _, err := os.Stat(file); err == nil {
-		t.Error("el código usado sigue en el disco")
-	}
+	wait(t, func() bool { return strings.Contains(out.String(), "Todavía no hay ningún usuario") })
+	call("POST", "/api/setup", `{"username":"admin","password":"`+password+`"}`)
 	id := call("POST", "/api/instances", `{"name":"Mundo","template":"testgame"}`)["id"].(string)
 	path := "/api/instances/" + id
 	wait(t, func() bool { return call("GET", path, "")["install"].(map[string]any)["status"] == "ready" })

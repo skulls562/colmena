@@ -25,12 +25,11 @@ import (
 )
 
 const (
-	setupCodeFile = "codigo-inicial.txt" // app.SetupCodeFile, sin traerse todo Colmena
-	profileDir    = "colmena-app"
-	tokenFile     = "ventana.token"
-	appID         = "Colmena.Panel"
-	defaultPort   = 8420
-	findWait      = 5 * time.Second
+	profileDir  = "colmena-app"
+	tokenFile   = "ventana.token"
+	appID       = "Colmena.Panel"
+	defaultPort = 8420
+	findWait    = 5 * time.Second
 )
 
 type options struct {

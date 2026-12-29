@@ -100,8 +100,6 @@ type Options struct {
 	Folders Folders
 	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
 	Updates Updates
-	// OnSetup se llama cuando se crea el primer administrador. Puede ser nil.
-	OnSetup func()
 	// Context se cancela al apagar Colmena y corta los WebSocket abiertos.
 	Context context.Context
 }

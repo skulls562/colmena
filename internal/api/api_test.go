@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -263,17 +264,11 @@ func creds(user, pass string) string {
 	return string(b)
 }
 
-// setupBody lleva el código que se mostraría en la terminal.
-func (h *harness) setupBody(user, pass string) string {
-	b, _ := json.Marshal(map[string]string{"username": user, "password": pass, "setup_code": h.api.Auth.NewSetupCode()})
-	return string(b)
-}
-
 // admin crea el primer administrador y devuelve su sesión.
 func (h *harness) admin() *client {
 	h.t.Helper()
 	c := &client{h: h}
-	c.want(201, "POST", "/api/setup", h.setupBody("admin", password))
+	c.want(201, "POST", "/api/setup", creds("admin", password))
 	return c
 }
 
@@ -511,10 +506,10 @@ func TestSetupLoginLogout(t *testing.T) {
 	if r := c.want(200, "GET", "/api/health", ""); !strings.Contains(r.body, `"setup_required":true`) || !strings.Contains(r.body, `"version":"prueba"`) {
 		t.Error(r.body)
 	}
-	if r := c.want(400, "POST", "/api/setup", h.setupBody("admin", "corta")); !strings.Contains(r.body, `"field":"password"`) {
+	if r := c.want(400, "POST", "/api/setup", creds("admin", "corta")); !strings.Contains(r.body, `"field":"password"`) {
 		t.Error(r.body)
 	}
-	r := c.want(201, "POST", "/api/setup", h.setupBody("Admin", password))
+	r := c.want(201, "POST", "/api/setup", creds("Admin", password))
 	set := r.header.Get("Set-Cookie")
 	for _, want := range []string{"HttpOnly", "SameSite=Strict", "Path=/", "Max-Age="} {
 		if !strings.Contains(set, want) {
@@ -524,7 +519,7 @@ func TestSetupLoginLogout(t *testing.T) {
 	if strings.Contains(r.body, "hash") || strings.Contains(r.body, "argon2") {
 		t.Errorf("la respuesta filtra la huella: %s", r.body)
 	}
-	if r := (&client{h: h}).want(409, "POST", "/api/setup", h.setupBody("otro", password)); r.code() != "conflict" {
+	if r := (&client{h: h}).want(409, "POST", "/api/setup", creds("otro", password)); r.code() != "conflict" {
 		t.Error(r.body)
 	}
 	if r := c.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"role":"admin"`) || r.header.Get("Cache-Control") != "no-store" {
@@ -556,7 +551,7 @@ func TestWarningIsForAdmins(t *testing.T) {
 	}
 	const field = `"warning":"carpeta abierta"`
 	for _, r := range []reply{
-		admin.want(201, "POST", "/api/setup", h.setupBody("admin", password)),
+		admin.want(201, "POST", "/api/setup", creds("admin", password)),
 		admin.want(200, "POST", "/api/login", creds("admin", password)),
 		admin.want(200, "GET", "/api/me", ""),
 	} {
@@ -592,25 +587,56 @@ func TestLoginLimit(t *testing.T) {
 	}
 }
 
-// TestSetupNeedsTheCode cubre el caso que antes quedaba abierto: detrás de un proxy, un
-// desconocido podía crear el primer administrador.
-func TestSetupNeedsTheCode(t *testing.T) {
+// TestSetupOnlyFromThisSite: sin código de configuración, lo que impide que otra web abierta en el navegador cree el
+// administrador son el Origin y el Host.
+func TestSetupOnlyFromThisSite(t *testing.T) {
 	h := setup(t, "")
-	code := h.api.Auth.NewSetupCode()
 	c := &client{h: h}
-	for _, body := range []string{creds("admin", password), `{"username":"admin","password":"` + password + `","setup_code":"AAAA-AAAA-AAAA"}`} {
-		if r := c.want(403, "POST", "/api/setup", body); r.code() != "setup_code_invalid" || strings.Contains(r.body, code) {
-			t.Errorf("%s", r.body)
+	body := creds("admin", password)
+	for _, origin := range []string{"", "null", "http://evil.example"} {
+		r := c.request("POST", "/api/setup", body, func(r *http.Request) {
+			r.Header.Del("Origin")
+			if origin != "" {
+				r.Header.Set("Origin", origin)
+			}
+		})
+		if r.status != 403 || r.code() != "bad_origin" {
+			t.Errorf("Origin %q = %d %s", origin, r.status, r.body)
 		}
 	}
-	if strings.Contains(c.want(200, "GET", "/api/health", "").body, code) {
-		t.Error("el código se enseña por la red")
+	rebound := c.request("POST", "/api/setup", body, func(r *http.Request) { r.Host = "evil.example" })
+	if rebound.status != 421 {
+		t.Errorf("Host ajeno = %d %s", rebound.status, rebound.body)
 	}
-	for range 5 {
-		c.do("POST", "/api/setup", creds("admin", password))
+	if has, err := h.api.Store.HasUsers(ctx); err != nil || has {
+		t.Fatalf("se creó una cuenta: %v %v", has, err)
 	}
-	if r := c.do("POST", "/api/setup", creds("admin", password)); r.status != 429 {
-		t.Errorf("sin límite de intentos: %d", r.status)
+	c.want(201, "POST", "/api/setup", body)
+}
+
+// TestSetupOnlyOnce: dos altas a la vez no dejan dos administradores.
+func TestSetupOnlyOnce(t *testing.T) {
+	h := setup(t, "")
+	const n = 8
+	status := make(chan int, n)
+	for i := range n {
+		go func() {
+			status <- (&client{h: h}).do("POST", "/api/setup", creds(fmt.Sprintf("admin%d", i), password)).status
+		}()
+	}
+	created := 0
+	for range n {
+		switch got := <-status; got {
+		case 201:
+			created++
+		case 409:
+		default:
+			t.Errorf("estado %d", got)
+		}
+	}
+	users, err := h.api.Store.Users(ctx)
+	if err != nil || created != 1 || len(users) != 1 {
+		t.Errorf("%d altas, %d cuentas, %v", created, len(users), err)
 	}
 }
 
@@ -649,8 +675,8 @@ func TestBehindAProxy(t *testing.T) {
 	h := setup(t, "https://juegos.example")
 	c := &client{h: h}
 	via := func(r *http.Request) { r.Host = "juegos.example"; r.Header.Set("Origin", "https://juegos.example") }
-	// Con el código sí se puede configurar desde fuera.
-	if r := c.request("POST", "/api/setup", h.setupBody("admin", password), via); r.status != 201 {
+	// Desde la dirección pública también se puede configurar.
+	if r := c.request("POST", "/api/setup", creds("admin", password), via); r.status != 201 {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	r := c.request("POST", "/api/login", creds("admin", password), via)
@@ -667,7 +693,7 @@ func TestBehindAProxy(t *testing.T) {
 func TestCookieBehindHTTPS(t *testing.T) {
 	h := setup(t, "https://juegos.example")
 	c := &client{h: h}
-	c.want(201, "POST", "/api/setup", h.setupBody("admin", password))
+	c.want(201, "POST", "/api/setup", creds("admin", password))
 	c.want(200, "GET", "/api/me", "")
 
 	as := func(name, value string) func(*http.Request) {

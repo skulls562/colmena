@@ -41,7 +41,6 @@ aparece cuando el error es de un campo concreto.
 | 401 | `totp_invalid` | Al entrar: el código no es válido o ya se usó |
 | 403 | `forbidden` | El rol no alcanza |
 | 403 | `bad_origin` | `Origin` no permitido |
-| 403 | `setup_code_invalid` | Falta el código de configuración inicial o no es el que se mostró |
 | 403 | `totp_setup_required` | El rol exige verificación en dos pasos y la cuenta no la tiene: solo valen las rutas `sesión` |
 | 404 | `not_found` | No existe |
 | 409 | `conflict` | Estado incompatible (p. ej. encender algo encendido), puerto ocupado, ya hay usuarios, otra tarea en marcha, el archivo ya existe o está en uso |
@@ -89,7 +88,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | Método y ruta | Rol mínimo | Área | Respuesta |
 |---|---|---|---|
 | `GET /api/health` | público | global | `200` Health |
-| `POST /api/setup` | público, solo sin usuarios y con el código de configuración | global | `201` User + cookie |
+| `POST /api/setup` | público, solo sin usuarios | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
 | `POST /api/logout` | sesión | global | `204` |
 | `POST /api/login/google` | público | global | `200` GoogleStart + cookie del intento (ver *Entrar con Google*) |
@@ -228,7 +227,7 @@ por el WebSocket o con un `GET` posterior.
 Si `setup_required` es `true`, la interfaz debe mostrar la creación del primer administrador.
 
 ### Credenciales
-`POST /api/login` recibe `{username, password, code?}`; `POST /api/setup`, `{username, password, setup_code}`.
+`POST /api/login` recibe `{username, password, code?}`; `POST /api/setup`, `{username, password}`.
 ```json
 {"username": "admin", "password": "...", "code": "123456"}
 ```
@@ -237,16 +236,11 @@ Límite: 5 fallos por usuario y dirección (20 por dirección) cada 15 minutos. 
 dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`. Si falta
 la opción, Colmena lo dice en el `warning` de los administradores.
 
-**Configuración inicial.** Mientras no hay usuarios, Colmena crea al arrancar un código de un solo uso y lo muestra donde se
-arrancó (la terminal o el registro del servicio), por ejemplo `K7QM-2XPD-RT5A`; también lo guarda en
-`codigo-inicial.txt`, dentro de la carpeta de datos, que solo lee su dueño y se borra al usarlo. `setup` lo exige siempre, también desde el
-propio equipo, y por eso se puede usar a través de un proxy. Da igual con o sin guiones y en minúsculas. Cambia en cada
-arranque y nunca sale por la API. Alternativa sin código: `colmena init` en el equipo.
+**Configuración inicial.** Mientras no hay usuarios, `setup` crea el primer administrador con solo usuario y contraseña:
+quien llegue primero se queda con el panel. Lo protegen las comprobaciones de `Host` y `Origin` (otra web abierta en tu
+navegador no puede hacerlo). Vale una sola vez, también si llegan dos peticiones a la vez. Otra forma: `colmena init` en el
+equipo.
 Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
-```json
-{"error": {"code": "setup_code_invalid", "message": "el código de configuración no es correcto; míralo en la ventana donde arrancaste Colmena", "field": "setup_code"}}
-```
-
 ### Verificación en dos pasos (TOTP)
 Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada lado. Cada código vale una vez.
 
@@ -830,7 +824,6 @@ components:
         username: {type: string, pattern: '^[A-Za-z0-9._-]{3,32}$'}
         password: {type: string, minLength: 10, maxLength: 128}
         code: {type: string, description: Segundo factor; solo en login}
-        setup_code: {type: string, description: Código de configuración inicial; solo en setup}
     Task:
       type: object
       properties:

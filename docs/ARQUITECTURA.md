@@ -33,9 +33,9 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 
 | Paquete | Qué hace |
 |---|---|
-| `app` | Une todo: abre la carpeta de datos (con un candado para que solo haya un Colmena por carpeta), arranca el servidor HTTP, crea y borra el código de configuración inicial y ordena el apagado. |
+| `app` | Une todo: abre la carpeta de datos (con un candado para que solo haya un Colmena por carpeta), arranca el servidor HTTP y ordena el apagado. |
 | `api` | Rutas REST, WebSocket de consola, interfaz embebida, roles, cabeceras de seguridad, comprobación de `Host` y `Origin`, auditoría. |
-| `auth` | Cuentas, contraseñas (Argon2id), sesiones firmadas, límite de intentos, verificación en dos pasos (TOTP) y código de configuración inicial. |
+| `auth` | Cuentas, contraseñas (Argon2id), sesiones firmadas, límite de intentos, verificación en dos pasos (TOTP) y registro de cuentas. |
 | `store` | Única capa que escribe SQL: usuarios, sesiones, instancias, copias, tareas programadas, métricas y auditoría. |
 | `instance` | Ciclo de vida de cada servidor: instalar, encender, parar con calma o a la fuerza, reintentar tras una caída, reservar puertos, papelera de instancias borradas. |
 | `isolate` | Lanza el proceso del juego con su árbol de subprocesos controlado y límites de recursos (cada sistema tiene su implementación). |
@@ -72,10 +72,9 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 
 ## Flujos principales
 
-**Primer arranque.** Sin usuarios, Colmena crea un código de configuración, lo imprime en la consola y lo guarda en
-`codigo-inicial.txt` en la carpeta de datos, que al abrir se cierra a las demás cuentas del equipo (`internal/app/protect*.go`; se borra al crear el primer administrador).
-`POST /api/setup` exige ese `setup_code`, con límite de intentos; `colmena init` crea el administrador sin pasar por la
-web. Así, abrir la web por un proxy no deja a un desconocido quedarse con Colmena.
+**Primer arranque.** Sin usuarios, `POST /api/setup` crea el primer administrador con usuario y contraseña, una sola vez
+(la comprobación y el alta van en la misma transacción). `colmena init` hace lo mismo desde la terminal. La carpeta de
+datos se cierra al abrir a las demás cuentas del equipo (`internal/app/protect*.go`).
 
 **Entrar.** `POST /api/login` comprueba contraseña y, si la cuenta tiene verificación en dos pasos, un código (de la
 aplicación o de recuperación). La cookie de sesión va firmada, es `HttpOnly` y `SameSite=Strict`. Los cambios delicados de

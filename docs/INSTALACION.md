@@ -81,7 +81,7 @@ borran con el parámetro `/BORRARDATOS`. Las carpetas que elegiste tú para tus 
 
 - **Al cerrarla, tus servidores siguen encendidos** y Colmena queda junto al reloj. Clic derecho en su icono: *Abrir* o
   *Salir*, que pregunta si apagar también los servidores (guarda los mundos antes).
-- La primera vez pone sola el código de configuración inicial. Después recuerda tu sesión como un navegador, y caduca igual.
+- La primera vez te pide crear el administrador. Después recuerda tu sesión como un navegador, y caduca igual.
 - Solo enseña el panel: los enlaces de fuera se abren en tu navegador. Antes de abrirlo comprueba que lo que escucha en el puerto es
   un Colmena de tu cuenta.
 - Usa **WebView2**, de Microsoft, que ya viene con Windows 11 y con casi todos los Windows 10. Si falta, lo dice y abre el
@@ -145,19 +145,14 @@ los límites de RAM y CPU no se aplican»).
 
 ## Primer arranque
 
-1. Al arrancar, Colmena muestra en su consola un **código de configuración inicial** (como `ab12-cd34-ef56`) y lo guarda
-   en `codigo-inicial.txt` dentro de la [carpeta de datos](#dónde-guarda-todo), por si la abriste desde un acceso directo
-   o como servicio y no ves ninguna ventana. En Linux con el servicio: `sudo cat /var/lib/colmena/codigo-inicial.txt`
-   (también sale en `journalctl -u colmena`).
-2. Abre `http://127.0.0.1:8420`. Verás «crear el primer administrador». Escribe el **código**, un usuario (3 a 32
-   caracteres: minúsculas, números, `.`, `_`, `-`) y una contraseña de **10 a 128 caracteres** (no puede ser igual al
-   usuario).
+1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «crear el primer administrador».
+2. Escribe un usuario (3 a 32 caracteres: minúsculas, números, `.`, `_`, `-`; o un correo) y una contraseña de **10 a
+   128 caracteres** (no puede ser igual al usuario).
 3. Listo: entras directo y puedes crear tu primera instancia desde *Nueva instancia*.
 
-El código demuestra que quien configura tiene acceso al equipo, también si llega a través de una red o un proxy. Vale
-una vez: en cuanto existe el primer usuario, Colmena borra `codigo-inicial.txt` y deja de aceptarlo. Con el código
-equivocado responde `setup_code_invalid`, y hay límite de intentos. Si lo pierdes, reinicia Colmena: crea uno nuevo. Aun
-así, crea el administrador antes de abrirlo a la red.
+**Hazlo nada más arrancar, y antes de abrirlo a la red.** No se pide ningún código: hasta que exista el administrador,
+el primero que llegue a la página (otra persona de tu red, de Internet si lo publicaste, u otra cuenta de tu PC) se queda
+con el panel. En un servidor remoto, créalo desde la terminal antes de publicarlo.
 
 ### Crear el administrador desde la terminal
 
@@ -190,7 +185,7 @@ carpeta de datos ya es dueño de Colmena.
 
 Lo mejor es dejar la de por defecto. Se cambia con `--data <carpeta>`: usa una **solo para Colmena**, nunca la raíz de un disco ni
 una carpeta con otras cosas, porque Colmena la cierra a las demás cuentas del equipo y con otras cosas dentro no lo hace
-([detalles](SEGURIDAD.md#la-carpeta-de-datos)). Dentro hay: `codigo-inicial.txt` (solo mientras no hay usuarios), `colmena.db` (cuentas, instancias y registro de auditoría), `session.key`
+([detalles](SEGURIDAD.md#la-carpeta-de-datos)). Dentro hay: `colmena.db` (cuentas, instancias y registro de auditoría), `session.key`
 (clave que firma las sesiones; es secreta), `instances/` (una carpeta por servidor), `trash/` (instancias borradas, por si
 te arrepientes) y `templates/` (tus propias plantillas, ver [PLANTILLAS.md](PLANTILLAS.md)).
 **Haz copia de toda la carpeta** con Colmena parada para llevarte todo a otro equipo.
@@ -230,8 +225,8 @@ Cosas que tienes que saber antes:
 1. **Va sin cifrar (HTTP) salvo que añadas `--https`** ([HTTPS propio](#https-propio)). Sin él, cualquiera en tu red que
    pueda ver el tráfico podría leer tu contraseña de acceso. Colmena avisa de esto en su registro cada vez que arranca así. En una red doméstica de confianza es razonable; en una red
    compartida (universidad, oficina, coworking) **no lo hagas**.
-2. **Crea el administrador primero.** Mientras no exista, el paso de configuración solo se abre con el código de
-   configuración inicial, que está en la consola de Colmena y en `codigo-inicial.txt`; aun así, así no hay ninguna duda.
+2. **Crea el administrador primero.** Mientras no exista, cualquiera que llegue a la página puede crearlo y quedarse con
+   el panel. Créalo antes de usar `--listen`, o con `colmena init`.
 3. **Entra por la dirección IP**, p. ej. `http://192.168.1.20:8420`. Si entras por un nombre (`http://servidor:8420`)
    Colmena responde `bad_host`: es una defensa contra ataques desde páginas web ajenas. Si quieres usar un nombre, ponlo
    con `--public-url`.
@@ -450,7 +445,6 @@ un Mac real**.
 | Síntoma | Causa y solución |
 |---|---|
 | `no se pudo escuchar en 127.0.0.1:8420 (¿ya hay otro Colmena abierto?)` | El puerto está ocupado o Colmena ya está en marcha. Cierra la otra, o usa `--listen 127.0.0.1:8421`. Solo puede haber un Colmena por carpeta de datos. |
-| `setup_code_invalid` al crear el administrador | El código de configuración no es el que Colmena mostró. Míralo en su consola o en `codigo-inicial.txt` de la carpeta de datos; si lo perdiste, reinicia Colmena para tener uno nuevo, o usa `colmena init`. |
 | `bad_host` (421) | Entraste por un nombre que Colmena no conoce. Usa la IP o `--public-url`. |
 | `bad_origin` (403) | La petición viene de otro sitio o el proxy no conserva `Host`/`Origin`. Revisa el proxy. |
 | `Client sent an HTTP request to an HTTPS server` | Colmena está con [HTTPS propio](#https-propio): entra con `https://`. |

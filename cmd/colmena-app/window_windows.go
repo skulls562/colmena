@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -160,7 +158,7 @@ func (u *ui) ready() {
 	}
 	if u.web != nil { // Colmena volvió con otra dirección (con o sin HTTPS)
 		u.web.panel = u.panel
-		u.web.Navigate(u.start())
+		u.web.Navigate(u.panel)
 		return
 	}
 	w, err := openWeb(u.window, u.profile, u.panel, u.dark, u.surrender)
@@ -169,18 +167,8 @@ func (u *ui) ready() {
 		return
 	}
 	u.web = w
-	w.Navigate(u.start())
+	w.Navigate(u.panel)
 	w.focus()
-}
-
-// start es la primera página. La primera vez es la de crear el administrador, con el código que Colmena dejó en su carpeta,
-// que solo esta cuenta puede leer. Va tras «#»: no sale de la ventana ni queda en ningún registro.
-func (u *ui) start() string {
-	code, err := os.ReadFile(filepath.Join(filepath.Dir(u.profile), setupCodeFile))
-	if err != nil {
-		return u.panel
-	}
-	return u.panel + "/setup#codigo=" + url.QueryEscape(strings.TrimSpace(string(code)))
 }
 
 // surrender deja el panel en el navegador si la ventana no puede seguir.

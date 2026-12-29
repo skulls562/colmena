@@ -70,8 +70,7 @@ type Service struct {
 	hashing chan struct{}
 	now     func() time.Time
 
-	setupCode atomic.Pointer[[sha256.Size]byte]
-	required  atomic.Pointer[[]store.Role]
+	required atomic.Pointer[[]store.Role]
 
 	// Google habla con Google. Solo se cambia antes de atender peticiones (pruebas con uno simulado).
 	Google  *google.Client
