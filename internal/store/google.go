@@ -80,3 +80,25 @@ func dropDrive(ctx context.Context, tx *sql.Tx, userID string) error {
 	_, err := tx.ExecContext(ctx, "UPDATE google_accounts SET sealed_refresh = '', drive_state = ? WHERE user_id = ?", DriveOff, userID)
 	return err
 }
+
+// DriveAccount es la cuenta de la que se usa el Drive: la administradora que lo conectó más tarde. Si ninguna
+// lo tiene bien pero alguna hay que volver a conectarla, devuelve esa. ErrNotFound si no hay ninguna.
+func (s *Store) DriveAccount(ctx context.Context) (GoogleAccount, error) {
+	return scanGoogle(s.db.QueryRowContext(ctx, selectGoogle+
+		"drive_state != ? AND user_id IN (SELECT id FROM users WHERE role = ?) ORDER BY drive_state != ?, linked_at DESC LIMIT 1",
+		DriveOff, RoleAdmin, DriveOK))
+}
+
+// DisconnectDrive olvida todos los permisos de Drive guardados. Los vínculos para entrar siguen.
+func (s *Store) DisconnectDrive(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE google_accounts SET sealed_refresh = '', drive_state = ?", DriveOff)
+	return err
+}
+
+// BreakDriveOf marca para volver a conectar el permiso sealed de una cuenta; si mientras tanto se cambió, no
+// toca el nuevo.
+func (s *Store) BreakDriveOf(ctx context.Context, userID, sealed string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE google_accounts SET sealed_refresh = '', drive_state = ? WHERE user_id = ? AND sealed_refresh = ?",
+		DriveBroken, userID, sealed)
+	return err
+}

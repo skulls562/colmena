@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -75,6 +76,9 @@ type Service struct {
 	// Google habla con Google. Solo se cambia antes de atender peticiones (pruebas con uno simulado).
 	Google  *google.Client
 	pending googleAttempts
+	// drive guarda el último token de acceso a Drive, solo en memoria.
+	driveMu sync.Mutex
+	drive   cachedDrive
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).
