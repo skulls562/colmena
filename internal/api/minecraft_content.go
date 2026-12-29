@@ -208,12 +208,12 @@ func (s *Server) contentDetail(w http.ResponseWriter, r *http.Request) error {
 	}
 	var t content.Target
 	if id := r.URL.Query().Get("instance"); id != "" {
-		// Lo que se recomienda sale de sus archivos.
-		if err := s.require(r, id, store.CapFiles); err != nil {
-			return err
-		}
 		inst, err := s.Manager.Get(id)
 		if err != nil {
+			return err
+		}
+		// Lo que se recomienda sale de sus archivos.
+		if err := s.require(r, id, store.CapFiles); err != nil {
 			return err
 		}
 		if t, err = content.TargetOf(inst.Dir()); err != nil {

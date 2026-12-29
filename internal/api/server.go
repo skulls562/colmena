@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -404,11 +405,6 @@ func (s *Server) endpoint(rt route) http.Handler {
 				id = r.PathValue("id")
 			}
 			user, err := s.authorize(r, rt, id)
-			// Un id inventado contesta lo mismo que un servidor escondido, sea cual sea la ruta. A un administrador
-			// no se le esconde ninguno.
-			if err == nil && id != "" && !user.Role.AtLeast(store.RoleAdmin) {
-				_, err = s.Manager.Get(id)
-			}
 			if err != nil {
 				s.writeError(w, err)
 				return
@@ -427,11 +423,19 @@ func (s *Server) authorize(r *http.Request, rt route, instanceID string) (store.
 	if err != nil {
 		return store.User{}, err
 	}
-	return user, permit(r.Context(), s.Auth, user, rt, instanceID)
+	err = permit(r.Context(), s.Auth, user, rt, instanceID)
+	// Un id inventado contesta lo mismo que un servidor escondido, sea cual sea la ruta y aunque las áreas por
+	// defecto sean parciales. A un administrador no se le esconde ninguno.
+	if instanceID != "" && !user.Role.AtLeast(store.RoleAdmin) && (err == nil || errors.Is(err, errNoArea)) {
+		if _, gerr := s.Manager.Get(instanceID); gerr != nil {
+			return store.User{}, gerr
+		}
+	}
+	return user, err
 }
 
-// permit es el único sitio que decide quién entra: rol, permiso de archivos, área y, si el rol lo exige, el
-// segundo factor. Las rutas anySession se libran de lo último: son las que sirven para activarlo.
+// permit es el único sitio que decide quién entra: rol, permiso de archivos, segundo factor si el rol lo exige
+// y área. Las rutas anySession se libran del segundo factor: son las que sirven para activarlo.
 func permit(ctx context.Context, accounts *auth.Service, user store.User, rt route, instanceID string) error {
 	if !user.Role.AtLeast(requiredRole[rt.access]) {
 		return errForbidden
@@ -439,19 +443,18 @@ func permit(ctx context.Context, accounts *auth.Service, user store.User, rt rou
 	if rt.access == editor && !user.CanModify() {
 		return errNoModify
 	}
-	switch {
-	case rt.area == global || rt.area == filtered:
-	case rt.area.onServer():
-		if err := checkArea(user, instanceID, store.Caps(rt.area)); err != nil {
-			return err
-		}
-	default:
+	if rt.area != global && rt.area != filtered && !rt.area.onServer() {
 		return errForbidden
 	}
-	if rt.access == anySession {
-		return nil
+	if rt.access != anySession {
+		if err := accounts.Enforce(ctx, user); err != nil {
+			return err
+		}
 	}
-	return accounts.Enforce(ctx, user)
+	if rt.area.onServer() {
+		return checkArea(user, instanceID, store.Caps(rt.area))
+	}
+	return nil
 }
 
 func (s *Server) authenticate(r *http.Request) (store.User, error) {

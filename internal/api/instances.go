@@ -119,6 +119,12 @@ func visible(r *http.Request, v instance.View) instance.View {
 	if caps&store.CapPlayers == 0 {
 		v.Players = []string{}
 	}
+	if caps&store.CapConsole == 0 {
+		v.LastError, v.LastErrorCode, v.LastErrorParams = "", "", nil
+	}
+	if caps&(store.CapFiles|store.CapConsole) == 0 {
+		v.Install.Error, v.Install.ErrorCode, v.Install.ErrorParams = "", "", nil
+	}
 	v.Caps = caps.Names()
 	return v
 }

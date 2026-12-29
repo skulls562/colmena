@@ -227,13 +227,18 @@ func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) scheduleRuns(w http.ResponseWriter, r *http.Request) error {
-	v, err := s.Schedules.Get(r.PathValue("id"), r.PathValue("schedule"))
+	id := r.PathValue("id")
+	v, err := s.Schedules.Get(id, r.PathValue("schedule"))
 	if err != nil {
 		return err
 	}
 	runs, err := s.Schedules.Runs(r.Context(), v.ID)
 	if err != nil {
 		return err
+	}
+	user := currentUser(r)
+	for i := range runs {
+		runs[i] = s.scheduleRunFor(user, id, v, runs[i])
 	}
 	s.writeJSON(w, http.StatusOK, runs)
 	return nil
