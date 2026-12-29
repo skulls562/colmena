@@ -9,6 +9,7 @@
 #
 # Uso: scripts\build.ps1 [-Version 0.1.0] [-Instalador] [-Paquetes] [-Salida dist]
 # Si web\build existe, la interfaz va incluida; si no, sale con la página de reserva.
+# Con COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET, colmena lleva la credencial de Google.
 param(
     [ValidatePattern('^[A-Za-z0-9.+-]+$')][string]$Version = '0.1.0-dev',
     [switch]$Instalador,
@@ -25,6 +26,19 @@ try {
     $dist = (Resolve-Path $Salida).Path
     $producidos = [System.Collections.Generic.List[string]]::new()
 
+    # La credencial de Google solo va en colmena; sin ella compila igual y no habrá botón de Google.
+    $google = ''
+    $id, $secreto = $env:COLMENA_GOOGLE_CLIENT_ID, $env:COLMENA_GOOGLE_CLIENT_SECRET
+    if ($id -or $secreto) {
+        if ($id -cnotmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z' -or $secreto -cnotmatch '^[A-Za-z0-9_-]+\z') {
+            throw 'COLMENA_GOOGLE_CLIENT_ID o COLMENA_GOOGLE_CLIENT_SECRET no son válidos (van los dos o ninguno)'
+        }
+        $paquete = 'github.com/skulls562/colmena/internal/google'
+        $google = " -X $paquete.clientID=$id -X $paquete.clientSecret=$secreto"
+    } else {
+        Write-Warning 'Sin credencial de Google; «Entrar con Google» quedará oculto.'
+    }
+
     # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
     $env:CGO_ENABLED = '0'
     foreach ($objetivo in 'windows/amd64', 'linux/amd64', 'linux/arm64', 'darwin/arm64', 'darwin/amd64') {
@@ -32,7 +46,7 @@ try {
         $nombre = "colmena-$env:GOOS-$env:GOARCH" + $(if ($env:GOOS -eq 'windows') { '.exe' })
         # go escribe los errores en stderr; con 'Stop' PowerShell 5.1 los trataría como excepciones.
         $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
+        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version$google" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
         $codigo = $LASTEXITCODE
         $ErrorActionPreference = $antes
         if ($codigo -eq 0) {

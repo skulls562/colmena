@@ -74,7 +74,11 @@ jobs:
         # Versión fija, venga lo que venga en la máquina: el instalador que se publica sale de aquí.
         run: choco install innosetup --version=6.7.1 -y --no-progress --allow-downgrade
       - name: Compilar todo
-        env: {VERSION: '${{ needs.version.outputs.version }}'}
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          # Credencial de «Entrar con Google»; sin estos secretos compila igual, sin ella.
+          COLMENA_GOOGLE_CLIENT_ID: ${{ secrets.COLMENA_GOOGLE_CLIENT_ID }}
+          COLMENA_GOOGLE_CLIENT_SECRET: ${{ secrets.COLMENA_GOOGLE_CLIENT_SECRET }}
         run: scripts\build.ps1 -Version $env:VERSION -Instalador -Paquetes
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
