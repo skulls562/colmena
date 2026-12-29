@@ -52,14 +52,14 @@
 		};
 	});
 
-	const authPage = $derived(page.url.pathname === '/login' || page.url.pathname === '/setup');
+	const authPage = $derived(['/login', '/setup', '/invitacion'].includes(page.url.pathname));
 
 	// Guardia de rutas según la sesión.
 	$effect(() => {
 		const path = page.url.pathname;
 		if (session.status === 'loading') return;
 		if (session.status === 'setup' && path !== '/setup') goto('/setup', { replace: true });
-		else if (session.status === 'anon' && path !== '/login' && path !== '/setup') goto('/login', { replace: true });
+		else if (session.status === 'anon' && path !== '/login' && path !== '/setup' && path !== '/invitacion') goto('/login', { replace: true });
 		else if (session.status === 'authed' && (path === '/login' || path === '/setup')) goto('/', { replace: true });
 		else if (session.status === 'authed' && session.user?.totp.required && !session.user.totp.enabled && path !== '/cuenta') goto('/cuenta', { replace: true });
 	});

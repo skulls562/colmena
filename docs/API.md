@@ -92,6 +92,8 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/setup` | público, solo sin usuarios y con el código de configuración | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
 | `POST /api/logout` | sesión | global | `204` |
+| `POST /api/invites/check` | público | global | `200` `{role, expires_at}` de una invitación que vale (ver *Invitaciones de cuenta*) |
+| `POST /api/invites/accept` | público | global | `201` User + cookie |
 | `GET /api/me` | sesión | global | `200` User |
 | `POST /api/me/password` | sesión | global | `204` + cookie nueva (cierra las demás sesiones) |
 | `POST /api/me/totp` | sesión | global | `200` `{secret, otpauth_url}` |
@@ -182,6 +184,9 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `PATCH /api/users/{id}` | admin | global | `200` User (pide la prueba de identidad, ver *User*) |
 | `DELETE /api/users/{id}` | admin | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `DELETE /api/users/{id}/totp` | admin | global | `204` (perdió el teléfono; cierra sus sesiones; pide la prueba de identidad, ver *User*) |
+| `GET /api/invites` | admin | global | `200` AccountInvite[] pendientes |
+| `POST /api/invites` | admin | global | `201` AccountInvite con `token` (pide la prueba de identidad) |
+| `DELETE /api/invites/{invite}` | admin | global | `204` (revoca una invitación sin usar) |
 | `GET /api/audit?limit=100` | admin | global | `200` AuditEntry[] (más nuevo primero, `limit` 1–500) |
 
 Las acciones `start|stop|restart|kill` responden enseguida (`202`) con el estado de transición; el resultado final llega
@@ -339,6 +344,22 @@ fallo no cambia nada, pero un código de la aplicación aceptado se gasta aunque
 (validación, nombre repetido): hay que esperar al siguiente de 30 s o usar un código de recuperación. La interfaz sabe si
 pedir `admin_code` por `totp.enabled` de `GET /api/me`. Los intentos fallidos quedan en la auditoría (`user.create`,
 `user.update`, `totp.reset`) sin la contraseña ni el código.
+
+### Invitaciones de cuenta
+Un enlace para que alguien cree su propia cuenta. No tiene que ver con las invitaciones de la portería del juego.
+
+`POST /api/invites` recibe `{label?, role, can_modify?, permissions?, hours?, admin_password, admin_code?}`. `role` es `operator`
+o `viewer`: nunca `admin`. `hours` va de 1 a 168 (72 si falta) y caben 20 pendientes (`409`). Responde
+`{id, label, role, can_modify, permissions, created_at, expires_at, token}`; el `token` solo sale esa vez, en la base queda su
+huella. La interfaz enlaza `/invitacion#<token>`: lo de detrás de `#` no viaja al servidor ni en `Referer`.
+
+`POST /api/invites/accept` recibe `{token, username, password}` y deja la sesión abierta. Admite 10 intentos por dirección cada
+15 minutos, aparte de los de entrar. Una invitación inventada, usada, caducada, revocada o de quien ya no es administrador
+contesta siempre el mismo `404` con `code` `invite_invalid`. Un nombre repetido es `409` y no la gasta. Las áreas de servidores
+que ya no existen se ignoran, y al hacer una copia de un servidor las pendientes heredan su regla.
+
+Al dejar de ser administrador (o borrarse la cuenta) sus invitaciones pendientes desaparecen. Las caducadas se borran a los 30
+días. La auditoría anota `invite.create`, `invite.revoke` e `invite.use`, sin el token.
 
 ### Template
 ```json
@@ -893,6 +914,15 @@ paths:
     parameters: [{$ref: '#/components/parameters/id'}]
     patch: {responses: {'200': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
     delete: {responses: {'204': {description: Borrado}}}
+  /api/invites:
+    get: {responses: {'200': {description: Invitaciones pendientes}}}
+    post: {responses: {'201': {description: Creada}, default: {$ref: '#/components/responses/Error'}}}
+  /api/invites/{invite}:
+    delete: {responses: {'204': {description: Revocada}}}
+  /api/invites/check:
+    post: {responses: {'200': {description: Vale}, default: {$ref: '#/components/responses/Error'}}}
+  /api/invites/accept:
+    post: {responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
   /api/audit:
     get: {responses: {'200': {description: Auditoría}}}
   /api/me/password:

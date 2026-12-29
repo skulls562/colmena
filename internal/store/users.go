@@ -168,6 +168,12 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 			WHERE id = ?4`, c.Role, c.PasswordHash, c.Modify, id)); err != nil {
 			return err
 		}
+		// Quien deja de ser administrador no deja enlaces que revivan si vuelve a serlo.
+		if c.Role != nil && *c.Role != RoleAdmin {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE created_by = ? AND used_at IS NULL", id); err != nil {
+				return err
+			}
+		}
 		if p := c.Permissions; p != nil {
 			if _, err := tx.ExecContext(ctx, "UPDATE users SET default_caps = ? WHERE id = ?", p.Default.withView(), id); err != nil {
 				return err

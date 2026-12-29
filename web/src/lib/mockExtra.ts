@@ -38,6 +38,7 @@ export const MOCK_RETRY_S = 20;
 /* ---------- Usuarios ---------- */
 interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean; permissions?: { default: string[]; servers: Record<string, string[]> } }
 let users: MUser[] = [];
+let invites: any[] = [];
 export function ensureUsers(admin: string): MUser[] {
 	if (!admin) return users;
 	if (!users.some((u) => u.username === admin)) {
@@ -374,6 +375,22 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			me.recovery = 10;
 			return c.json(200, { recovery_codes: codes() });
 		}
+	}
+
+	/* invitaciones de cuenta (en la maqueta solo el lado del administrador) */
+	if (path === '/api/invites' || path.startsWith('/api/invites/')) {
+		const f = forbid('admin', 'gestionar usuarios');
+		if (f) return f;
+		if (method === 'DELETE') {
+			invites = invites.filter((v) => v.id !== path.split('/').pop());
+			return c.json(204);
+		}
+		if (method === 'GET') return c.json(200, invites.map(({ token: _, ...v }) => v));
+		const denied = checkProof(c, findUser(user.username)!, '', 'invite.create');
+		if (denied) return denied;
+		const v = { id: rid(), token: rid(12) + rid(12), label: String(body.label ?? ''), role: body.role, can_modify: body.can_modify === true, permissions: body.permissions ?? { default: [...ALL_CAPS], servers: {} }, created_at: iso(), expires_at: iso(Date.now() + (body.hours || 72) * 3_600_000) };
+		invites.push(v);
+		return c.json(201, v);
 	}
 
 	/* administración */

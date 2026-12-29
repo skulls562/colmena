@@ -8,6 +8,7 @@
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
 	import AdminSecurity from '#lib/components/admin/AdminSecurity.svelte';
 	import AdminUpdates from '#lib/components/admin/AdminUpdates.svelte';
+	import AdminInvites from '#lib/components/admin/AdminInvites.svelte';
 	import AdminUsers from '#lib/components/admin/AdminUsers.svelte';
 	import AdminWebhooks from '#lib/components/admin/AdminWebhooks.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
@@ -64,7 +65,7 @@
 			{/each}
 		</div>
 		<div id="adm-panel" role="tabpanel" aria-labelledby="adm-{section}">
-			{#if section === 'usuarios'}<AdminUsers />
+			{#if section === 'usuarios'}<AdminUsers /><AdminInvites />
 			{:else if section === 'auditoria'}<AdminAudit />
 			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />

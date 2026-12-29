@@ -12,6 +12,7 @@ const (
 	maxPerAddress       = 20 // por dirección, probando varios usuarios
 	maxPerAccountGlobal = 20 // por cuenta, desde cualquier dirección
 	maxPerFactor        = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
+	maxPerInvite        = 10 // intentos de aceptar una invitación por dirección; no gastan los de entrar
 	maxTrackedCount     = 10_000
 	ipv6Prefix          = 64
 )

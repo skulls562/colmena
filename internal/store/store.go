@@ -223,6 +223,21 @@ CREATE TABLE user_grants (
 	caps INTEGER NOT NULL CHECK (caps BETWEEN 0 AND 63),
 	PRIMARY KEY (user_id, instance_id)
 ) STRICT, WITHOUT ROWID;
+`, `
+-- Invitaciones para crear una cuenta de Colmena. access_invites es otra cosa: la portería del juego.
+CREATE TABLE account_invites (
+	id TEXT PRIMARY KEY,
+	token_hash TEXT NOT NULL UNIQUE,
+	label TEXT NOT NULL,
+	role TEXT NOT NULL CHECK (role IN ('operator','viewer')),
+	can_modify INTEGER NOT NULL,
+	default_caps INTEGER NOT NULL,
+	grants TEXT NOT NULL,
+	created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,
+	used_at INTEGER
+) STRICT;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

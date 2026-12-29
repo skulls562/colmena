@@ -306,6 +306,29 @@ export interface PatchUserBody extends Partial<AdminProof> {
 	permissions?: Permissions;
 }
 
+/* ---------- Invitaciones de cuenta ---------- */
+export interface AccountInvite {
+	id: string;
+	label: string;
+	role: Role;
+	can_modify: boolean;
+	permissions: Permissions;
+	created_at: string;
+	expires_at: string;
+}
+export interface CreateInviteBody extends Partial<AdminProof> {
+	label?: string;
+	role: 'operator' | 'viewer';
+	can_modify?: boolean;
+	permissions?: Permissions;
+	hours?: number;
+}
+export interface InviteAcceptBody {
+	token: string;
+	username: string;
+	password: string;
+}
+
 /* ---------- Archivos y tareas ---------- */
 export type FileType = 'file' | 'dir' | 'link' | 'other';
 export interface FileEntry {
@@ -533,6 +556,11 @@ export interface Backend extends MinecraftBackend {
 	/** Con la prueba de identidad de quien actúa (`admin_password`, `admin_code?`) en el cuerpo. */
 	deleteUser(id: string, proof?: AdminProof): Promise<void>;
 	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
+	listInvites(): Promise<AccountInvite[]>;
+	createInvite(b: CreateInviteBody): Promise<AccountInvite & { token: string }>;
+	revokeInvite(id: string): Promise<void>;
+	checkInvite(token: string): Promise<{ role: Role; expires_at: string }>;
+	acceptInvite(b: InviteAcceptBody): Promise<User>;
 	audit(limit: number): Promise<AuditEntry[]>;
 	listWebhooks(): Promise<Webhook[]>;
 	createWebhook(b: { name: string; url: string; allow_private?: boolean }): Promise<Webhook>;

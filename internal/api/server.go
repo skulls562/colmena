@@ -184,6 +184,8 @@ var routes = []route{
 	{"PUT", "/api/me/push", anySession, global, (*Server).putPush},
 	{"DELETE", "/api/me/push", anySession, global, (*Server).deletePush},
 	{"POST", "/api/me/push/test", anySession, global, (*Server).testPush},
+	{"POST", "/api/invites/check", public, global, (*Server).checkAccountInvite},
+	{"POST", "/api/invites/accept", public, global, (*Server).acceptAccountInvite},
 	{"GET", "/api/templates", viewer, global, (*Server).templates},
 	{"GET", "/api/instances", viewer, filtered, (*Server).listInstances},
 	{"POST", "/api/instances", admin, global, (*Server).createInstance},
@@ -348,6 +350,9 @@ var routes = []route{
 	{"PATCH", "/api/users/{id}", admin, global, (*Server).updateUser},
 	{"DELETE", "/api/users/{id}", admin, global, (*Server).deleteUser},
 	{"DELETE", "/api/users/{id}/totp", admin, global, (*Server).resetTOTP},
+	{"GET", "/api/invites", admin, global, (*Server).listAccountInvites},
+	{"POST", "/api/invites", admin, global, (*Server).createAccountInvite},
+	{"DELETE", "/api/invites/{invite}", admin, global, (*Server).revokeAccountInvite},
 	{"GET", "/api/audit", admin, global, (*Server).audit},
 }
 

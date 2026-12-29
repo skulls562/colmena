@@ -516,7 +516,8 @@ func clean(ctx context.Context, db *store.Store, log *slog.Logger) {
 	for {
 		now := time.Now()
 		err := db.Purge(ctx, now.Add(-api.MetricsRetention), now.Add(-auditRetention), now.Add(-auth.SessionIdle), now.Add(-auth.SessionLifetime))
-		err = errors.Join(err, db.PurgeAccess(ctx, now.Add(-gate.Retention), now))
+		err = errors.Join(err, db.PurgeAccess(ctx, now.Add(-gate.Retention), now),
+			db.PurgeInvites(ctx, now.Add(-auth.InviteRetention)))
 		if err != nil && ctx.Err() == nil {
 			log.Error("limpiar datos vencidos", "error", err)
 		}

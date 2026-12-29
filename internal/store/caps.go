@@ -86,10 +86,17 @@ func insertGrants(ctx context.Context, tx *sql.Tx, userID string, servers map[st
 	return nil
 }
 
-// CopyGrants da a la instancia to las mismas filas por servidor que tiene from: una copia no debe enseñar lo
-// que la original esconde.
+// CopyGrants da a la instancia to las mismas filas por servidor que tiene from, también en las invitaciones
+// pendientes: una copia no debe enseñar lo que la original esconde.
 func (s *Store) CopyGrants(ctx context.Context, from, to string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO user_grants (user_id, instance_id, caps)
-		SELECT user_id, ?, caps FROM user_grants WHERE instance_id = ?`, to, from)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_grants (user_id, instance_id, caps)
+			SELECT user_id, ?, caps FROM user_grants WHERE instance_id = ?`, to, from); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE account_invites
+			SET grants = json_set(grants, '$."' || ?1 || '"', json_extract(grants, '$."' || ?2 || '"'))
+			WHERE used_at IS NULL AND json_extract(grants, '$."' || ?2 || '"') IS NOT NULL`, to, from)
+		return err
+	})
 }

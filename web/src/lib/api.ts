@@ -254,6 +254,11 @@ export function createHttpBackend(
 		// Borrar una cuenta pide la prueba de identidad en el cuerpo (como `DELETE …/totp`).
 		deleteUser: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}`, proof),
 		resetUserTotp: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}/totp`, proof),
+		listInvites: async () => await request('GET', '/api/invites'),
+		createInvite: (b) => request('POST', '/api/invites', b),
+		revokeInvite: (id) => request<void>('DELETE', `/api/invites/${enc(id)}`),
+		checkInvite: (token) => request('POST', '/api/invites/check', { token }, true),
+		acceptInvite: async (b) => fromApiUser(await request('POST', '/api/invites/accept', b, true)),
 		audit: async (limit) => list(fromApiAudit)(await request('GET', `/api/audit?limit=${limit}`)),
 		listWebhooks: async () => list(fromApiWebhook)(await request('GET', '/api/webhooks')),
 		createWebhook: async (b) => fromApiWebhook(await request('POST', '/api/webhooks', b)),

@@ -46,6 +46,8 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'auth.no_session': 'Sign in to continue',
 	'store.not_found': 'Not found',
 	'store.duplicate_user': 'A user with that name already exists',
+	'auth.invite_invalid': 'This invitation is not valid: it was used, it expired or it was withdrawn; ask for another one',
+	'store.too_many_invites': 'There are too many pending invitations; revoke one before creating another',
 	'store.last_admin': 'At least one administrator must remain',
 	'store.already_setup': 'Users already exist',
 	'recipes.plan_changed': 'What would be installed changed since you reviewed it, or was not confirmed: review it again',

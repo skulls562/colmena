@@ -10,7 +10,7 @@ import (
 
 // Las cuentas de una base 1.0 conservan todo lo que tenían: ver y usar cada servidor según su rol.
 func TestOldAccountsKeepEveryArea(t *testing.T) {
-	before := len(migrations) - 1
+	const before = 8 // la versión 1.0: la migración siguiente es la de las áreas
 	path := filepath.Join(t.TempDir(), "vieja.db")
 	old, err := sql.Open("sqlite", path)
 	if err != nil {

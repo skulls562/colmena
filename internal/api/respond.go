@@ -88,6 +88,10 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusUnauthorized, Code: "totp_invalid", Message: auth.ErrBadCode.Error(), Field: "code", MessageCode: "auth.bad_code"}
 	case errors.Is(err, auth.ErrFactorSetup):
 		return &apiError{Status: http.StatusForbidden, Code: "totp_setup_required", Message: auth.ErrFactorSetup.Error(), MessageCode: "auth.factor_setup"}
+	case errors.Is(err, auth.ErrInvite):
+		return &apiError{Status: http.StatusNotFound, Code: "invite_invalid", Message: auth.ErrInvite.Error(), MessageCode: "auth.invite_invalid"}
+	case errors.Is(err, store.ErrTooManyInvites):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.too_many_invites"}
 	case errors.Is(err, auth.ErrSetupCode):
 		return &apiError{Status: http.StatusForbidden, Code: "setup_code_invalid", Message: auth.ErrSetupCode.Error(), Field: "setup_code", MessageCode: "auth.setup_code"}
 	case errors.Is(err, auth.ErrNoSession):
