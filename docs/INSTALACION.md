@@ -349,6 +349,21 @@ server {
 }
 ```
 
+## Entrar con Google (credencial propia)
+
+Es opcional: sin credencial Colmena no enseña nada de Google. Si tu versión no trae una, o quieres usar la tuya, créala una vez
+en <https://console.cloud.google.com> (gratis):
+
+1. Crea un proyecto.
+2. En «Google Auth Platform», rellena la marca (nombre de la app y tu correo), elige público «Externo» y **publica la app**
+   («En producción»). En modo de prueba solo entran los usuarios que apuntes a mano y los permisos caducan a los 7 días.
+3. En «Clientes», crea un cliente OAuth de tipo **«TV y dispositivos limitados»** (TVs and Limited Input devices). Los otros
+   tipos no sirven.
+4. Copia el ID y el secreto en Colmena: «Administración» → «Seguridad» → «Avanzado: credencial de Google».
+
+Después cada persona vincula su cuenta en «Mi cuenta» y ya puede usar «Entrar con Google». Colmena no necesita ninguna dirección
+pública ni HTTPS para esto, pero sí salida a Internet y la hora del equipo bien puesta.
+
 ## Actualizar
 
 En una terminal del equipo donde corre Colmena:
