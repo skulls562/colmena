@@ -139,7 +139,7 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 	}{userView: v}
 	self.Permissions = nil
 	// Un servidor que dejó de ver, o que ya no existe, no sigue siendo su inicio.
-	if !s.validHome(u, self.Profile.Home) {
+	if !s.validHome(r.Context(), u, self.Profile.Home) {
 		self.Profile.Home = ""
 	}
 	if u.Role == store.RoleAdmin {
