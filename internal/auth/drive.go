@@ -105,19 +105,5 @@ func (s *Service) DisconnectDrive(ctx context.Context) error {
 
 // cancelDrive anula los intentos que piden Drive, esperando al que esté confirmándose.
 func (p *googleAttempts) cancelDrive() {
-	p.mu.Lock()
-	var found []*googleAttempt
-	for id, a := range p.m {
-		if a.drive {
-			found = append(found, a)
-			delete(p.m, id)
-		}
-	}
-	p.mu.Unlock() // drop toma este candado con el del intento tomado: aquí no se pueden anidar
-	for _, a := range found {
-		a.mu.Lock()
-		a.gone.Store(true)
-		a.code, a.refresh = "", ""
-		a.mu.Unlock()
-	}
+	p.cancelWhere(func(a *googleAttempt) bool { return a.drive })
 }

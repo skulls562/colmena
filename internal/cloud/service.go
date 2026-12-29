@@ -254,15 +254,14 @@ func (s *Service) Upload(ctx context.Context, instanceID, backupID, user string)
 	if err != nil {
 		return task.Task{}, err
 	}
-	remote, err := s.connect(ctx)
-	if err != nil {
+	if _, err := s.connect(ctx); err != nil {
 		return task.Task{}, err
 	}
 	name := inst.View().Name
 	release := s.Backups.Hold(backupID)
 	t, err := s.Tasks.Start(task.Spec{Instance: instanceID, Kind: "backup_upload", User: user, Ref: backupID, Network: true,
 		Run: func(ctx context.Context, p *task.Progress) error {
-			return s.upload(ctx, remote, instanceID, backupID, name, p)
+			return s.upload(ctx, instanceID, backupID, name, p)
 		},
 		After: func(err error) {
 			release()
@@ -274,7 +273,7 @@ func (s *Service) Upload(ctx context.Context, instanceID, backupID, user string)
 	return t, err
 }
 
-func (s *Service) upload(ctx context.Context, remote Remote, instanceID, backupID, name string, p *task.Progress) error {
+func (s *Service) upload(ctx context.Context, instanceID, backupID, name string, p *task.Progress) error {
 	b, err := s.Backups.Get(ctx, instanceID, backupID)
 	if err != nil {
 		return err
@@ -291,12 +290,23 @@ func (s *Service) upload(ctx context.Context, remote Remote, instanceID, backupI
 	if err != nil {
 		return files.Explain(err)
 	}
+	if err := packed.Close(); err != nil {
+		return files.Explain(err)
+	}
 	about, dropAbout, err := s.temp()
 	if err != nil {
 		return err
 	}
 	defer dropAbout()
 	if err := json.NewEncoder(about).Encode(descriptor{name, out.Server}); err != nil {
+		return err
+	}
+	if err := about.Close(); err != nil {
+		return files.Explain(err)
+	}
+	// Se vuelve a pedir el acceso justo antes de subir: Export tarda y mientras tanto pudo desconectarse Drive o cambiar la clave.
+	remote, err := s.connect(ctx)
+	if err != nil {
 		return err
 	}
 	p.StepCoded("Subiendo a Google Drive", "backup.step.cloud_upload", nil, 0)
@@ -344,6 +354,9 @@ func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.P
 	err = remote.Get(ctx, c.path, w)
 	if w.left < 0 {
 		err = errTooBig
+	}
+	if err == nil {
+		err = f.Close()
 	}
 	if err != nil {
 		drop()

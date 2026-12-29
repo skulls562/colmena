@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -165,5 +166,53 @@ func TestOnlyColmenaNamesAreListed(t *testing.T) {
 		if _, ok := parseCopy(Entry{bad, 1}); ok {
 			t.Errorf("se admitió %q", bad)
 		}
+	}
+}
+
+func TestRcloneRestoresTamperedBinaryAndScrubsLongestFirst(t *testing.T) {
+	dir := t.TempDir()
+	fetch := &fakeFetch{}
+	backend := func(context.Context) (map[string]string, []string, error) {
+		return map[string]string{"type": "drive"}, []string{"tok", "tok-largo-secreto"}, nil
+	}
+	r := &Rclone{Dir: dir, Fetch: fetch, Backend: backend}
+	var gotBin string
+	r.run = func(_ context.Context, bin string, a, _ []string, stdin io.Reader, stdout io.Writer) error {
+		gotBin = bin
+		switch a[0] {
+		case "obscure":
+			plain, err := io.ReadAll(stdin)
+			_, werr := io.WriteString(stdout, "ofuscado-"+string(plain)+"\n")
+			return errors.Join(err, werr)
+		case "copyto":
+			return &exitError{1, "error con tok-largo-secreto y tok"}
+		}
+		return nil
+	}
+	if _, err := r.Connect(context.Background(), testKey); err != nil {
+		t.Fatal(err)
+	}
+	// Se reemplaza el binario ya extraído: Connect debe reponer el del zip comprobado.
+	if err := os.WriteFile(gotBin, []byte("binario-falso"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	remote, err := r.Connect(context.Background(), testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(gotBin)
+	if err != nil || string(data) != "programa" {
+		t.Fatalf("no se repuso el binario verificado: %q (%v)", string(data), err)
+	}
+	if _, err := os.Stat(gotBin + ".tmp"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("quedó el archivo temporal: %v", err)
+	}
+	if filepath.Clean(gotBin) != gotBin {
+		t.Errorf("ruta sin limpiar: %q", gotBin)
+	}
+	// El secreto más largo se tapa antes que un prefijo suyo.
+	err = remote.Put(context.Background(), "local", "a/b.tar.zst")
+	if err == nil || strings.Contains(err.Error(), "largo") || strings.Contains(err.Error(), "secreto") || strings.Contains(err.Error(), "tok") {
+		t.Errorf("quedó parte de un secreto en stderr: %v", err)
 	}
 }

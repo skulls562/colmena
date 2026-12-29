@@ -271,6 +271,17 @@ func (s *Service) Inspect(ctx context.Context, file string, p *task.Progress) (M
 			return errHostile
 		}
 		seen[name] = true
+		if name == manifestName {
+			if e.Dir {
+				return errHostile
+			}
+			counted := &counter{w: io.Discard}
+			_, _, err := i.visit(e, name, io.TeeReader(io.LimitReader(body, max(limit-total, 0)+1), counted))
+			if total+counted.n > limit {
+				return fault.TooLarge("el contenido descomprimido es demasiado grande")
+			}
+			return err
+		}
 		body, mine, err := i.visit(e, name, body)
 		if mine || err != nil || e.Dir {
 			return err
@@ -288,8 +299,13 @@ func (s *Service) Inspect(ctx context.Context, file string, p *task.Progress) (M
 	if err != nil {
 		return Manifest{}, 0, errHostile
 	}
-	if len(m.Exclude) > maxCloudGlobs {
+	if len(m.Exclude) > maxCloudGlobs || len(m.Redacted) > len(m.Files) {
 		return Manifest{}, 0, errHostile
+	}
+	for _, name := range m.Redacted {
+		if _, ok := i.seen[name]; !ok {
+			return Manifest{}, 0, errHostile
+		}
 	}
 	if _, err := glob.Parse(m.Exclude); err != nil {
 		return Manifest{}, 0, errHostile

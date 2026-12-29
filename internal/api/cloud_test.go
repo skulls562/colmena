@@ -23,7 +23,8 @@ type fakeCloud struct {
 	mu    sync.Mutex
 	files map[string][]byte // "clave/ruta"
 	// extra añade bytes a lo que se baja, para probar que no se admite más de lo anunciado.
-	extra int
+	extra     int
+	onConnect func(ctx context.Context, k cloud.Key) error
 }
 
 type fakeRemote struct {
@@ -31,7 +32,15 @@ type fakeRemote struct {
 	key cloud.Key
 }
 
-func (f *fakeCloud) connect(_ context.Context, k cloud.Key) (cloud.Remote, error) {
+func (f *fakeCloud) connect(ctx context.Context, k cloud.Key) (cloud.Remote, error) {
+	f.mu.Lock()
+	hook := f.onConnect
+	f.mu.Unlock()
+	if hook != nil {
+		if err := hook(ctx, k); err != nil {
+			return nil, err
+		}
+	}
 	return fakeRemote{f, k}, nil
 }
 
@@ -328,4 +337,35 @@ func TestCloudIsForTheRightPeople(t *testing.T) {
 	h.areas("opera", store.CapView, nil)
 	op.want(403, "GET", "/api/instances/"+id+"/cloud", "")
 	op.want(403, "POST", "/api/instances/"+id+"/backups/abc/upload", "")
+}
+
+// Si Drive se desconecta mientras se prepara la copia, no llega a subirse con el acceso viejo.
+func TestUploadChecksDriveBeforePut(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	id := adm.instance()
+	connectDrive(t, h, f, adm)
+	adm.want(200, "POST", "/api/cloud/key", proof)
+	copyID := makeBackup(adm, id)
+
+	calls := 0
+	h.cloud.onConnect = func(c context.Context, _ cloud.Key) error {
+		calls++
+		if _, err := h.api.Auth.DriveToken(c); err != nil {
+			return err
+		}
+		if calls == 1 {
+			return h.api.Auth.DisconnectDrive(c)
+		}
+		return nil
+	}
+	var started task.Task
+	adm.want(202, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", "").into(t, &started)
+	if got := adm.ended(id, started.ID); got.Status != task.Failed {
+		t.Fatalf("subió después de desconectar Drive: %+v", got)
+	}
+	if uploaded(h) != "" {
+		t.Error("se subieron archivos tras desconectar Drive")
+	}
 }

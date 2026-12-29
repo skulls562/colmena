@@ -3,6 +3,7 @@ package cloud
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -12,8 +13,9 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -98,10 +100,10 @@ func (r *Rclone) binary(ctx context.Context) (string, error) {
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
-	return path.Join(r.Dir, name), unpackFile(root, folder+".zip", folder+"/"+name, name)
+	return filepath.Join(r.Dir, name), unpackFile(root, folder+".zip", folder+"/"+name, name)
 }
 
-// unpackFile saca un archivo del zip, salvo que el que ya está sea idéntico.
+// unpackFile saca un archivo del zip de forma atómica, salvo que el que ya está sea idéntico.
 func unpackFile(root *os.Root, archiveName, entry, dest string) error {
 	f, err := root.Open(archiveName)
 	if err != nil {
@@ -125,13 +127,27 @@ func unpackFile(root *os.Root, archiveName, entry, dest string) error {
 	if err != nil {
 		return err
 	}
-	if have, err := root.ReadFile(dest); err == nil && sha256.Sum256(have) == sha256.Sum256(data) {
-		return nil
+	want := sha256.Sum256(data)
+	if existing, err := root.Lstat(dest); err == nil && existing.Mode().IsRegular() && existing.Size() == int64(len(data)) &&
+		(runtime.GOOS == "windows" || existing.Mode().Perm() == 0o700) {
+		if have, err := root.ReadFile(dest); err == nil && sha256.Sum256(have) == want {
+			return nil
+		}
 	}
-	if err := root.Remove(dest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	tmp := dest + ".tmp"
+	if err := root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return root.WriteFile(dest, data, 0o700)
+	out, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(tmp) //nolint:errcheck // tras renombrar ya no existe
+	_, err = out.Write(data)
+	if err := errors.Join(err, out.Sync(), out.Close()); err != nil {
+		return err
+	}
+	return root.Rename(tmp, dest)
 }
 
 // exitError es un final con fallo de rclone. Su texto ya va sin secretos.
@@ -184,7 +200,7 @@ func (r *Rclone) Connect(ctx context.Context, k Key) (Remote, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &connection{bin: bin, run: r.run, secrets: append(secrets, string(k), k.salt())}
+	c := &connection{bin: bin, run: r.run, secrets: append(slices.Clone(secrets), string(k), k.salt())}
 	if c.run == nil {
 		c.run = execRun
 	}
@@ -204,6 +220,9 @@ func (r *Rclone) Connect(ctx context.Context, k Key) (Remote, error) {
 			return nil, err
 		}
 		obscured[i] = strings.TrimSpace(out.String())
+		if obscured[i] == "" {
+			return nil, errors.New("rclone no ofuscó la clave")
+		}
 		c.secrets = append(c.secrets, obscured[i])
 	}
 	set := func(remote, key, value string) {
@@ -234,7 +253,9 @@ func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, 
 	err := c.run(ctx, c.bin, args, c.env, stdin, stdout)
 	var exit *exitError
 	if errors.As(err, &exit) {
-		for _, s := range c.secrets {
+		ordered := slices.Clone(c.secrets)
+		slices.SortFunc(ordered, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+		for _, s := range ordered {
 			if s != "" {
 				exit.stderr = strings.ReplaceAll(exit.stderr, s, "***")
 			}

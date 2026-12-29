@@ -24,10 +24,18 @@ var errDamaged = fault.Conflict("la copia está dañada: su contenido no coincid
 // devolverlos tal cual. os.Root sigue impidiendo salir de la carpeta.
 func ownName(name string) (string, error) {
 	name = strings.TrimSuffix(name, "/")
-	if !filepath.IsLocal(filepath.FromSlash(name)) || strings.ContainsRune(name, 0) {
+	if name == "" || name == "." || strings.ContainsAny(name, "\x00\\") {
 		return "", errors.New("la ruta no es válida en este sistema")
 	}
-	if first, _, _ := strings.Cut(name, "/"); strings.EqualFold(first, files.Private) && name != manifestName {
+	for seg := range strings.SplitSeq(name, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", errors.New("la ruta no es válida en este sistema")
+		}
+	}
+	if !filepath.IsLocal(filepath.FromSlash(name)) {
+		return "", errors.New("la ruta no es válida en este sistema")
+	}
+	if first, _, _ := strings.Cut(name, "/"); strings.EqualFold(strings.TrimRight(first, ". "), files.Private) && name != manifestName {
 		return "", errors.New("la ruta es de uso interno")
 	}
 	return name, nil
