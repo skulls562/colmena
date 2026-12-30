@@ -11,11 +11,24 @@ export type ApiErrorTextFn = string | ((p: Record<string, string>) => string | u
 
 export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.forbidden': 'Your role does not allow this',
-	'api.no_modify': 'Your account does not have permission to install content or change files; an administrator can grant it under “Users”',
-	'api.no_access': 'Your account does not have access to any server yet; ask an administrator',
+	'api.no_modify': 'Your account does not have permission to install content or change files on this server; its owner can grant it',
+	'api.no_access': 'Your account has no servers and cannot create them; ask whoever administers this computer for permission',
+	'api.no_create': 'Your account cannot create servers; ask whoever administers this computer for permission',
+	'api.view_only': 'The owner of this server only lets you view it',
+	'api.owner_only': 'Only the owner of the server can do this',
+	'api.owner_admin': 'Only the owner of the server can do this, if they also administer this computer',
+	'api.share_who': 'Could not share with that name: check that it is typed exactly and that the person already has an account on this computer',
+	'api.share_rate_limit': (p) => `You have changed who you share with too many times; wait ${p.seconds} s`,
+	'api.share_owner': 'This server is yours; if you do not want it, delete it',
+	'api.user_servers': (p) => `That account has servers (${p.count}), which are deleted with it: confirm it`,
+	'auth.suspended': 'Your account is suspended; talk to whoever administers this computer',
+	'cloud.taken': 'The cloud of this computer belongs to another account; only one can be connected for now',
+	'store.owns_servers': 'That account still has servers',
+	'store.suspended_admin': 'A suspended account cannot administer: remove the role or lift the suspension first',
+	'store.too_many_users': 'There are too many new accounts nobody has reviewed; ask whoever administers this computer to look at “Users”',
 	'auth.name_taken': 'That name is not available; choose another',
 	'store.not_set_up': 'There is no administrator yet; create it first',
-	'api.no_area': 'Your account does not have permission for this on this server; an administrator can grant it under “Users”',
+	'api.no_area': 'Your account does not have permission for this on this server; its owner can grant it',
 	'api.internal': 'Something failed on the server; check its log',
 	'api.json_content_type': 'Send JSON with Content-Type: application/json',
 	'api.json_single_object': 'The request body must contain a single JSON object',
@@ -100,8 +113,19 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	// respond.go, server.go, security.go, console.go, seal.go, store
 	'error interno': 'Internal error',
 	'tu rol no permite hacer esto': 'Your role does not allow this',
-	'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»':
-		'Your account does not have permission to install content or change files; an administrator can grant it under “Users”',
+	'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos en este servidor; su dueño puede dártelo':
+		'Your account does not have permission to install content or change files on this server; its owner can grant it',
+	'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo': 'Your account cannot create servers; ask whoever administers this computer',
+	'la carpeta de un servidor solo la elige quien administra este equipo': 'Only whoever administers this computer chooses the folder of a server',
+	'esa carpeta es de un servidor de Colmena': 'That folder belongs to a Colmena server',
+	'la cuenta dueña de este servidor está suspendida': 'The account that owns this server is suspended',
+	'la cuenta dueña de este servidor ya no existe': 'The account that owns this server no longer exists',
+	'este servidor no tiene límite de memoria: pónselo en sus ajustes para poder encenderlo': 'This server has no memory limit: set one in its settings to be able to start it',
+	'ahora mismo no queda memoria en este equipo para encenderlo; prueba más tarde': 'There is no memory left on this computer to start it right now; try again later',
+	'sus servidores todavía se están apagando; vuelve a intentarlo en un momento': 'Their servers are still stopping; try again in a moment',
+	'los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abre así': 'The files of this instance may hold secrets; only those who can use it, not just view it, open them this way',
+	'solo quien administra este equipo puede avisar a este equipo o a la red local': 'Only whoever administers this computer can notify this computer or the local network',
+	'solo el dueño del servidor puede cambiar este ajuste': 'Only the owner of the server can change this setting',
 	'algo falló en el servidor; revisa su registro': 'Something failed on the server; check its log',
 	'envía JSON con Content-Type: application/json': 'Send JSON with Content-Type: application/json',
 	'el cuerpo debe tener un solo objeto JSON': 'The request body must contain a single JSON object',
@@ -130,11 +154,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 		'Username must be 3 to 32 unaccented letters, numbers, dots or dashes, or an email',
 	'ese nombre no está disponible; elige otro': 'That name is not available; choose another',
 	'todavía no hay administrador; créalo primero': 'There is no administrator yet; create it first',
-	'tu cuenta todavía no tiene acceso a ningún servidor; pídeselo a un administrador':
-		'Your account does not have access to any server yet; ask an administrator',
-	'el rol debe ser admin, operator o viewer': 'Role must be admin, operator or viewer',
-	'el permiso de instalar y cambiar archivos solo se elige para un operador':
-		'The install and file-editing permission only applies to an operator',
+	'el rol debe ser admin o member': 'Role must be admin or member',
 	'escribe el código de tu aplicación de verificación': 'Enter the code from your authenticator app',
 	'el código no es válido o ya se usó': 'The code is invalid or was already used',
 	'tu rol exige verificación en dos pasos; actívala para continuar': 'Your role requires two-factor authentication; enable it to continue',
@@ -163,11 +183,11 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'cada parte debe ser un archivo en el campo «file»': 'Each part must be a file in the “file” field',
 	'no llegó ningún archivo': 'No file was received',
 	'el envío llegó incompleto o mal formado': 'The upload arrived incomplete or malformed',
-	'solo un administrador puede descargar desde este equipo o la red local':
-		'Only an administrator can download from this machine or the local network',
+	'descargar desde este equipo o la red local solo lo puede hacer el dueño del servidor, si además administra este equipo':
+		'Only the owner of the server can download from this computer or the local network, if they also administer this computer',
 	'deben ser 64 caracteres hexadecimales': 'Must be 64 hexadecimal characters',
 	'no se pudo descargar: la conexión falló o tardó demasiado': 'Could not download: the connection failed or timed out',
-	'solo un administrador puede quitar la protección de una copia': 'Only an administrator can unpin a backup',
+	'solo el dueño del servidor puede quitar la protección de una copia': 'Only the owner of the server can unpin a backup',
 	'elige open, whitelist o gate': 'Choose open, whitelist or gate',
 	'la IP real solo se puede pasar con la portería: sin ella, cualquiera de la red podría inventarla':
 		'Real IP can only be passed with the Gate: without it, anyone on the network could spoof it',
@@ -434,7 +454,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'la IP real solo se puede pasar con la portería encendida': 'Real IP can only be passed while the Gate is enabled',
 	'esta instancia no admite encenderse al entrar': 'This instance does not support start on join',
 	'esta instancia no se puede dormir ahora': 'This instance cannot be put to sleep right now',
-	'solo un administrador puede activar «encender al entrar»': 'Only an administrator can enable “start on join”',
+	'solo el dueño del servidor puede activar «encender al entrar»': 'Only the owner of the server can enable “start on join”',
 	'no se pudo dejar el puerto atendido; mira la consola': 'Could not keep the port listening; check the console',
 	'ya hay otra tarea en marcha en esta instancia; espera a que termine':
 		'Another task is already running on this instance; wait for it to finish',
@@ -484,8 +504,18 @@ export function translateApiErrorEn(text: string): string {
 	if (m) return `The server responded with ${m[1]}`;
 	m = /^debe ser un número entre 1 y (\d+)$/.exec(text);
 	if (m) return `Must be a number between 1 and ${m[1]}`;
-	m = /^solo un administrador puede cambiar (.+)$/.exec(text);
-	if (m) return `Only an administrator can change ${m[1]}`;
+	m = /^solo el dueño del servidor puede cambiar (.+)$/.exec(text);
+	if (m) return `Only the owner of the server can change ${m[1]}`;
+	m = /^«(.+)» solo lo cambia quien administra este equipo$/.exec(text);
+	if (m) return `Only whoever administers this computer changes “${m[1]}”`;
+	m = /^tu cuenta admite (\d+) servidores y ya los tienes .+$/.exec(text);
+	if (m) return `Your account allows ${m[1]} servers and you already have them (test copies count too): delete one or ask whoever administers this computer for more`;
+	m = /^ponle un límite de memoria: tu cuenta admite hasta (\d+) MB$/.exec(text);
+	if (m) return `Set a memory limit: your account allows up to ${m[1]} MB`;
+	m = /^necesita (\d+) MB de memoria y tu cuenta admite hasta (\d+) MB en total$/.exec(text);
+	if (m) return `It needs ${m[1]} MB of memory and your account allows up to ${m[2]} MB in total`;
+	m = /^con este servidor encendido serían (\d+) MB de memoria y tu cuenta admite (\d+) MB en total: .+$/.exec(text);
+	if (m) return `With this server running it would be ${m[1]} MB of memory and your account allows ${m[2]} MB in total: stop another one or lower its memory`;
 	m = /^sube una imagen PNG, JPG o GIF de hasta (\d+) MB y (\d+) píxeles de lado$/.exec(text);
 	if (m) return `Upload a PNG, JPG or GIF image up to ${m[1]} MB and ${m[2]} pixels per side`;
 	m = /^no se pudo instalar el servidor: (.+)$/.exec(text);
