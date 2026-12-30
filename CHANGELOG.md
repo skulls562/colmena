@@ -36,6 +36,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Borrar es borrar:** quitar un servidor suelta su turno en la nube, y quitar una cuenta o desvincular su Google borra su permiso de Drive y lo que quedaba de la sincronización. Traer un servidor de la nube sin ser la dueña del equipo ya no arrastra variables que cambian el programa.
 
 ### Cambiado
+- **Textos más cortos y llanos** en la app, el panel de Discord (sin emojis de adorno) y las páginas públicas; los avisos de seguridad, datos y legales siguen.
 - **Los cubos ya no se ven aplastados:** tienen las proporciones de un bloque del inventario y se dibujan a la resolución de la pantalla.
 - **Cara de panal:** colores de miel, cera y polen en toda la aplicación (con el color de acento que elija cada cuenta), y entrada, «Mi cuenta» y «Administración» rehechas en secciones compactas. «Mi cuenta» solo ofrece lo que puede funcionar en cada caso.
 - **Entrada nueva:** el formulario a un lado y, en pantallas anchas, el panel con servidores de ejemplo al otro.

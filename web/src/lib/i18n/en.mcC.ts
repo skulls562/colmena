@@ -40,9 +40,9 @@ const part: Record<string, string> = {
 	'mc.ov.starting': 'Starting…',
 	'mc.ov.stopping': 'Shutting down…',
 	'mc.ov.crashed': 'Crashed',
-	'mc.ov.crashedSub': 'Check the alerts beside this: they almost always give the cause and what to do.',
+	'mc.ov.crashedSub': 'The alerts usually give the cause and what to do.',
 	'mc.ov.stopped': 'Stopped',
-	'mc.ov.stoppedSub': 'Start it to play. The pre-start check will warn you first if something is going to fail.',
+	'mc.ov.stoppedSub': 'The pre-start check warns you if something is going to fail.',
 	'mc.ov.address': 'Address for your friends',
 	'mc.ov.addressHelp': 'Paste it into “Multiplayer → Add Server”. If it starts with 192.168 or 10., it only works at home.',
 	'mc.ov.copy': 'Copy',
@@ -200,7 +200,7 @@ const part: Record<string, string> = {
 	'mc.ct.cfBody': 'Its terms require each person to use their own; Colmena ships none. Add yours in Administration → Content and you will be able to search here.',
 	'mc.ct.sourceSoon': '{name} is not available yet. In the meantime, use Modrinth.',
 	'mc.ct.searchError': 'Could not search',
-	'mc.ct.noResults': 'Nothing found',
+	'mc.ct.noResults': 'No results',
 	'mc.ct.noResultsFor': 'Nothing for “{q}” with these filters.',
 	'mc.ct.noResultsBody': 'Try another word or turn off the compatible-only filter.',
 	'mc.ct.showAll': 'Also show incompatible results',
@@ -239,10 +239,10 @@ const part: Record<string, string> = {
 	'mc.ct.clientOnly': 'client only',
 	'mc.ct.serverOnly': 'server only',
 	'mc.ct.bothSides': 'client and server',
-	'mc.ct.auditIntro': 'Looks for the things that usually break a server: duplicates, mods meant only for players, missing dependencies and mismatched versions.',
+	'mc.ct.auditIntro': 'Looks for duplicates, client-only mods, missing dependencies and mismatched versions.',
 	'mc.ct.auditOk': 'All good.',
-	'mc.ct.auditOkBody': 'Checked {n} files and found no duplicates, missing dependencies or client-only mods.',
-	'mc.ct.auditOkBodyOne': 'Checked 1 file and found no duplicates, missing dependencies or client-only mods.',
+	'mc.ct.auditOkBody': 'Files checked: {n}. No duplicates, missing dependencies or client-only mods.',
+	'mc.ct.auditOkBodyOne': '1 file checked. No duplicates, missing dependencies or client-only mods.',
 
 	/* Worlds */
 	'mc.wd.errorTitle': 'Could not read the world',
@@ -360,7 +360,7 @@ const part: Record<string, string> = {
 
 	/* Recipes (M7b) */
 	'mc.ct.recipes': 'Recipes',
-	'mc.rec.lead': 'Lists of plugins or mods that work well together. They are resolved against Modrinth for your version before anything is installed.',
+	'mc.rec.lead': 'Plugins or mods that work together. They are checked on Modrinth for your version before installing.',
 	'mc.rec.empty': 'There are no recipes for {software} yet.',
 	'mc.rec.soonTitle': 'Recipes are coming soon',
 	'mc.rec.soonBody': 'This version of Colmena does not include the recipe catalog yet.',

@@ -197,7 +197,7 @@
 <div class="page hoy">
 	<header class="head">
 		<h1>{t('hoy.title')}</h1>
-		<p class="muted">{t('hoy.lead')} <span class="dim stamp">{t('hoy.refreshed', { when: relativeTime(refreshedAt, now) })}</span></p>
+		<p class="muted"><span class="dim stamp">{t('hoy.refreshed', { when: relativeTime(refreshedAt, now) })}</span></p>
 	</header>
 
 	<div class="cols">

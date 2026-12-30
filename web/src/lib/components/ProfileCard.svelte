@@ -56,7 +56,7 @@
 </script>
 
 <div class="panels">
-	<Panel id="h-profile" title={t('profile.title')} lead={t('hive.profileLead')} icon={UserCircle}>
+	<Panel id="h-profile" title={t('profile.title')} icon={UserCircle}>
 		<div class="photo">
 			<span class="face"><Avatar at={profile?.avatar} size={64} /></span>
 			<label class="btn sm">

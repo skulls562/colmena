@@ -5,7 +5,7 @@ const account: Record<keyof typeof es, string> = {
 	'invite.copied': 'Link copied.',
 	'profile.title': 'Profile',
 	'profile.name': 'Display name (optional)',
-	'profile.nameHelp': 'Decoration only: your username is what signs you in and shows in the audit log.',
+	'profile.nameHelp': 'You still sign in with your username.',
 	'profile.photo': 'Picture',
 	'profile.photoUp': 'Upload picture',
 	'profile.photoRemove': 'Remove picture',

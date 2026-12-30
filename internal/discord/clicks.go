@@ -185,9 +185,9 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 		nonce := b.follow.saveConfirm(pendingConfirm{
 			discordID: who.ID, account: account, action: "pin", server: s.ID, expires: time.Now().Add(confirmFor),
 		})
-		b.edit(ctx, i, embedReply(embed{Title: "📌 ¿Fijar en este canal?",
+		b.edit(ctx, i, embedReply(embed{Title: "¿Fijar en este canal?",
 			Description: "Cualquiera de este canal verá tus servidores, su estado y su dirección (sin nombres de jugadores). Solo podrá usar los botones quien tenga permiso."},
-			row(btn(styleSuccess, "📌 Fijar", "p:pinyes:"+s.ID+":"+nonce, false), btn(styleSecondary, "Volver", "x:"+s.ID, false))))
+			row(btn(styleSuccess, "Fijar", "p:pinyes:"+s.ID+":"+nonce, false), btn(styleSecondary, "Volver", "x:"+s.ID, false))))
 		return nil
 	}
 
@@ -276,7 +276,7 @@ func (b *Bot) pinnedViewer(ctx context.Context, messageID string, pin pinned) vi
 
 func (b *Bot) redraw(ctx context.Context, i interaction, v viewer, selected, notice string) error {
 	if v.shared && v.account == "" {
-		b.edit(ctx, i, embedReply(embed{Title: "🐝 Colmena", Description: "Este panel ya no está disponible. Abre el tuyo con /panel."}))
+		b.edit(ctx, i, embedReply(embed{Title: "Colmena", Description: "Este panel ya no está disponible. Abre el tuyo con /panel."}))
 		return nil
 	}
 	m, err := b.render(ctx, v, selected, notice)
@@ -303,7 +303,7 @@ func (b *Bot) pin(ctx context.Context, i interaction, v viewer, selected string)
 	if err := b.links.addPanel(ctx, id, v.discordID, v.account); err != nil {
 		return err
 	}
-	return b.redraw(ctx, i, v, selected, "📌 Fijado en este canal.")
+	return b.redraw(ctx, i, v, selected, "Fijado en este canal.")
 }
 
 func confirm(s Server, action Action, players int, panel, nonce string) reply {

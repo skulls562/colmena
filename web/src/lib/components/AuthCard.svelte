@@ -6,7 +6,7 @@
 	import { getLocale, t } from '#lib/i18n/index.ts';
 
 	/** Con `tab`, bajo el formulario sale el paso a la otra pantalla («Crear cuenta», si desde aquí se puede, o «Entrar»). */
-	let { title, lead, children, aside, tab, signup = false }: { title: string; lead: string; children: Snippet; aside?: Snippet; tab?: 'login' | 'register'; signup?: boolean } = $props();
+	let { title, lead, children, aside, tab, signup = false }: { title: string; lead?: string; children: Snippet; aside?: Snippet; tab?: 'login' | 'register'; signup?: boolean } = $props();
 </script>
 
 <!-- Disposición de Refero, pantalla 9d91ab67-f630-4959-9d2b-8cc0c53108d3 (alta de Marathon): columna estrecha con la marca
@@ -17,7 +17,7 @@
 		<main class="main">
 			<header>
 				<h1>{title}</h1>
-				<p class="lead">{lead}</p>
+				{#if lead}<p class="lead">{lead}</p>{/if}
 			</header>
 			{@render children()}
 			{#if tab === 'register' || (tab && signup)}

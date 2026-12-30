@@ -62,7 +62,7 @@ const extra: Record<string, string> = {
 	'decor.requirePack': 'Require the pack to join',
 	'decor.saved': 'Saved. Visible after the server restarts.',
 	'cover.title': 'Cover',
-	'cover.help': 'Any image you like (PNG, JPG or GIF, up to 5 MB). Without one, the map view is used.',
+	'cover.help': 'PNG, JPG or GIF up to 5 MB. Without one, the map view is used.',
 	'cover.back': 'Back to the map view',
 	'cover.saved': 'Cover updated.',
 	'wd.downloadHot': 'A zip with the whole world. With the server running, saving pauses for a moment while it is read.',

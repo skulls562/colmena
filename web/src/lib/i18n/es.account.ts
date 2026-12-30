@@ -4,7 +4,7 @@ const account = {
 	'invite.copied': 'Enlace copiado.',
 	'profile.title': 'Perfil',
 	'profile.name': 'Nombre visible (opcional)',
-	'profile.nameHelp': 'Solo adorno: para entrar y en la auditoría cuenta el usuario.',
+	'profile.nameHelp': 'Para entrar se sigue usando tu usuario.',
 	'profile.photo': 'Foto',
 	'profile.photoUp': 'Subir foto',
 	'profile.photoRemove': 'Quitar foto',

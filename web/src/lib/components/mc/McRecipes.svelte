@@ -200,10 +200,10 @@
 								{#if it.optional}
 									<label class="check">
 										<input type="checkbox" bind:checked={chosen[r.id][it.id]} />
-										<span><strong>{it.name}</strong> <span class="dim">({t('mc.rec.optional')})</span> — {tRecipeWhy(r.id, it.id, it.why)}</span>
+										<span><strong>{it.name}</strong> <span class="dim">({t('mc.rec.optional')})</span>: {tRecipeWhy(r.id, it.id, it.why)}</span>
 									</label>
 								{:else}
-									<span><strong>{it.name}</strong> — <span class="muted">{tRecipeWhy(r.id, it.id, it.why)}</span></span>
+									<span><strong>{it.name}</strong>: <span class="muted">{tRecipeWhy(r.id, it.id, it.why)}</span></span>
 								{/if}
 							</li>
 						{/each}

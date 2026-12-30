@@ -2,7 +2,7 @@
 const sync = {
 	'sync.title': 'Use it on several computers',
 	'sync.beta': 'Experimental',
-	'sync.lead': 'Colmena keeps this server in your cloud so you can start it on any of your computers. It only runs on one at a time.',
+	'sync.lead': 'It is kept in your cloud so you can start it on any of your computers, one at a time.',
 	'sync.what': 'Files, name, tags and settings travel, passwords included, all encrypted with your recovery key. Memory, ports, scheduled tasks and who you share it with do not.',
 	'sync.backupToo': 'It does not replace backups: something deleted while playing is deleted everywhere.',
 	'sync.enable': 'Turn on for this server',

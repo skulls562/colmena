@@ -7,7 +7,6 @@ const hive = {
 	'hive.notices': 'Avisos',
 	'hive.prefs': 'Preferencias',
 	'hive.prefsLead': 'Se guardan en tu cuenta, para cualquier navegador.',
-	'hive.profileLead': 'Tu foto y el nombre que se ve.',
 	'hive.adminLead': 'Ajustes de este equipo. Solo los ves tú.',
 	'hive.2faOn': 'Dos pasos activado',
 	'hive.2faOff': 'Sin dos pasos',

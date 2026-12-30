@@ -68,7 +68,7 @@
 
 <svelte:head><title>{t('auth.login.title')} · Colmena</title></svelte:head>
 
-<AuthCard tab="login" signup={!!health?.signup} title={t('auth.login.title')} lead={t('auth.login.lead')}>
+<AuthCard tab="login" signup={!!health?.signup} title={t('auth.login.title')}>
 	{#if recovering}
 		<RecoverForm onclose={() => (recovering = false)} />
 	{:else}

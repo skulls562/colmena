@@ -1,16 +1,16 @@
 const pwa: Record<string, string> = {
 	'lang.label': 'Language',
-	'lang.help': 'Saved only in this browser; the interface reloads to apply it.',
+	'lang.help': 'Only for this browser. The page reloads.',
 	'lang.es': 'Español',
 	'lang.en': 'English',
 
 	'pwa.updateTitle': 'A new version is available',
-	'pwa.updateBody': 'Reload to use it. It never reloads on its own, so you will not lose anything half-done.',
+	'pwa.updateBody': 'Reload when you finish what you are doing.',
 	'pwa.reload': 'Reload',
 	'pwa.later': 'Later',
 
 	'push.title': 'Notifications on this device',
-	'push.lead': 'Colmena notifies you even when it is closed: when a server crashes, someone asks to join or a backup fails. Only about what your account can see.',
+	'push.lead': 'Alerts reach you even with Colmena closed: crashes, join requests and failed backups on your servers.',
 	'push.privacy': 'Your browser\'s notification service (Apple, Google, Mozilla or Microsoft) delivers them: it knows when you get one, but they are encrypted and it cannot read them.',
 	'push.on': 'Turned on in this browser.',
 	'push.enable': 'Turn on notifications',
@@ -35,7 +35,6 @@ const pwa: Record<string, string> = {
 	'nav.accountShort': 'Account',
 
 	'hoy.title': 'Today',
-	'hoy.lead': 'What matters on your servers, one thumb away.',
 	'hoy.servers': 'Servers',
 	'hoy.noServers': 'There are no instances yet. Create the first one from “Instances”.',
 	'hoy.start': 'Start',

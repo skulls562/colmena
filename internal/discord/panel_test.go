@@ -222,9 +222,9 @@ func TestAddressLines(t *testing.T) {
 		want []string
 	}{
 		{Details{}, nil},
-		{Details{LocalAddress: "localhost:25565"}, []string{"🏠 En este equipo: `localhost:25565`"}},
-		{Details{LocalAddress: "127.0.0.1:25565"}, []string{"🏠 En este equipo: `127.0.0.1:25565`"}},
-		{Details{Address: "a.example:1"}, []string{"🔗 Para tus amigos: `a.example:1`"}},
+		{Details{LocalAddress: "localhost:25565"}, []string{"En este equipo: `localhost:25565`"}},
+		{Details{LocalAddress: "127.0.0.1:25565"}, []string{"En este equipo: `127.0.0.1:25565`"}},
+		{Details{Address: "a.example:1"}, []string{"Para tus amigos: `a.example:1`"}},
 	} {
 		if got := addressLines(c.d); !slices.Equal(got, c.want) {
 			t.Errorf("%+v = %q", c.d, got)

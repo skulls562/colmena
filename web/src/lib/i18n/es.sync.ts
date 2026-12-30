@@ -2,7 +2,7 @@
 const sync = {
 	'sync.title': 'Usarlo en varios equipos',
 	'sync.beta': 'En pruebas',
-	'sync.lead': 'Colmena guarda este servidor en tu nube para que lo enciendas en cualquiera de tus equipos. Solo funciona en uno a la vez.',
+	'sync.lead': 'Se guarda en tu nube para encenderlo en cualquiera de tus equipos, uno a la vez.',
 	'sync.what': 'Viajan los archivos, el nombre, las etiquetas y los ajustes, contraseñas incluidas, cifrado todo con tu clave de recuperación. No viajan la memoria, los puertos, las tareas ni con quién lo compartes.',
 	'sync.backupToo': 'No sustituye a las copias: si algo se borra jugando, se borra en todos.',
 	'sync.enable': 'Activar en este servidor',

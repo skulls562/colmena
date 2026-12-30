@@ -63,7 +63,7 @@ const extra = {
 	'decor.requirePack': 'Exigir el paquete para entrar',
 	'decor.saved': 'Guardado. Se ve tras reiniciar el servidor.',
 	'cover.title': 'Portada',
-	'cover.help': 'La imagen que quieras (PNG, JPG o GIF, hasta 5 MB). Sin ella se usa la vista del mapa.',
+	'cover.help': 'PNG, JPG o GIF de hasta 5 MB. Sin portada se usa la vista del mapa.',
 	'cover.back': 'Volver a la del mapa',
 	'cover.saved': 'Portada actualizada.',
 	'wd.downloadHot': 'Un zip con el mundo entero. Con el servidor encendido, deja de guardar un momento mientras se lee.',

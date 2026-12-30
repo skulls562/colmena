@@ -175,7 +175,7 @@ func (b *Bot) deliver(ctx context.Context, a alert) error {
 		}
 		var buttons []component
 		if (a.kind == EventStopped || a.kind == EventCrashed) && b.panel.Permit(ctx, p.AccountID, a.server, NeedPower) == nil {
-			buttons = append(buttons, btn(styleSuccess, "▶️ Encender de nuevo", "n:start:"+a.server, false))
+			buttons = append(buttons, btn(styleSuccess, "Encender de nuevo", "n:start:"+a.server, false))
 		}
 		buttons = append(buttons, btn(styleSecondary, "🎛️ Abrir panel", "n:panel:"+a.server, false))
 		dmCtx, cancel := context.WithTimeout(ctx, drawWithin)
@@ -245,13 +245,13 @@ func (b *Bot) toggleAlerts(ctx context.Context, i interaction, who discordUser) 
 		if err := b.links.SetAlerts(ctx, who.ID, false); err != nil {
 			return err
 		}
-		b.tell(ctx, i, "🔕 Avisos desactivados.")
+		b.tell(ctx, i, "Avisos desactivados.")
 		return nil
 	}
 	if !b.allowAlert(who.ID) {
 		return &Refusal{"Has cambiado los avisos demasiadas veces seguidas. Espera unos minutos."}
 	}
-	hello := embedReply(embed{Description: "🔔 Avisos activados. Te escribiré aquí cuando un servidor tuyo se encienda, se apague o falle, y cuando entre o salga gente."})
+	hello := embedReply(embed{Description: "Avisos activados. Te escribiré aquí cuando un servidor tuyo se encienda, se apague o falle, y cuando entre o salga gente."})
 	if err := b.dm(ctx, who.ID, hello); err != nil {
 		b.log.Warn("mandar un mensaje directo de Discord", "error", err)
 		return &Refusal{"Discord no me deja escribirte por privado. Permite los mensajes directos de los miembros del servidor y vuelve a pulsar."}
@@ -259,7 +259,7 @@ func (b *Bot) toggleAlerts(ctx context.Context, i interaction, who discordUser) 
 	if err := b.links.SetAlerts(ctx, who.ID, true); err != nil {
 		return err
 	}
-	b.tell(ctx, i, "🔔 Avisos activados. Te llegan por mensaje directo.")
+	b.tell(ctx, i, "Avisos activados. Te llegan por mensaje directo.")
 	return nil
 }
 

@@ -7,7 +7,7 @@
 	import Block from './Block.svelte';
 	import EmptyState from './EmptyState.svelte';
 
-	let { title, lead, icon, count, empty, children }: { title: string; lead: string; icon: Icono; count: number; empty: string; children: Snippet } = $props();
+	let { title, lead, icon, count, empty, children }: { title: string; lead?: string; icon: Icono; count: number; empty: string; children: Snippet } = $props();
 </script>
 
 <svelte:head><title>{title} · Colmena</title></svelte:head>
@@ -17,7 +17,7 @@
 		<Block name={icon} width={56} />
 		<div>
 			<h1>{title}</h1>
-			<p class="muted">{lead}</p>
+			{#if lead}<p class="muted">{lead}</p>{/if}
 		</div>
 	</header>
 	{#if !instances.loaded && !instances.error}

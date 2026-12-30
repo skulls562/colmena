@@ -61,15 +61,15 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		d = Details{}
 	}
 	if what := strings.TrimSpace(d.Software + " " + d.MCVersion); what != "" {
-		lines = append(lines, "📦 "+clip(escape(what), 100))
+		lines = append(lines, clip(escape(what), 100))
 	}
 	if s.State == "running" && b.panel.Permit(ctx, v.account, s.ID, NeedPlayers) == nil {
-		line := fmt.Sprintf("👥 %d conectados", len(s.Players))
+		line := fmt.Sprintf("%d conectados", len(s.Players))
 		if n := len(s.Players); n == 1 {
-			line = "👥 1 conectado"
+			line = "1 conectado"
 		}
 		if d.PlayersMax > 0 {
-			line = fmt.Sprintf("👥 %d / %d conectados", len(s.Players), d.PlayersMax)
+			line = fmt.Sprintf("%d / %d conectados", len(s.Players), d.PlayersMax)
 		}
 		if len(s.Players) > 0 && !v.shared {
 			names := make([]string, len(s.Players))
@@ -83,14 +83,14 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 	lines = append(lines, addressLines(d)...)
 	if s.State == "running" {
 		if !d.StartedAt.IsZero() {
-			lines = append(lines, fmt.Sprintf("⏱️ En marcha desde <t:%d:R>", d.StartedAt.Unix()))
+			lines = append(lines, fmt.Sprintf("En marcha desde <t:%d:R>", d.StartedAt.Unix()))
 		}
 		var health []string
 		if d.RAMMB > 0 && d.RAMMaxMB > 0 {
-			health = append(health, fmt.Sprintf("🧠 %.1f / %.1f GB", float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
+			health = append(health, fmt.Sprintf("Memoria %.1f / %.1f GB", float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
 		}
 		if d.TPS != nil {
-			health = append(health, fmt.Sprintf("⚡ %.0f TPS", *d.TPS))
+			health = append(health, fmt.Sprintf("%.0f TPS", *d.TPS))
 		}
 		if len(health) > 0 {
 			lines = append(lines, strings.Join(health, " · "))
@@ -103,13 +103,13 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 func addressLines(d Details) []string {
 	var out []string
 	if d.Address != "" {
-		out = append(out, "🔗 Para tus amigos: "+code(d.Address))
+		out = append(out, "Para tus amigos: "+code(d.Address))
 	}
 	if d.LocalAddress != "" {
-		label := "🏠 En tu red: "
+		label := "En tu red: "
 		host, _, err := net.SplitHostPort(d.LocalAddress)
 		if ip := net.ParseIP(host); err == nil && (strings.EqualFold(host, "localhost") || ip.IsLoopback()) {
-			label = "🏠 En este equipo: "
+			label = "En este equipo: "
 		}
 		out = append(out, label+code(d.LocalAddress))
 	}
@@ -122,7 +122,7 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 	if err != nil {
 		return reply{}, err
 	}
-	e := embed{Title: "🐝 Colmena", Description: notice}
+	e := embed{Title: "Colmena", Description: notice}
 	if len(list) == 0 {
 		e.Description = strings.TrimSpace(notice + "\nNo tienes ningún servidor.")
 		return embedReply(e), nil
@@ -160,24 +160,24 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 	people := v.shared || b.panel.Permit(ctx, v.account, chosen.ID, NeedPlayers) == nil
 	state, id := chosen.State, chosen.ID
 	actions := row(
-		btn(styleSuccess, "▶️ Encender", "p:start:"+id, !power || (state != "stopped" && state != "crashed")),
-		btn(styleDanger, "⏹️ Apagar", "p:stop:"+id, !power || (state != "running" && state != "starting")),
-		btn(styleSecondary, "🔁 Reiniciar", "p:restart:"+id, !power || state != "running"),
+		btn(styleSuccess, "Encender", "p:start:"+id, !power || (state != "stopped" && state != "crashed")),
+		btn(styleDanger, "Apagar", "p:stop:"+id, !power || (state != "running" && state != "starting")),
+		btn(styleSecondary, "Reiniciar", "p:restart:"+id, !power || state != "running"),
 	)
-	alerts := "🔔 Avisos"
+	alerts := "Avisos"
 	if !v.shared {
-		alerts = "🔔 Activar avisos"
+		alerts = "Activar avisos"
 		if b.links.AlertsOn(ctx, v.discordID) {
-			alerts = "🔕 Desactivar avisos"
+			alerts = "Desactivar avisos"
 		}
 	}
 	more := row(
-		btn(styleSecondary, "📋 Jugadores", "p:players:"+id, !people || state != "running"),
-		btn(styleSecondary, "🔄 Actualizar", "p:refresh:"+id, false),
+		btn(styleSecondary, "Jugadores", "p:players:"+id, !people || state != "running"),
+		btn(styleSecondary, "Actualizar", "p:refresh:"+id, false),
 		btn(styleSecondary, alerts, "p:alerts:"+id, false),
 	)
 	if !v.shared && v.guild {
-		more.Components = append(more.Components, btn(styleSecondary, "📌 Fijar", "p:pin:"+id, false))
+		more.Components = append(more.Components, btn(styleSecondary, "Fijar", "p:pin:"+id, false))
 	}
 	return embedReply(e, row(menu), actions, more), nil
 }

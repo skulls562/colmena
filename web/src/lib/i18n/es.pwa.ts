@@ -1,17 +1,17 @@
 // Textos de la vista móvil «Hoy», el aviso de versión nueva y el selector de idioma. Se mezclan en es.ts.
 const pwa = {
 	'lang.label': 'Idioma',
-	'lang.help': 'Se guarda solo en este navegador y la interfaz se recarga para aplicarlo.',
+	'lang.help': 'Solo para este navegador. La página se recarga.',
 	'lang.es': 'Español',
 	'lang.en': 'English',
 
 	'pwa.updateTitle': 'Hay una versión nueva',
-	'pwa.updateBody': 'Recarga para usarla. No se recarga sola, así no pierdes lo que tengas a medias.',
+	'pwa.updateBody': 'Recarga cuando termines lo que estás haciendo.',
 	'pwa.reload': 'Recargar',
 	'pwa.later': 'Más tarde',
 
 	'push.title': 'Avisos en este dispositivo',
-	'push.lead': 'Colmena te avisa aunque la tengas cerrada: si un servidor se cae, si alguien pide entrar o si falla una copia. Solo de lo que tu cuenta puede ver.',
+	'push.lead': 'Te avisa aunque Colmena esté cerrada: caídas, solicitudes de entrada y copias fallidas de tus servidores.',
 	'push.privacy': 'Los lleva el servicio de avisos de tu navegador (Apple, Google, Mozilla o Microsoft): sabe cuándo te llega uno, pero va cifrado y no puede leerlo.',
 	'push.on': 'Activados en este navegador.',
 	'push.enable': 'Activar avisos',
@@ -36,7 +36,6 @@ const pwa = {
 	'nav.accountShort': 'Cuenta',
 
 	'hoy.title': 'Hoy',
-	'hoy.lead': 'Lo importante de tus servidores, a un dedo.',
 	'hoy.servers': 'Servidores',
 	'hoy.noServers': 'Todavía no hay instancias. Crea la primera desde «Instancias».',
 	'hoy.start': 'Encender',

@@ -42,7 +42,7 @@
 	const sheetInst = $derived(list.find((i) => i.id === sheet.id));
 </script>
 
-<SectionPage title={t('tab.players')} lead={t('sec.players.lead')} icon="cabeza" count={list.length} empty={t('sec.players.empty')}>
+<SectionPage title={t('tab.players')} icon="cabeza" count={list.length} empty={t('sec.players.empty')}>
 	{#if list.length > 1}
 		<select class="input" bind:value={only} aria-label={t('sec.players.filter')}>
 			<option value="">{t('sec.players.all')}</option>

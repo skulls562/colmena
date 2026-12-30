@@ -8,7 +8,6 @@ const hive: Record<keyof typeof es, string> = {
 	'hive.notices': 'Alerts',
 	'hive.prefs': 'Preferences',
 	'hive.prefsLead': 'Saved in your account, for any browser.',
-	'hive.profileLead': 'Your photo and the name people see.',
 	'hive.adminLead': 'Settings for this computer. Only you see them.',
 	'hive.2faOn': 'Two-step on',
 	'hive.2faOff': 'No two-step',
