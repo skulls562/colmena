@@ -305,19 +305,6 @@ code {
 	margin-bottom: 32px;
 }
 
-.eyebrow {
-	display: inline-block;
-	margin-bottom: 10px;
-	padding: 3px 10px;
-	background: var(--well);
-	border: 1px solid var(--rule);
-	border-radius: var(--r-ctl);
-	color: var(--accent-text);
-	font-size: 13px;
-	font-weight: 700;
-	letter-spacing: 0.02em;
-}
-
 .lead {
 	margin-top: 12px;
 	margin-bottom: 0;
