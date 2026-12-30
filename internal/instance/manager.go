@@ -78,6 +78,7 @@ type Manager struct {
 	cancel   context.CancelFunc
 
 	observer atomic.Pointer[func(Event)]
+	keeper   atomic.Pointer[Keeper]
 
 	mu        sync.RWMutex
 	instances map[string]*Instance

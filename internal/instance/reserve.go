@@ -247,6 +247,9 @@ func (i *Instance) AwaitReady(ctx context.Context) error {
 		case StateRunning:
 			return true, nil
 		case StateCrashed, StateStopped:
+			if i.asking || i.refused != nil {
+				return false, i.refused
+			}
 			return false, conflict("la instancia no llegó a encenderse")
 		}
 		return false, nil

@@ -43,6 +43,10 @@ const fromCloud = "no se terminó de traer de la nube; bórralo y vuelve a inten
 // archivos, lo instala (InstallHeld) y llama a release. Los datos vienen de fuera: se validan como los de una
 // creación, los secretos nunca se toman de ahí (se inventan) y queda sin arranque ni reinicio automáticos. Es de owner.
 func (m *Manager) Recreate(ctx context.Context, owner, name string, p Portable) (created *Instance, release func(), err error) {
+	return m.recreate(ctx, owner, name, p, nil)
+}
+
+func (m *Manager) recreate(ctx context.Context, owner, name string, p Portable, secrets map[string]string) (created *Instance, release func(), err error) {
 	if m.closing.Load() {
 		return nil, nil, conflict("Colmena se está cerrando")
 	}
@@ -54,6 +58,9 @@ func (m *Manager) Recreate(ctx context.Context, owner, name string, p Portable) 
 	for _, x := range t.Variables {
 		if x.Type == template.TypeSecret {
 			vars[x.Key] = rand.Text()
+			if value, ok := secrets[x.Key]; ok {
+				vars[x.Key] = value
+			}
 		} else if value, ok := p.Variables[x.Key]; ok {
 			vars[x.Key] = value
 		}

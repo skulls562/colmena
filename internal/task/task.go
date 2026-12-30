@@ -97,11 +97,12 @@ type Runner struct {
 	mu     sync.Mutex
 	closed bool
 	list   map[string][]*entry
+	kept   map[string]string // instancias que no admiten tareas ahora, con el porqué
 }
 
 // NewRunner crea un Runner. publish recibe cada cambio; no debe bloquear.
 func NewRunner(log *slog.Logger, publish func(instance string, t Task)) *Runner {
-	r := &Runner{log: log, publish: publish, slots: make(chan struct{}, maxParallel), network: make(chan struct{}, maxNetwork), list: map[string][]*entry{}}
+	r := &Runner{log: log, publish: publish, slots: make(chan struct{}, maxParallel), network: make(chan struct{}, maxNetwork), list: map[string][]*entry{}, kept: map[string]string{}}
 	r.ctx, r.stop = context.WithCancel(context.Background())
 	return r
 }
@@ -116,10 +117,8 @@ func (r *Runner) Start(s Spec) (Task, error) {
 	if r.closed {
 		return Task{}, fault.Conflict(closedMessage)
 	}
-	for _, e := range r.list[s.Instance] {
-		if !e.Finished() {
-			return Task{}, fault.Conflict("ya hay otra tarea en marcha en esta instancia; espera a que termine")
-		}
+	if err := r.busy(s.Instance); err != nil {
+		return Task{}, err
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	e := &entry{instance: s.Instance, cancel: cancel, done: make(chan struct{}), Task: Task{
@@ -129,6 +128,35 @@ func (r *Runner) Start(s Spec) (Task, error) {
 	r.list[s.Instance] = list[max(0, len(list)-keepFinished):]
 	r.wg.Go(func() { r.run(ctx, e, s) })
 	return e.Task, nil
+}
+
+// busy dice por qué una instancia no admite otra tarea. Llamar con mu.
+func (r *Runner) busy(instance string) error {
+	for _, e := range r.list[instance] {
+		if !e.Finished() {
+			return fault.Conflict("ya hay otra tarea en marcha en esta instancia; espera a que termine")
+		}
+	}
+	if why, ok := r.kept[instance]; ok {
+		return fault.Conflict("%s", why)
+	}
+	return nil
+}
+
+// Keep impide que empiece ninguna tarea en una instancia hasta release. Es para algo breve que no se enseña como tarea.
+// Falla si ya hay una.
+func (r *Runner) Keep(instance, why string) (release func(), err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.busy(instance); err != nil {
+		return nil, err
+	}
+	r.kept[instance] = why
+	return sync.OnceFunc(func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.kept, instance)
+	}), nil
 }
 
 func (r *Runner) run(ctx context.Context, e *entry, s Spec) {

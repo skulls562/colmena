@@ -182,6 +182,10 @@ const (
 
 func (j *job) run(ctx context.Context, p *task.Progress) error {
 	e, id := j.e, j.inst.ID()
+	// Se va a encender para comprobarlo: si se sincroniza con otros equipos, antes hay que tener el turno.
+	if err := e.Manager.Claim(ctx, id); err != nil {
+		return err
+	}
 	p.Step("Apagando el servidor", 0)
 	if err := j.stop(ctx); err != nil {
 		return err
@@ -493,6 +497,9 @@ func (e *Engine) Revert(ctx context.Context, inst *instance.Instance, id, user s
 
 func (j *job) revert(ctx context.Context, p *task.Progress) error {
 	defer j.e.Backups.Hold(j.u.BackupID)()
+	if err := j.e.Manager.Claim(ctx, j.inst.ID()); err != nil {
+		return err
+	}
 	online := j.inst.Online()
 	stay := j.u.Before.Online || online
 	if err := j.restore(ctx, p, j.user); err != nil {

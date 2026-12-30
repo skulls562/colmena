@@ -72,6 +72,9 @@ func (i *Instance) startLocked(manual bool) error {
 	if err := i.reachable(); err != nil {
 		return err
 	}
+	if asked, err := i.waiting(manual); asked {
+		return err
+	}
 	i.cancelRetry()
 	if manual {
 		i.attempt = 0
@@ -87,6 +90,7 @@ func (i *Instance) launch() error {
 	if _, err := i.m.account(ctx, i.owner); err != nil {
 		return err // no llegó a intentarse: sigue como estaba
 	}
+	i.asking, i.refused = false, nil
 	i.unsleep() // el puerto tiene que quedar libre
 	i.lastError, i.lastErrorCode, i.lastErrorParams, i.exitCode, i.warnings = "", "", nil, nil, nil
 	i.setState(StateStarting)
