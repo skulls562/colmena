@@ -114,7 +114,7 @@ Full guide: [docs/RELAY.md](docs/RELAY.md) (Spanish).
 | Worlds, warned restart, updates, recipes, TPS | Tried locally and by hand |
 | Device alerts | Tried on desktop Edge; **not tried on iPhone, Android or Firefox** |
 | Windows installer | **Not tested** |
-| Wake on connection, world map covers with real worlds, original textures | **Not tried with a real Minecraft** |
+| Wake on connection, original textures | **Not tried with a real Minecraft** |
 | Playit, Tailscale, open port, relay | **Not tested over the internet** |
 | Confined games on Linux (Landlock) | **Not tried with a real Paper or Forge** |
 | Bedrock, live map, Discord notices, server export | Coming later |
@@ -167,7 +167,7 @@ Anything helps, from a typo to a new game template. Read [CONTRIBUTING.md](CONTR
 
 ## License and credits
 
-[MIT](LICENSE). Dependencies in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Interface blocks and landscapes are based on
+[MIT](LICENSE). Dependencies in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). The home cover and block textures are based on
 [Pixel-Perfection](web/static/arte/CREDITOS.md) by XSSheep (CC BY-SA 4.0). Colmena is an original project: it contains no code,
 text, logos or design from other server managers.
 

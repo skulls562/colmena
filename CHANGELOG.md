@@ -17,6 +17,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro.
 
 ### Cambiado
+- **Cara de panal:** colores de miel, cera y polen en toda la aplicación (con el color de acento que elija cada cuenta), y entrada, «Mi cuenta» y «Administración» rehechas en secciones compactas. «Mi cuenta» solo ofrece lo que puede funcionar en cada caso.
+- **Entrada nueva:** el formulario a un lado y, en pantallas anchas, el panel con servidores de ejemplo al otro.
+- **Sin arte de juego en las portadas:** cada servidor lleva un color y el icono de su tipo, o su imagen propia. El mapa del mundo ya no se usa como portada. El estado sin servidores y las cabeceras son compactos.
 - **Primer arranque sin código:** la primera cuenta, la dueña del equipo, se crea solo con usuario y contraseña. Créala enseguida: hasta entonces, quien llegue a la página se queda con el panel. El archivo `codigo-inicial.txt` de versiones anteriores se borra solo.
 - **Al actualizar:** la cuenta de administrador más antigua pasa a ser la dueña del equipo y se queda con los servidores que ya había. Las demás cuentas, también las otras administradoras, siguen entrando y conservan lo que podían hacer en esos servidores, porque se comparten con ellas; un aviso lleva a repasarlo. Se guarda antes una copia de la base de datos (`colmena.db.antes-de-actualizar`).
 - **Ya no hay administradores:** nadie cambia el rol, la contraseña ni la verificación en dos pasos de otra cuenta. Si alguien olvida la contraseña, se cambia desde el equipo con `colmena init --reset`. Cada quien crea su propia cuenta.

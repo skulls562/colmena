@@ -114,7 +114,7 @@ Guía completa: [docs/RELAY.md](docs/RELAY.md).
 | Mundos, reinicio con aviso, actualizaciones, recetas, TPS | Probado en local y a mano |
 | Avisos en el dispositivo | Probados en Edge de escritorio; **sin probar en iPhone, Android ni Firefox** |
 | Instalador de Windows | **Sin probar** |
-| Encender al conectarse, mapa de portada con mundos reales, texturas originales | **Sin probar con un Minecraft real** |
+| Encender al conectarse, texturas originales | **Sin probar con un Minecraft real** |
 | Playit, Tailscale, puerto abierto, relay | **Sin probar por internet** |
 | Juegos confinados en Linux (Landlock) | **Sin probar con un Paper ni un Forge reales** |
 | Bedrock, mapa en vivo, avisos por Discord, exportar un servidor | Llegan después |
@@ -164,7 +164,7 @@ Se agradecen desde una errata hasta una plantilla de juego nueva. Lee [CONTRIBUT
 
 ## Licencia y créditos
 
-[MIT](LICENSE). Dependencias en [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Bloques y paisajes de la interfaz a partir
+[MIT](LICENSE). Dependencias en [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). La portada del inicio y las texturas de bloque salen
 de [Pixel-Perfection](web/static/arte/CREDITOS.md), de XSSheep (CC BY-SA 4.0). Colmena es un proyecto original: no contiene
 código, textos, logos ni diseño de otros gestores de servidores.
 
