@@ -33,6 +33,7 @@ import (
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/tandem"
 	"github.com/skulls562/colmena/internal/task"
 	"github.com/skulls562/colmena/internal/template"
 	"github.com/skulls562/colmena/internal/testgame"
@@ -161,6 +162,12 @@ func setup(t *testing.T, publicURL string) *harness {
 		t.Fatal(err)
 	}
 	h.cloud = clouds
+	tandems, err := tandem.New(ctx, tandem.Options{Store: db, Manager: m, Backups: backups, Tasks: tasks, Cloud: copies, Log: log,
+		Dir: filepath.Join(dir, "sync"), Device: "PC de pruebas", Audit: audit, Wait: func(context.Context, time.Duration) error { return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.SetKeeper(tandems)
 	engine := schedule.New(schedule.Options{Store: db, Sealer: accounts, Log: log, Audit: audit,
 		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db, Sealer: accounts}}})
 	m.Observe(func(e instance.Event) { engine.Handle(e); notices.Observe(e) })
@@ -170,7 +177,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	}
 	c, cancel := context.WithCancel(ctx)
 	s, err := New(Options{
-		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Cloud: copies, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
+		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Cloud: copies, Sync: tandems, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
 		Store: db, Catalog: catalog, Log: log, Version: "prueba", PublicURL: public, Context: c,
 		UI: fstest.MapFS{
 			"index.html":        {Data: []byte("<html><script>\r\nlet a=1\r\n</script><script src=x.js></script></html>")},
@@ -189,6 +196,7 @@ func setup(t *testing.T, publicURL string) *harness {
 		down, done := context.WithTimeout(ctx, patience)
 		defer done()
 		engine.Shutdown()
+		tandems.Shutdown()
 		tasks.Shutdown()
 		access.Tunnel.Stop()
 		m.Shutdown(down)

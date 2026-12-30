@@ -188,6 +188,16 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/instances/{id}/backups/{backup}/upload` | operator | backups | `202` Task (`backup_upload`): comprueba la copia y la sube cifrada |
 | `GET /api/instances/{id}/cloud` | viewer | backups | `200` `{ready, backups: CloudCopy[]}` (ver *Copias en la nube*) |
 | `POST /api/instances/{id}/cloud/{copy}/fetch` | dueño | backups | `202` Task (`backup_fetch`): la añade a las copias de aquí |
+| `GET /api/instances/{id}/sync` | viewer | view | `200` Sync (ver *Sincronización entre equipos*) |
+| `PUT /api/instances/{id}/sync` | dueño | backups | `200` Sync: empieza a sincronizarlo con la nube de su dueño. Sin cuerpo |
+| `DELETE /api/instances/{id}/sync` | dueño | backups | `200` Sync: deja de sincronizarlo en este equipo; no borra nada |
+| `POST /api/instances/{id}/sync/start` | dueño | power | `202` Task (`backup_sync_start`). Cuerpo `{force}`: `takeover` u `offline` |
+| `GET /api/sync` | viewer | global | `200` `{[instancia]: Sync}` de los servidores que ve la cuenta y se sincronizan |
+| `GET /api/cloud/device` | viewer | global | `200` `{name, limit_kb}`: cómo se llama este equipo en la nube de la cuenta y su tope de subida (0, automático) |
+| `PUT /api/cloud/device` | viewer | global | `200` igual. Cuerpo `{name, limit_kb}` |
+| `GET /api/cloud/servers` | viewer | global | `200` CloudServer[]: los servidores sincronizados que hay en la nube de la cuenta |
+| `POST /api/cloud/servers/{server}/use` | viewer | global | `202` `{instance, task}` (`backup_sync_use`): lo trae a este equipo. Sin cuerpo |
+| `DELETE /api/cloud/servers/{server}` | viewer | global | `204`: manda a la papelera de Drive todo lo de ese servidor |
 | `GET /api/cloud` | viewer | global | `200` `{google, drive, email, key}` |
 | `POST /api/cloud/key` | viewer | global | `200` `{key}`: crea la clave de recuperación. Pide la prueba de identidad |
 | `POST /api/cloud/key/show` | viewer | global | `200` `{key}`. Pide la prueba de identidad |
@@ -471,6 +481,35 @@ use quien la use; quien lo tiene compartido ve y sube según lo que se le dejó,
 - La clave única de versiones anteriores pasa sola, al arrancar, a la cuenta que la tenía.
 
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
+
+### Sincronización entre equipos
+En pruebas y apagada mientras no se active en cada servidor. El mismo servidor en varios equipos de la misma persona (misma
+cuenta de Google y misma clave), a través de su nube cifrada. Cada equipo lee y escribe solo archivos nuevos: nada de lo que ya
+hay en la nube se cambia.
+
+- **Solo se enciende en uno.** Encender (`start`, `restart`, una tarea programada, el arranque automático o alguien que entra)
+  responde como siempre; si el turno no es de este equipo, el servidor sigue `stopped` mientras una tarea `backup_sync_start` lo
+  consigue, trae lo último y lo enciende. Si no puede, la tarea falla con uno de estos `error_code`: `sync.elsewhere` (funciona en
+  otro equipo), `sync.stale` (otro lo tenía y lleva más de 5 minutos sin dar señales: vale `force: "takeover"`), `sync.checking`
+  (todavía no se sabe), `sync.offline` (no se puede mirar: vale `force: "offline"`), `sync.not_visible`, `sync.behind`,
+  `sync.bad_point`, `sync.copy_failed` o `sync.names`. `takeover` no quita nunca el turno a un equipo que da señales.
+- **Nunca se pisa nada.** Si aquí hay algo que no está en lo que llega, antes se guarda en un servidor nuevo, apagado y sin
+  sincronizar, que aparece en `copies`. Lo que había queda además como copia `pre_sync` (las 2 últimas).
+- Se sube con el juego apagado, y encendido solo si confirma que pausó el guardado (`only_stopped` si no sabe). Viajan los
+  archivos, el nombre, las etiquetas y las variables, **incluidas las secretas**; no la memoria, los puertos, la carpeta, el
+  arranque automático, las tareas ni con quién se comparte. De los ajustes gana lo último que se guardó.
+
+Sync es `{on, where, device?, finishing?, phase?, done, total, saved_at, cloud_at?, pending, offline_since?, checked_at, loose?,
+saving_copy?, only_stopped?, problem?, copies?}`:
+- `where`: `none` (nadie lo tiene), `here`, `elsewhere`, `stale` (sin señales) o `unknown`. `device`, `copies` y `problem` solo llegan a su dueño.
+- `finishing`: el otro equipo ya lo apagó y está subiendo lo último. `pending`: aquí puede haber cambios sin subir.
+- `phase`: `claiming`, `reading`, `uploading`, `downloading` o `copying`, con `done` y `total` en bytes.
+- `loose`: se encendió sin conexión y sin comprobar. `saving_copy`: falta guardar aparte lo de aquí; hasta entonces no se enciende.
+- `problem` es `{message, code?, params?}`; `cloud.full` pausa la sincronización, no el juego. `copies` es `{instance, name, at}[]`.
+Pedirlo hace que se mire la nube en segundo plano si hace más de 30 segundos de la última vez; `checked_at` dice cuándo fue.
+
+CloudServer es `{server, name, instance?, where, device?, saved_at, size}`. Borrarlo da `409` si está encendido en algún equipo o
+si este todavía lo sincroniza.
 
 ### Template
 ```json

@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"os"
+	"path"
+	"runtime"
 
 	"github.com/skulls562/colmena/internal/mc/props"
 )
@@ -25,6 +28,30 @@ func Installation(dir string) (Installed, error) {
 	}
 	defer root.Close()
 	return ReadLock(root)
+}
+
+// Ready prepara para este equipo un servidor instalado en otro: baja el Java que anotó su instalación. Con reinstall no
+// está el archivo con el que se arranca aquí, como el de Forge que es distinto en cada sistema, y hay que instalar encima.
+func (m *Module) Ready(ctx context.Context, dir string, step func(string)) (reinstall bool, err error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	now, err := ReadLock(root)
+	if errors.Is(err, ErrNotInstalled) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := m.Inspector.Java.Ensure(ctx, now.JavaMajor, step); err != nil {
+		return false, err
+	}
+	if now.Launch.ArgsDir != "" {
+		return !isFile(root, path.Join(now.Launch.ArgsDir, argsFile(runtime.GOOS))), nil
+	}
+	return !isFile(root, now.Launch.Jar), nil
 }
 
 // quieted son los servicios de red que abre el propio juego con un puerto fijo: en una copia chocarían con los

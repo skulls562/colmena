@@ -18,6 +18,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/updates"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/tandem"
 	"github.com/skulls562/colmena/internal/task"
 )
 
@@ -164,6 +165,8 @@ func (s *Server) sees(user store.User, instanceID string, need store.Caps) bool 
 // taskArea es el área de cada clase de tarea; una desconocida las pide todas.
 func taskArea(kind string) store.Caps {
 	switch {
+	case kind == tandem.StartKind: // quien puede encender ve por qué no enciende
+		return store.CapPower
 	case strings.HasPrefix(kind, "backup"):
 		return store.CapBackups
 	case strings.HasPrefix(kind, "file."), strings.HasPrefix(kind, "content."),

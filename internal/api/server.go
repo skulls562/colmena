@@ -34,6 +34,7 @@ import (
 	"github.com/skulls562/colmena/internal/push"
 	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/tandem"
 	"github.com/skulls562/colmena/internal/task"
 	"github.com/skulls562/colmena/internal/template"
 )
@@ -48,7 +49,9 @@ type Options struct {
 	Tasks   *task.Runner
 	Backups *backup.Service
 	// Cloud sube las copias a la nube y las trae.
-	Cloud     *cloud.Service
+	Cloud *cloud.Service
+	// Sync mantiene un servidor igual en varios equipos de la misma cuenta.
+	Sync      *tandem.Service
 	Schedules *schedule.Engine
 	// Minecraft sabe de versiones y del estado de sus servidores.
 	Minecraft *server.Module
@@ -281,11 +284,21 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/backups/{backup}/upload", operator, inBackups, (*Server).uploadBackup},
 	{"GET", "/api/instances/{id}/cloud", viewer, inBackups, (*Server).listServerCloud},
 	{"POST", "/api/instances/{id}/cloud/{copy}/fetch", owner, inBackups, (*Server).fetchCloud},
+	{"GET", "/api/instances/{id}/sync", viewer, inView, (*Server).getSync},
+	{"PUT", "/api/instances/{id}/sync", owner, inBackups, (*Server).enableSync},
+	{"DELETE", "/api/instances/{id}/sync", owner, inBackups, (*Server).disableSync},
+	{"POST", "/api/instances/{id}/sync/start", owner, inPower, (*Server).startSync},
+	{"GET", "/api/sync", viewer, global, (*Server).listSync},
 	{"GET", "/api/cloud", viewer, global, (*Server).getCloud},
 	{"POST", "/api/cloud/key", viewer, global, (*Server).createCloudKey},
 	{"PUT", "/api/cloud/key", viewer, global, (*Server).importCloudKey},
 	{"POST", "/api/cloud/key/show", viewer, global, (*Server).showCloudKey},
 	{"DELETE", "/api/cloud/drive", viewer, global, (*Server).disconnectDrive},
+	{"GET", "/api/cloud/device", viewer, global, (*Server).getDevice},
+	{"PUT", "/api/cloud/device", viewer, global, (*Server).putDevice},
+	{"GET", "/api/cloud/servers", viewer, global, (*Server).listCloudServers},
+	{"POST", "/api/cloud/servers/{server}/use", viewer, global, (*Server).useCloudServer},
+	{"DELETE", "/api/cloud/servers/{server}", viewer, global, (*Server).deleteCloudServer},
 	{"GET", "/api/cloud/backups", viewer, global, (*Server).listCloud},
 	{"POST", "/api/cloud/backups/{server}/{copy}/recover", viewer, global, (*Server).recoverCloud},
 	{"GET", "/api/instances/{id}/schedules", viewer, inPower, (*Server).listSchedules},

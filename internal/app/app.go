@@ -265,6 +265,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	sync, err := newSync(ctx, c, cfg.Log, manager, jobs, copies, games.minecraft)
+	if err != nil {
+		return err
+	}
 	ui, err := web.FS()
 	if err != nil {
 		return err
@@ -289,7 +293,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
-		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
+		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Sync: sync, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  updates,
 		Textures: games.textures,
@@ -317,6 +321,7 @@ func Run(ctx context.Context, cfg Config) error {
 	jobs.backups.Recover(ctx)
 	resume := handler.Recover(ctx)
 	watcher.Start(live)
+	sync.Run()
 	manager.Boot()
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
@@ -347,10 +352,12 @@ func Run(ctx context.Context, cfg Config) error {
 	watcher.Stop()
 	jobs.schedules.Shutdown()
 	jobs.restarts.Shutdown()
+	sync.Shutdown()
 	jobs.tasks.Shutdown()
 	access.Tunnel.Stop()
 	games.playit.Shutdown()
 	manager.Shutdown(down)
+	sync.Finish(down) // con lo que quede del minuto; lo que falte se sube al volver a abrir
 	games.gate.Shutdown(down)
 	notices.Shutdown()
 	stopLive()
