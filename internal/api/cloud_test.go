@@ -159,7 +159,7 @@ func TestCloudUploadFetchAndRecover(t *testing.T) {
 	var shown cloudKeyView
 	adm.want(200, "POST", "/api/cloud/key/show", proof).into(t, &shown)
 	status := adm.want(200, "GET", "/api/cloud", "").body
-	audit := adm.want(200, "GET", "/api/audit", "").body
+	audit := adm.audit().body
 	sealed, _ := h.api.Store.Setting(ctx, "cloud.key")
 	plain := strings.ReplaceAll(made.Key, "-", "")
 	for _, where := range []string{status, audit, sealed, h.log.String()} {
@@ -328,7 +328,7 @@ func TestCloudIsForTheRightPeople(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	for _, path := range []string{"/api/cloud", "/api/cloud/backups"} {
 		op.want(403, "GET", path, "")
 	}

@@ -68,7 +68,7 @@ func gatedServer(t *testing.T) (h *harness, adm *client, id string, game *mcfake
 
 func TestAccessThroughTheGate(t *testing.T) {
 	h, adm, id, game, player := gatedServer(t)
-	op, mira := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	op, mira := h.member(adm, "opera", store.LevelOperator), h.member(adm, "mira", store.LevelViewer)
 	base := "/api/instances/" + id + "/access"
 	ws := mira.dialConsole(id)
 
@@ -168,7 +168,7 @@ func TestAccessThroughTheGate(t *testing.T) {
 		t.Errorf("%+v", invite)
 	}
 	op.want(400, "POST", base+"/invites", `{"hours":0}`)
-	log := adm.want(200, "GET", "/api/audit", "").body
+	log := adm.audit().body
 	for _, want := range []string{"access.mode", "access.approve", "Ana desde 127.0.0.1", "access.reject", "access.revoke", "access.forgive", "access.invite"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("falta en la auditoría: %s", want)
@@ -288,7 +288,7 @@ func TestRealIPInTheGame(t *testing.T) {
 	if players.Count.Source != "ping" {
 		t.Errorf("%+v", players.Count)
 	}
-	mira := h.member(adm, "mira", store.RoleViewer)
+	mira := h.member(adm, "mira", store.LevelViewer)
 	if r := mira.want(200, "GET", path+"/sessions", ""); strings.Contains(r.body, "127.0.0.1") {
 		t.Error(r.body)
 	}
@@ -296,7 +296,7 @@ func TestRealIPInTheGame(t *testing.T) {
 	if v := put(`{"mode":"gate","real_ip":false}`); v.RealIP || !v.RestartRequired {
 		t.Errorf("%+v", v)
 	}
-	if log := adm.want(200, "GET", "/api/audit", "").body; !strings.Contains(log, "gate con IP real") || !strings.Contains(log, "gate sin IP real") {
+	if log := adm.audit().body; !strings.Contains(log, "gate con IP real") || !strings.Contains(log, "gate sin IP real") {
 		t.Error("falta en la auditoría")
 	}
 }
@@ -417,7 +417,7 @@ func TestTunnelFromTheAPI(t *testing.T) {
 	}
 	adm.want(400, "PUT", "/api/tunnel", `{}`)
 	adm.want(204, "DELETE", "/api/tunnel", "")
-	log := adm.want(200, "GET", "/api/audit", "").body
+	log := adm.audit().body
 	for _, want := range []string{"tunnel.pair", "tunnel.publish", "publicado como amigos", "tunnel.pause", "tunnel.unpair"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("falta en la auditoría: %s", want)
@@ -445,7 +445,7 @@ func TestOperatorCannotEnableWakeViaSleep(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.minecraft()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	inst, err := h.api.Manager.Get(id)
 	if err != nil {
 		t.Fatal(err)

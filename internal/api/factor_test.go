@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skulls562/colmena/internal/store"
 )
 
 // appCode hace lo que la aplicación del teléfono, sin usar el código que se prueba. ahead
@@ -73,16 +75,13 @@ func TestTwoFactorFlow(t *testing.T) {
 	}
 	in.want(200, "POST", "/api/login", `{"username":"admin",`+pass+`,"code":"`+codes.List[0]+`"}`)
 
-	// Exigirlo a los operadores los deja solo con las rutas para activarlo.
-	// Un operador nuevo también pide la contraseña y el código de quien actúa (vale uno de recuperación).
-	adm.want(201, "POST", "/api/users", `{"username":"opera","password":"`+password+`","role":"operator","admin_`+pass[1:]+`,"admin_code":"`+adminCodes[4]+`"}`)
-	op := &client{h: h}
-	op.want(200, "POST", "/api/login", creds("opera", password))
+	// Exigirlo a las cuentas que no administran las deja solo con las rutas para activarlo.
+	op := h.member(adm, "opera", store.LevelOperator)
 	id := adm.instance()
 	op.want(200, "GET", "/api/instances", "")
 	adm.want(400, "PUT", "/api/settings/security", `{}`)
 	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["dios"]}`)
-	if r := adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","operator"]}`); !strings.Contains(r.body, `["admin","operator"]`) {
+	if r := adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","member"]}`); !strings.Contains(r.body, `["admin","member"]`) {
 		t.Error(r.body)
 	}
 	for _, path := range []string{"/api/instances", "/api/instances/" + id + "/files", "/api/templates"} {
@@ -126,34 +125,25 @@ func TestTwoFactorFlow(t *testing.T) {
 
 	// Dejar de exigir el segundo factor a un rol es quitar una protección: pide la prueba de quien actúa.
 	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[]}`)
-	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["admin"]}`) // quitar solo a operator también
+	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["admin"]}`) // quitarlo solo a las demás también
 	if r := adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`}`); !strings.Contains(r.body, `"field":"admin_code"`) {
 		t.Errorf("con 2FA falta el código: %s", r.body)
 	}
-	if r := adm.want(200, "GET", "/api/settings/security", ""); !strings.Contains(r.body, `["admin","operator"]`) {
+	if r := adm.want(200, "GET", "/api/settings/security", ""); !strings.Contains(r.body, `["admin","member"]`) {
 		t.Errorf("un intento sin prueba cambió los roles: %s", r.body)
 	}
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","operator"]}`) // no quita nada: sin prueba
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","member"]}`) // no quita nada: sin prueba
 	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`,"admin_code":"`+adminCodes[5]+`"}`)
 
-	// Un administrador nuevo da el mismo poder que quien lo crea: pide contraseña y código.
-	newAdmin := func(proof string) string {
-		return `{"username":"jefe2","password":"` + password + `","role":"admin"` + proof + `}`
-	}
-	adm.want(400, "POST", "/api/users", newAdmin(""))
-	if r := adm.want(400, "POST", "/api/users", newAdmin(`,"admin_`+pass[1:])); !strings.Contains(r.body, `"field":"admin_code"`) {
-		t.Error(r.body)
-	}
-	adm.want(201, "POST", "/api/users", newAdmin(`,"admin_`+pass[1:]+`,"admin_code":"`+appCode(t, adminSecret, 0)+`"`))
-	// Cambiar la contraseña de otra cuenta, igual.
-	otherPath, newPass := "/api/users/"+other.ID, `{"password":"otra clave larga","admin_`+pass[1:]
+	// Hacer administradora a otra cuenta le da el mismo poder que quien actúa: pide contraseña y código.
+	otherPath, promote := "/api/users/"+other.ID, `{"role":"admin","admin_`+pass[1:]
+	adm.want(400, "PATCH", otherPath, `{"role":"admin"}`)
 	for _, code := range []string{"", `,"admin_code":"000000"`, `,"admin_code":"` + adminCodes[1] + `"`} { // el último ya se usó
-		if r := adm.want(400, "PATCH", otherPath, newPass+code+"}"); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_code"`) {
+		if r := adm.want(400, "PATCH", otherPath, promote+code+"}"); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_code"`) {
 			t.Errorf("%q: %s", code, r.body)
 		}
 	}
-	adm.want(200, "PATCH", otherPath, newPass+`,"admin_code":"`+adminCodes[3]+`"}`)
-	adm.want(201, "POST", "/api/users", `{"username":"ver1","password":"`+password+`","role":"viewer"}`) // sin poder extra, sin prueba
+	adm.want(200, "PATCH", otherPath, promote+`,"admin_code":"`+appCode(t, adminSecret, 0)+`"}`)
 	adm.want(400, "POST", "/api/me/totp/recovery-codes", "{"+pass+"}")
 	var renewed struct {
 		List []string `json:"recovery_codes"`
@@ -162,8 +152,8 @@ func TestTwoFactorFlow(t *testing.T) {
 	adm.want(204, "POST", "/api/me/totp/disable", "{"+pass+`,"code":"`+renewed.List[0]+`"}`)
 	in.want(401, "GET", "/api/me", "") // las otras sesiones se cierran
 
-	audit := adm.want(200, "GET", "/api/audit?limit=500", "").body
-	for _, want := range []string{"totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset", "user.create", "settings.security", "con un código de recuperación", "código de verificación incorrecto"} {
+	audit := adm.audit().body
+	for _, want := range []string{"totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset", "user.update", "settings.security", "con un código de recuperación", "código de verificación incorrecto"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("la auditoría no tiene %s", want)
 		}
@@ -192,7 +182,7 @@ func TestChangeOwnPassword(t *testing.T) {
 	other.want(401, "GET", "/api/me", "")
 	other.want(401, "POST", "/api/login", creds("admin", password))
 	other.want(200, "POST", "/api/login", creds("admin", next))
-	if audit := c.want(200, "GET", "/api/audit", "").body; strings.Count(audit, "password.change") != 3 || strings.Contains(audit, next) {
+	if audit := c.audit().body; strings.Count(audit, "password.change") != 3 || strings.Contains(audit, next) {
 		t.Error(audit)
 	}
 }

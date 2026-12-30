@@ -81,7 +81,8 @@ func (h *harness) devices() (owners []string) {
 func TestPushSubscription(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	mira := h.member(adm, "mira", store.RoleViewer)
+	adm.instance()
+	mira := h.member(adm, "mira", store.LevelViewer)
 	var key struct {
 		PublicKey string `json:"public_key"`
 	}
@@ -114,7 +115,7 @@ func TestPushSubscription(t *testing.T) {
 		t.Error("sin Retry-After")
 	}
 	// La dirección es lo que hace falta para escribirle: no se enseña a los administradores.
-	audit := adm.want(200, "GET", "/api/audit", "").body
+	audit := adm.audit().body
 	if strings.Count(audit, "push.enable") != 1 || !strings.Contains(audit, "fcm.googleapis.com") || strings.Contains(audit, "movil") {
 		t.Error(audit)
 	}
@@ -131,7 +132,8 @@ func TestPushSubscription(t *testing.T) {
 
 func TestPushNotices(t *testing.T) {
 	h, adm, id, _, player := gatedServer(t)
-	op, mira := h.member(adm, "opera", store.RoleOperator), h.member(adm, "mira", store.RoleViewer)
+	op, mira := h.member(adm, "opera", store.LevelOperator), h.member(adm, "mira", store.LevelViewer)
+	adm.want(204, "PUT", "/api/me/push", subscription(t, "jefe"))
 	op.want(204, "PUT", "/api/me/push", subscription(t, "op"))
 	mira.want(204, "PUT", "/api/me/push", subscription(t, "mira"))
 	if _, err := player.Join("Ana"); err != nil {
@@ -140,11 +142,11 @@ func TestPushNotices(t *testing.T) {
 	soon(t, "la petición de entrada", func() bool { return h.pushed.has("op", push.Access, id) && h.pushed.has("mira", push.Access, id) })
 
 	// Con la verificación en dos pasos obligatoria para su rol y sin tenerla, no ve nada: tampoco avisos.
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["viewer"]}`)
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["member"]}`)
 	mira.want(403, "GET", "/api/instances/"+id, "")
 	h.api.Push.Observe(instance.Event{Instance: id, Kind: instance.EventCrashed})
 	h.api.Push.BackupFailed(id)
-	soon(t, "la caída y la copia", func() bool { return h.pushed.has("op", push.Crash, id) && h.pushed.has("op", push.Backup, id) })
+	soon(t, "la caída y la copia", func() bool { return h.pushed.has("jefe", push.Crash, id) && h.pushed.has("jefe", push.Backup, id) })
 	if h.pushed.has("mira", push.Crash, id) || h.pushed.has("mira", push.Backup, id) {
 		t.Error(h.pushed.all())
 	}

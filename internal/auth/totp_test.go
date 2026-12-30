@@ -219,15 +219,15 @@ func TestManagingTheFactor(t *testing.T) {
 
 func TestResetAndRequiredRoles(t *testing.T) {
 	s, _, admin, _, _ := enrolled(t)
-	ana, err := s.CreateUser(ctx, "ana", password, store.RoleOperator, false, nil)
+	ana, err := s.create("ana", password, store.RoleMember)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetRequiredRoles(ctx, ana, []store.Role{store.RoleOperator}); !fault.Is(err, fault.KindConflict) {
+	if err := s.SetRequiredRoles(ctx, ana, []store.Role{store.RoleMember}); !fault.Is(err, fault.KindConflict) {
 		t.Errorf("se dejó fuera a sí misma: %v", err)
 	}
 	wantField(t, "rol inventado", s.SetRequiredRoles(ctx, admin, []store.Role{"dios"}), "totp_required_roles")
-	if err := s.SetRequiredRoles(ctx, admin, []store.Role{store.RoleAdmin, store.RoleOperator, store.RoleAdmin}); err != nil {
+	if err := s.SetRequiredRoles(ctx, admin, []store.Role{store.RoleAdmin, store.RoleMember, store.RoleAdmin}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Enforce(ctx, ana); !errors.Is(err, ErrFactorSetup) {
@@ -236,7 +236,7 @@ func TestResetAndRequiredRoles(t *testing.T) {
 	if err := s.Enforce(ctx, admin); err != nil {
 		t.Errorf("%v", err)
 	}
-	if err := s.Enforce(ctx, store.User{Role: store.RoleViewer}); err != nil {
+	if err := s.Enforce(ctx, store.User{Role: "otro"}); err != nil {
 		t.Errorf("%v", err)
 	}
 	if err := s.DisableTOTP(ctx, "1", admin, "", password, ""); !fault.Is(err, fault.KindConflict) {
@@ -245,6 +245,13 @@ func TestResetAndRequiredRoles(t *testing.T) {
 	reopened, err := New(s.store, s.key, cheap)
 	if err != nil || len(reopened.RequiredRoles()) != 2 {
 		t.Errorf("%v %v", reopened.RequiredRoles(), err)
+	}
+	// Los nombres de antes de que los servidores tuvieran dueño siguen exigiendo lo mismo.
+	if err := errors.Join(s.store.SetSetting(ctx, settingRole, "viewer,operator"), reopened.loadRequiredRoles(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	if roles := reopened.RequiredRoles(); len(roles) != 1 || roles[0] != store.RoleMember {
+		t.Errorf("%v", roles)
 	}
 	cookie, _ := s.OpenSession(ctx, admin)
 	if _, err := s.ResetTOTP(ctx, admin.ID); err != nil {

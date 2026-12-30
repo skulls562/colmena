@@ -76,7 +76,7 @@ func (v *Mover) plan(ctx context.Context, dir string) error {
 	m, i := v.m, v.i
 	i.mu.Lock()
 	idle, here, err := i.idle(), i.dir, i.reachable()
-	name, unfinished := i.cfg.Name, i.cfg.Move
+	unfinished := i.cfg.Move
 	i.mu.Unlock()
 	if !idle {
 		return conflict("apaga el servidor antes de moverlo de carpeta")
@@ -92,7 +92,7 @@ func (v *Mover) plan(ctx context.Context, dir string) error {
 	if dir == "" && filepath.Dir(here) == m.placeRoot() {
 		return conflict("el servidor ya está en esa carpeta")
 	}
-	to, err := m.newPlace(ctx, dir, i.id, name)
+	to, err := m.newPlace(ctx, dir, i.id)
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func (i *Instance) saveMove(dir string, mv Move) error {
 	cfg.Dir, cfg.Move = dir, mv
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
-	if err := i.m.save(ctx, i.id, cfg, i.createdAt, i.updatedAt); err != nil {
+	if err := i.m.save(ctx, i, cfg, i.updatedAt); err != nil {
 		return err
 	}
 	i.cfg = cfg

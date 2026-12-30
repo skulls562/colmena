@@ -32,7 +32,7 @@ type Setting struct {
 	Secret bool
 	// Locked explica por qué no se cambia aquí; vacío si se puede.
 	Locked string
-	// Admin exige el rol de administrador (seguridad, acceso, red o puertos externos).
+	// Admin exige ser el dueño del servidor (seguridad, acceso, red o puertos externos).
 	Admin bool
 	// Since y Until son las versiones de Minecraft que lo tienen; vacío, sin tope.
 	Since, Until string

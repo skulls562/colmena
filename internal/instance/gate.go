@@ -93,7 +93,7 @@ func (m *Manager) SetGate(ctx context.Context, id string, on bool) error {
 	if !ok {
 		return errNotFound
 	}
-	used := m.usedPorts(id)
+	used := m.usedPorts(id, "")
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	port, ok := i.tpl.GatePort()
@@ -143,7 +143,7 @@ func (m *Manager) saveGate(ctx context.Context, i *Instance, next Gate) error {
 	cfg := i.cfg
 	cfg.Gate = next
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	if err := m.save(ctx, i.id, cfg, i.createdAt, now); err != nil {
+	if err := m.save(ctx, i, cfg, now); err != nil {
 		return err
 	}
 	i.cfg, i.updatedAt = cfg, now

@@ -93,7 +93,7 @@ func setup(t *testing.T) *fixture {
 	must(t, err)
 	t.Cleanup(func() { db.Close() })
 	for _, u := range []string{"ana", "beto"} {
-		must(t, db.CreateUser(ctx, store.User{ID: u, Username: u, PasswordHash: "x", Role: store.RoleViewer}))
+		must(t, db.CreateUser(ctx, store.User{ID: u, Username: u, PasswordHash: "x", Role: store.RoleMember}))
 	}
 	f := &fixture{t: t, logs: &bytes.Buffer{}}
 	f.Service = New(Options{

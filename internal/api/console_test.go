@@ -119,7 +119,7 @@ func TestConsole(t *testing.T) {
 	}
 	s.next("límite", isError("too_many_requests"))
 
-	audit := c.want(200, "GET", "/api/audit", "").body
+	audit := c.audit().body
 	if !strings.Contains(audit, `"action":"instance.command"`) || !strings.Contains(audit, "say hola ***") || strings.Contains(audit, "supersecreto") {
 		t.Errorf("auditoría de comandos: %s", audit)
 	}
@@ -132,8 +132,8 @@ func TestConsoleHidesAddressesFromViewers(t *testing.T) {
 	id := adm.instance()
 	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
 	adm.state(id, instance.StateRunning)
-	view := h.member(adm, "mira", store.RoleViewer)
-	op := h.member(adm, "opera", store.RoleOperator)
+	view := h.member(adm, "mira", store.LevelViewer)
+	op := h.member(adm, "opera", store.LevelOperator)
 	const ip = "203.0.113.7"
 	viewLive, opLive := view.socket(id), op.socket(id)
 	opLive.command("say Ana[/" + ip + ":51234] logged in")
@@ -158,7 +158,7 @@ func TestConsoleRolesAndSessions(t *testing.T) {
 	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
 	adm.state(id, instance.StateRunning)
 
-	view := h.member(adm, "mira", store.RoleViewer)
+	view := h.member(adm, "mira", store.LevelViewer)
 	s := view.socket(id)
 	s.next("puede mirar", text("Servidor listo"))
 	s.command("stop")
@@ -171,7 +171,7 @@ func TestConsoleRolesAndSessions(t *testing.T) {
 		t.Errorf("al cerrar sesión: código %d", code)
 	}
 
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	s = op.socket(id)
 	s.command("stop")
 	s.next("apagada", func(m wsMessage) bool { return m.State == "stopped" })

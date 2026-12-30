@@ -30,7 +30,7 @@ func TestRequireConfinement(t *testing.T) {
 	if err != nil || !saved.Load() || !h.api.RequireConfined.Load() {
 		t.Errorf("no quedó guardado: %v", err)
 	}
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "exigir juegos confinados: sí") {
+	if r := adm.audit(); !strings.Contains(r.body, "exigir juegos confinados: sí") {
 		t.Error(r.body)
 	}
 

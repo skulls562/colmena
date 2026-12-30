@@ -4,7 +4,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -125,6 +124,8 @@ type Server struct {
 	untrustedProxy atomic.Bool
 	// preflights limita las comprobaciones completas, que preguntan a Internet.
 	preflights perUserLimit
+	// shareTries limita cuántas veces se comparte.
+	shareTries perUserLimit
 	// avatarUploads limita las fotos que se suben: decodificarlas gasta memoria.
 	avatarUploads perUserLimit
 	// imageDecode limita las decodificaciones simultáneas de imágenes (hasta ~192 MB cada una).
@@ -155,14 +156,22 @@ type access int
 const (
 	public     access = iota // sin sesión
 	anySession               // cualquier usuario con sesión, aunque le falte el segundo factor
-	viewer
-	operator
-	editor // un operador con permiso para instalar contenido y cambiar archivos (store.User.CanModify)
-	admin
+	viewer                   // quien ve ese servidor; en lo general, quien tiene algo que manejar
+
+	// Solo en un servidor.
+	operator   // a quien se lo comparten para usarlo
+	editor     // además, puede instalar contenido y cambiar archivos (store.Grant.Modify)
+	owner      // su dueño
+	ownerAdmin // su dueño, si además administra el equipo: elige carpetas del disco o llega a la red local
+
+	// Solo en lo general.
+	creator // quien tiene servidores suyos o puede crearlos
+	admin   // quien administra el equipo
 )
 
-var requiredRole = map[access]store.Role{
-	anySession: store.RoleViewer, viewer: store.RoleViewer, operator: store.RoleOperator, editor: store.RoleOperator, admin: store.RoleAdmin,
+// minReach es hasta dónde hay que llegar en un servidor para usar cada clase de ruta.
+var minReach = map[access]store.Reach{
+	viewer: store.ReachView, operator: store.ReachOperate, editor: store.ReachModify, owner: store.ReachOwner, ownerAdmin: store.ReachOwner,
 }
 
 type route struct {
@@ -173,7 +182,7 @@ type route struct {
 }
 
 // routes es la única lista de rutas; una prueba comprueba que docs/API.md las cubra y
-// que cada una exija el rol y el área indicados.
+// que cada una exija el alcance y el área indicados.
 var routes = []route{
 	{"GET", "/api/health", public, global, (*Server).health},
 	{"POST", "/api/setup", public, global, (*Server).setup},
@@ -209,29 +218,35 @@ var routes = []route{
 	{"DELETE", "/api/me/avatar", anySession, global, (*Server).deleteAvatar},
 	{"GET", "/api/templates", viewer, global, (*Server).templates},
 	{"GET", "/api/instances", viewer, filtered, (*Server).listInstances},
-	{"POST", "/api/instances", admin, global, (*Server).createInstance},
+	{"POST", "/api/instances", creator, global, (*Server).createInstance},
 	{"GET", "/api/instances/{id}", viewer, inView, (*Server).getInstance},
-	{"PATCH", "/api/instances/{id}", admin, inView, (*Server).updateInstance},
-	{"DELETE", "/api/instances/{id}", admin, inView, (*Server).deleteInstance},
+	{"PATCH", "/api/instances/{id}", owner, inView, (*Server).updateInstance},
+	{"DELETE", "/api/instances/{id}", owner, inView, (*Server).deleteInstance},
 	{"POST", "/api/instances/{id}/start", operator, inPower, action("start", (*instance.Manager).Start)},
 	{"POST", "/api/instances/{id}/stop", operator, inPower, action("stop", (*instance.Manager).Stop)},
 	{"POST", "/api/instances/{id}/restart", operator, inPower, action("restart", (*instance.Manager).Restart)},
 	{"POST", "/api/instances/{id}/sleep", operator, inPower, (*Server).sleepInstance},
 	{"POST", "/api/instances/{id}/kill", operator, inPower, action("kill", (*instance.Manager).Kill)},
-	{"POST", "/api/instances/{id}/install", admin, inFiles, action("install", (*instance.Manager).Reinstall)},
-	{"POST", "/api/instances/{id}/folder/move", admin, inFiles, (*Server).moveInstance},
-	{"POST", "/api/instances/{id}/folder/open", admin, inFiles, (*Server).openFolder},
+	{"POST", "/api/instances/{id}/install", owner, inFiles, action("install", (*instance.Manager).Reinstall)},
+	{"POST", "/api/instances/{id}/folder/move", ownerAdmin, inFiles, (*Server).moveInstance},
+	{"POST", "/api/instances/{id}/folder/open", ownerAdmin, inFiles, (*Server).openFolder},
+	{"GET", "/api/instances/{id}/audit", owner, inView, (*Server).instanceAudit},
+	{"GET", "/api/instances/{id}/shares", owner, inView, (*Server).listShares},
+	{"PUT", "/api/instances/{id}/shares", owner, inView, (*Server).putShare},
+	{"DELETE", "/api/instances/{id}/shares/me", viewer, inView, (*Server).leaveShare},
+	{"DELETE", "/api/instances/{id}/shares/{user}", owner, inView, (*Server).deleteShare},
+	{"POST", "/api/me/shares/reviewed", anySession, global, (*Server).reviewShares},
 	{"GET", "/api/instances/{id}/metrics", viewer, inView, (*Server).metrics},
 	{"GET", "/api/host", viewer, global, (*Server).hostUsage},
 	{"GET", "/api/host/firewall", admin, global, (*Server).getFirewall},
 	{"POST", "/api/host/firewall", admin, global, (*Server).allowFirewall},
 	{"GET", "/api/instances/{id}/host", viewer, inView, (*Server).instanceHost},
-	{"GET", "/api/instances/{id}/playit", admin, inPlayers, (*Server).getPlayit},
-	{"POST", "/api/instances/{id}/playit", admin, inPlayers, (*Server).connectPlayit},
-	{"DELETE", "/api/instances/{id}/playit", admin, inPlayers, (*Server).disconnectPlayit},
+	{"GET", "/api/instances/{id}/playit", owner, inPlayers, (*Server).getPlayit},
+	{"POST", "/api/instances/{id}/playit", owner, inPlayers, (*Server).connectPlayit},
+	{"DELETE", "/api/instances/{id}/playit", owner, inPlayers, (*Server).disconnectPlayit},
 	{"GET", "/api/instances/{id}/cover", viewer, inView, (*Server).getCover},
-	{"PUT", "/api/instances/{id}/cover", admin, inView, (*Server).putCover},
-	{"DELETE", "/api/instances/{id}/cover", admin, inView, (*Server).deleteCover},
+	{"PUT", "/api/instances/{id}/cover", owner, inView, (*Server).putCover},
+	{"DELETE", "/api/instances/{id}/cover", owner, inView, (*Server).deleteCover},
 	{"GET", "/api/instances/{id}/console", viewer, inView, (*Server).console},
 	{"GET", "/api/instances/{id}/files", viewer, inFiles, (*Server).listFiles},
 	{"DELETE", "/api/instances/{id}/files", editor, inFiles, (*Server).deleteFile},
@@ -247,23 +262,23 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/files/fetch", editor, inFiles, (*Server).fetchFile},
 	{"GET", "/api/instances/{id}/trash", viewer, inFiles, (*Server).listTrash},
 	{"POST", "/api/instances/{id}/trash/{item}/restore", editor, inFiles, (*Server).restoreTrash},
-	{"DELETE", "/api/instances/{id}/trash", admin, inFiles, (*Server).emptyTrash},
+	{"DELETE", "/api/instances/{id}/trash", owner, inFiles, (*Server).emptyTrash},
 	{"GET", "/api/instances/{id}/tasks", viewer, inView, (*Server).listTasks},
 	{"GET", "/api/instances/{id}/tasks/{task}", viewer, inView, (*Server).getTask},
 	{"POST", "/api/instances/{id}/tasks/{task}/cancel", operator, inView, (*Server).cancelTask},
 	{"GET", "/api/instances/{id}/backups", viewer, inBackups, (*Server).listBackups},
 	{"POST", "/api/instances/{id}/backups", operator, inBackups, (*Server).createBackup},
-	{"GET", "/api/instances/{id}/backups/settings", admin, inBackups, (*Server).getBackupSettings},
-	{"PUT", "/api/instances/{id}/backups/settings", admin, inBackups, (*Server).putBackupSettings},
+	{"GET", "/api/instances/{id}/backups/settings", owner, inBackups, (*Server).getBackupSettings},
+	{"PUT", "/api/instances/{id}/backups/settings", owner, inBackups, (*Server).putBackupSettings},
 	{"GET", "/api/instances/{id}/backups/{backup}", viewer, inBackups, (*Server).getBackup},
 	{"PATCH", "/api/instances/{id}/backups/{backup}", operator, inBackups, (*Server).updateBackup},
-	{"DELETE", "/api/instances/{id}/backups/{backup}", admin, inBackups, (*Server).deleteBackup},
+	{"DELETE", "/api/instances/{id}/backups/{backup}", owner, inBackups, (*Server).deleteBackup},
 	{"POST", "/api/instances/{id}/backups/{backup}/verify", operator, inBackups, (*Server).verifyBackup},
-	{"POST", "/api/instances/{id}/backups/{backup}/restore", admin, inBackups, (*Server).restoreBackup},
+	{"POST", "/api/instances/{id}/backups/{backup}/restore", owner, inBackups, (*Server).restoreBackup},
 	{"GET", "/api/instances/{id}/backups/{backup}/download", operator, inBackups | inFiles, (*Server).downloadBackup},
 	{"POST", "/api/instances/{id}/backups/{backup}/upload", operator, inBackups, (*Server).uploadBackup},
 	{"GET", "/api/instances/{id}/cloud", viewer, inBackups, (*Server).listServerCloud},
-	{"POST", "/api/instances/{id}/cloud/{copy}/fetch", admin, inBackups, (*Server).fetchCloud},
+	{"POST", "/api/instances/{id}/cloud/{copy}/fetch", owner, inBackups, (*Server).fetchCloud},
 	{"GET", "/api/cloud", admin, global, (*Server).getCloud},
 	{"POST", "/api/cloud/key", admin, global, (*Server).createCloudKey},
 	{"PUT", "/api/cloud/key", admin, global, (*Server).importCloudKey},
@@ -272,10 +287,10 @@ var routes = []route{
 	{"GET", "/api/cloud/backups", admin, global, (*Server).listCloud},
 	{"POST", "/api/cloud/backups/{server}/{copy}/recover", admin, global, (*Server).recoverCloud},
 	{"GET", "/api/instances/{id}/schedules", viewer, inPower, (*Server).listSchedules},
-	{"POST", "/api/instances/{id}/schedules", admin, inPower, (*Server).createSchedule},
+	{"POST", "/api/instances/{id}/schedules", owner, inPower, (*Server).createSchedule},
 	{"GET", "/api/instances/{id}/schedules/{schedule}", viewer, inPower, (*Server).getSchedule},
-	{"PATCH", "/api/instances/{id}/schedules/{schedule}", admin, inPower, (*Server).updateSchedule},
-	{"DELETE", "/api/instances/{id}/schedules/{schedule}", admin, inPower, (*Server).deleteSchedule},
+	{"PATCH", "/api/instances/{id}/schedules/{schedule}", owner, inPower, (*Server).updateSchedule},
+	{"DELETE", "/api/instances/{id}/schedules/{schedule}", owner, inPower, (*Server).deleteSchedule},
 	{"POST", "/api/instances/{id}/schedules/{schedule}/run", operator, inPower, (*Server).runSchedule},
 	{"GET", "/api/instances/{id}/schedules/{schedule}/runs", viewer, inPower, (*Server).scheduleRuns},
 	{"GET", "/api/minecraft/software", viewer, global, (*Server).minecraftSoftware},
@@ -290,8 +305,8 @@ var routes = []route{
 	{"PUT", "/api/instances/{id}/minecraft/icon", operator, inFiles, (*Server).putIcon},
 	{"DELETE", "/api/instances/{id}/minecraft/icon", operator, inFiles, (*Server).deleteIcon},
 	{"GET", "/api/instances/{id}/minecraft/worlds", viewer, inFiles, (*Server).listWorlds},
-	{"POST", "/api/instances/{id}/minecraft/worlds/reset", admin, inFiles, (*Server).resetWorld},
-	{"POST", "/api/instances/{id}/minecraft/worlds/upload", admin, inFiles, (*Server).uploadWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/reset", owner, inFiles, (*Server).resetWorld},
+	{"POST", "/api/instances/{id}/minecraft/worlds/upload", owner, inFiles, (*Server).uploadWorld},
 	{"PUT", "/api/instances/{id}/minecraft/worlds/seed", operator, inFiles, (*Server).putSeed},
 	{"GET", "/api/instances/{id}/minecraft/worlds/{world}/download", operator, inFiles, (*Server).downloadWorld},
 	{"POST", "/api/instances/{id}/minecraft/worlds/{world}/datapacks", editor, inFiles, (*Server).addDatapack},
@@ -299,17 +314,17 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/minecraft/restart", viewer, inView, (*Server).getRestart},
 	{"POST", "/api/instances/{id}/minecraft/restart", operator, inPower, (*Server).beginRestart},
 	{"DELETE", "/api/instances/{id}/minecraft/restart", operator, inPower, (*Server).cancelRestart},
-	{"PUT", "/api/instances/{id}/minecraft/playit", admin, inPlayers, (*Server).putPlayit},
+	{"PUT", "/api/instances/{id}/minecraft/playit", owner, inPlayers, (*Server).putPlayit},
 	{"GET", "/api/instances/{id}/minecraft/invite", viewer, inPlayers, (*Server).getInvite},
 	{"POST", "/api/instances/{id}/minecraft/invite", operator, inPlayers, (*Server).makeInvite},
 	{"GET", "/api/instances/{id}/minecraft/updates", viewer, inFiles, (*Server).listUpdates},
 	{"POST", "/api/instances/{id}/minecraft/updates", editor, inFiles, (*Server).startUpdate},
 	{"GET", "/api/instances/{id}/minecraft/updates/{update}", viewer, inFiles, (*Server).getUpdate},
-	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", admin, inFiles, (*Server).revertUpdate},
+	{"POST", "/api/instances/{id}/minecraft/updates/{update}/revert", owner, inFiles, (*Server).revertUpdate},
 	{"GET", "/api/instances/{id}/minecraft/staging", viewer, inFiles, (*Server).listStaging},
-	{"POST", "/api/instances/{id}/minecraft/staging", admin, inFiles, (*Server).createStaging},
-	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", admin, inFiles, (*Server).promoteStaging},
-	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", admin, inFiles, (*Server).discardStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging", owner, inFiles, (*Server).createStaging},
+	{"POST", "/api/instances/{id}/minecraft/staging/{copy}/promote", owner, inFiles, (*Server).promoteStaging},
+	{"DELETE", "/api/instances/{id}/minecraft/staging/{copy}", owner, inFiles, (*Server).discardStaging},
 	{"GET", "/api/minecraft/recipes", viewer, global, (*Server).listRecipes},
 	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/preview", editor, inFiles, (*Server).previewRecipe},
 	{"POST", "/api/instances/{id}/minecraft/recipes/{recipe}/apply", editor, inFiles, (*Server).applyRecipe},
@@ -323,19 +338,19 @@ var routes = []route{
 	{"PUT", "/api/instances/{id}/minecraft/actions/preferences", operator, inPlayers, (*Server).putActionPrefs},
 	{"GET", "/api/instances/{id}/minecraft/incidents", viewer, inView, (*Server).minecraftIncidents},
 	{"POST", "/api/instances/{id}/minecraft/incidents/{incident}/dismiss", operator, inPower, (*Server).dismissIncident},
-	{"PUT", "/api/instances/{id}/minecraft/autorestart", admin, inPower, (*Server).putAutoRestart},
+	{"PUT", "/api/instances/{id}/minecraft/autorestart", owner, inPower, (*Server).putAutoRestart},
 	{"GET", "/api/minecraft/guide", viewer, global, (*Server).planGuide},
-	{"POST", "/api/minecraft/plans", admin, global, (*Server).createPlan},
-	{"GET", "/api/minecraft/plans/{plan}", admin, global, (*Server).getPlan},
-	{"POST", "/api/minecraft/plans/{plan}/create", admin, global, (*Server).buildPlan},
+	{"POST", "/api/minecraft/plans", creator, global, (*Server).createPlan},
+	{"GET", "/api/minecraft/plans/{plan}", creator, global, (*Server).getPlan},
+	{"POST", "/api/minecraft/plans/{plan}/create", creator, global, (*Server).buildPlan},
 	{"GET", "/api/minecraft/content/sources", viewer, global, (*Server).contentSources},
 	{"GET", "/api/minecraft/content/search", viewer, global, (*Server).searchContent},
 	{"GET", "/api/minecraft/content/{source}/{content}", viewer, filtered, (*Server).contentDetail},
 	{"GET", "/api/minecraft/modpacks/search", viewer, global, (*Server).searchModpacks},
-	{"GET", "/api/minecraft/ports/suggest", admin, global, (*Server).suggestPort},
-	{"POST", "/api/minecraft/modpacks/preview", admin, global, (*Server).previewModpack},
-	{"POST", "/api/minecraft/modpacks/upload", admin, global, (*Server).uploadModpack},
-	{"POST", "/api/minecraft/modpacks/install", admin, global, (*Server).installModpack},
+	{"GET", "/api/minecraft/ports/suggest", creator, global, (*Server).suggestPort},
+	{"POST", "/api/minecraft/modpacks/preview", creator, global, (*Server).previewModpack},
+	{"POST", "/api/minecraft/modpacks/upload", creator, global, (*Server).uploadModpack},
+	{"POST", "/api/minecraft/modpacks/install", creator, global, (*Server).installModpack},
 	{"GET", "/api/instances/{id}/content", viewer, inFiles, (*Server).listContent},
 	{"POST", "/api/instances/{id}/content", editor, inFiles, (*Server).installContent},
 	{"DELETE", "/api/instances/{id}/content/{content}", editor, inFiles, (*Server).removeContent},
@@ -347,8 +362,8 @@ var routes = []route{
 	{"GET", "/api/settings/minecraft/curseforge", admin, global, (*Server).getCurseForge},
 	{"PUT", "/api/settings/minecraft/curseforge", admin, global, (*Server).putCurseForge},
 	{"GET", "/api/instances/{id}/access", viewer, inPlayers, (*Server).getAccess},
-	{"PUT", "/api/instances/{id}/access", admin, inPlayers, (*Server).putAccess},
-	{"PUT", "/api/instances/{id}/access/wake", admin, inPower, (*Server).putWake},
+	{"PUT", "/api/instances/{id}/access", owner, inPlayers, (*Server).putAccess},
+	{"PUT", "/api/instances/{id}/access/wake", owner, inPower, (*Server).putWake},
 	{"GET", "/api/instances/{id}/access/requests", viewer, inPlayers, (*Server).accessRequests},
 	{"POST", "/api/instances/{id}/access/requests/{request}/approve", operator, inPlayers, (*Server).approveAccess},
 	{"POST", "/api/instances/{id}/access/requests/{request}/reject", operator, inPlayers, (*Server).rejectAccess},
@@ -357,14 +372,14 @@ var routes = []route{
 	{"DELETE", "/api/instances/{id}/access/denied/{name}", operator, inPlayers, (*Server).forgiveAccess},
 	{"GET", "/api/instances/{id}/access/sessions", viewer, inPlayers, (*Server).accessSessions},
 	{"POST", "/api/instances/{id}/access/invites", operator, inPlayers, (*Server).createInvite},
-	{"PUT", "/api/instances/{id}/tunnel", admin, inPlayers, (*Server).publishInstance},
+	{"PUT", "/api/instances/{id}/tunnel", owner, inPlayers, (*Server).publishInstance},
 	{"GET", "/api/tunnel", admin, global, (*Server).getTunnel},
 	{"POST", "/api/tunnel", admin, global, (*Server).pairTunnel},
 	{"PUT", "/api/tunnel", admin, global, (*Server).pauseTunnel},
 	{"DELETE", "/api/tunnel", admin, global, (*Server).unpairTunnel},
-	{"GET", "/api/webhooks", admin, global, (*Server).listWebhooks},
-	{"POST", "/api/webhooks", admin, global, (*Server).createWebhook},
-	{"DELETE", "/api/webhooks/{webhook}", admin, global, (*Server).deleteWebhook},
+	{"GET", "/api/webhooks", creator, global, (*Server).listWebhooks},
+	{"POST", "/api/webhooks", creator, global, (*Server).createWebhook},
+	{"DELETE", "/api/webhooks/{webhook}", creator, global, (*Server).deleteWebhook},
 	{"GET", "/api/settings/security", admin, global, (*Server).getSecurity},
 	{"PUT", "/api/settings/security", admin, global, (*Server).putSecurity},
 	{"GET", "/api/settings/folders", admin, global, (*Server).getFolders},
@@ -380,7 +395,6 @@ var routes = []route{
 	{"PUT", "/api/settings/google", admin, global, (*Server).putGoogleSettings},
 	{"DELETE", "/api/settings/google", admin, global, (*Server).deleteGoogleSettings},
 	{"GET", "/api/users", admin, global, (*Server).listUsers},
-	{"POST", "/api/users", admin, global, (*Server).createUser},
 	{"PATCH", "/api/users/{id}", admin, global, (*Server).updateUser},
 	{"DELETE", "/api/users/{id}", admin, global, (*Server).deleteUser},
 	{"GET", "/api/users/{id}/avatar", admin, global, (*Server).getUserAvatar},
@@ -397,6 +411,7 @@ func New(o Options) (*Server, error) {
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
 		pushTests:     perUserLimit{max: pushTestsPerMinute, window: time.Minute},
 		preflights:    perUserLimit{max: preflightsPerMinute, window: time.Minute},
+		shareTries:    perUserLimit{max: sharesPerMinute, window: time.Minute},
 		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
 		imageDecode:   make(chan struct{}, 1), accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
@@ -465,43 +480,7 @@ func (s *Server) authorize(r *http.Request, rt route, instanceID string) (store.
 	if err != nil {
 		return store.User{}, err
 	}
-	err = permit(r.Context(), s.Auth, user, rt, instanceID)
-	// Un id inventado contesta lo mismo que un servidor escondido, sea cual sea la ruta y aunque las áreas por
-	// defecto sean parciales. A un administrador no se le esconde ninguno.
-	if instanceID != "" && !user.Role.AtLeast(store.RoleAdmin) && (err == nil || errors.Is(err, errNoArea)) {
-		if _, gerr := s.Manager.Get(instanceID); gerr != nil {
-			return store.User{}, gerr
-		}
-	}
-	return user, err
-}
-
-// permit es el único sitio que decide quién entra: rol, permiso de archivos, segundo factor si el rol lo exige
-// y área. Las rutas anySession se libran del segundo factor: son las que sirven para activarlo.
-func permit(ctx context.Context, accounts *auth.Service, user store.User, rt route, instanceID string) error {
-	if !user.Role.AtLeast(requiredRole[rt.access]) {
-		return errForbidden
-	}
-	if rt.access == editor && !user.CanModify() {
-		return errNoModify
-	}
-	if rt.area != global && rt.area != filtered && !rt.area.onServer() {
-		return errForbidden
-	}
-	if rt.access != anySession {
-		if err := accounts.Enforce(ctx, user); err != nil {
-			return err
-		}
-	}
-	if rt.area.onServer() {
-		return checkArea(user, instanceID, store.Caps(rt.area))
-	}
-	// Lo general (versiones, tiendas, el equipo) es para quien tiene algo que manejar: una cuenta sin permisos, como
-	// una recién registrada, solo llega a lo suyo y a una lista de servidores vacía.
-	if rt.access != anySession && rt.path != instancesPath && !user.SeesSomething() {
-		return errNoAccess
-	}
-	return nil
+	return user, permit(r.Context(), s.Auth, user, rt, instanceID)
 }
 
 func (s *Server) authenticate(r *http.Request) (store.User, error) {

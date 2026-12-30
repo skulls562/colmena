@@ -2,13 +2,16 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
 // InstanceRecord es una instancia guardada. Config es JSON; su forma la define el
 // paquete instance.
 type InstanceRecord struct {
-	ID        string
+	ID string
+	// Owner es la cuenta dueña. Vacío: de nadie, y entonces no lo ve nadie.
+	Owner     string
 	Config    []byte
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -16,7 +19,7 @@ type InstanceRecord struct {
 
 // Instances devuelve todas las instancias por orden de creación.
 func (s *Store) Instances(ctx context.Context) ([]InstanceRecord, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, config, created_at, updated_at FROM instances ORDER BY created_at, id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, coalesce(owner_id, ''), config, created_at, updated_at FROM instances ORDER BY created_at, id")
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +29,7 @@ func (s *Store) Instances(ctx context.Context) ([]InstanceRecord, error) {
 		var r InstanceRecord
 		var config string
 		var created, updated int64
-		if err := rows.Scan(&r.ID, &config, &created, &updated); err != nil {
+		if err := rows.Scan(&r.ID, &r.Owner, &config, &created, &updated); err != nil {
 			return nil, err
 		}
 		r.Config, r.CreatedAt, r.UpdatedAt = []byte(config), toTime(created), toTime(updated)
@@ -35,11 +38,11 @@ func (s *Store) Instances(ctx context.Context) ([]InstanceRecord, error) {
 	return out, rows.Err()
 }
 
-// SaveInstance crea o actualiza una instancia.
+// SaveInstance crea o actualiza una instancia. El dueño solo se guarda al crearla.
 func (s *Store) SaveInstance(ctx context.Context, r InstanceRecord) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO instances (id, config, created_at, updated_at) VALUES (?, ?, ?, ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO instances (id, owner_id, config, created_at, updated_at) VALUES (?, nullif(?, ''), ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`,
-		r.ID, string(r.Config), r.CreatedAt.UnixMilli(), r.UpdatedAt.UnixMilli())
+		r.ID, r.Owner, string(r.Config), r.CreatedAt.UnixMilli(), r.UpdatedAt.UnixMilli())
 	return err
 }
 
@@ -96,16 +99,31 @@ type AuditEntry struct {
 	OK     bool   `json:"ok"`
 }
 
-// AddAudit registra una acción.
+// AddAudit registra una acción. Si el objetivo es un servidor que existe, queda como suya: así la ve su dueño.
 func (s *Store) AddAudit(ctx context.Context, e AuditEntry) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO audit (ts, user, ip, action, target, detail, ok) VALUES (?, ?, ?, ?, ?, ?, ?)",
+	_, err := s.db.ExecContext(ctx, `INSERT INTO audit (ts, user, ip, action, target, detail, ok, instance_id)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT id FROM instances WHERE id = ?5))`,
 		e.TS, e.User, e.IP, e.Action, e.Target, e.Detail, e.OK)
 	return err
 }
 
-// Audit devuelve las últimas acciones, la más nueva primero.
-func (s *Store) Audit(ctx context.Context, limit int) ([]AuditEntry, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, ts, user, ip, action, target, detail, ok FROM audit ORDER BY id DESC LIMIT ?", limit)
+// AuditOf devuelve las últimas acciones de un servidor, la más nueva primero.
+func (s *Store) AuditOf(ctx context.Context, instanceID string, limit int) ([]AuditEntry, error) {
+	return s.audit(ctx, "instance_id = ?", instanceID, limit)
+}
+
+// Audit devuelve las últimas acciones de esos tipos que no son de ningún servidor, la más nueva primero.
+func (s *Store) Audit(ctx context.Context, actions []string, limit int) ([]AuditEntry, error) {
+	list, err := json.Marshal(actions)
+	if err != nil {
+		return nil, err
+	}
+	return s.audit(ctx, "instance_id IS NULL AND action IN (SELECT value FROM json_each(?))", string(list), limit)
+}
+
+func (s *Store) audit(ctx context.Context, where, arg string, limit int) ([]AuditEntry, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, ts, user, ip, action, target, detail, ok FROM audit WHERE "+where+
+		" ORDER BY id DESC LIMIT ?", arg, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -119,4 +137,11 @@ func (s *Store) Audit(ctx context.Context, limit int) ([]AuditEntry, error) {
 		entries = append(entries, e)
 	}
 	return entries, rows.Err()
+}
+
+// Ownerless cuenta los servidores sin dueño: no los ve nadie y hay que avisar en el registro.
+func (s *Store) Ownerless(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM instances WHERE owner_id IS NULL").Scan(&n)
+	return n, err
 }

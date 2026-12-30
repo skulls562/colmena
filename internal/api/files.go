@@ -97,15 +97,13 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-var errSecretFiles = fault.Forbidden("los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así")
-
-func isOperator(r *http.Request) bool { return currentUser(r).Role.AtLeast(store.RoleOperator) }
+var errSecretFiles = fault.Forbidden("los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abre así")
 
 func (s *Server) readFile(w http.ResponseWriter, r *http.Request) error {
 	return s.use(r, false, func(inst *instance.Instance, f *files.Folder) error {
 		// Los plugins guardan claves (bots, bases de datos, secretos de proxy) en archivos que Colmena
 		// no conoce: tapar las de la plantilla no basta, igual que en la descarga.
-		if !isOperator(r) && inst.HasSecrets() {
+		if !uses(r) && inst.HasSecrets() {
 			return errSecretFiles
 		}
 		text, err := f.ReadText(r.URL.Query().Get("path"))
@@ -116,7 +114,7 @@ func (s *Server) readFile(w http.ResponseWriter, r *http.Request) error {
 			files.Text
 			Redacted bool `json:"redacted"`
 		}{Text: text}
-		if !isOperator(r) {
+		if !uses(r) {
 			// Una instancia con claves ya se negó arriba; esto es la red de seguridad. La huella
 			// también se quita: con ella se podría adivinar una clave corta.
 			out.Content = doctor.HideAddresses(inst.Redact(text.Content)) // las IP de los jugadores tampoco
@@ -315,7 +313,7 @@ func attach(w http.ResponseWriter, name string) {
 func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) error {
 	name := r.URL.Query().Get("path")
 	return s.use(r, false, func(inst *instance.Instance, f *files.Folder) error {
-		if !isOperator(r) && inst.HasSecrets() {
+		if !uses(r) && inst.HasSecrets() {
 			return errSecretFiles
 		}
 		file, info, err := f.OpenFile(name)
@@ -443,8 +441,10 @@ func (s *Server) fetchFile(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.AllowPrivate && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return fault.Forbidden("solo un administrador puede descargar desde este equipo o la red local")
+	if in.AllowPrivate { // lo demás de esa red no es de quien tiene un servidor aquí
+		if err := errors.Join(reach(r, store.ReachOwner), needAdmin(r)); err != nil {
+			return fault.Forbidden("descargar desde este equipo o la red local solo lo puede hacer el dueño del servidor, si además administra este equipo")
+		}
 	}
 	if in.SHA256 != "" && !sha256Pattern.MatchString(in.SHA256) {
 		return badRequest("sha256", "deben ser 64 caracteres hexadecimales")
@@ -536,7 +536,7 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// cancelAccess indica el nivel mínimo para cancelar cada clase de tarea; lo desconocido exige admin.
+// cancelAccess indica el nivel mínimo para cancelar cada clase de tarea; lo desconocido, el del dueño.
 func (s *Server) cancelAccess(ctx context.Context, id string, t task.Task) access {
 	switch t.Kind {
 	case "backup", "backup_verify", "backup_upload", "minecraft.profile":
@@ -550,9 +550,9 @@ func (s *Server) cancelAccess(ctx context.Context, id string, t task.Task) acces
 				return editor
 			}
 		}
-		return admin
+		return owner
 	default:
-		return admin
+		return owner
 	}
 }
 
@@ -566,15 +566,8 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user := currentUser(r)
-	switch s.cancelAccess(r.Context(), id, t) {
-	case admin:
-		if !user.Role.AtLeast(store.RoleAdmin) {
-			return errForbidden
-		}
-	case editor:
-		if !user.CanModify() {
-			return errNoModify
-		}
+	if err := checkReach(user, id, minReach[s.cancelAccess(r.Context(), id, t)]); err != nil {
+		return err
 	}
 	err = s.Tasks.Cancel(id, taskID)
 	s.record(r, user.Username, "task.cancel", id, t.Kind, err)

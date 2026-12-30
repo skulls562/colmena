@@ -314,8 +314,10 @@ func (s *Server) minecraftRun(w http.ResponseWriter, r *http.Request) error {
 
 // checkAndExecute comprueba el rol, la fase y la confirmación, y entonces ejecuta.
 func (s *Server) checkAndExecute(r *http.Request, inst *instance.Instance, p players.Prepared, env players.Env, confirmed string) ([]string, error) {
-	if p.Action.Admin && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return nil, errForbidden
+	if p.Action.Admin {
+		if err := reach(r, store.ReachOwner); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.require(r, inst.ID(), actionArea(p.Action)); err != nil {
 		return nil, err

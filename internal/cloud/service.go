@@ -414,8 +414,8 @@ type Recovering struct {
 	Task     task.Task `json:"task"`
 }
 
-// Recover crea un servidor nuevo con una copia de la nube: para otro equipo o para uno que se borró.
-func (s *Service) Recover(ctx context.Context, server, id, name, user string) (Recovering, error) {
+// Recover crea un servidor nuevo de la cuenta owner con una copia de la nube: para otro equipo o para uno que se borró.
+func (s *Service) Recover(ctx context.Context, owner, server, id, name, user string) (Recovering, error) {
 	remote, c, err := s.find(ctx, server, id)
 	if err != nil {
 		return Recovering{}, err
@@ -424,7 +424,7 @@ func (s *Service) Recover(ctx context.Context, server, id, name, user string) (R
 	if err != nil {
 		return Recovering{}, err
 	}
-	inst, release, err := s.Manager.Recreate(ctx, cmp.Or(strings.TrimSpace(name), truncate(d.Name, maxName)), d.Server)
+	inst, release, err := s.Manager.Recreate(ctx, owner, cmp.Or(strings.TrimSpace(name), truncate(d.Name, maxName)), d.Server)
 	if err != nil {
 		return Recovering{}, err
 	}

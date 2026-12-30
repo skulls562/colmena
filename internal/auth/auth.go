@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -65,6 +64,8 @@ var (
 	ErrCredentials = errors.New("usuario o contraseña incorrectos")
 	// ErrNoSession indica que la cookie no vale.
 	ErrNoSession = errors.New("inicia sesión para continuar")
+	// ErrSuspended solo se dice a quien ya demostró que la cuenta es suya.
+	ErrSuspended = errors.New("tu cuenta está suspendida; habla con quien administra este equipo")
 )
 
 // ThrottledError indica demasiados intentos.
@@ -179,9 +180,6 @@ func (s *Service) newUser(ctx context.Context, username, password string, role s
 	if !validName(username) {
 		return store.User{}, errName
 	}
-	if !role.Valid() {
-		return store.User{}, &InputError{"role", "el rol debe ser admin, operator o viewer"}
-	}
 	if err := checkPassword(username, password); err != nil {
 		return store.User{}, err
 	}
@@ -192,8 +190,7 @@ func (s *Service) newUser(ctx context.Context, username, password string, role s
 	return store.User{
 		ID: strings.ToLower(rand.Text()[:idLength]), Username: username, PasswordHash: hash, Role: role,
 		CreatedAt: s.now().UTC().Truncate(time.Millisecond),
-		// Sin decir áreas, todas las que dé el rol, como antes de que existieran.
-		DefaultCaps: store.CapsAll,
+		CanCreate: true, MaxServers: store.DefaultMaxServers, MaxRAMMB: store.DefaultMaxRAMMB,
 	}, nil
 }
 
@@ -212,40 +209,36 @@ func (s *Service) Setup(ctx context.Context, username, password string) (store.U
 	return u, s.store.CreateFirstUser(ctx, u)
 }
 
-// errModifyRole: un administrador siempre puede y un lector nunca; dejar elegirlo haría creer otra cosa.
-var errModifyRole = &InputError{"can_modify", "el permiso de instalar y cambiar archivos solo se elige para un operador"}
-
-// errAdminAreas: un administrador tiene siempre todas; guardar otras haría creer otra cosa.
-var errAdminAreas = &InputError{"permissions", "un administrador tiene todas las áreas: los permisos solo se eligen para los demás"}
-
-// CreateUser añade una cuenta. modify deja a un operador instalar contenido y cambiar archivos; con areas en
-// nil alcanza todas las áreas de todos los servidores.
-func (s *Service) CreateUser(ctx context.Context, username, password string, role store.Role, modify bool, areas *store.Permissions) (store.User, error) {
-	if areas != nil && role == store.RoleAdmin {
-		return store.User{}, errAdminAreas
-	}
-	if modify && role.Valid() && role != store.RoleOperator {
-		return store.User{}, errModifyRole
-	}
-	u, err := s.newUser(ctx, username, password, role)
-	if err != nil {
-		return store.User{}, err
-	}
-	u.Modify = modify
-	if areas != nil {
-		u.DefaultCaps, u.Grants = areas.Default, areas.Servers
-	}
-	return u, s.store.CreateUser(ctx, u)
-}
+// Topes de lo que un administrador puede dar a una cuenta.
+const (
+	maxServersLimit = 100
+	maxRAMLimitMB   = 1 << 20
+)
 
 // Change es lo que cambia de una cuenta. nil deja lo que hay.
 type Change struct {
-	Role     *store.Role
+	Role *store.Role
+	// Password solo lo cambian la propia persona y la terminal del equipo.
 	Password *string
-	// Modify es el permiso de instalar contenido y cambiar archivos; solo para operadores.
-	Modify *bool
-	// Permissions reemplaza las áreas; no vale para un administrador.
-	Permissions *store.Permissions
+	// CanCreate, MaxServers y MaxRAMMB dicen si puede crear servidores y cuántos.
+	CanCreate  *bool
+	MaxServers *int
+	MaxRAMMB   *int
+	Suspended  *bool
+	// Reviewed: un administrador ya la miró.
+	Reviewed bool
+}
+
+func (c Change) check() error {
+	switch {
+	case c.Role != nil && !c.Role.Valid():
+		return &InputError{"role", "el rol debe ser admin o member"}
+	case c.MaxServers != nil && (*c.MaxServers < 0 || *c.MaxServers > maxServersLimit):
+		return &InputError{"max_servers", fmt.Sprintf("elige de 0 a %d servidores", maxServersLimit)}
+	case c.MaxRAMMB != nil && (*c.MaxRAMMB < 0 || *c.MaxRAMMB > maxRAMLimitMB):
+		return &InputError{"max_ram_mb", fmt.Sprintf("elige de 0 a %d MB", maxRAMLimitMB)}
+	}
+	return nil
 }
 
 // UpdateUser cambia una cuenta.
@@ -254,16 +247,10 @@ func (s *Service) UpdateUser(ctx context.Context, id string, c Change) (store.Us
 	if err != nil {
 		return store.User{}, err
 	}
-	if c.Role != nil && !c.Role.Valid() {
-		return store.User{}, &InputError{"role", "el rol debe ser admin, operator o viewer"}
+	if err := c.check(); err != nil {
+		return store.User{}, err
 	}
-	if role := cmp.Or(deref(c.Role), u.Role); c.Modify != nil && role != store.RoleOperator {
-		return store.User{}, errModifyRole
-	}
-	if c.Permissions != nil && cmp.Or(deref(c.Role), u.Role) == store.RoleAdmin {
-		return store.User{}, errAdminAreas
-	}
-	next := store.UserChange{Role: c.Role, Modify: c.Modify, Permissions: c.Permissions}
+	next := store.UserChange{Role: c.Role, CanCreate: c.CanCreate, MaxServers: c.MaxServers, MaxRAMMB: c.MaxRAMMB, Suspended: c.Suspended, Reviewed: c.Reviewed}
 	if c.Password != nil {
 		if err := checkPassword(u.Username, *c.Password); err != nil {
 			return store.User{}, err
@@ -278,13 +265,6 @@ func (s *Service) UpdateUser(ctx context.Context, id string, c Change) (store.Us
 		return store.User{}, err
 	}
 	return s.store.UserByID(ctx, id)
-}
-
-func deref(r *store.Role) store.Role {
-	if r == nil {
-		return ""
-	}
-	return *r
 }
 
 // checkHash compara una contraseña con su huella, con turno.
@@ -349,6 +329,9 @@ func (s *Service) Login(ctx context.Context, ip, username, password, code string
 
 // OpenSession crea una sesión y devuelve el valor firmado de su cookie.
 func (s *Service) OpenSession(ctx context.Context, u store.User) (string, error) {
+	if u.Suspended {
+		return "", ErrSuspended
+	}
 	raw := make([]byte, tokenBytes)
 	_, _ = rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)

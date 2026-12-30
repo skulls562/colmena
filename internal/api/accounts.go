@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -33,78 +33,22 @@ type userView struct {
 	Role      store.Role  `json:"role"`
 	CreatedAt time.Time   `json:"created_at"`
 	TOTP      auth.Factor `json:"totp"`
-	// CanModify es si puede instalar contenido y cambiar archivos; ModifyInherited, si lo conserva de una
-	// versión anterior y ningún administrador lo ha revisado.
-	CanModify       bool `json:"can_modify"`
-	ModifyInherited bool `json:"can_modify_inherited"`
-	// Permissions son sus áreas; no salen al hablar de la cuenta propia, que nombraría servidores escondidos.
-	Permissions *permissionsBody `json:"permissions,omitempty"`
-	Profile     profileView      `json:"profile"`
+	Profile   profileView `json:"profile"`
+	// CanCreate, MaxServers y MaxRAMMB son sus límites; a quien administra el equipo no le cuentan.
+	CanCreate  bool `json:"can_create"`
+	MaxServers int  `json:"max_servers"`
+	MaxRAMMB   int  `json:"max_ram_mb"`
+	Suspended  bool `json:"suspended"`
+	// Unreviewed se registró sola y ningún administrador la ha mirado.
+	Unreviewed bool `json:"unreviewed"`
+	// Usage dice cuántos servidores tiene y cuánto ocupan, nunca cuáles son.
+	Usage usageView `json:"usage"`
 }
 
-// permissionsBody son las áreas de una cuenta en la API.
-type permissionsBody struct {
-	Default []string            `json:"default"`
-	Servers map[string][]string `json:"servers"`
-}
-
-func viewPermissions(u store.User) *permissionsBody {
-	def, rows := u.DefaultCaps, u.Grants
-	if u.Role == store.RoleAdmin {
-		def, rows = store.CapsAll, nil
-	}
-	p := &permissionsBody{Default: def.Names(), Servers: map[string][]string{}}
-	for id, c := range rows {
-		p.Servers[id] = c.Names()
-	}
-	return p
-}
-
-// readPermissions comprueba las áreas pedidas; nil es que no se dijo nada.
-func (s *Server) readPermissions(in *permissionsBody) (*store.Permissions, error) {
-	if in == nil {
-		return nil, nil
-	}
-	parse := func(names []string) (store.Caps, error) {
-		c, err := store.ParseCaps(names)
-		if err != nil {
-			return 0, badRequest("permissions", err.Error())
-		}
-		return c, nil
-	}
-	def, err := parse(in.Default)
-	if err != nil {
-		return nil, err
-	}
-	out := &store.Permissions{Default: def, Servers: map[string]store.Caps{}}
-	for id, names := range in.Servers {
-		if _, err := s.Manager.Get(id); err != nil {
-			return nil, badRequest("permissions", "uno de los servidores no existe")
-		}
-		if out.Servers[id], err = parse(names); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
-}
-
-// permissionsDetail nombra para la auditoría las áreas y los servidores.
-func (s *Server) permissionsDetail(p *store.Permissions) string {
-	list := func(c store.Caps) string {
-		if c == 0 {
-			return "ninguna"
-		}
-		return strings.Join(c.Names(), "+")
-	}
-	parts := []string{"áreas por defecto: " + list(p.Default)}
-	for _, id := range slices.Sorted(maps.Keys(p.Servers)) {
-		name, err := s.Manager.Name(id)
-		if err != nil {
-			name = id
-		}
-		parts = append(parts, "«"+name+"»: "+list(p.Servers[id]))
-	}
-	return strings.Join(parts, ", ")
+type usageView struct {
+	Servers int `json:"servers"`
+	Running int `json:"running"`
+	RAMMB   int `json:"ram_mb"`
 }
 
 func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
@@ -113,16 +57,16 @@ func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
 		return userView{}, err
 	}
 	p, err := s.profile(ctx, u.ID)
-	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, u.CanModify(), u.ModifyInherited, viewPermissions(u), p}, err
+	used := s.Manager.UsageOf(u.ID)
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, p, u.CanCreate, u.MaxServers, u.MaxRAMMB, u.Suspended, u.Unreviewed,
+		usageView{used.Servers, used.Running, used.RAMMB}}, err
 }
 
-func (s *Server) writeUser(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
-	v, err := s.viewUser(r.Context(), u)
-	if err != nil {
-		return err
-	}
-	s.writeJSON(w, status, v)
-	return nil
+// viewAccount es viewUser para quien administra las cuentas: su pantalla de inicio nombraría un servidor.
+func (s *Server) viewAccount(ctx context.Context, u store.User) (userView, error) {
+	v, err := s.viewUser(ctx, u)
+	v.Profile.Home = ""
+	return v, err
 }
 
 // writeSelf responde con la cuenta de quien pregunta; a un administrador le añade el aviso del equipo.
@@ -139,8 +83,10 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 type selfBody struct {
 	userView
 	Warning string `json:"warning,omitempty"`
-	// Inherited son los operadores con el permiso de archivos sin revisar.
-	Inherited []string `json:"modify_inherited_users,omitempty"`
+	// Creates indica si puede crear servidores, con lo que diga su rol.
+	Creates bool `json:"creates"`
+	// ReviewShares: al pasar a servidores con dueño quedó gente con acceso a los suyos y no lo ha mirado todavía.
+	ReviewShares bool `json:"review_shares,omitempty"`
 }
 
 func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
@@ -148,25 +94,17 @@ func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
 	if err != nil {
 		return selfBody{}, err
 	}
-	self := selfBody{userView: v}
-	self.Permissions = nil
+	self := selfBody{userView: v, Creates: u.Creates()}
 	// Un servidor que dejó de ver, o que ya no existe, no sigue siendo su inicio.
 	if !s.validHome(ctx, u, self.Profile.Home) {
 		self.Profile.Home = ""
 	}
 	if u.Role == store.RoleAdmin {
 		self.Warning = s.warnings()
-		users, err := s.Store.Users(ctx)
-		if err != nil {
-			return selfBody{}, err
-		}
-		for _, other := range users {
-			if other.ModifyInherited {
-				self.Inherited = append(self.Inherited, other.Username)
-			}
-		}
 	}
-	return self, nil
+	review, err := s.Store.Setting(ctx, settingReviewShares)
+	self.ReviewShares = review == u.ID
+	return self, err
 }
 
 // record añade una entrada a la auditoría. detail no debe llevar secretos. Se guarda
@@ -300,7 +238,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	}
 	views := make([]userView, 0, len(users))
 	for _, u := range users {
-		v, err := s.viewUser(r.Context(), u)
+		v, err := s.viewAccount(r.Context(), u)
 		if err != nil {
 			return err
 		}
@@ -310,136 +248,170 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) createUser(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		credentials
-		Role      store.Role `json:"role"`
-		CanModify bool       `json:"can_modify"`
-		// Permissions, si falta, son todas las áreas de todos los servidores.
-		Permissions *permissionsBody `json:"permissions"`
-		adminProof
-	}
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	// Un administrador nuevo da el mismo poder que quien lo crea; un operador maneja los servidores y,
-	// con el permiso de archivos, ejecuta programas en el equipo (ver docs/SEGURIDAD.md).
-	if in.Role.AtLeast(store.RoleOperator) || in.Permissions != nil {
-		if err := s.confirmActor(r, in.adminProof, "user.create", strings.ToLower(strings.TrimSpace(in.Username))); err != nil {
-			return err
-		}
-	}
-	areas, err := s.readPermissions(in.Permissions)
-	if err != nil {
-		return err
-	}
-	u, err := s.Auth.CreateUser(r.Context(), in.Username, in.Password, in.Role, in.CanModify, areas)
-	if err != nil {
-		return err
-	}
-	detail := "rol " + string(u.Role)
-	if u.Role == store.RoleOperator {
-		detail += ", " + modifyDetail(u.Modify)
-	}
-	if areas != nil {
-		detail += ", " + s.permissionsDetail(areas)
-	}
-	s.record(r, currentUser(r).Username, "user.create", u.Username, shorten(detail), nil)
-	return s.writeUser(w, r, http.StatusCreated, u)
-}
-
-func modifyDetail(modify bool) string {
-	if modify {
-		return "con permiso para instalar y cambiar archivos"
-	}
-	return "sin permiso para instalar y cambiar archivos"
-}
-
 func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Role      *store.Role `json:"role"`
-		Password  *string     `json:"password"`
-		CanModify *bool       `json:"can_modify"`
-		// Permissions reemplaza todas las áreas; si falta, se conservan.
-		Permissions *permissionsBody `json:"permissions"`
+		Role       *store.Role `json:"role"`
+		CanCreate  *bool       `json:"can_create"`
+		MaxServers *int        `json:"max_servers"`
+		MaxRAMMB   *int        `json:"max_ram_mb"`
+		Suspended  *bool       `json:"suspended"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Password != nil && r.PathValue("id") == currentUser(r).ID {
+	target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if in.Suspended != nil && target.ID == currentUser(r).ID {
 		return errOwnAccount
 	}
-	if in.Role != nil || in.Password != nil || in.CanModify != nil || in.Permissions != nil { // con otra contraseña se entra en esa cuenta
-		target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
-		if err != nil {
-			return err
-		}
-		if err := s.confirmActor(r, in.adminProof, "user.update", target.Username); err != nil {
-			return err
-		}
+	if err := s.confirmActor(r, in.adminProof, "user.update", target.Username); err != nil {
+		return err
 	}
-	areas, err := s.readPermissions(in.Permissions)
+	u, err := s.Auth.UpdateUser(r.Context(), target.ID, auth.Change{Role: in.Role, CanCreate: in.CanCreate, MaxServers: in.MaxServers,
+		MaxRAMMB: in.MaxRAMMB, Suspended: in.Suspended, Reviewed: true})
 	if err != nil {
 		return err
 	}
-	u, err := s.Auth.UpdateUser(r.Context(), r.PathValue("id"), auth.Change{Role: in.Role, Password: in.Password, Modify: in.CanModify, Permissions: areas})
-	if err != nil {
-		return err
+	if u.Suspended { // ya no se pueden encender: solo falta apagar los que lo estén
+		s.Manager.StopOwned(u.ID)
 	}
-	var changes []string
+	changes := []string{}
 	if in.Role != nil {
 		changes = append(changes, "rol "+string(*in.Role))
 	}
-	if in.Password != nil {
-		changes = append(changes, "contraseña")
+	if in.CanCreate != nil {
+		changes = append(changes, map[bool]string{true: "puede crear servidores", false: "no puede crear servidores"}[*in.CanCreate])
 	}
-	if in.CanModify != nil {
-		changes = append(changes, modifyDetail(*in.CanModify))
+	if in.MaxServers != nil {
+		changes = append(changes, fmt.Sprintf("hasta %d servidores", *in.MaxServers))
 	}
-	if areas != nil {
-		changes = append(changes, s.permissionsDetail(areas))
+	if in.MaxRAMMB != nil {
+		changes = append(changes, fmt.Sprintf("hasta %d MB de memoria", *in.MaxRAMMB))
+	}
+	if in.Suspended != nil {
+		changes = append(changes, map[bool]string{true: "suspendida", false: "sin suspender"}[*in.Suspended])
 	}
 	s.recheckAccounts()
-	s.record(r, currentUser(r).Username, "user.update", u.Username, shorten(strings.Join(changes, ", ")), nil)
-	return s.writeUser(w, r, http.StatusOK, u)
-}
-
-func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
-	var in adminProof
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	id := r.PathValue("id")
-	u, err := s.Store.UserByID(r.Context(), id)
+	s.audited(r, "user.update", u.Username, shorten(strings.Join(changes, ", ")), nil)
+	v, err := s.viewAccount(r.Context(), u)
 	if err != nil {
 		return err
 	}
-	if err := s.confirmActor(r, in, "user.delete", u.Username); err != nil {
+	s.writeJSON(w, http.StatusOK, v)
+	return nil
+}
+
+// deleteAccountTimeout da tiempo a que se apaguen en orden los servidores de la cuenta.
+const deleteAccountTimeout = 5 * time.Minute
+
+// deleteUser borra una cuenta. Si tiene servidores hay que decir cuántos: se apagan y van a la papelera del equipo.
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		// Servers es cuántos servidores suyos se borran con ella.
+		Servers int `json:"servers"`
+		adminProof
+	}
+	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
+	u, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := s.confirmActor(r, in.adminProof, "user.delete", u.Username); err != nil {
+		return err
+	}
+	if n := len(u.Owned); n != in.Servers {
+		count := strconv.Itoa(n)
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Field: "servers", MessageCode: "api.user_servers",
+			Message: "esa cuenta tiene " + count + " servidores, que se borran con ella: confírmalo", MessageParams: map[string]string{"count": count}}
+	}
+	if err := s.deleteServersOf(w, r, u); err != nil {
+		return err
+	}
+	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
 		return err
 	}
 	if err := s.removeAvatar(u.ID); err != nil {
 		s.Log.Warn("borrar la foto de la cuenta", "error", err)
 	}
 	s.recheckAccounts()
-	s.record(r, currentUser(r).Username, "user.delete", u.Username, "", nil)
+	detail := ""
+	if len(u.Owned) > 0 {
+		detail = fmt.Sprintf("con %d servidores", len(u.Owned))
+	}
+	s.audited(r, "user.delete", u.Username, detail, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
-func (s *Server) audit(w http.ResponseWriter, r *http.Request) error {
-	limit := defaultAuditLimit
-	if text := r.URL.Query().Get("limit"); text != "" {
-		n, err := strconv.Atoi(text)
-		if err != nil || n < 1 || n > maxAuditLimit {
-			return badRequest("limit", "limit debe estar entre 1 y "+strconv.Itoa(maxAuditLimit))
-		}
-		limit = n
+// deleteServersOf apaga y borra los servidores de una cuenta que se va a borrar.
+func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store.User) error {
+	if len(u.Owned) == 0 {
+		return nil
 	}
-	entries, err := s.Store.Audit(r.Context(), limit)
+	if u.Role == store.RoleAdmin {
+		// Antes de borrar nada: al único administrador no se le puede quitar la cuenta.
+		users, err := s.Store.Users(r.Context())
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(users, func(x store.User) bool { return x.Role == store.RoleAdmin && x.ID != u.ID }) {
+			return store.ErrLastAdmin
+		}
+	} else {
+		// Suspendida no puede encender ni crear otro mientras tanto.
+		yes := true
+		if _, err := s.Auth.UpdateUser(r.Context(), u.ID, auth.Change{Suspended: &yes}); err != nil {
+			return err
+		}
+		s.recheckAccounts()
+	}
+	patient(w, deleteAccountTimeout+time.Minute)
+	// Si se corta la conexión, sigue: a medias dejaría la cuenta con parte de sus servidores.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deleteAccountTimeout)
+	defer cancel()
+	err := s.Manager.DeleteOwned(ctx, u.ID)
+	for id := range u.Owned {
+		if _, gone := s.Manager.Get(id); gone != nil {
+			s.forgetInstance(ctx, id)
+		}
+	}
+	return err
+}
+
+// machineActions es lo que ve en la auditoría quien administra el equipo: cuentas, ajustes y accesos. Lo que pasa en
+// un servidor lo ve su dueño. Es una lista cerrada: una acción nueva no se enseña hasta añadirla aquí.
+var machineActions = []string{
+	"setup", "register", "login", "logout", "password.change", "totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset",
+	"google.link", "google.link.begin", "google.unlink", "user.create", "user.update", "user.delete", "invite.create", "invite.revoke",
+	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.security", "settings.textures",
+	"settings.updates", "update.apply", "firewall.allow", "tunnel.pair", "tunnel.pause", "tunnel.unpair", "cloud.disconnect",
+	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable",
+}
+
+// auditLimit lee cuántas entradas se piden.
+func auditLimit(r *http.Request) (int, error) {
+	text := r.URL.Query().Get("limit")
+	if text == "" {
+		return defaultAuditLimit, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 1 || n > maxAuditLimit {
+		return 0, badRequest("limit", "limit debe estar entre 1 y "+strconv.Itoa(maxAuditLimit))
+	}
+	return n, nil
+}
+
+func (s *Server) audit(w http.ResponseWriter, r *http.Request) error {
+	limit, err := auditLimit(r)
+	if err != nil {
+		return err
+	}
+	entries, err := s.Store.Audit(r.Context(), machineActions, limit)
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,7 @@ func TestBackupsFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id
-	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.LevelViewer)
 	op.want(200, "PUT", base+"/files/content", body(m{"path": "mundo/a.txt", "content": "original"}))
 	op.want(202, "POST", base+"/start", "")
 	op.state(id, instance.StateRunning)
@@ -52,7 +52,7 @@ func TestBackupsFlow(t *testing.T) {
 	op.want(200, "PATCH", one, `{"pinned":true}`)
 	op.want(403, "PATCH", one, `{"pinned":false}`)
 	part := op.request("GET", one+"/download", "", func(r *http.Request) { r.Header.Set("Range", "bytes=0-") })
-	if part.status != 206 || strings.Count(adm.want(200, "GET", "/api/audit", "").body, "backup.download") != 2 {
+	if part.status != 206 || strings.Count(adm.audit().body, "backup.download") != 2 {
 		t.Error("una descarga por trozos no quedó anotada")
 	}
 	op.want(400, "PATCH", one, `{"size":1}`)
@@ -74,7 +74,7 @@ func TestBackupsFlow(t *testing.T) {
 	if r := adm.want(200, "GET", base+"/backups/settings", ""); !strings.Contains(r.body, `"keep":3`) {
 		t.Error(r.body)
 	}
-	audit := adm.want(200, "GET", "/api/audit?limit=500", "").body
+	audit := adm.audit().body
 	for _, want := range []string{"backup.create", "backup.verify", "backup.download", "backup.restore", "backup.restore_end", "backup.update", "backup.delete", "backup.settings"} {
 		if !strings.Contains(audit, `"`+want+`"`) {
 			t.Errorf("la auditoría no tiene %s", want)
@@ -87,7 +87,7 @@ func TestSchedulesFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id + "/schedules"
-	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.LevelViewer)
 	if r := view.want(200, "GET", "/api/templates", ""); !strings.Contains(r.body, `"commands":[{"key":"say"`) || !strings.Contains(r.body, `"player_join"`) || !strings.Contains(r.body, `"saves_before_backup":true`) {
 		t.Error(r.body)
 	}
@@ -135,7 +135,7 @@ func TestSchedulesFlow(t *testing.T) {
 	if r := view.want(200, "GET", base, ""); strings.TrimSpace(r.body) != "[]" {
 		t.Error(r.body)
 	}
-	audit := adm.want(200, "GET", "/api/audit?limit=500", "").body
+	audit := adm.audit().body + h.recorded(id)
 	for _, want := range []string{"webhook.create", "webhook.delete", "schedule.create", "schedule.update", "schedule.run", "schedule.delete"} {
 		if !strings.Contains(audit, `"`+want+`"`) {
 			t.Errorf("la auditoría no tiene %s", want)

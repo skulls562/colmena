@@ -20,7 +20,7 @@ func TestPlanCreatesTheServer(t *testing.T) {
 	h.plantJava(25)
 	h.publishPaper()
 	adm := h.admin()
-	oper := h.member(adm, "opera", store.RoleOperator)
+	oper := h.member(adm, "opera", store.LevelOperator)
 	oper.want(403, "POST", "/api/minecraft/plans", `{}`)
 	adm.want(400, "POST", "/api/minecraft/plans", `{"players":-1}`)
 
@@ -57,7 +57,7 @@ func TestPlanCreatesTheServer(t *testing.T) {
 		t.Error(err)
 	}
 	adm.want(404, "POST", path+"/create", `{"name":"Otra vez","eula_accepted":true}`)
-	entries := adm.want(200, "GET", "/api/audit?limit=100", "").body
+	entries := adm.audit().body
 	for _, want := range []string{"minecraft.plan", "minecraft.plan.build", "instance.accept", "instance.create"} {
 		if !strings.Contains(entries, want) {
 			t.Errorf("la auditoría no tiene %s", want)

@@ -53,6 +53,10 @@ Cada variable tiene `key` (minúsculas, números y `_`, empezando por letra), `l
 Un `bool` puede llevar `accept: true`: son unas condiciones que el usuario tiene que aceptar. Sin aceptarlas no se crea la
 instancia, no admite `default` y queda en la auditoría quién las aceptó.
 
+Un `int` puede llevar `memory: true`: es la memoria, en MB, que se da a un juego en Java, y cuenta para el límite de memoria
+de cada cuenta. Cualquier variable puede llevar `trusted: true`: cambia cómo se ejecuta el programa, así que solo la toca
+quien administra el equipo.
+
 Además: `default` (se valida igual que cualquier valor) y `required: true`. Los textos no pueden tener saltos de línea ni
 caracteres de control (así nadie cuela una línea nueva en un archivo de configuración) y miden como mucho 512 caracteres.
 

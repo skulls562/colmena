@@ -3,29 +3,59 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
-// Role es el nivel de permiso de un usuario.
+// Role separa a quien administra el equipo de las demás cuentas. No da nada en los servidores: eso lo dicen su dueño
+// y lo que comparte.
 type Role string
 
-// Roles, de menos a más permisos.
+// Roles.
 const (
-	RoleViewer   Role = "viewer"
-	RoleOperator Role = "operator"
-	RoleAdmin    Role = "admin"
+	RoleMember Role = "member"
+	RoleAdmin  Role = "admin"
 )
 
-var roleRank = map[Role]int{RoleViewer: 1, RoleOperator: 2, RoleAdmin: 3}
+// storedMember es como se guarda RoleMember: la columna solo admite los nombres de antes de que hubiera dueños.
+const storedMember = "viewer"
 
 // Valid indica si el rol existe.
-func (r Role) Valid() bool { return roleRank[r] > 0 }
+func (r Role) Valid() bool { return r == RoleMember || r == RoleAdmin }
 
-// AtLeast indica si el rol alcanza al mínimo pedido. Un rol desconocido nunca alcanza.
-func (r Role) AtLeast(minimum Role) bool { return r.Valid() && roleRank[r] >= roleRank[minimum] }
+// Value implementa driver.Valuer.
+func (r Role) Value() (driver.Value, error) {
+	switch r {
+	case RoleMember:
+		return storedMember, nil
+	case RoleAdmin:
+		return string(r), nil
+	}
+	return nil, fmt.Errorf("el rol %q no existe", string(r))
+}
+
+// Scan implementa sql.Scanner. Lo que no sea administrador es una cuenta cualquiera.
+func (r *Role) Scan(src any) error {
+	name, ok := src.(string)
+	if !ok {
+		return fmt.Errorf("leer un rol de %T", src)
+	}
+	*r = RoleMember
+	if name == string(RoleAdmin) {
+		*r = RoleAdmin
+	}
+	return nil
+}
+
+// Límites con los que nace una cuenta.
+const (
+	DefaultMaxServers = 2
+	DefaultMaxRAMMB   = 4096
+)
 
 // User es una cuenta. PasswordHash nunca sale de la capa de autenticación.
 type User struct {
@@ -34,29 +64,36 @@ type User struct {
 	PasswordHash string
 	Role         Role
 	CreatedAt    time.Time
-	// Modify deja a un operador instalar contenido y cambiar archivos, que es ejecutar programas en el
-	// equipo. Para saber si alguien puede, CanModify.
-	Modify bool
-	// ModifyInherited marca a los operadores que lo tienen por venir de una versión que no lo separaba.
-	ModifyInherited bool
-	// DefaultCaps y Grants son las áreas por servidor. Para saber las de uno, CapsOn.
-	DefaultCaps Caps
-	Grants      map[string]Caps
+	// CanCreate deja crear servidores, hasta MaxServers y con MaxRAMMB repartida entre todos. A quien administra el
+	// equipo no le cuentan los límites.
+	CanCreate  bool
+	MaxServers int
+	MaxRAMMB   int
+	// Suspended no puede entrar ni tener servidores en marcha.
+	Suspended bool
+	// Unreviewed se registró sola y ningún administrador la ha mirado.
+	Unreviewed bool
+	// Owned son sus servidores y Grants, lo que le comparten de los de otros. Para saber qué alcanza, CapsOn y ReachOn.
+	Owned  map[string]bool
+	Grants map[string]Grant
 }
 
-// CanModify indica si la cuenta puede instalar contenido y cambiar archivos de las instancias.
-func (u User) CanModify() bool { return u.Role == RoleAdmin || (u.Role == RoleOperator && u.Modify) }
+// Creates indica si la cuenta puede crear servidores.
+func (u User) Creates() bool { return !u.Suspended && (u.CanCreate || u.Role == RoleAdmin) }
 
-const userColumns = "id, username, password_hash, role, created_at, can_modify, modify_inherited, default_caps"
+const userColumns = "id, username, password_hash, role, created_at, can_create, max_servers, max_ram_mb, suspended, unreviewed"
 
-// selectUser es lo que se lee de una cuenta, con sus filas por servidor. table es el nombre de users en la consulta.
+// selectUser es lo que se lee de una cuenta, con sus servidores y lo que le comparten. table es el nombre de users en
+// la consulta.
 func selectUser(table string) string {
 	columns := strings.Split(userColumns, ", ")
 	for i := range columns {
 		columns[i] = table + "." + columns[i]
 	}
-	return strings.Join(columns, ", ") +
-		", (SELECT json_group_object(instance_id, caps) FROM user_grants WHERE user_id = " + table + ".id)"
+	return strings.Join(columns, ", ") + `,
+		(SELECT json_group_object(id, json('true')) FROM instances WHERE owner_id = ` + table + `.id),
+		(SELECT json_group_object(instance_id, json_object('caps', caps, 'level', level, 'modify', json(iif(can_modify, 'true', 'false'))))
+			FROM user_grants WHERE user_id = ` + table + ".id)"
 }
 
 type scanner interface{ Scan(...any) error }
@@ -65,22 +102,23 @@ type scanner interface{ Scan(...any) error }
 func scanUser(row scanner, more ...any) (User, error) {
 	var u User
 	var created int64
-	var grants string
-	into := append([]any{&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created, &u.Modify, &u.ModifyInherited, &u.DefaultCaps, &grants}, more...)
+	var owned, grants string
+	into := append([]any{&u.ID, &u.Username, &u.PasswordHash, &u.Role, &created, &u.CanCreate, &u.MaxServers, &u.MaxRAMMB,
+		&u.Suspended, &u.Unreviewed, &owned, &grants}, more...)
 	if err := row.Scan(into...); err != nil {
 		return User{}, mapError(err)
 	}
 	u.CreatedAt = toTime(created)
-	if err := json.Unmarshal([]byte(grants), &u.Grants); err != nil {
+	if err := errors.Join(json.Unmarshal([]byte(owned), &u.Owned), json.Unmarshal([]byte(grants), &u.Grants)); err != nil {
 		return User{}, fmt.Errorf("leer los permisos de %s: %w", u.ID, err)
 	}
 	return u, nil
 }
 
-const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+const insertUser = "INSERT INTO users (" + userColumns + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
 func (u User) values() []any {
-	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli(), u.Modify, u.ModifyInherited, u.DefaultCaps.withView()}
+	return []any{u.ID, u.Username, u.PasswordHash, u.Role, u.CreatedAt.UnixMilli(), u.CanCreate, u.MaxServers, u.MaxRAMMB, u.Suspended, u.Unreviewed}
 }
 
 // HasUsers indica si ya se hizo la configuración inicial.
@@ -90,7 +128,8 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 	return n > 0, err
 }
 
-// CreateFirstUser crea la primera cuenta solo si no hay ninguna, de forma atómica.
+// CreateFirstUser crea la primera cuenta solo si no hay ninguna, de forma atómica. Los servidores que no fueran de
+// nadie pasan a ser suyos.
 func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
@@ -100,27 +139,29 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 		if n > 0 {
 			return ErrAlreadySetup
 		}
-		_, err := tx.ExecContext(ctx, insertUser, u.values()...)
-		return mapError(err)
+		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {
+			return mapError(err)
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE instances SET owner_id = ? WHERE owner_id IS NULL", u.ID)
+		return err
 	})
 }
 
-const waitingUsersQuery = `SELECT count(*) FROM users
-	WHERE role != ? AND (default_caps & ?) = 0
-	AND NOT EXISTS (SELECT 1 FROM user_grants g WHERE g.user_id = users.id AND (g.caps & ?) != 0)`
+const unreviewedQuery = "SELECT count(*) FROM users WHERE unreviewed = 1"
 
-// WaitingUsers cuenta las cuentas sin permisos en ningún servidor, a la espera de aprobación.
-func (s *Store) WaitingUsers(ctx context.Context) (int, error) {
+// UnreviewedUsers cuenta las cuentas que se registraron solas y que ningún administrador ha mirado. Tener servidores no
+// las saca de la cuenta: si no, bastaría con crear uno para saltarse el tope.
+func (s *Store) UnreviewedUsers(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, waitingUsersQuery, RoleAdmin, CapView, CapView).Scan(&n)
+	err := s.db.QueryRowContext(ctx, unreviewedQuery).Scan(&n)
 	return n, err
 }
 
-// CreateRegisteredUser guarda una cuenta creada por quien la va a usar, sin filas por servidor y, si g no es nil,
-// ya vinculada con Google. Todo o nada: da ErrNotSetUp sin ningún usuario (no puede ocupar el sitio del primer
+// CreateRegisteredUser guarda una cuenta creada por quien la va a usar, sin revisar y, si g no es nil, ya vinculada con Google. Todo o nada: da ErrNotSetUp sin ningún usuario (no puede ocupar el sitio del primer
 // administrador), ErrGoogleLinked si esa cuenta de Google ya es de alguien, ErrTooManyUsers si ya hay maxWaiting
-// cuentas pendientes de aprobación y ErrDuplicate si el nombre está cogido.
+// cuentas sin revisar y ErrDuplicate si el nombre está cogido.
 func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccount, maxWaiting int) error {
+	u.Unreviewed = true
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var users, waiting, linked int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&users); err != nil {
@@ -138,7 +179,7 @@ func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccou
 			}
 		}
 		if maxWaiting > 0 {
-			if err := tx.QueryRowContext(ctx, waitingUsersQuery, RoleAdmin, CapView, CapView).Scan(&waiting); err != nil {
+			if err := tx.QueryRowContext(ctx, unreviewedQuery).Scan(&waiting); err != nil {
 				return err
 			}
 			if waiting >= maxWaiting {
@@ -157,13 +198,18 @@ func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccou
 	})
 }
 
-// CreateUser añade una cuenta con sus filas por servidor.
+// CreateUser añade una cuenta con lo que se le comparte.
 func (s *Store) CreateUser(ctx context.Context, u User) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {
 			return mapError(err)
 		}
-		return insertGrants(ctx, tx, u.ID, u.Grants)
+		for instanceID, g := range u.Grants {
+			if err := saveGrant(ctx, tx, u.ID, instanceID, g); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -199,13 +245,15 @@ func (s *Store) Users(ctx context.Context) ([]User, error) {
 type UserChange struct {
 	Role         *Role
 	PasswordHash *string
-	Modify       *bool
-	// Permissions reemplaza todas las áreas.
-	Permissions *Permissions
+	CanCreate    *bool
+	MaxServers   *int
+	MaxRAMMB     *int
+	Suspended    *bool
+	// Reviewed la saca de las cuentas nuevas sin mirar.
+	Reviewed bool
 }
 
-// UpdateUser cambia una cuenta. Con otro rol u otra contraseña cierra sus sesiones; con otro rol, además, se
-// pierde el permiso de cambiar archivos si no se dice nada de él.
+// UpdateUser cambia una cuenta. Con otro rol, otra contraseña o al suspenderla cierra sus sesiones.
 func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if c.Role != nil && *c.Role != RoleAdmin {
@@ -213,12 +261,18 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 				return err
 			}
 		}
-		if err := needRow(tx.ExecContext(ctx, `UPDATE users SET
-			role = coalesce(?1, role), password_hash = coalesce(?2, password_hash),
-			can_modify = CASE WHEN ?3 IS NOT NULL THEN ?3 WHEN coalesce(?1, role) <> role THEN 0 ELSE can_modify END,
-			modify_inherited = CASE WHEN ?3 IS NOT NULL OR coalesce(?1, role) <> role THEN 0 ELSE modify_inherited END
-			WHERE id = ?4`, c.Role, c.PasswordHash, c.Modify, id)); err != nil {
-			return err
+		var u User
+		err := tx.QueryRowContext(ctx, `UPDATE users SET
+			role = coalesce(?1, role), password_hash = coalesce(?2, password_hash), can_create = coalesce(?3, can_create),
+			max_servers = coalesce(?4, max_servers), max_ram_mb = coalesce(?5, max_ram_mb), suspended = coalesce(?6, suspended),
+			unreviewed = CASE WHEN ?7 THEN 0 ELSE unreviewed END
+			WHERE id = ?8 RETURNING role, suspended`, c.Role, c.PasswordHash, c.CanCreate, c.MaxServers, c.MaxRAMMB, c.Suspended,
+			c.Reviewed, id).Scan(&u.Role, &u.Suspended)
+		if err != nil {
+			return mapError(err)
+		}
+		if u.Suspended && u.Role == RoleAdmin {
+			return ErrSuspendedAdmin
 		}
 		// Quien deja de ser administrador no deja enlaces que revivan si vuelve a serlo.
 		if c.Role != nil && *c.Role != RoleAdmin {
@@ -229,28 +283,27 @@ func (s *Store) UpdateUser(ctx context.Context, id string, c UserChange) error {
 				return err
 			}
 		}
-		if p := c.Permissions; p != nil {
-			if _, err := tx.ExecContext(ctx, "UPDATE users SET default_caps = ? WHERE id = ?", p.Default.withView(), id); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, "DELETE FROM user_grants WHERE user_id = ?", id); err != nil {
-				return err
-			}
-			if err := insertGrants(ctx, tx, id, p.Servers); err != nil {
-				return err
-			}
-		}
-		if c.Role == nil && c.PasswordHash == nil {
-			return nil // los permisos se miran en cada petición
+		if c.Role == nil && c.PasswordHash == nil && (c.Suspended == nil || !*c.Suspended) {
+			return nil // lo demás se mira en cada petición
 		}
 		return closeSessions(ctx, tx, id, "")
 	})
 }
 
-// DeleteUser borra una cuenta y sus sesiones.
+// DeleteUser borra una cuenta, sus sesiones y sus avisos. Da ErrOwnsServers si le queda algún servidor.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := keepAnAdmin(ctx, tx, id); err != nil {
+			return err
+		}
+		var servers int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM instances WHERE owner_id = ?", id).Scan(&servers); err != nil {
+			return err
+		}
+		if servers > 0 {
+			return ErrOwnsServers
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM webhooks WHERE json_extract(data, '$.owner') = ?", id); err != nil {
 			return err
 		}
 		return needRow(tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id))
@@ -281,10 +334,10 @@ type Session struct {
 }
 
 // CreateSession guarda una sesión nueva. Da ErrNotFound si la contraseña de u ya no es la
-// que se comprobó: un cambio simultáneo no debe dejar viva una sesión con la vieja.
+// que se comprobó, o si se suspendió: un cambio simultáneo no debe dejar viva una sesión de antes.
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, u User, now time.Time) error {
 	return needRow(s.db.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen)
-		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ?`,
+		SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ? AND suspended = 0`,
 		tokenHash, now.UnixMilli(), now.UnixMilli(), u.ID, u.PasswordHash))
 }
 
@@ -294,7 +347,7 @@ func (s *Store) SessionByToken(ctx context.Context, tokenHash string) (Session, 
 	var created, seen int64
 	var err error
 	se.User, err = scanUser(s.db.QueryRowContext(ctx, "SELECT "+selectUser("u")+`, s.created_at, s.last_seen
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash), &created, &seen)
+		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.suspended = 0`, tokenHash), &created, &seen)
 	se.CreatedAt, se.LastSeen = toTime(created), toTime(seen)
 	return se, err
 }

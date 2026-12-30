@@ -124,7 +124,7 @@ func TestDriveLinkEnforcesRequiredTOTP(t *testing.T) {
 	if err := s.SetRequiredRoles(ctx, admin1, []store.Role{store.RoleAdmin}); err != nil {
 		t.Fatal(err)
 	}
-	admin2, err := s.CreateUser(ctx, "admin2", password, store.RoleAdmin, false, nil)
+	admin2, err := s.create("admin2", password, store.RoleAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}

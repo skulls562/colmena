@@ -3,7 +3,9 @@ package api
 import (
 	"net/http"
 
+	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/cloud"
+	"github.com/skulls562/colmena/internal/fault"
 )
 
 // Copias en la nube (docs/API.md). La clave de recuperación solo sale a un administrador que acaba de
@@ -24,6 +26,38 @@ type serverCloudView struct {
 	Backups []cloud.Copy `json:"backups"`
 }
 
+// De momento un equipo usa una sola nube, la de quien la conectó: sirve para sus servidores y nadie más la ve.
+
+var errCloudTaken = fault.WithCode(fault.Conflict("la nube de este equipo es de otra cuenta; todavía solo se puede conectar una"), "cloud.taken", nil)
+
+// needCloud deja usar la nube a quien la conectó, o a cualquiera si no hay ninguna.
+func (s *Server) needCloud(r *http.Request) error {
+	id, err := s.Auth.DriveOwner(r.Context())
+	if err == nil && id != "" && id != currentUser(r).ID {
+		return errCloudTaken
+	}
+	return err
+}
+
+// hasCloud indica si la nube conectada es la del dueño de esa instancia.
+func (s *Server) hasCloud(r *http.Request, instanceID string) (bool, error) {
+	inst, err := s.Manager.Get(instanceID)
+	if err != nil {
+		return false, err
+	}
+	id, err := s.Auth.DriveOwner(r.Context())
+	return id != "" && id == inst.Owner(), err
+}
+
+// cloudOf falla si la instancia no puede usar la nube conectada.
+func (s *Server) cloudOf(r *http.Request, instanceID string) error {
+	ok, err := s.hasCloud(r, instanceID)
+	if err == nil && !ok {
+		return auth.ErrNoDrive
+	}
+	return err
+}
+
 func (s *Server) writeCloud(w http.ResponseWriter, r *http.Request) error {
 	st, err := s.Cloud.Status(r.Context())
 	if err != nil {
@@ -37,10 +71,18 @@ func (s *Server) writeCloud(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) getCloud(w http.ResponseWriter, r *http.Request) error { return s.writeCloud(w, r) }
+func (s *Server) getCloud(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
+	return s.writeCloud(w, r)
+}
 
 // cloudKey lee la prueba de identidad, hace lo que se pide con la clave y la enseña.
 func (s *Server) cloudKey(w http.ResponseWriter, r *http.Request, action string, get func() (cloud.Key, error)) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
 	var in adminProof
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -66,6 +108,9 @@ func (s *Server) showCloudKey(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) importCloudKey(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
 	var in struct {
 		Key string `json:"key"`
 		adminProof
@@ -84,6 +129,9 @@ func (s *Server) importCloudKey(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) disconnectDrive(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
 	if err := s.Cloud.Disconnect(r.Context()); err != nil {
 		return err
 	}
@@ -92,6 +140,9 @@ func (s *Server) disconnectDrive(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listCloud(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
 	list, err := s.Cloud.List(r.Context(), "")
 	if err != nil {
 		return err
@@ -101,6 +152,9 @@ func (s *Server) listCloud(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) recoverCloud(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needCloud(r); err != nil {
+		return err
+	}
 	var in struct {
 		Name string `json:"name"`
 	}
@@ -108,7 +162,7 @@ func (s *Server) recoverCloud(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	server, id := r.PathValue("server"), r.PathValue("copy")
-	out, err := s.Cloud.Recover(r.Context(), server, id, in.Name, currentUser(r).Username)
+	out, err := s.Cloud.Recover(r.Context(), currentUser(r).ID, server, id, in.Name, currentUser(r).Username)
 	if err != nil {
 		return err
 	}
@@ -119,14 +173,15 @@ func (s *Server) recoverCloud(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) listServerCloud(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	if _, err := s.Manager.Get(id); err != nil {
+	mine, err := s.hasCloud(r, id)
+	if err != nil {
 		return err
 	}
 	st, err := s.Cloud.Status(r.Context())
 	if err != nil {
 		return err
 	}
-	out := serverCloudView{Ready: st.Ready(), Backups: []cloud.Copy{}}
+	out := serverCloudView{Ready: mine && st.Ready(), Backups: []cloud.Copy{}}
 	if out.Ready {
 		if out.Backups, err = s.Cloud.List(r.Context(), id); err != nil {
 			return err
@@ -137,12 +192,18 @@ func (s *Server) listServerCloud(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) uploadBackup(w http.ResponseWriter, r *http.Request) error {
+	if err := s.cloudOf(r, r.PathValue("id")); err != nil {
+		return err
+	}
 	id := r.PathValue("backup")
 	t, err := s.Cloud.Upload(r.Context(), r.PathValue("id"), id, currentUser(r).Username)
 	return s.accepted(w, r, "backup.upload", id, t, err)
 }
 
 func (s *Server) fetchCloud(w http.ResponseWriter, r *http.Request) error {
+	if err := s.cloudOf(r, r.PathValue("id")); err != nil {
+		return err
+	}
 	id := r.PathValue("copy")
 	t, err := s.Cloud.Fetch(r.Context(), r.PathValue("id"), id, currentUser(r).Username)
 	return s.accepted(w, r, "backup.fetch", id, t, err)

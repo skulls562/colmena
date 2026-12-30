@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/console"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/doctor"
@@ -19,7 +21,8 @@ import (
 	"github.com/skulls562/colmena/internal/task"
 )
 
-// Aquí están las reglas de las áreas por servidor. Nadie más mira las filas de una cuenta.
+// Aquí se decide quién entra a cada ruta, y nadie más lo decide. Un servidor lo ve su dueño y con quien lo comparta;
+// para los demás no existe, tampoco para quien administra el equipo.
 
 // area es lo que toca una ruta. El valor cero es no haberlo dicho, y eso se niega.
 type area uint8
@@ -48,12 +51,14 @@ func isInstanceRoute(path string) bool {
 	return path == instancePath || strings.HasPrefix(path, instancePath+"/")
 }
 
-// checkRoutes exige que cada ruta diga lo que toca: las de una instancia, un área, y las demás, ninguna.
+// checkRoutes exige que cada ruta diga lo que toca y a quién se le abre: en las de una instancia, un área y hasta
+// dónde hay que llegar en ella; en las demás, ninguna instancia.
 func checkRoutes(list []route) error {
 	for _, r := range list {
-		ok := r.area == global || r.area == filtered
+		_, onServer := minReach[r.access]
+		ok := (r.area == global || r.area == filtered) && (!onServer || r.access == viewer)
 		if isInstanceRoute(r.path) {
-			ok = r.area.onServer()
+			ok = r.area.onServer() && onServer
 		}
 		if !ok {
 			return fmt.Errorf("la ruta %s %s no está bien clasificada", r.method, r.path)
@@ -62,7 +67,75 @@ func checkRoutes(list []route) error {
 	return nil
 }
 
-var errNoArea = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para esto en este servidor; un administrador puede dártelo en «Usuarios»", MessageCode: "api.no_area"}
+// permit es la única regla: sesión con su segundo factor si se le exige y, en un servidor, que lo vea, que llegue
+// hasta donde pide la ruta y que tenga su área. Un servidor ajeno contesta lo mismo que uno que no existe. Las rutas
+// anySession se libran del segundo factor: son las que sirven para activarlo.
+func permit(ctx context.Context, accounts *auth.Service, user store.User, rt route, instanceID string) error {
+	if rt.access != anySession {
+		if err := accounts.Enforce(ctx, user); err != nil {
+			return err
+		}
+	}
+	if rt.area.onServer() {
+		if err := checkReach(user, instanceID, minReach[rt.access]); err != nil {
+			return err
+		}
+		if rt.access == ownerAdmin && user.Role != store.RoleAdmin {
+			return errOwnerAdmin
+		}
+		return checkArea(user, instanceID, store.Caps(rt.area))
+	}
+	if rt.area != global && rt.area != filtered {
+		return errForbidden
+	}
+	switch rt.access {
+	case anySession:
+		return nil
+	case creator:
+		if !user.Creates() && len(user.Owned) == 0 {
+			return errNoCreate
+		}
+		return nil
+	case viewer:
+		// Lo general (versiones, tiendas, el equipo) es para quien tiene o puede tener un servidor. Quien no, solo llega
+		// a lo suyo y a una lista de servidores vacía.
+		if rt.path != instancesPath && !usesPanel(user) {
+			return errNoAccess
+		}
+		return nil
+	case admin:
+		if user.Role == store.RoleAdmin {
+			return nil
+		}
+	}
+	return errForbidden
+}
+
+// usesPanel indica si la cuenta tiene algún servidor que manejar o puede crearlo.
+func usesPanel(user store.User) bool { return user.Creates() || user.SeesSomething() }
+
+var (
+	errNoArea     = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para esto en este servidor; su dueño puede dártelo", MessageCode: "api.no_area"}
+	errViewOnly   = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "el dueño de este servidor solo te deja mirarlo", MessageCode: "api.view_only"}
+	errOwnerOnly  = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer el dueño de este servidor", MessageCode: "api.owner_only"}
+	errOwnerAdmin = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer quien administra este equipo", MessageCode: "api.owner_admin"}
+)
+
+// checkReach dice si la cuenta llega hasta ahí en ese servidor. Sin verlo, no existe para ella.
+func checkReach(user store.User, instanceID string, need store.Reach) error {
+	have := user.ReachOn(instanceID)
+	switch {
+	case have == store.ReachNone:
+		return instance.ErrNotFound
+	case have >= need:
+		return nil
+	case need == store.ReachOwner:
+		return errOwnerOnly
+	case have == store.ReachView:
+		return errViewOnly
+	}
+	return errNoModify
+}
 
 // checkArea dice si la cuenta alcanza esas áreas en ese servidor. Sin view, el servidor no existe para ella.
 func checkArea(user store.User, instanceID string, need store.Caps) error {
@@ -72,6 +145,22 @@ func checkArea(user store.User, instanceID string, need store.Caps) error {
 	}
 	if have&need != need {
 		return errNoArea
+	}
+	return nil
+}
+
+// reach comprueba dentro de una ruta de una instancia que quien pide llega hasta ahí en ella.
+func reach(r *http.Request, need store.Reach) error {
+	return checkReach(currentUser(r), r.PathValue("id"), need)
+}
+
+// uses indica si quien pide puede usar esa instancia y no solo mirarla.
+func uses(r *http.Request) bool { return reach(r, store.ReachOperate) == nil }
+
+// needAdmin deja pasar solo a quien administra el equipo.
+func needAdmin(r *http.Request) error {
+	if currentUser(r).Role != store.RoleAdmin {
+		return errOwnerAdmin
 	}
 	return nil
 }
@@ -156,15 +245,15 @@ func eventArea(e console.Event) store.Caps {
 
 // ---- lo que se recorta dentro de una ruta ----
 
-// scheduleFor quita los comandos a quien no tiene la consola y los avisos a quien no es administrador.
+// scheduleFor quita los comandos a quien no tiene la consola y los avisos a quien no es su dueño.
 func (s *Server) scheduleFor(user store.User, instanceID string, v schedule.Schedule) schedule.Schedule {
-	console, isAdmin := s.sees(user, instanceID, store.CapConsole), user.Role.AtLeast(store.RoleAdmin)
+	console, mine := s.sees(user, instanceID, store.CapConsole), user.Owns(instanceID)
 	v.Steps = slices.Clone(v.Steps)
 	for i := range v.Steps {
 		if !console {
 			v.Steps[i].Command, v.Steps[i].Args = "", nil
 		}
-		if !isAdmin {
+		if !mine {
 			v.Steps[i].Webhook = ""
 		}
 	}
@@ -185,7 +274,7 @@ func incidentsWithoutConsole(list []doctor.Incident) []doctor.Incident {
 }
 
 // scheduleRunFor oculta el error de una ejecución programada a quien no alcanza el área del paso que falló
-// (o no es administrador, si es un aviso o la tarea cambió después).
+// (o no es su dueño, si es un aviso o la tarea cambió después).
 func (s *Server) scheduleRunFor(user store.User, instanceID string, v schedule.Schedule, run schedule.Run) schedule.Run {
 	if run.Error == "" {
 		return run
@@ -202,7 +291,7 @@ func (s *Server) scheduleRunFor(user store.User, instanceID string, v schedule.S
 }
 
 func (s *Server) canSeeRunError(user store.User, instanceID string, v schedule.Schedule, run schedule.Run) bool {
-	if user.Role.AtLeast(store.RoleAdmin) {
+	if user.Owns(instanceID) {
 		return true
 	}
 	if run.Step < 0 || run.Step >= len(v.Steps) || v.UpdatedAt.After(run.StartedAt) {
@@ -260,7 +349,7 @@ func (s *Server) taskFor(user store.User, instanceID string, t task.Task) task.T
 		strings.Contains(t.Error, "no arrancó bien") {
 		t.Error, t.ErrorParams = "el servidor no arrancó bien después del cambio; los detalles están en la consola", nil
 	}
-	if t.Kind == taskMove && !user.Role.AtLeast(store.RoleAdmin) &&
+	if t.Kind == taskMove && user.Role != store.RoleAdmin &&
 		(t.MessageCode == "instance.move.msg.leftover" || t.MessageParams["dir"] != "") {
 		t.Message, t.MessageCode, t.MessageParams = "El servidor ya está en su carpeta nueva, pero la de antes no se pudo borrar del todo.", "", nil
 	}

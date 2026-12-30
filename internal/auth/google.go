@@ -209,7 +209,7 @@ func (s *Service) StartGoogleLogin(ctx context.Context, ip, old string) (GoogleS
 // StartGoogleLink pide un código para vincular la cuenta de quien tiene la sesión; drive pide además las
 // copias y solo vale para un administrador. Vuelve a exigir su contraseña y su segundo factor.
 func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.User, cookie, password, code string, drive bool) (GoogleStart, error) {
-	if drive && !u.Role.AtLeast(store.RoleAdmin) {
+	if drive && u.Role != store.RoleAdmin {
 		return GoogleStart{}, &InputError{"drive", "las copias en Drive son cosa de administradores"}
 	}
 	if drive {
@@ -220,7 +220,7 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, admin: u.Role.AtLeast(store.RoleAdmin), drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
+	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, admin: u.Role == store.RoleAdmin, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
 }
 
 func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, drive bool) (GoogleStart, error) {
@@ -556,7 +556,7 @@ func (s *Service) ConfirmGoogleLink(ctx context.Context, id string, u store.User
 		}
 	}
 	g := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	if a.drive && a.refresh != "" && u.Role.AtLeast(store.RoleAdmin) {
+	if a.drive && a.refresh != "" && u.Role == store.RoleAdmin {
 		g.SealedRefresh, g.DriveState = s.SealSecret("google.refresh."+u.ID, a.refresh), store.DriveOK
 	}
 	// Se quita del mapa al terminar LinkGoogle (aún bajo a.mu): así DisconnectDrive y SetGoogleCredential

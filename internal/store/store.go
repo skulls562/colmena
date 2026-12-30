@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -25,8 +26,12 @@ var (
 	ErrLastAdmin = errors.New("debe quedar al menos un administrador")
 	// ErrNotSetUp indica que todavía no hay ningún usuario.
 	ErrNotSetUp = errors.New("todavía no hay administrador; créalo primero")
-	// ErrTooManyUsers limita cuántas cuentas sin permisos se acumulan a la espera de aprobación.
-	ErrTooManyUsers = errors.New("hay demasiadas cuentas pendientes de aprobación; pide a un administrador que revise «Usuarios»")
+	// ErrTooManyUsers limita cuántas cuentas nuevas se acumulan sin que un administrador las mire.
+	ErrTooManyUsers = errors.New("hay demasiadas cuentas nuevas sin revisar; pide a quien administra este equipo que mire «Usuarios»")
+	// ErrOwnsServers impide borrar una cuenta que todavía tiene servidores.
+	ErrOwnsServers = errors.New("esa cuenta todavía tiene servidores")
+	// ErrSuspendedAdmin: suspender a quien administra no lo frenaría y podría dejar el equipo sin nadie.
+	ErrSuspendedAdmin = errors.New("una cuenta suspendida no puede administrar: quítale antes el rol o levanta la suspensión")
 	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
 	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
 	// ErrAlreadySetup indica que ya hay usuarios.
@@ -264,6 +269,51 @@ CREATE TABLE google_accounts (
 	drive_state TEXT NOT NULL DEFAULT 'off' CHECK (drive_state IN ('off','ok','broken')),
 	linked_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Cada servidor tiene dueño y las filas de user_grants son lo que él comparte. Todo lo que había pasa al
+-- administrador más antiguo y nadie deja de ver lo que veía: lo que cada cuenta alcanzaba por su rol, sus áreas por
+-- defecto o ser administradora queda escrito como una fila en cada servidor que ya existe.
+ALTER TABLE instances ADD COLUMN owner_id TEXT REFERENCES users(id) ON DELETE RESTRICT;
+CREATE INDEX instances_owner ON instances(owner_id);
+UPDATE instances SET owner_id = (SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1);
+
+ALTER TABLE users ADD COLUMN can_create INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN max_servers INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE users ADD COLUMN max_ram_mb INTEGER NOT NULL DEFAULT 4096;
+ALTER TABLE users ADD COLUMN suspended INTEGER NOT NULL DEFAULT 0;
+-- unreviewed: se registró sola y ningún administrador la ha mirado. Las que no veían nada seguían esperando.
+ALTER TABLE users ADD COLUMN unreviewed INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET unreviewed = 1 WHERE role <> 'admin' AND default_caps & 1 = 0
+	AND NOT EXISTS (SELECT 1 FROM user_grants g WHERE g.user_id = users.id AND g.caps & 1 <> 0);
+
+ALTER TABLE user_grants ADD COLUMN level TEXT NOT NULL DEFAULT 'viewer' CHECK (level IN ('viewer','operator'));
+ALTER TABLE user_grants ADD COLUMN can_modify INTEGER NOT NULL DEFAULT 0;
+-- Las filas de un administrador no contaban: lo veía todo.
+DELETE FROM user_grants WHERE user_id IN (SELECT id FROM users WHERE role = 'admin');
+INSERT INTO user_grants (user_id, instance_id, caps)
+	SELECT u.id, i.id, CASE u.role WHEN 'admin' THEN 63 ELSE u.default_caps END FROM users u, instances i
+	WHERE (u.role = 'admin' OR u.default_caps & 1 <> 0) AND u.id IS NOT i.owner_id
+	AND NOT EXISTS (SELECT 1 FROM user_grants g WHERE g.user_id = u.id AND g.instance_id = i.id);
+DELETE FROM user_grants WHERE caps & 1 = 0;
+UPDATE user_grants SET
+	level = CASE WHEN (SELECT role FROM users WHERE id = user_id) = 'viewer' THEN 'viewer' ELSE 'operator' END,
+	can_modify = (SELECT role = 'admin' OR (role = 'operator' AND can_modify = 1) FROM users WHERE id = user_id);
+-- El dueño ve a quién le quedó acceso hasta que lo revise.
+INSERT INTO settings (key, value) SELECT 'shares.review', owner_id FROM instances
+	WHERE owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM user_grants) LIMIT 1;
+
+-- Desde aquí el rol solo separa a quien administra el equipo; 'viewer' es cualquier otra cuenta.
+UPDATE users SET role = 'viewer' WHERE role = 'operator';
+UPDATE users SET default_caps = 0, can_modify = 0, modify_inherited = 0;
+-- Las invitaciones pendientes prometían servidores que ahora solo comparte su dueño.
+DELETE FROM account_invites WHERE used_at IS NULL;
+
+ALTER TABLE audit ADD COLUMN instance_id TEXT;
+UPDATE audit SET instance_id = target WHERE target IN (SELECT id FROM instances);
+CREATE INDEX audit_instance ON audit(instance_id, id);
+
+UPDATE webhooks SET data = json_set(data, '$.owner',
+	(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1));
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.
@@ -278,20 +328,50 @@ func Open(path string) (*Store, error) {
 	// Una sola conexión evita bloqueos entre escrituras; la carga de un panel es pequeña.
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
-	if err := s.migrate(); err != nil {
+	if err := s.migrate(path); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("preparar la base de datos: %w", err)
 	}
 	return s, nil
 }
 
-func (s *Store) migrate() error {
+// BeforeUpgrade es lo que se añade al nombre de la base para la copia que se guarda antes de cambiar su forma.
+const BeforeUpgrade = ".antes-de-actualizar"
+
+// keepCopy guarda la base entera tal como está. Solo se conserva la última.
+func (s *Store) keepCopy(path string) error {
+	next := path + BeforeUpgrade + ".tmp"
+	if err := removeIfThere(next); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("VACUUM INTO ?", next); err != nil {
+		return errors.Join(err, removeIfThere(next))
+	}
+	if err := os.Chmod(next, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(next, path+BeforeUpgrade)
+}
+
+func removeIfThere(name string) error {
+	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) migrate(path string) error {
 	var version int
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
 	if version > len(migrations) {
 		return fmt.Errorf("la base es de una versión más nueva de Colmena (%d)", version)
+	}
+	if version > 0 && version < len(migrations) {
+		if err := s.keepCopy(path); err != nil {
+			return fmt.Errorf("copiar la base antes de actualizarla: %w", err)
+		}
 	}
 	for i := version; i < len(migrations); i++ {
 		err := s.tx(context.Background(), func(tx *sql.Tx) error {

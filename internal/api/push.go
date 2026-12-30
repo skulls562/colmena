@@ -35,7 +35,7 @@ func NoticeAllowed(accounts *auth.Service) func(context.Context, store.User, pus
 }
 
 func (s *Server) getPush(w http.ResponseWriter, r *http.Request) error {
-	if !currentUser(r).SeesSomething() {
+	if !usesPanel(currentUser(r)) {
 		return errNoAccess
 	}
 	key, err := s.Push.PublicKey(r.Context())
@@ -47,7 +47,7 @@ func (s *Server) getPush(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) putPush(w http.ResponseWriter, r *http.Request) error {
-	if !currentUser(r).SeesSomething() {
+	if !usesPanel(currentUser(r)) {
 		return errNoAccess
 	}
 	var in push.Subscription
@@ -86,7 +86,7 @@ func (s *Server) deletePush(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) testPush(w http.ResponseWriter, r *http.Request) error {
-	if !currentUser(r).SeesSomething() {
+	if !usesPanel(currentUser(r)) {
 		return errNoAccess
 	}
 	var in endpointInput

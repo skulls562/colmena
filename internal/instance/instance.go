@@ -19,6 +19,7 @@ const redacted = "***"
 // Instance es un servidor de juego gestionado. mu protege todo lo que está debajo.
 type Instance struct {
 	id        string
+	owner     string // la cuenta dueña; no cambia
 	dir       string
 	createdAt time.Time
 	m         *Manager

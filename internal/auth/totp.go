@@ -193,8 +193,12 @@ func (s *Service) loadRequiredRoles(ctx context.Context) error {
 		return err
 	}
 	roles := []store.Role{}
-	for r := range strings.SplitSeq(text, ",") {
-		if role := store.Role(r); role.Valid() {
+	for name := range strings.SplitSeq(text, ",") {
+		role := store.Role(name)
+		if name == "operator" || name == "viewer" { // de antes de que los servidores tuvieran dueño
+			role = store.RoleMember
+		}
+		if role.Valid() && !slices.Contains(roles, role) {
 			roles = append(roles, role)
 		}
 	}
@@ -208,7 +212,7 @@ func (s *Service) SetRequiredRoles(ctx context.Context, actor store.User, roles 
 	names := []string{}
 	for _, r := range roles {
 		if !r.Valid() {
-			return &InputError{"totp_required_roles", "los roles son admin, operator y viewer"}
+			return &InputError{"totp_required_roles", "los roles son admin y member"}
 		}
 		if !slices.Contains(names, string(r)) {
 			names = append(names, string(r))

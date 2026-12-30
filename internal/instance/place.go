@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +21,6 @@ const (
 	trashName = ".colmena-papelera"
 	// markerFile dice de qué instancia es una carpeta. Sin él, ninguna carpeta elegida se borra.
 	markerFile = files.Private + "/instancia.txt"
-	maxSlug    = 32
 )
 
 // Places son las reglas del sistema para una carpeta que elige un administrador.
@@ -170,11 +168,9 @@ func (m *Manager) backupDirs(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-var unsafeName = regexp.MustCompile(`[^a-z0-9]+`)
-
 // newPlace dice dónde va la carpeta de una instancia: la pedida, una nueva en la de los servidores o, si no hay ninguna
 // elegida, la de siempre, que se devuelve vacía. Llamar con mu.
-func (m *Manager) newPlace(ctx context.Context, asked, id, name string) (string, error) {
+func (m *Manager) newPlace(ctx context.Context, asked, id string) (string, error) {
 	if asked != "" {
 		return m.checkPlace(ctx, asked, false)
 	}
@@ -191,9 +187,7 @@ func (m *Manager) newPlace(ctx context.Context, asked, id, name string) (string,
 	if base != m.servers {
 		return "", conflict("la carpeta de los servidores (%s) cambió o es un enlace; elige otra en Administración", m.servers)
 	}
-	slug := unsafeName.ReplaceAllString(strings.ToLower(name), "-")
-	slug = strings.Trim(slug[:min(len(slug), maxSlug)], "-")
-	dir := filepath.Join(base, strings.TrimLeft(slug+"-"+id, "-"))
+	dir := filepath.Join(base, id) // sin su nombre: en esa carpeta hay servidores de varias cuentas
 	checked, err := m.opts.Places.Check(dir)
 	if err != nil {
 		return "", err
@@ -204,24 +198,28 @@ func (m *Manager) newPlace(ctx context.Context, asked, id, name string) (string,
 	return checked, nil
 }
 
-// settle da carpeta a una instancia nueva y la guarda. Llamar con mu.
-func (m *Manager) settle(ctx context.Context, cfg Config, asked *string) (*Instance, func() error, error) {
+// settle comprueba que owner puede tener otra instancia, le da carpeta y la guarda. Llamar con mu.
+func (m *Manager) settle(ctx context.Context, owner string, cfg Config, asked *string) (*Instance, func() error, error) {
+	t, _ := m.opts.Catalog.Get(cfg.Template)
+	if err := m.checkNew(ctx, owner, t, cfg, asked); err != nil {
+		return nil, nil, err
+	}
 	id, dir := newID(), ""
 	if asked != nil {
 		dir = strings.TrimSpace(*asked)
 	}
-	dir, err := m.newPlace(ctx, dir, id, cfg.Name)
+	dir, err := m.newPlace(ctx, dir, id)
 	if err != nil {
 		return nil, nil, err
 	}
 	cfg.Dir = dir
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	i := m.newInstance(id, cfg, now, now)
+	i := m.newInstance(id, owner, cfg, now, now)
 	undo, err := m.openPlace(i.dir, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := m.save(ctx, id, cfg, now, now); err != nil {
+	if err := m.save(ctx, i, cfg, now); err != nil {
 		return nil, nil, errors.Join(err, undo())
 	}
 	return i, undo, nil
@@ -275,6 +273,20 @@ func removeIfThere(name string) error {
 		return err
 	}
 	return nil
+}
+
+// InPlace indica si una carpeta es la de una instancia o está dentro de una.
+func InPlace(dir string) bool {
+	for {
+		if markerOf(dir) != "" {
+			return true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
 }
 
 func markerOf(dir string) string {

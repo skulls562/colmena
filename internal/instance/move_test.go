@@ -189,7 +189,7 @@ func TestMoveSurvivesAPowerCut(t *testing.T) {
 		if err := i.saveMove(dir, mv); err != nil {
 			t.Fatal(err)
 		}
-		i.dir = f.newInstance(id, i.cfg, i.createdAt, i.createdAt).dir
+		i.dir = f.newInstance(id, "", i.cfg, i.createdAt, i.createdAt).dir
 	}
 	state("", Move{To: to})
 	if _, err := f.openPlace(to, id); err != nil {
@@ -335,7 +335,7 @@ func TestChosenFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	inside := f.create(Input{Name: ptr("Mi Mundo ñ!")})
-	if dir := f.view(inside).Dir; filepath.Dir(dir) != servers || !strings.HasPrefix(filepath.Base(dir), "mi-mundo") || !strings.HasSuffix(dir, inside) {
+	if dir := f.view(inside).Dir; dir != filepath.Join(servers, inside) {
 		t.Error(dir)
 	}
 	own := f.create(Input{Dir: ptr(filepath.Join(disk, "Propia"))})

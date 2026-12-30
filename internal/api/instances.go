@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,6 +29,8 @@ type variableView struct {
 	Options     []string `json:"options,omitempty"`
 	// Accept marca unas condiciones que hay que aceptar.
 	Accept bool `json:"accept,omitempty"`
+	// Trusted solo lo cambia quien administra el equipo.
+	Trusted bool `json:"trusted,omitempty"`
 }
 
 type templatePortView struct {
@@ -64,7 +67,7 @@ type templateView struct {
 }
 
 func viewVariable(x template.Variable) variableView {
-	return variableView{x.Key, x.Label, x.Description, x.Type, x.Default, x.Required, x.Min, x.Max, x.Pattern, x.Options, x.Accept}
+	return variableView{x.Key, x.Label, x.Description, x.Type, x.Default, x.Required, x.Min, x.Max, x.Pattern, x.Options, x.Accept, x.Trusted}
 }
 
 func viewTemplate(t *template.Template) templateView {
@@ -109,10 +112,25 @@ func (s *Server) templates(w http.ResponseWriter, _ *http.Request) error {
 	return nil
 }
 
-// visible quita lo que la cuenta no puede ver y le dice sus áreas.
-func visible(r *http.Request, v instance.View) instance.View {
+// visible quita lo que la cuenta no puede ver y le dice hasta dónde llega.
+func (s *Server) visible(r *http.Request, v instance.View) instance.View {
 	user := currentUser(r)
-	if !user.Role.AtLeast(store.RoleAdmin) {
+	if !user.Owns(v.ID) {
+		var err error
+		if v.SharedBy, err = s.Store.OwnerName(r.Context(), v.ID); err != nil {
+			s.Log.Warn("leer de quién es un servidor compartido", "instance", v.ID, "error", err)
+		}
+	}
+	return visibleTo(user, v)
+}
+
+// created es visible para quien acaba de crear la instancia: su cuenta se leyó antes de que fuera suya.
+func created(r *http.Request, v instance.View) instance.View {
+	return visibleTo(currentUser(r).Owning(v.ID), v)
+}
+
+func visibleTo(user store.User, v instance.View) instance.View {
+	if user.Role != store.RoleAdmin || !user.Owns(v.ID) {
 		v.Dir = ""
 	}
 	caps := user.CapsOn(v.ID)
@@ -125,7 +143,7 @@ func visible(r *http.Request, v instance.View) instance.View {
 	if caps&(store.CapFiles|store.CapConsole) == 0 {
 		v.Install.Error, v.Install.ErrorCode, v.Install.ErrorParams = "", "", nil
 	}
-	v.Caps = caps.Names()
+	v.Caps, v.Access = caps.Names(), user.ReachOn(v.ID).String()
 	return v
 }
 
@@ -133,7 +151,7 @@ func (s *Server) listInstances(w http.ResponseWriter, r *http.Request) error {
 	views := []instance.View{}
 	for _, v := range s.Manager.List() {
 		if s.sees(currentUser(r), v.ID, store.CapView) {
-			views = append(views, visible(r, v))
+			views = append(views, s.visible(r, v))
 		}
 	}
 	s.writeJSON(w, http.StatusOK, views)
@@ -145,7 +163,7 @@ func (s *Server) getInstance(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, visible(r, i.View()))
+	s.writeJSON(w, http.StatusOK, s.visible(r, i.View()))
 	return nil
 }
 
@@ -154,6 +172,7 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
+	in.Owner = currentUser(r).ID
 	v, err := s.Manager.Create(r.Context(), in)
 	if err != nil {
 		return err
@@ -167,7 +186,7 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	w.Header().Set("Location", "/api/instances/"+v.ID)
-	s.writeJSON(w, http.StatusCreated, visible(r, v))
+	s.writeJSON(w, http.StatusCreated, created(r, v))
 	return nil
 }
 
@@ -181,7 +200,7 @@ func (s *Server) updateInstance(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.record(r, currentUser(r).Username, "instance.update", v.ID, changedFields(in), nil)
-	s.writeJSON(w, http.StatusOK, visible(r, v))
+	s.writeJSON(w, http.StatusOK, s.visible(r, v))
 	return nil
 }
 
@@ -216,24 +235,29 @@ func (s *Server) deleteInstance(w http.ResponseWriter, r *http.Request) error {
 	if err := s.Manager.Delete(r.Context(), id); err != nil {
 		return err
 	}
+	s.forgetInstance(r.Context(), id)
+	s.record(r, currentUser(r).Username, "instance.delete", id, name, nil)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// forgetInstance quita lo que quedaba de una instancia borrada fuera de su carpeta.
+func (s *Server) forgetInstance(ctx context.Context, id string) {
 	s.Tasks.Forget(id)
 	s.Restarts.Forget(id)
 	if s.DataDir != "" { // su portada propia se va con ella; puede no tener
 		_ = os.Remove(filepath.Join(s.DataDir, coversDir, id+".png"))
 	}
 	if s.Playit != nil {
-		if err := s.Playit.Disconnect(r.Context(), id); err != nil {
+		if err := s.Playit.Disconnect(ctx, id); err != nil {
 			s.Log.Warn("playit: desconectar al borrar", "instance", id, "error", err)
 		}
 	}
-	s.record(r, currentUser(r).Username, "instance.delete", id, name, nil)
-	w.WriteHeader(http.StatusNoContent)
-	return nil
 }
 
 func (s *Server) sleepInstance(w http.ResponseWriter, r *http.Request) error {
 	return action("sleep", func(m *instance.Manager, id string) (instance.View, error) {
-		return m.Sleep(id, currentUser(r).Role.AtLeast(store.RoleAdmin))
+		return m.Sleep(id, reach(r, store.ReachOwner) == nil)
 	})(s, w, r)
 }
 
@@ -253,7 +277,7 @@ func action(name string, do func(*instance.Manager, string) (instance.View, erro
 		if err != nil {
 			return err
 		}
-		s.writeJSON(w, http.StatusAccepted, visible(r, v))
+		s.writeJSON(w, http.StatusAccepted, s.visible(r, v))
 		return nil
 	}
 }

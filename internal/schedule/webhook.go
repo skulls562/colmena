@@ -47,6 +47,8 @@ type Webhook struct {
 
 type storedWebhook struct {
 	Webhook
+	// Owner es la cuenta que lo creó: nadie más lo ve ni lo usa.
+	Owner string `json:"owner"`
 	// Sealed es la dirección cifrada.
 	Sealed string `json:"sealed,omitempty"`
 	// URL es la dirección en claro de lo que guardó una versión anterior, hasta que Load la cifre.
@@ -119,8 +121,14 @@ func (e *Engine) sealWebhooks(ctx context.Context) error {
 	return e.Store.SetSetting(ctx, sealedSetting, "1")
 }
 
-func (e *Engine) webhookIDs(ctx context.Context) (map[string]bool, error) {
+// webhooksOf son los avisos de una cuenta.
+func (e *Engine) webhooksOf(ctx context.Context, owner string) ([]storedWebhook, error) {
 	list, err := e.webhooks(ctx)
+	return slices.DeleteFunc(list, func(w storedWebhook) bool { return w.Owner != owner }), err
+}
+
+func (e *Engine) webhookIDs(ctx context.Context, owner string) (map[string]bool, error) {
+	list, err := e.webhooksOf(ctx, owner)
 	ids := map[string]bool{}
 	for _, w := range list {
 		ids[w.ID] = true
@@ -128,9 +136,9 @@ func (e *Engine) webhookIDs(ctx context.Context) (map[string]bool, error) {
 	return ids, err
 }
 
-// Webhooks devuelve los avisos configurados.
-func (e *Engine) Webhooks(ctx context.Context) ([]Webhook, error) {
-	list, err := e.webhooks(ctx)
+// Webhooks devuelve los avisos de una cuenta.
+func (e *Engine) Webhooks(ctx context.Context, owner string) ([]Webhook, error) {
+	list, err := e.webhooksOf(ctx, owner)
 	out := make([]Webhook, 0, len(list))
 	for _, w := range list {
 		out = append(out, w.Webhook)
@@ -138,8 +146,8 @@ func (e *Engine) Webhooks(ctx context.Context) ([]Webhook, error) {
 	return out, err
 }
 
-// CreateWebhook valida y guarda un aviso.
-func (e *Engine) CreateWebhook(ctx context.Context, in WebhookInput) (Webhook, error) {
+// CreateWebhook valida y guarda un aviso de una cuenta.
+func (e *Engine) CreateWebhook(ctx context.Context, owner string, in WebhookInput) (Webhook, error) {
 	name := strings.TrimSpace(in.Name)
 	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, unicode.IsControl) {
 		return Webhook{}, fault.Invalid("name", "el nombre debe tener entre 1 y %d caracteres", maxName)
@@ -152,21 +160,21 @@ func (e *Engine) CreateWebhook(ctx context.Context, in WebhookInput) (Webhook, e
 	if err != nil {
 		return Webhook{}, fault.Invalid("url", "%v", err)
 	}
-	list, err := e.webhooks(ctx)
+	list, err := e.webhooksOf(ctx, owner)
 	if err != nil {
 		return Webhook{}, err
 	}
 	if len(list) >= maxWebhooks {
 		return Webhook{}, fault.Conflict("ya hay %d avisos; borra alguno", maxWebhooks)
 	}
-	w := storedWebhook{Webhook: Webhook{task.NewID(), name, u.Host, in.AllowPrivate, e.now()}}
+	w := storedWebhook{Webhook: Webhook{task.NewID(), name, u.Host, in.AllowPrivate, e.now()}, Owner: owner}
 	w.Sealed = e.Sealer.SealSecret(sealName(w.ID), in.URL)
 	return w.Webhook, e.Store.PutDoc(ctx, store.Webhooks, store.Doc{ID: w.ID, Data: toJSON(w), CreatedAt: w.CreatedAt})
 }
 
-// DeleteWebhook quita un aviso que ninguna tarea use.
-func (e *Engine) DeleteWebhook(ctx context.Context, id string) (Webhook, error) {
-	list, err := e.webhooks(ctx)
+// DeleteWebhook quita un aviso de una cuenta que ninguna tarea use.
+func (e *Engine) DeleteWebhook(ctx context.Context, owner, id string) (Webhook, error) {
+	list, err := e.webhooksOf(ctx, owner)
 	if err != nil {
 		return Webhook{}, err
 	}

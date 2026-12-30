@@ -454,7 +454,7 @@ type requestView struct {
 // shownIP recorta la dirección para quien solo puede mirar: es un dato personal de cada jugador y
 // no le hace falta para nada.
 func shownIP(r *http.Request, ip string) string {
-	if isOperator(r) {
+	if uses(r) {
 		return ip
 	}
 	if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {

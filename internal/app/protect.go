@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/skulls562/colmena/internal/store"
 )
 
 // unprotectedWarning es lo que ve el dueño; el motivo concreto queda en el registro.
@@ -15,8 +17,8 @@ const unprotectedWarning = "La carpeta de datos no se pudo proteger: no la dejes
 var errOtherOwner = errors.New("es de otra cuenta de este equipo, que podría cambiar sus permisos")
 
 // sensitiveFiles se protegen también uno a uno, por si vienen de una carpeta que estaba abierta o
-// la carpeta no se puede tocar. Los dos últimos son partes de colmena.db mientras está en uso.
-var sensitiveFiles = []string{"session.key", httpsKeyFile, "colmena.db", "colmena.db-wal", "colmena.db-shm"}
+// la carpeta no se puede tocar. Los que acaban en -wal y -shm son partes de colmena.db mientras está en uso.
+var sensitiveFiles = []string{"session.key", httpsKeyFile, "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade}
 
 // ownEntries es lo que Colmena crea en su carpeta de datos, además de lo que empieza por «colmena».
 var ownEntries = []string{"session.key", "avatars", "backups", "cache", "cloud", "covers", "instances", "items", "modpacks", "playit", "runtimes", "templates", "textures", "trash"}

@@ -331,12 +331,12 @@ type propertiesView struct {
 	RestartRequired []string `json:"restart_required"`
 }
 
-func viewProperties(mc string, f props.File, pending []string, isAdmin bool) propertiesView {
+func viewProperties(mc string, f props.File, pending []string, mine bool) propertiesView {
 	v := propertiesView{Properties: props.Public(mc, f), Settings: []settingView{}, RestartRequired: append([]string{}, pending...)}
 	for _, x := range props.Settings(mc, f) {
 		locked := x.Locked
-		if locked == "" && !isAdmin && props.AdminOnly(x.Key) {
-			locked = "solo un administrador puede cambiar este ajuste"
+		if locked == "" && !mine && props.AdminOnly(x.Key) {
+			locked = "solo el dueño del servidor puede cambiar este ajuste"
 		}
 		view := settingView{
 			Key: x.Key, Label: x.Label, Description: x.Description, Group: "advanced", Type: x.Type, Default: x.DefaultFor(mc),
@@ -362,13 +362,13 @@ func (s *Server) getProperties(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	isAdmin := currentUser(r).Role.AtLeast(store.RoleAdmin)
+	mine := reach(r, store.ReachOwner) == nil
 	return s.use(r, false, func(_ *instance.Instance, folder *files.Folder) error {
 		mc, file, err := server.Properties(folder.Root(), now.Version)
 		if err != nil {
 			return err
 		}
-		s.writeJSON(w, http.StatusOK, viewProperties(mc, file, nil, isAdmin))
+		s.writeJSON(w, http.StatusOK, viewProperties(mc, file, nil, mine))
 		return nil
 	})
 }
@@ -390,7 +390,7 @@ func (s *Server) putProperties(w http.ResponseWriter, r *http.Request) error {
 	if inst.View().Install.Status != instance.InstallReady {
 		return fault.Conflict("espera a que termine la instalación")
 	}
-	isAdmin := currentUser(r).Role.AtLeast(store.RoleAdmin)
+	mine := reach(r, store.ReachOwner) == nil
 	var view propertiesView
 	var changed []string
 	err = s.use(r, true, func(_ *instance.Instance, folder *files.Folder) error {
@@ -398,7 +398,7 @@ func (s *Server) putProperties(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if !isAdmin {
+		if !mine {
 			for _, key := range slices.Sorted(maps.Keys(in.Properties)) {
 				if !props.AdminOnly(key) {
 					continue
@@ -406,7 +406,7 @@ func (s *Server) putProperties(w http.ResponseWriter, r *http.Request) error {
 				// Los secretos se rechazan siempre para no servir de oráculo sobre su valor actual.
 				if props.IsSecret(key) || in.Properties[key] != file.Value(mc, key) {
 					changed = []string{key}
-					return fault.Forbidden("solo un administrador puede cambiar %s", key)
+					return fault.Forbidden("solo el dueño del servidor puede cambiar %s", key)
 				}
 			}
 		}
@@ -423,7 +423,7 @@ func (s *Server) putProperties(w http.ResponseWriter, r *http.Request) error {
 		if now.Online {
 			pending = keys
 		}
-		view = viewProperties(mc, next, pending, isAdmin)
+		view = viewProperties(mc, next, pending, mine)
 		return nil
 	})
 	if err != nil || len(changed) > 0 {

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/update"
 )
 
@@ -39,6 +41,8 @@ type updatesView struct {
 	// Apply: se puede instalar desde el panel. Installed: versión ya puesta que espera un reinicio.
 	Apply     bool   `json:"apply,omitempty"`
 	Installed string `json:"installed,omitempty"`
+	// OthersRunning es cuántos servidores de otras cuentas se apagarían al reiniciar Colmena; nunca cuáles.
+	OthersRunning int `json:"others_running,omitempty"`
 }
 
 // getUpdates pregunta a GitHub solo si alguien mira esta página y el aviso está encendido. Con ask=no no pregunta
@@ -48,7 +52,7 @@ func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	v := updatesView{Check: text != "false", Current: s.Version}
+	v := updatesView{Check: text != "false", Current: s.Version, OthersRunning: s.othersRunning(currentUser(r))}
 	if s.Updates != nil {
 		v.Installed = s.Updates.Installed()
 		ask, latest := r.URL.Query().Get("ask"), ""
@@ -68,6 +72,17 @@ func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.writeJSON(w, http.StatusOK, v)
 	return nil
+}
+
+// othersRunning cuenta los servidores encendidos que no son de la cuenta.
+func (s *Server) othersRunning(u store.User) int {
+	n := 0
+	for _, v := range s.Manager.List() {
+		if !u.Owns(v.ID) && v.State != instance.StateStopped && v.State != instance.StateCrashed {
+			n++
+		}
+	}
+	return n
 }
 
 // applyUpdate cambia el programa por la versión nueva. Pide la contraseña de quien actúa.

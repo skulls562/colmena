@@ -11,19 +11,14 @@ import (
 // Invitaciones para crear una cuenta. Las de la portería del juego están en access.go.
 
 type accountInviteView struct {
-	ID          string           `json:"id"`
-	Label       string           `json:"label"`
-	Role        store.Role       `json:"role"`
-	CanModify   bool             `json:"can_modify"`
-	Permissions *permissionsBody `json:"permissions"`
-	CreatedAt   time.Time        `json:"created_at"`
-	ExpiresAt   time.Time        `json:"expires_at"`
+	ID        string    `json:"id"`
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 func viewAccountInvite(v store.AccountInvite) accountInviteView {
-	return accountInviteView{v.ID, v.Label, v.Role, v.Modify,
-		viewPermissions(store.User{Role: v.Role, DefaultCaps: v.Permissions.Default, Grants: v.Permissions.Servers}),
-		v.CreatedAt, v.ExpiresAt}
+	return accountInviteView{v.ID, v.Label, v.CreatedAt, v.ExpiresAt}
 }
 
 func (s *Server) listAccountInvites(w http.ResponseWriter, r *http.Request) error {
@@ -41,12 +36,8 @@ func (s *Server) listAccountInvites(w http.ResponseWriter, r *http.Request) erro
 
 func (s *Server) createAccountInvite(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Label     string     `json:"label"`
-		Role      store.Role `json:"role"`
-		CanModify bool       `json:"can_modify"`
-		// Permissions, si falta, son todas las áreas de todos los servidores.
-		Permissions *permissionsBody `json:"permissions"`
-		Hours       int              `json:"hours"`
+		Label string `json:"label"`
+		Hours int    `json:"hours"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -55,30 +46,14 @@ func (s *Server) createAccountInvite(w http.ResponseWriter, r *http.Request) err
 	if err := s.confirmActor(r, in.adminProof, "invite.create", ""); err != nil {
 		return err
 	}
-	areas, err := s.readPermissions(in.Permissions)
-	if err != nil {
-		return err
-	}
 	if in.Hours < 0 || in.Hours > int(auth.MaxInviteLifetime/time.Hour) {
 		return badRequest("hours", "la invitación dura de 1 a 168 horas")
 	}
-	v, token, err := s.Auth.CreateInvite(r.Context(), currentUser(r), auth.NewInvite{
-		Label: in.Label, Role: in.Role, Modify: in.CanModify, Areas: areas, Lifetime: time.Duration(in.Hours) * time.Hour,
-	})
+	v, token, err := s.Auth.CreateInvite(r.Context(), currentUser(r), auth.NewInvite{Label: in.Label, Lifetime: time.Duration(in.Hours) * time.Hour})
 	if err != nil {
 		return err
 	}
-	detail := "rol " + string(v.Role)
-	if v.Label != "" {
-		detail = "«" + v.Label + "», " + detail
-	}
-	if v.Role == store.RoleOperator {
-		detail += ", " + modifyDetail(v.Modify)
-	}
-	if areas != nil {
-		detail += ", " + s.permissionsDetail(areas)
-	}
-	s.audited(r, "invite.create", v.ID, shorten(detail), nil)
+	s.audited(r, "invite.create", v.ID, shorten(v.Label), nil)
 	// El token solo sale aquí: en la base queda su huella.
 	s.writeJSON(w, http.StatusCreated, struct {
 		accountInviteView
@@ -108,7 +83,7 @@ func (s *Server) checkAccountInvite(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"role": v.Role, "expires_at": v.ExpiresAt})
+	s.writeJSON(w, http.StatusOK, map[string]any{"expires_at": v.ExpiresAt})
 	return nil
 }
 
@@ -129,7 +104,7 @@ func (s *Server) acceptAccountInvite(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
-	s.record(r, a.User.Username, "invite.use", a.InviteID, "rol "+string(a.User.Role), nil)
+	s.record(r, a.User.Username, "invite.use", a.InviteID, "", nil)
 	if name != "" {
 		if err := s.Store.SaveProfile(r.Context(), a.User.ID, store.Profile{DisplayName: name}); err != nil {
 			s.Log.Warn("guardar el nombre visible", "error", err)

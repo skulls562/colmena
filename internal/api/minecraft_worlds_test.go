@@ -87,7 +87,7 @@ func TestWorldReset(t *testing.T) {
 	if len(v.Worlds) != 1 || !v.Worlds[0].Active || !v.Worlds[0].Exists || v.Worlds[0].MCVersion != "26.3" || !slices.Equal(v.Worlds[0].Datapacks, []string{"p.zip"}) || v.Worlds[0].Packs[0].Problem == "" {
 		t.Fatalf("%+v", v)
 	}
-	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
+	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.LevelViewer)
 	mira.want(200, "GET", base, "")
 	opera.want(403, "POST", base+"/reset", `{"name":"world"}`)
 	mira.want(403, "GET", base+"/world/download", "")
@@ -119,7 +119,7 @@ func TestWorldReset(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(dir, "world", "region", "a")); string(data) != "hola" {
 		t.Errorf("no volvió: %q", data)
 	}
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"action":"world.reset"`) || !strings.Contains(r.body, "world (nether)") {
+	if r := adm.audit(); !strings.Contains(r.body, `"action":"world.reset"`) || !strings.Contains(r.body, "world (nether)") {
 		t.Error(r.body)
 	}
 
@@ -154,7 +154,7 @@ func TestWorldUploadAndDownload(t *testing.T) {
 	base := "/api/instances/" + id + "/minecraft/worlds"
 	dir := h.plant(id, map[string]string{"world/level.dat": levelDat("26.3"), "world/region/viejo": "1"})
 	good := zipText(t, map[string]string{"Isla/level.dat": levelDat("1.21.11"), "Isla/region/nuevo": "2"})
-	h.member(adm, "opera", store.RoleOperator).want(403, "POST", base+"/upload", "")
+	h.member(adm, "opera", store.LevelOperator).want(403, "POST", base+"/upload", "")
 	if r := adm.upload(base+"/upload", map[string]string{"isla.zip": good}); r.status != 409 || !strings.Contains(r.body, `"field":"replace"`) {
 		t.Errorf("%d %s", r.status, r.body)
 	}
@@ -255,7 +255,7 @@ func TestSmartRestart(t *testing.T) {
 			t.Errorf("%s: %s", body, r.body)
 		}
 	}
-	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
+	opera, mira := h.editor(adm, "opera"), h.member(adm, "mira", store.LevelViewer)
 	mira.want(403, "POST", path, `{}`)
 	opera.want(403, "POST", path, `{"action":"update"}`)
 
@@ -291,7 +291,7 @@ func TestSmartRestart(t *testing.T) {
 	if again := inst.View(); again.State != instance.StateRunning || !again.StartedAt.After(*first.StartedAt) {
 		t.Errorf("%+v", again.StartedAt)
 	}
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "minecraft.restart_cancel") || !strings.Contains(r.body, "restart: done") {
+	if r := adm.audit(); !strings.Contains(r.body, "minecraft.restart_cancel") || !strings.Contains(r.body, "restart: done") {
 		t.Error(r.body)
 	}
 }
@@ -355,7 +355,7 @@ func TestInviteCard(t *testing.T) {
 	path := "/api/instances/" + id + "/minecraft/invite"
 	var card inviteCard
 	adm.want(200, "PUT", "/api/instances/"+id+"/access", `{"mode":"whitelist"}`)
-	h.member(adm, "mira", store.RoleViewer).want(200, "GET", path, "").into(t, &card)
+	h.member(adm, "mira", store.LevelViewer).want(200, "GET", path, "").into(t, &card)
 	if card.Scope != scopeLocal || card.Edition != "java" || card.MCVersion != "26.3" || card.Mode != modeWhitelist || card.Invite != nil || card.Mods != "" ||
 		!strings.Contains(card.Text, card.Address) || !strings.Contains(card.Text, "nombre exacto") || !strings.Contains(card.Text, "Supervivencia") || len(card.Warnings) == 0 {
 		t.Errorf("%+v", card)

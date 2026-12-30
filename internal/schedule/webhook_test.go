@@ -135,9 +135,9 @@ func TestFailedSealingKeepsTheWebhook(t *testing.T) {
 
 func TestWebhookNeverShowsItsURL(t *testing.T) {
 	f := setup(t)
-	w, err := f.CreateWebhook(ctx, WebhookInput{Name: " Discord ", URL: "https://discord.example/api/webhooks/1/clavesecreta"})
+	w, err := f.CreateWebhook(ctx, "ana", WebhookInput{Name: " Discord ", URL: "https://discord.example/api/webhooks/1/clavesecreta"})
 	must(t, err)
-	list, err := f.Webhooks(ctx)
+	list, err := f.Webhooks(ctx, "ana")
 	must(t, err)
 	d, err := f.db.Doc(ctx, store.Webhooks, w.ID)
 	must(t, err)
@@ -152,7 +152,7 @@ func TestWebhookNeverShowsItsURL(t *testing.T) {
 		{Name: "", URL: "https://a.example"}, {Name: "x", URL: "http://a.example"}, {Name: "x", URL: "https://127.0.0.1/x"}, {Name: "x", URL: "https://192.168.1.1/x"},
 		{Name: "x", URL: "https://169.254.169.254", AllowPrivate: true}, {Name: "x", URL: "file:///x"}, {Name: "x", URL: "https://a.example/" + strings.Repeat("a", maxURL)},
 	} {
-		if _, err := f.CreateWebhook(ctx, in); !fault.Is(err, fault.KindInvalid) {
+		if _, err := f.CreateWebhook(ctx, "ana", in); !fault.Is(err, fault.KindInvalid) {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
@@ -167,10 +167,10 @@ func TestNotifier(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	private, err := f.CreateWebhook(ctx, WebhookInput{Name: "Local", URL: srv.URL + "/clavesecreta", AllowPrivate: true})
+	private, err := f.CreateWebhook(ctx, "ana", WebhookInput{Name: "Local", URL: srv.URL + "/clavesecreta", AllowPrivate: true})
 	must(t, err)
 	// «localhost» pasa la revisión al crearlo; lo que lo para es la IP al conectar.
-	public, err := f.CreateWebhook(ctx, WebhookInput{Name: "Trampa", URL: strings.Replace(srv.URL, "127.0.0.1", "localhost", 1) + "/clavesecreta"})
+	public, err := f.CreateWebhook(ctx, "ana", WebhookInput{Name: "Trampa", URL: strings.Replace(srv.URL, "127.0.0.1", "localhost", 1) + "/clavesecreta"})
 	must(t, err)
 	n := Notifier{Store: f.db, Sealer: fakeSealer("k")}
 	if err := n.Send(ctx, public.ID, Notice{}); !fault.Is(err, fault.KindConflict) || !strings.Contains(err.Error(), "no está permitida") || got != nil {

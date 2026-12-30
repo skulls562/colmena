@@ -103,7 +103,7 @@ func (f *fakeActions) Instance(id string) (Target, error) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return Target{"Mundo", f.tpl, f.loc}, nil
+	return Target{"Mundo", "ana", f.tpl, f.loc}, nil
 }
 func (f *fakeActions) Start(c context.Context, _ string) error   { return f.do(c, "start", "") }
 func (f *fakeActions) Stop(c context.Context, _ string) error    { return f.do(c, "stop", "") }
@@ -426,7 +426,7 @@ func TestReopenClosesOpenRuns(t *testing.T) {
 
 func TestEvents(t *testing.T) {
 	f := setup(t)
-	hook, err := f.CreateWebhook(ctx, WebhookInput{Name: "Discord", URL: "https://discord.example/api/webhooks/1/clave"})
+	hook, err := f.CreateWebhook(ctx, "ana", WebhookInput{Name: "Discord", URL: "https://discord.example/api/webhooks/1/clave"})
 	must(t, err)
 	join := f.add(Trigger{Type: TriggerEvent, Event: instance.EventJoin, CooldownS: 10},
 		Step{Action: ActionCommand, Command: "say", Args: map[string]any{"text": "Hola {player}"}},
@@ -457,7 +457,7 @@ func TestEvents(t *testing.T) {
 	if runs := f.idle(bad.ID, 1); runs[0].Status != RunFailed || strings.Contains(f.act.log(), "op yo") {
 		t.Errorf("%+v", runs[0])
 	}
-	_, err = f.DeleteWebhook(ctx, hook.ID)
+	_, err = f.DeleteWebhook(ctx, "ana", hook.ID)
 	if !fault.Is(err, fault.KindConflict) {
 		t.Errorf("borró un aviso en uso: %v", err)
 	}
@@ -465,10 +465,10 @@ func TestEvents(t *testing.T) {
 	if len(f.List("i")) != 0 {
 		t.Error("quedaron tareas de una instancia borrada")
 	}
-	if _, err := f.DeleteWebhook(ctx, hook.ID); err != nil {
+	if _, err := f.DeleteWebhook(ctx, "ana", hook.ID); err != nil {
 		t.Error(err)
 	}
-	if _, err := f.DeleteWebhook(ctx, hook.ID); !fault.Is(err, fault.KindNotFound) {
+	if _, err := f.DeleteWebhook(ctx, "ana", hook.ID); !fault.Is(err, fault.KindNotFound) {
 		t.Error(err)
 	}
 }

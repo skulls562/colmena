@@ -26,12 +26,9 @@ const (
 // ErrInvite no aclara si la invitación no existe, se usó, caducó o se revocó.
 var ErrInvite = errors.New("esta invitación no vale: ya se usó, caducó o la retiraron; pide otra")
 
-// NewInvite es lo que un administrador elige al invitar. Areas en nil son todas las de todos los servidores.
+// NewInvite es lo que un administrador elige al invitar.
 type NewInvite struct {
-	Label  string
-	Role   store.Role
-	Modify bool
-	Areas  *store.Permissions
+	Label string
 	// Lifetime en 0 es InviteLifetime.
 	Lifetime time.Duration
 }
@@ -44,10 +41,6 @@ func (s *Service) CreateInvite(ctx context.Context, by store.User, n NewInvite) 
 		n.Lifetime = InviteLifetime
 	}
 	switch {
-	case n.Role != store.RoleViewer && n.Role != store.RoleOperator:
-		return store.AccountInvite{}, "", &InputError{"role", "una invitación solo puede ser de operator o viewer"}
-	case n.Modify && n.Role != store.RoleOperator:
-		return store.AccountInvite{}, "", errModifyRole
 	case utf8.RuneCountInString(n.Label) > maxInviteLabel || strings.ContainsFunc(n.Label, unicode.IsControl):
 		return store.AccountInvite{}, "", &InputError{"label", "la etiqueta admite hasta 60 caracteres en una sola línea"}
 	case n.Lifetime < time.Hour || n.Lifetime > MaxInviteLifetime:
@@ -55,11 +48,7 @@ func (s *Service) CreateInvite(ctx context.Context, by store.User, n NewInvite) 
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	v := store.AccountInvite{
-		ID: strings.ToLower(rand.Text()[:idLength]), Label: n.Label, Role: n.Role, Modify: n.Modify,
-		Permissions: store.Permissions{Default: store.CapsAll}, CreatedBy: by.ID, CreatedAt: now, ExpiresAt: now.Add(n.Lifetime),
-	}
-	if n.Areas != nil {
-		v.Permissions = *n.Areas
+		ID: strings.ToLower(rand.Text()[:idLength]), Label: n.Label, CreatedBy: by.ID, CreatedAt: now, ExpiresAt: now.Add(n.Lifetime),
 	}
 	token := rand.Text()
 	return v, token, s.store.CreateInvite(ctx, v, tokenHash(token), maxPendingInvites)
@@ -103,12 +92,12 @@ func (s *Service) AcceptInvite(ctx context.Context, ip, token, username, passwor
 	if wait := s.limiter.takeProtected("it|"+v.ID, maxPerAccountGlobal, s.now()); wait > 0 {
 		return Accepted{}, &ThrottledError{wait}
 	}
-	u, err := s.newUser(ctx, username, password, v.Role)
+	u, err := s.newUser(ctx, username, password, store.RoleMember)
 	if err != nil {
 		return Accepted{}, err
 	}
-	var out Accepted
-	out.User, out.InviteID, err = s.store.AcceptInvite(ctx, tokenHash(token), u, s.now())
+	out := Accepted{User: u}
+	out.InviteID, err = s.store.AcceptInvite(ctx, tokenHash(token), u, s.now())
 	if errors.Is(err, store.ErrNotFound) {
 		return Accepted{}, ErrInvite // otro la gastó mientras tanto
 	}

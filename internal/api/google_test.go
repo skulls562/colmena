@@ -211,7 +211,7 @@ func TestGoogleSignIn(t *testing.T) {
 	if r := adm.want(200, "GET", "/api/health", ""); !strings.Contains(r.body, `"google":true`) {
 		t.Fatal(r.body)
 	}
-	h.member(adm, "ana", store.RoleViewer)
+	h.member(adm, "ana", store.LevelViewer)
 	mine := h.browser()
 	mine.link(f, "ana", "sub-ana")
 
@@ -268,7 +268,7 @@ func TestGoogleSignIn(t *testing.T) {
 	}
 
 	// Ni el device_code ni los tokens aparecen en respuestas, registro o auditoría.
-	all := mine.seen.String() + other.seen.String() + stranger.seen.String() + h.log.String() + adm.want(200, "GET", "/api/audit", "").body
+	all := mine.seen.String() + other.seen.String() + stranger.seen.String() + h.log.String() + adm.audit().body
 	for _, secret := range append([]string{"device-secreto", "acceso-secreto", "renovar-secreto", googleSecret}, f.issued...) {
 		if strings.Contains(all, secret) {
 			t.Errorf("aparece %q", secret)
@@ -280,7 +280,7 @@ func TestGoogleSecondFactorAlwaysAsked(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
-	h.member(adm, "ana", store.RoleViewer)
+	h.member(adm, "ana", store.LevelViewer)
 	mine := h.browser()
 	mine.link(f, "ana", "sub-ana")
 	var begin struct{ Secret string }
@@ -320,8 +320,8 @@ func TestGoogleLinkBelongsToItsSession(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
-	h.member(adm, "ana", store.RoleViewer)
-	h.member(adm, "beto", store.RoleViewer)
+	h.member(adm, "ana", store.LevelViewer)
+	h.member(adm, "beto", store.LevelViewer)
 	ana, beto := h.browser(), h.browser()
 	ana.do("POST", "/api/login", creds("ana", password))
 	beto.do("POST", "/api/login", creds("beto", password))
@@ -389,7 +389,7 @@ func TestGoogleDriveNotSavedWithoutRequestOrAdmin(t *testing.T) {
 		t.Fatalf("guardó Drive sin pedirlo: %+v", got)
 	}
 	// Si la cuenta deja de ser administradora justo antes de LinkGoogle, tampoco conserva Drive.
-	h.member(adm, "ana", store.RoleOperator)
+	h.member(adm, "ana", store.LevelOperator)
 	ana, err := h.api.Store.UserByName(ctx, "ana")
 	if err != nil {
 		t.Fatal(err)
@@ -416,7 +416,7 @@ func TestGoogleCredentialChangeClearsPending(t *testing.T) {
 	f.mu.Lock()
 	f.scope = google.ScopeSignIn + " " + google.ScopeDrive
 	f.mu.Unlock()
-	h.member(adm, "ana", store.RoleViewer)
+	h.member(adm, "ana", store.LevelViewer)
 	mine := h.browser()
 	mine.link(f, "ana", "sub-ana")
 
@@ -449,7 +449,7 @@ func TestGoogleFinishRaceAndReplacement(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
-	h.member(adm, "ana", store.RoleViewer)
+	h.member(adm, "ana", store.LevelViewer)
 	mine := h.browser()
 	mine.link(f, "ana", "sub-ana")
 

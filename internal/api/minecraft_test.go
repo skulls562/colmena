@@ -167,7 +167,7 @@ func TestMinecraftNeedsTheEULA(t *testing.T) {
 	}
 	id := c.minecraft()
 	c.want(400, "PATCH", "/api/instances/"+id, `{"variables":{"eula_accepted":false}}`)
-	if r := c.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"instance.accept"`) {
+	if r := c.audit(); !strings.Contains(r.body, `"instance.accept"`) {
 		t.Error("debe constar quién aceptó el EULA")
 	}
 }
@@ -210,7 +210,7 @@ func TestMinecraftFlow(t *testing.T) {
 			t.Errorf("%s: %s", body, r.body)
 		}
 	}
-	if r := c.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "max-players, rcon.password") || strings.Contains(r.body, "supersecreta") {
+	if r := c.audit(); !strings.Contains(r.body, "max-players, rcon.password") || strings.Contains(r.body, "supersecreta") {
 		t.Error("la auditoría lleva los nombres, sin valores")
 	}
 
@@ -256,7 +256,7 @@ func TestViewersDoNotSeeMinecraftSecrets(t *testing.T) {
 	id := adm.minecraft()
 	base := "/api/instances/" + id
 	adm.want(200, "PUT", base+"/minecraft/properties", `{"properties":{"rcon.password":"supersecreta"}}`)
-	viewer := h.member(adm, "mira", store.RoleViewer)
+	viewer := h.member(adm, "mira", store.LevelViewer)
 	names := []string{"server.properties"}
 	if runtime.GOOS == "windows" {
 		names = append(names, "Server.Properties")
@@ -273,7 +273,7 @@ func TestViewersDoNotSeeMinecraftSecrets(t *testing.T) {
 		}
 	}
 	viewer.want(403, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"x"}}`)
-	h.member(adm, "opera", store.RoleOperator).want(200, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"x"}}`)
+	h.member(adm, "opera", store.LevelOperator).want(200, "PUT", base+"/minecraft/properties", `{"properties":{"motd":"x"}}`)
 }
 
 func TestOperatorCannotChangeSecurityOrNetworkProperties(t *testing.T) {
@@ -283,7 +283,7 @@ func TestOperatorCannotChangeSecurityOrNetworkProperties(t *testing.T) {
 	base := "/api/instances/" + id
 	adm.want(200, "PUT", base+"/minecraft/properties", `{"properties":{"server-ip":"127.0.0.1","rcon.password":"secreta","white-list":"true"}}`)
 
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	var p propertiesView
 	op.want(200, "GET", base+"/minecraft/properties", "").into(t, &p)
 	for _, key := range []string{"online-mode", "white-list", "server-ip", "enable-rcon", "rcon.password", "management-server-enabled"} {

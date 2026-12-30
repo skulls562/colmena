@@ -33,6 +33,7 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
+	d.RAMMB = affordable(currentUser(r), d.RAMMB)
 	s.writeJSON(w, http.StatusCreated, d)
 	return nil
 }
@@ -42,6 +43,7 @@ func (s *Server) getPlan(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	d.RAMMB = affordable(currentUser(r), d.RAMMB)
 	s.writeJSON(w, http.StatusOK, d)
 	return nil
 }
@@ -82,7 +84,7 @@ func (s *Server) buildPlan(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.Header().Set("Location", "/api/instances/"+view.ID)
-	s.writeJSON(w, http.StatusAccepted, map[string]any{"instance": visible(r, view), "task": t})
+	s.writeJSON(w, http.StatusAccepted, map[string]any{"instance": created(r, view), "task": t})
 	return nil
 }
 
@@ -92,7 +94,7 @@ func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name s
 		return instance.View{}, nil, err
 	}
 	vars := map[string]any{
-		"eula_accepted": true, "software": d.Software, "mc_version": d.MCVersion, "ram_mb": float64(d.RAMMB),
+		"eula_accepted": true, "software": d.Software, "mc_version": d.MCVersion, "ram_mb": float64(affordable(currentUser(r), d.RAMMB)),
 		"max_players": float64(d.MaxPlayers), "difficulty": d.Difficulty, "gamemode": d.Gamemode,
 	}
 	if ram != nil {
@@ -105,7 +107,7 @@ func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name s
 		vars["view_distance"], vars["simulation_distance"] = float64(*distance), float64(*distance)
 	}
 	id := minecraftID
-	input := instance.Input{Name: &name, Template: &id, Variables: vars}
+	input := instance.Input{Owner: currentUser(r).ID, Name: &name, Template: &id, Variables: vars}
 	if port != nil {
 		input.Ports = map[string]int{"game": *port}
 	}

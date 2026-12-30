@@ -89,18 +89,21 @@ variables:
     required: true
     min: 512
     max: 262144
+    memory: true
   - key: jvm_profile
     label: Opciones de arranque
     description: Las recomendadas se ajustan solas a la memoria y a la versión de Java.
     type: enum
     options: [recommended, advanced]
     default: recommended
+    trusted: true
   - key: jvm_args
     label: Opciones avanzadas de Java
     description: Solo con el perfil avanzado, separadas por espacios. La memoria se cambia en su ajuste.
     type: string
     pattern: '-[^\s]+( +-[^\s]+)*'
     max: 500
+    trusted: true
 
 ports:
   - {key: game, label: Puerto del juego, protocol: tcp, default: 25565}

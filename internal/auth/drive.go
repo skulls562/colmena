@@ -47,6 +47,15 @@ func (s *Service) Drive(ctx context.Context) (state, email string, err error) {
 	return g.DriveState, g.Email, err
 }
 
+// DriveOwner es la cuenta que tiene Drive conectado, o "" si no hay ninguna.
+func (s *Service) DriveOwner(ctx context.Context) (string, error) {
+	g, err := s.store.DriveAccount(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return g.UserID, err
+}
+
 // DriveToken devuelve el acceso a Drive de la cuenta conectada.
 func (s *Service) DriveToken(ctx context.Context) (DriveAccess, error) {
 	g, err := s.store.DriveAccount(ctx)

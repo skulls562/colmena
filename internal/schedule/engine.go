@@ -54,7 +54,9 @@ type Actions interface {
 
 // Target es lo que el programador necesita saber de una instancia.
 type Target struct {
-	Name     string
+	Name string
+	// Owner es la cuenta dueña: sus tareas solo usan los avisos de esa cuenta.
+	Owner    string
 	Template *template.Template
 	Location *time.Location
 }
@@ -147,7 +149,7 @@ func (e *Engine) Load(ctx context.Context) error {
 		if err != nil {
 			continue
 		}
-		hooks, err := e.webhookIDs(ctx)
+		hooks, err := e.webhookIDs(ctx, target.Owner)
 		if err != nil {
 			return err
 		}
@@ -582,7 +584,7 @@ func (e *Engine) put(ctx context.Context, instanceID string, base Schedule, in I
 	if err != nil {
 		return Schedule{}, err
 	}
-	hooks, err := e.webhookIDs(ctx)
+	hooks, err := e.webhookIDs(ctx, target.Owner)
 	if err != nil {
 		return Schedule{}, err
 	}

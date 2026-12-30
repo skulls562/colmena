@@ -82,6 +82,10 @@ type Manager struct {
 	mu        sync.RWMutex
 	instances map[string]*Instance
 	servers   string // carpeta elegida para los servidores nuevos; vacía, la de datos
+
+	// loadMu no se combina con ningún otro candado: se puede tomar con Instance.mu.
+	loadMu sync.Mutex
+	loads  map[string]load // memoria de las instancias encendidas de cuentas con límites
 }
 
 // NewManager carga las instancias guardadas. Llama a Boot para ponerlas en marcha.
@@ -92,7 +96,7 @@ func NewManager(ctx context.Context, opts Options) (*Manager, error) {
 	if opts.AfterFunc == nil {
 		opts.AfterFunc = func(d time.Duration, fn func()) Timer { return time.AfterFunc(d, fn) }
 	}
-	m := &Manager{opts: opts, log: opts.Log, totalRAM: isolate.TotalRAMMB(), instances: map[string]*Instance{}}
+	m := &Manager{opts: opts, log: opts.Log, totalRAM: isolate.TotalRAMMB(), instances: map[string]*Instance{}, loads: map[string]load{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	for _, dir := range []string{m.instancesDir(), m.trashDir()} {
 		if err := os.MkdirAll(dir, dirPerm); err != nil {
@@ -111,7 +115,7 @@ func NewManager(ctx context.Context, opts Options) (*Manager, error) {
 		if err := json.Unmarshal(r.Config, &cfg); err != nil {
 			return nil, fmt.Errorf("la instancia %s está dañada: %w", r.ID, err)
 		}
-		m.instances[r.ID] = m.newInstance(r.ID, cfg, r.CreatedAt, r.UpdatedAt)
+		m.instances[r.ID] = m.newInstance(r.ID, r.Owner, cfg, r.CreatedAt, r.UpdatedAt)
 	}
 	return m, nil
 }
@@ -119,9 +123,9 @@ func NewManager(ctx context.Context, opts Options) (*Manager, error) {
 func (m *Manager) instancesDir() string { return filepath.Join(m.opts.DataDir, "instances") }
 func (m *Manager) trashDir() string     { return filepath.Join(m.opts.DataDir, "trash") }
 
-func (m *Manager) newInstance(id string, cfg Config, created, updated time.Time) *Instance {
+func (m *Manager) newInstance(id, owner string, cfg Config, created, updated time.Time) *Instance {
 	i := &Instance{
-		id: id, dir: cmp.Or(cfg.Dir, m.ownDir(id)), createdAt: created, updatedAt: updated, m: m,
+		id: id, owner: owner, dir: cmp.Or(cfg.Dir, m.ownDir(id)), createdAt: created, updatedAt: updated, m: m,
 		hub: console.NewHub(consoleLines, string(StateStopped)), cfg: cfg, state: StateStopped,
 	}
 	if i.cfg.Tags == nil {
@@ -217,11 +221,11 @@ func (m *Manager) Create(ctx context.Context, in Input) (View, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	cfg, err := m.apply(base, t, in, "")
+	cfg, err := m.apply(base, t, in, "", in.Owner)
 	if err != nil {
 		return View{}, err
 	}
-	i, _, err := m.settle(ctx, cfg, in.Dir)
+	i, _, err := m.settle(ctx, in.Owner, cfg, in.Dir)
 	if err != nil {
 		return View{}, err
 	}
@@ -231,8 +235,8 @@ func (m *Manager) Create(ctx context.Context, in Input) (View, error) {
 }
 
 // apply devuelve una configuración nueva con los cambios pedidos ya validados.
-// Llamar con mu, porque reparte puertos entre instancias.
-func (m *Manager) apply(cfg Config, t *template.Template, in Input, self string) (Config, error) {
+// Llamar con mu, porque reparte puertos entre instancias. self es la instancia que cambia y owner, su dueño.
+func (m *Manager) apply(cfg Config, t *template.Template, in Input, self, owner string) (Config, error) {
 	var err error
 	if in.Name != nil {
 		if cfg.Name, err = cleanName(*in.Name); err != nil {
@@ -271,7 +275,7 @@ func (m *Manager) apply(cfg Config, t *template.Template, in Input, self string)
 	if cfg.Variables, err = mergeVariables(t, cfg.Variables, in.Variables); err != nil {
 		return Config{}, err
 	}
-	if cfg.Ports, err = m.assignPorts(t, cfg, in.Ports, self); err != nil {
+	if cfg.Ports, err = m.assignPorts(t, cfg, in.Ports, self, owner); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -302,7 +306,14 @@ func mergeVariables(t *template.Template, current, changes map[string]any) (map[
 type portUse struct {
 	port     int
 	protocol string
-	owner    string
+	who      string // vacío: algo de otra cuenta, que no se nombra
+}
+
+func (u portUse) message(port int) string {
+	if u.who == "" {
+		return fmt.Sprintf("el puerto %d ya está ocupado en este equipo", port)
+	}
+	return fmt.Sprintf("el puerto %d ya lo usa %s", port, u.who)
 }
 
 func (u portUse) clashes(port int, protocol string) bool {
@@ -310,14 +321,14 @@ func (u portUse) clashes(port int, protocol string) bool {
 }
 
 // assignPorts valida los puertos pedidos y busca uno libre para los que faltan.
-func (m *Manager) assignPorts(t *template.Template, cfg Config, changes map[string]int, self string) (map[string]int, error) {
+func (m *Manager) assignPorts(t *template.Template, cfg Config, changes map[string]int, self, owner string) (map[string]int, error) {
 	current := cfg.Ports
 	for key := range changes {
 		if _, ok := t.Port(key); !ok {
 			return nil, invalid("ports."+key, "esta plantilla no tiene ese puerto")
 		}
 	}
-	used := m.usedPorts(self)
+	used := m.usedPorts(self, owner)
 	if cfg.Gate.On {
 		used = append(used, portUse{cfg.Gate.Port, template.ProtocolTCP, "la portería de esta instancia"})
 	}
@@ -343,7 +354,7 @@ func (m *Manager) assignPorts(t *template.Template, cfg Config, changes map[stri
 			return nil, invalid("ports."+p.Key, "el puerto debe estar entre %d y %d", template.MinPort, template.MaxPort)
 		}
 		if other, busy := find(port, p.Protocol); busy {
-			return nil, &fault.Error{Kind: fault.KindConflict, Field: "ports." + p.Key, Message: fmt.Sprintf("el puerto %d ya lo usa %s", port, other.owner)}
+			return nil, &fault.Error{Kind: fault.KindConflict, Field: "ports." + p.Key, Message: other.message(port)}
 		}
 		out[p.Key] = port
 		used = append(used, portUse{port, p.Protocol, "otro puerto de esta instancia"})
@@ -364,7 +375,8 @@ func (m *Manager) assignPorts(t *template.Template, cfg Config, changes map[stri
 	return out, nil
 }
 
-func (m *Manager) usedPorts(except string) []portUse {
+// usedPorts son los puertos de Colmena y los de todas las instancias menos except. Solo se nombran las de owner.
+func (m *Manager) usedPorts(except, owner string) []portUse {
 	var used []portUse
 	for _, port := range m.opts.ReservedPorts {
 		used = append(used, portUse{port, template.ProtocolTCP, "Colmena"})
@@ -373,23 +385,27 @@ func (m *Manager) usedPorts(except string) []portUse {
 		if id == except {
 			continue
 		}
-		v := i.View()
+		v, name, gate := i.View(), "", ""
+		if i.owner == owner {
+			name, gate = "«"+v.Name+"»", "la portería de «"+v.Name+"»"
+		}
 		for _, p := range v.Ports {
-			used = append(used, portUse{p.Port, p.Protocol, "«" + v.Name + "»"})
+			used = append(used, portUse{p.Port, p.Protocol, name})
 		}
 		if g := i.Gate(); g.On {
-			used = append(used, portUse{g.Port, template.ProtocolTCP, "la portería de «" + v.Name + "»"})
+			used = append(used, portUse{g.Port, template.ProtocolTCP, gate})
 		}
 	}
 	return used
 }
 
-func (m *Manager) save(ctx context.Context, id string, cfg Config, created, updated time.Time) error {
+// save guarda la configuración. El dueño solo cuenta la primera vez.
+func (m *Manager) save(ctx context.Context, i *Instance, cfg Config, updated time.Time) error {
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		return err
 	}
-	if err := m.opts.Store.SaveInstance(ctx, store.InstanceRecord{ID: id, Config: data, CreatedAt: created, UpdatedAt: updated}); err != nil {
+	if err := m.opts.Store.SaveInstance(ctx, store.InstanceRecord{ID: i.id, Owner: i.owner, Config: data, CreatedAt: i.createdAt, UpdatedAt: updated}); err != nil {
 		return fmt.Errorf("guardar la instancia: %w", err)
 	}
 	return nil
@@ -430,12 +446,17 @@ func (m *Manager) update(ctx context.Context, i *Instance, in Input) error {
 			return conflict("espera a que termine la instalación")
 		}
 	}
-	cfg, err := m.apply(i.cfg, t, in, i.id)
+	cfg, err := m.apply(i.cfg, t, in, i.id, i.owner)
 	if err != nil {
 		return err
 	}
+	if in.needsStopped() {
+		if err := m.checkChange(ctx, i.owner, t, i.cfg, cfg); err != nil {
+			return err
+		}
+	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	if err := m.save(ctx, i.id, cfg, i.createdAt, now); err != nil {
+	if err := m.save(ctx, i, cfg, now); err != nil {
 		return err
 	}
 	i.cfg, i.updatedAt = cfg, now
@@ -621,7 +642,7 @@ func (i *Instance) setInstall(s Install) bool {
 	i.cfg.Install = s
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
-	if err := i.m.save(ctx, i.id, i.cfg, i.createdAt, i.updatedAt); err != nil {
+	if err := i.m.save(ctx, i, i.cfg, i.updatedAt); err != nil {
 		i.m.log.Error("guardar el avance de la instalación", "instance", i.id, "error", err)
 	}
 	i.resleep()

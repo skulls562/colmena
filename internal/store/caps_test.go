@@ -1,110 +1,183 @@
 package store
 
 import (
-	"database/sql"
-	"fmt"
-	"path/filepath"
+	"errors"
 	"slices"
 	"testing"
 )
 
-// Las cuentas de una base 1.0 conservan todo lo que tenían: ver y usar cada servidor según su rol.
-func TestOldAccountsKeepEveryArea(t *testing.T) {
-	const before = 8 // la versión 1.0: la migración siguiente es la de las áreas
-	path := filepath.Join(t.TempDir(), "vieja.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, step := range migrations[:before] {
-		if _, err := old.Exec(step); err != nil {
+func saveInstances(t *testing.T, s *Store, owner string, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if err := s.SaveInstance(ctx, InstanceRecord{ID: id, Owner: owner, Config: []byte("{}")}); err != nil {
 			t.Fatal(err)
-		}
-	}
-	accounts := []struct {
-		role   Role
-		modify bool
-	}{{RoleAdmin, false}, {RoleOperator, false}, {RoleOperator, true}, {RoleViewer, false}}
-	for i, a := range accounts {
-		if _, err := old.Exec("INSERT INTO users (id, username, password_hash, role, created_at, can_modify) VALUES (?, ?, 'h', ?, ?, ?)",
-			fmt.Sprint(i+1), fmt.Sprint("u", i), a.role, i, a.modify); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := old.Exec(fmt.Sprintf("PRAGMA user_version = %d", before)); err != nil {
-		t.Fatal(err)
-	}
-	old.Close()
-
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	users, err := s.Users(ctx)
-	if err != nil || len(users) != len(accounts) {
-		t.Fatalf("%+v, %v", users, err)
-	}
-	for i, u := range users {
-		a := accounts[i]
-		if u.Role != a.role || u.Modify != a.modify || u.CapsOn("cualquiera") != CapsAll {
-			t.Errorf("%+v", u)
 		}
 	}
 }
 
-func TestPermissionsPerServer(t *testing.T) {
+func createUsers(t *testing.T, s *Store, users ...User) {
+	t.Helper()
+	for _, u := range users {
+		if err := s.CreateUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func byID(t *testing.T, s *Store, id string) User {
+	t.Helper()
+	u, err := s.UserByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
+}
+
+func TestOnlyTheOwnerAndTheInvitedReachAServer(t *testing.T) {
 	s := open(t)
-	for _, id := range []string{"a", "b", "copia"} {
-		if err := s.SaveInstance(ctx, InstanceRecord{ID: id, Config: []byte("{}")}); err != nil {
+	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember), user("beto", RoleMember))
+	saveInstances(t, s, "ana", "a", "b")
+	if err := s.SaveShare(ctx, "a", "beto", Grant{Caps: CapConsole, Level: LevelOperator, Modify: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveShare(ctx, "b", "beto", Grant{Caps: CapFiles, Level: LevelViewer, Modify: true}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		user, instance string
+		caps           Caps
+		reach          Reach
+	}{
+		{"ana", "a", CapsAll, ReachOwner},
+		{"beto", "a", CapView | CapConsole, ReachModify},
+		{"beto", "b", CapView | CapFiles, ReachView}, // modificar sin poder usar no existe
+		{"jefe", "a", 0, ReachNone},                  // administrar el equipo no da nada
+		{"beto", "no-existe", 0, ReachNone},
+	}
+	for _, c := range cases {
+		if u := byID(t, s, c.user); u.CapsOn(c.instance) != c.caps || u.ReachOn(c.instance) != c.reach {
+			t.Errorf("%s en %s: %v %v", c.user, c.instance, u.CapsOn(c.instance).Names(), u.ReachOn(c.instance))
+		}
+	}
+	if byID(t, s, "jefe").SeesSomething() || !byID(t, s, "ana").SeesSomething() || !byID(t, s, "beto").SeesSomething() {
+		t.Error("ver algo depende de tener servidores")
+	}
+	jefe := byID(t, s, "jefe")
+	if next := jefe.Owning("nuevo"); !next.Owns("nuevo") || jefe.Owns("nuevo") {
+		t.Error("Owning debe devolver una copia")
+	}
+
+	shares, err := s.Shares(ctx, "a")
+	if err != nil || len(shares) != 1 || shares[0].Username != "ubeto" || !shares[0].Modify || shares[0].Level != LevelOperator {
+		t.Errorf("%+v %v", shares, err)
+	}
+	for name, err := range map[string]error{
+		"a su dueño":       s.SaveShare(ctx, "a", "ana", Grant{Caps: CapView, Level: LevelViewer}),
+		"cuenta que no":    s.SaveShare(ctx, "a", "zeta", Grant{Caps: CapView, Level: LevelViewer}),
+		"servidor que no":  s.SaveShare(ctx, "zeta", "beto", Grant{Caps: CapView, Level: LevelViewer}),
+		"quitar dos veces": errors.Join(s.DeleteShare(ctx, "b", "beto"), s.DeleteShare(ctx, "b", "beto")),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, g := range []Grant{{Level: LevelViewer}, {Caps: CapView}, {Caps: CapView, Level: "rey"}} {
+		if s.SaveShare(ctx, "a", "beto", g) == nil {
+			t.Errorf("%+v no debe guardarse", g)
+		}
+	}
+
+	saveInstances(t, s, "ana", "copia")
+	if err := s.CopyShares(ctx, "a", "copia"); err != nil {
+		t.Fatal(err)
+	}
+	if u := byID(t, s, "beto"); u.ReachOn("copia") != ReachModify {
+		t.Errorf("la copia la ven los mismos: %+v", u.Grants)
+	}
+	// Guardar otra vez no cambia de dueño.
+	if err := s.SaveInstance(ctx, InstanceRecord{ID: "a", Owner: "jefe", Config: []byte("{}")}); err != nil {
+		t.Fatal(err)
+	}
+	if !byID(t, s, "ana").Owns("a") {
+		t.Error("guardar un servidor cambió su dueño")
+	}
+	if err := s.DeleteInstance(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if u := byID(t, s, "beto"); u.ReachOn("a") != ReachNone || len(u.Grants) != 1 {
+		t.Errorf("las filas se van con el servidor: %+v", u.Grants)
+	}
+}
+
+func TestAccountsWithServersAreNotDeleted(t *testing.T) {
+	s := open(t)
+	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember))
+	saveInstances(t, s, "ana", "a")
+	if err := s.DeleteUser(ctx, "ana"); !errors.Is(err, ErrOwnsServers) {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("DELETE FROM users WHERE id = 'ana'"); err == nil {
+		t.Error("la base tampoco debe dejar un servidor sin dueño")
+	}
+	for _, owner := range []string{"ana", "jefe"} {
+		if err := s.PutDoc(ctx, Webhooks, Doc{ID: "w-" + owner, Data: []byte(`{"owner":"` + owner + `"}`)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	u := user("1", RoleViewer)
-	u.DefaultCaps, u.Grants = CapsAll, map[string]Caps{"a": 0, "b": CapConsole}
-	if err := s.CreateUser(ctx, u); err != nil {
+	if err := errors.Join(s.DeleteInstance(ctx, "a"), s.DeleteUser(ctx, "ana")); err != nil {
 		t.Fatal(err)
 	}
-	check := func(want map[string]Caps) {
-		t.Helper()
-		got, err := s.UserByID(ctx, "1")
-		if err != nil {
-			t.Fatal(err)
+	if hooks, err := s.Docs(ctx, Webhooks, ""); err != nil || len(hooks) != 1 || hooks[0].ID != "w-jefe" {
+		t.Errorf("sus avisos se van con ella: %+v %v", hooks, err)
+	}
+}
+
+func TestSuspendedAccountsLoseTheirSessions(t *testing.T) {
+	s := open(t)
+	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember))
+	ana := byID(t, s, "ana")
+	if err := s.CreateSession(ctx, "h", ana, ana.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateUser(ctx, "ana", UserChange{Suspended: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SessionByToken(ctx, "h"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("su sesión sigue: %v", err)
+	}
+	if err := s.CreateSession(ctx, "h2", ana, ana.CreatedAt); !errors.Is(err, ErrNotFound) {
+		t.Errorf("pudo abrir otra: %v", err)
+	}
+	for id, c := range map[string]UserChange{"ana": {Role: ptr(RoleAdmin)}, "jefe": {Suspended: ptr(true)}} {
+		if err := s.UpdateUser(ctx, id, c); !errors.Is(err, ErrSuspendedAdmin) {
+			t.Errorf("%s: %v", id, err)
 		}
-		if err := s.CreateSession(ctx, "h", got, got.CreatedAt); err != nil && err != ErrDuplicate {
-			t.Fatal(err)
-		}
-		se, err := s.SessionByToken(ctx, "h")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for id, c := range want {
-			if got.CapsOn(id) != c || se.User.CapsOn(id) != c {
-				t.Errorf("%s: %v / %v, quería %v", id, got.CapsOn(id), se.User.CapsOn(id), c)
-			}
-		}
 	}
-	check(map[string]Caps{"a": 0, "b": CapView | CapConsole, "nuevo": CapsAll})
-	if err := s.CopyGrants(ctx, "a", "copia"); err != nil {
+	if byID(t, s, "jefe").Suspended || byID(t, s, "ana").Role != RoleMember {
+		t.Error("el cambio rechazado se quedó a medias")
+	}
+}
+
+// El tope de registros cuenta a quien nadie ha mirado, tenga o no servidores.
+func TestRegisteredAccountsCountUntilReviewed(t *testing.T) {
+	s := open(t)
+	createUsers(t, s, user("jefe", RoleAdmin), user("invitada", RoleMember))
+	register := func(id string) error { return s.CreateRegisteredUser(ctx, user(id, RoleMember), nil, 2) }
+	if err := errors.Join(register("1"), register("2")); err != nil {
 		t.Fatal(err)
 	}
-	check(map[string]Caps{"copia": 0})
-	if err := s.UpdateUser(ctx, "1", UserChange{Permissions: &Permissions{Default: CapView, Servers: map[string]Caps{"b": CapPower}}}); err != nil {
+	saveInstances(t, s, "1", "suyo")
+	if err := register("3"); !errors.Is(err, ErrTooManyUsers) {
+		t.Fatalf("crear un servidor no libra del tope: %v", err)
+	}
+	if err := s.UpdateUser(ctx, "1", UserChange{PasswordHash: ptr("otra")}); err != nil {
 		t.Fatal(err)
 	}
-	check(map[string]Caps{"a": CapView, "b": CapView | CapPower, "copia": CapView})
-	role := RoleOperator
-	if err := s.UpdateUser(ctx, "1", UserChange{Role: &role}); err != nil {
-		t.Fatal(err)
+	if n, err := s.UnreviewedUsers(ctx); err != nil || n != 2 {
+		t.Errorf("cambiar su contraseña no la revisa: %d %v", n, err)
 	}
-	if got, _ := s.UserByID(ctx, "1"); got.CapsOn("b") != CapView|CapPower || got.CapsOn("a") != CapView {
-		t.Errorf("cambiar de rol conserva las áreas: %+v", got)
-	}
-	if err := s.DeleteInstance(ctx, "b"); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.UserByID(ctx, "1"); len(got.Grants) != 0 {
-		t.Errorf("las filas se van con el servidor: %+v", got.Grants)
+	if err := errors.Join(s.UpdateUser(ctx, "1", UserChange{Reviewed: true}), register("3")); err != nil {
+		t.Error(err)
 	}
 }
 

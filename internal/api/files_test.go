@@ -66,7 +66,7 @@ func TestFilesFlow(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	base := "/api/instances/" + id
-	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.RoleViewer)
+	op, view := h.editor(adm, "opera"), h.member(adm, "mira", store.LevelViewer)
 
 	op.want(201, "POST", base+"/files/mkdir", `{"path":"mods"}`)
 	if r := op.upload(base+"/files/upload?path=mods", map[string]string{"a.jar": "contenido", "ñu.txt": "hola"}); r.status != 201 || !strings.Contains(r.body, `"mods/ñu.txt"`) {
@@ -129,7 +129,7 @@ func TestFilesFlow(t *testing.T) {
 	adm.want(404, "POST", base+"/tasks/nada/cancel", "")
 	adm.want(200, "GET", base+"/tasks", "")
 
-	audit := adm.want(200, "GET", "/api/audit?limit=500", "").body
+	audit := adm.audit().body
 	for _, want := range []string{"file.mkdir", "file.upload", "file.write", "file.move", "file.copy", "file.compress", "file.extract", "file.extract.end", "file.delete", "file.restore", "file.empty_trash"} {
 		if !strings.Contains(audit, `"`+want+`"`) {
 			t.Errorf("la auditoría no tiene %s", want)
@@ -210,7 +210,7 @@ func TestViewersNeverSeeSecrets(t *testing.T) {
 	id := adm.instance() // lleva token=supersecreto
 	base := "/api/instances/" + id
 	adm.want(200, "PUT", base+"/files/content", body(m{"path": "config/rcon.txt", "content": "clave=supersecreto"}))
-	view := h.member(adm, "mira", store.RoleViewer)
+	view := h.member(adm, "mira", store.LevelViewer)
 	// Los juegos y sus plugins guardan claves en archivos que no se pueden adivinar: un viewer no lee ninguno.
 	for _, path := range []string{"config/rcon.txt", "plugins/DiscordSRV/config.yml", "logs/latest.log"} {
 		if r := view.want(403, "GET", base+"/files/content?path="+path, ""); strings.Contains(r.body, "supersecreto") {
@@ -220,7 +220,7 @@ func TestViewersNeverSeeSecrets(t *testing.T) {
 	for _, path := range []string{"config/rcon.txt", "config", "."} {
 		view.want(403, "GET", base+"/files/download?path="+path, "")
 	}
-	if r := h.member(adm, "opera", store.RoleOperator).want(200, "GET", base+"/files/content?path=config/rcon.txt", ""); !strings.Contains(r.body, "supersecreto") {
+	if r := h.member(adm, "opera", store.LevelOperator).want(200, "GET", base+"/files/content?path=config/rcon.txt", ""); !strings.Contains(r.body, "supersecreto") {
 		t.Error("un operador necesita editar el archivo de verdad")
 	}
 	adm.want(200, "PATCH", base, `{"variables":{"token":null}}`)
@@ -296,7 +296,7 @@ func TestFetch(t *testing.T) {
 	if r := adm.want(200, "GET", "/api/instances/"+id+"/files/content?path=bajado/x.bin", ""); !strings.Contains(r.body, `"abc"`) {
 		t.Errorf("una descarga fallida cambió el archivo: %s", r.body)
 	}
-	audit := adm.want(200, "GET", "/api/audit?limit=500", "").body
+	audit := adm.audit().body
 	if !strings.Contains(audit, "file.fetch") || strings.Contains(audit, "clavesecreta") || strings.Contains(h.log.String(), "clavesecreta") {
 		t.Error("la dirección completa quedó registrada")
 	}
@@ -394,7 +394,7 @@ func TestCancelTaskEnforcesTaskRole(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	ed := h.editor(adm, "edita")
 
 	startBlocking := func(kind string) task.Task {

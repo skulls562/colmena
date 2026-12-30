@@ -24,7 +24,7 @@ func TestProfile(t *testing.T) {
 	h.api.DataDir = h.dir
 	adm := h.admin()
 	id := adm.instance()
-	ana := h.member(adm, "ana", store.RoleViewer)
+	ana := h.member(adm, "ana", store.LevelViewer)
 
 	var me struct{ Profile profileView }
 	ana.want(200, "PATCH", "/api/me/profile", fmt.Sprintf(`{"display_name":" Ana M ","accent":"agua","lang":"en","home":"instance:%s"}`, id)).into(t, &me)
@@ -76,10 +76,10 @@ func TestProfileHomeRequiresTwoFactor(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	op.want(200, "PATCH", "/api/me/profile", fmt.Sprintf(`{"home":"instance:%s"}`, id))
 
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["operator"]}`)
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["member"]}`)
 
 	var me struct{ Profile profileView }
 	op.want(200, "GET", "/api/me", "").into(t, &me)
@@ -100,7 +100,7 @@ func TestAvatarDecodeConcurrencyAndSize(t *testing.T) {
 	h := setup(t, "")
 	h.api.DataDir = h.dir
 	adm := h.admin()
-	ana := h.member(adm, "ana", store.RoleViewer)
+	ana := h.member(adm, "ana", store.LevelViewer)
 
 	big := strings.Repeat("x", imagefit.MaxBytes+10)
 	ana.want(400, "PUT", "/api/me/avatar", big)
@@ -120,7 +120,7 @@ func TestAvatarPathConfinementAndSymlink(t *testing.T) {
 	h := setup(t, "")
 	h.api.DataDir = h.dir
 	adm := h.admin()
-	ana := h.member(adm, "ana", store.RoleViewer)
+	ana := h.member(adm, "ana", store.LevelViewer)
 	anaID := h.account("ana").ID
 
 	dir := filepath.Join(h.dir, avatarsDir)

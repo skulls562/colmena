@@ -16,12 +16,15 @@ UTF-8. Una prueba (`TestDocumentacionCubreTodasLasRutas`) falla si una ruta del 
 - **Cuerpos**: `Content-Type: application/json`, máximo 64 KiB (salvo donde se indique), campos desconocidos rechazados.
   Las órdenes `POST` sin datos no necesitan cuerpo; donde se documenta uno, manda al menos `{}`.
 - **Fechas**: RFC 3339 en UTC en los recursos; `ts` en milisegundos Unix (entero) en consola y métricas.
-- **Roles**: `viewer` (mirar) < `operator` (encender, apagar, consola, jugadores, copias) < `admin` (crear, editar, borrar,
-  usuarios, tareas programadas, restaurar). Los roles son **globales**: un `operator` lo es de todas las instancias.
-- **`operator con permiso`**: un `operator` con `can_modify`, o un `admin`. Hace falta para todo lo que instala, sube o cambia
-  archivos de una instancia. Quien puede hacerlo cambia los programas que ejecuta y, con eso, puede ejecutar cualquier programa en
-  el equipo con el usuario de Colmena y hacerse administrador: dalo solo a gente de plena confianza. Sin él, `403 forbidden` con
-  un mensaje que dice a quién pedirlo.
+- **Dueño**: cada servidor es de la cuenta que lo creó, y solo ella lo ve. Para cualquier otra, **también para quien administra
+  el equipo**, no existe: la misma respuesta `404` que un id inventado. Puede compartirlo (ver *Compartir un servidor*).
+- **Nivel en un servidor**: `viewer` (mirar) < `operator` (encender, apagar, consola, jugadores, copias) < `operator con permiso`
+  (además instala, sube y cambia archivos) < `dueño` (todo: editar, borrar, programar, restaurar, compartir). Quien cambia
+  archivos cambia los programas que ejecuta el servidor y, con eso, puede ejecutar cualquiera en el equipo con el usuario de
+  Colmena: compártelo así solo con gente de plena confianza.
+- **`dueño y admin`**: es suyo y además administra el equipo. Hace falta para elegir carpetas del equipo o abrirlas.
+- **`con servidores`**: puede crear servidores o ya tiene alguno.
+- **Rol de la cuenta**: `member` (la suya y sus servidores) o `admin` (además cuentas, ajustes y actualización del equipo).
 - **`sesión`**: basta con haber entrado, aunque falte activar la verificación en dos pasos que exige el rol.
 
 ### Errores
@@ -39,7 +42,7 @@ aparece cuando el error es de un campo concreto.
 | 401 | `unauthorized` | Sin sesión, sesión vencida o credenciales incorrectas |
 | 401 | `totp_required` | Al entrar: la contraseña es buena y falta `code` |
 | 401 | `totp_invalid` | Al entrar: el código no es válido o ya se usó |
-| 403 | `forbidden` | El rol no alcanza |
+| 403 | `forbidden` | Lo que te dieron en ese servidor, o tu cuenta, no alcanza. `message_code` dice qué: `api.view_only`, `api.no_modify`, `api.no_area`, `api.owner_only`, `api.owner_admin`, `api.no_create`, `api.no_access` |
 | 403 | `bad_origin` | `Origin` no permitido |
 | 403 | `totp_setup_required` | El rol exige verificación en dos pasos y la cuenta no la tiene: solo valen las rutas `sesión` |
 | 404 | `not_found` | No existe |
@@ -55,22 +58,22 @@ aparece cuando el error es de un campo concreto.
 
 ## Áreas por servidor
 
-El rol dice **cuánto** puede hacer una cuenta (mirar, actuar, cambiar código, administrar) y las áreas, **dónde**.
+Al compartir, el nivel dice **cuánto** puede hacer la otra cuenta (mirar, usar, cambiar archivos) y las áreas, **en qué**.
 Un permiso efectivo exige las dos cosas: las áreas solo restan. Áreas: `view` (ver el servidor), `power` (encender,
-apagar, programaciones), `console` (leer la consola; un operador, además, escribir), `files` (archivos, mundos,
+apagar, programaciones), `console` (leer la consola; con `operator`, además, escribir), `files` (archivos, mundos,
 contenido, actualizaciones), `backups` (copias; descargarlas pide también `files`) y `players` (jugadores, entrada y
-direcciones de fuera). Cualquier área incluye `view`. Un administrador las tiene siempre todas.
+direcciones de fuera). Cualquier área incluye `view`. Su dueño las tiene siempre todas; administrar el equipo no da ninguna.
 
 En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtered` contesta solo lo que la cuenta ve.
 
 - Sin `view`, cualquier ruta de ese servidor contesta el mismo `404` que una de un id que no existe.
 - Con `view` y sin el área, `403 forbidden` (`message_code: api.no_area`).
-- `Instance.caps` lleva las áreas de quien pregunta. Sin `players`, `players` llega vacío.
+- `Instance.caps` lleva las áreas de quien pregunta, y `Instance.access`, su nivel (`viewer`, `operator`, `editor` u `owner`). Sin `players`, `players` llega vacío.
 - Cambios de verdad en `minecraft/updates` (también `revert`), `recipes/{recipe}/apply`, `performance/install` y
   `staging/{copy}/promote` piden además `power`, porque apagan el servidor.
 - Lanzar una programación pide el área de cada paso (`command`: `console`; `backup`: `backups`; encender y apagar:
-  `power`; `notify`: todas). Una desactivada solo la lanza un administrador. Sin `console` no se ven sus comandos, y
-  sin ser administrador, sus avisos.
+  `power`; `notify`: todas). Una desactivada solo la lanza su dueño. Sin `console` no se ven sus comandos, y
+  sin ser su dueño, sus avisos.
 - Acciones de Minecraft: las de jugadores y la lista blanca piden `players` (`op` y `deop`, `console`); encender y
   apagar, `power`; ajustes y arreglos, `files`; el resto, `console`. Sin `console`, `actions/run` contesta `output: []`.
 - Tareas: cada una pide el área de su clase (copias: `backups`; archivos, contenido, actualizaciones, pruebas,
@@ -103,7 +106,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/me/google/poll` | sesión | global | `200` GoogleStep |
 | `POST /api/me/google/confirm` | sesión | global | `200` `{linked, email, drive}` |
 | `DELETE /api/me/google` | sesión | global | `204`, también si no estaba vinculada |
-| `POST /api/invites/check` | público | global | `200` `{role, expires_at}` de una invitación que vale (ver *Invitaciones de cuenta*) |
+| `POST /api/invites/check` | público | global | `200` `{expires_at}` de una invitación que vale (ver *Invitaciones de cuenta*) |
 | `POST /api/invites/accept` | público | global | `201` User + cookie |
 | `GET /api/me` | sesión | global | `200` User |
 | `POST /api/me/password` | sesión | global | `204` + cookie nueva (cierra las demás sesiones) |
@@ -115,32 +118,38 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/me/avatar` | sesión | global | `200` PNG, o `404` |
 | `PUT /api/me/avatar` | sesión | global | `204`. Cuerpo: la imagen tal cual (PNG, JPG o GIF, 5 MB); 5 por minuto |
 | `DELETE /api/me/avatar` | sesión | global | `204` |
+| `POST /api/me/shares/reviewed` | sesión | global | `204`. Quita el aviso `review_shares` de la cuenta propia |
 | `GET /api/me/push` | sesión | global | `200` `{public_key}` (ver *Avisos push*) |
 | `PUT /api/me/push` | sesión | global | `204` (activa este navegador) |
 | `DELETE /api/me/push` | sesión | global | `204`, también si no estaba. Cuerpo `{endpoint}` |
 | `POST /api/me/push/test` | sesión | global | `204` cuando el servicio de avisos lo acepta. Cuerpo `{endpoint}`; 5 por minuto |
 | `GET /api/templates` | viewer | global | `200` Template[]. En versiones publicadas no lista `testgame` |
 | `GET /api/instances` | viewer | filtered | `200` Instance[] |
-| `POST /api/instances` | admin | global | `201` Instance |
+| `POST /api/instances` | con servidores | global | `201` Instance |
 | `GET /api/instances/{id}` | viewer | view | `200` Instance |
-| `PATCH /api/instances/{id}` | admin | view | `200` Instance |
-| `DELETE /api/instances/{id}` | admin | view | `204` |
+| `PATCH /api/instances/{id}` | dueño | view | `200` Instance |
+| `DELETE /api/instances/{id}` | dueño | view | `204` |
+| `GET /api/instances/{id}/audit?limit=100` | dueño | view | `200` AuditEntry[] de ese servidor, sin las direcciones de las demás personas |
+| `GET /api/instances/{id}/shares` | dueño | view | `200` Share[]: con quién se comparte (ver *Compartir un servidor*) |
+| `PUT /api/instances/{id}/shares` | dueño | view | `200` Share[]. Comparte con una cuenta o cambia lo que puede hacer |
+| `DELETE /api/instances/{id}/shares/me` | viewer | view | `204`. Deja de ver un servidor que te compartieron; `409` en el propio |
+| `DELETE /api/instances/{id}/shares/{user}` | dueño | view | `204`. Deja de compartirlo con esa cuenta |
 | `POST /api/instances/{id}/start` | operator | power | `202` Instance |
 | `POST /api/instances/{id}/stop` | operator | power | `202` Instance |
 | `POST /api/instances/{id}/restart` | operator | power | `202` Instance |
 | `POST /api/instances/{id}/sleep` | operator | power | `202` Instance. La apaga guardando el mundo y deja su puerto atendido para que se encienda al entrar alguien autorizado; enciende «encender al entrar» si estaba apagado. `409` si la instancia no lo admite |
 | `POST /api/instances/{id}/kill` | operator | power | `202` Instance |
-| `POST /api/instances/{id}/install` | admin | files | `202` Instance (reintenta la instalación) |
-| `POST /api/instances/{id}/folder/move` | admin | files | `202` Task (ver *Carpetas de los servidores*) |
-| `POST /api/instances/{id}/folder/open` | admin | files | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
+| `POST /api/instances/{id}/install` | dueño | files | `202` Instance (reintenta la instalación) |
+| `POST /api/instances/{id}/folder/move` | dueño y admin | files | `202` Task (ver *Carpetas de los servidores*) |
+| `POST /api/instances/{id}/folder/open` | dueño y admin | files | `204`. Abre su carpeta en el Explorador; solo desde el mismo equipo (`409`) |
 | `GET /api/instances/{id}/metrics?range=24h` | viewer | view | `200` MetricsHistory (`range`: `1h`, `24h` o `7d`) |
 | `GET /api/host/firewall` | admin | global | `200` `{"supported","allowed","asked","local"}`: si desde la red local se puede entrar a los juegos (solo Windows) |
 | `POST /api/host/firewall` | admin | global | `202`. Pide permiso de administrador en el equipo de Colmena y crea la regla del Firewall (TCP entrante, subred local, puertos de juego). Solo desde el mismo equipo (`409`) |
 | `GET /api/host` | viewer | global | `200` HostUsage: uso del equipo entero, `{"cpu","ram_used_mb","ram_total_mb","disk_used","disk_total"}` (disco en bytes, el de la carpeta de datos; `cpu` -1 o un total 0, no se sabe) |
 | `GET /api/instances/{id}/host` | viewer | view | `200` HostUsage con el disco donde vive esta instancia |
-| `GET /api/instances/{id}/playit` | admin | players | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |
-| `POST /api/instances/{id}/playit` | admin | players | `200` Playit. Empieza el enlace (devuelve `claim_url` para aprobar) o reintenta tras un error; `409` si no hay agente para este sistema |
-| `DELETE /api/instances/{id}/playit` | admin | players | `200` Playit. Para el agente y olvida la clave y la dirección. No borra nada en la cuenta de Playit |
+| `GET /api/instances/{id}/playit` | dueño | players | `200` Playit: `{"supported","status","error","claim_url","address","local_port"}`; `status`: `off`, `waiting`, `downloading`, `no_tunnel`, `online` o `error` (`rejected`, `expired`, `download`, `start`, `revoked`, `api`). Nunca lleva la clave |
+| `POST /api/instances/{id}/playit` | dueño | players | `200` Playit. Empieza el enlace (devuelve `claim_url` para aprobar) o reintenta tras un error; `409` si no hay agente para este sistema |
+| `DELETE /api/instances/{id}/playit` | dueño | players | `200` Playit. Para el agente y olvida la clave y la dirección. No borra nada en la cuenta de Playit |
 | `GET /api/instances/{id}/console` | viewer | view | WebSocket |
 | `GET /api/instances/{id}/files?path=.` | viewer | files | `200` Listing |
 | `DELETE /api/instances/{id}/files?path=mods/a.jar` | operator con permiso | files | `200` TrashEntry (va a la papelera) |
@@ -156,23 +165,23 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/instances/{id}/files/fetch` | operator con permiso | files | `202` Task (descarga desde una URL) |
 | `GET /api/instances/{id}/trash` | viewer | files | `200` TrashEntry[] |
 | `POST /api/instances/{id}/trash/{item}/restore` | operator con permiso | files | `200` FileEntry |
-| `DELETE /api/instances/{id}/trash` | admin | files | `202` Task (borra la papelera para siempre) |
+| `DELETE /api/instances/{id}/trash` | dueño | files | `202` Task (borra la papelera para siempre) |
 | `GET /api/instances/{id}/tasks` | viewer | view | `200` Task[] |
 | `GET /api/instances/{id}/tasks/{task}` | viewer | view | `200` Task |
 | `POST /api/instances/{id}/tasks/{task}/cancel` | operator (admin si es una restauración o una mudanza) | view | `204` |
 | `GET /api/instances/{id}/backups` | viewer | backups | `200` Backup[] |
 | `POST /api/instances/{id}/backups` | operator | backups | `202` Task (`ref` = id de la copia) |
-| `GET /api/instances/{id}/backups/settings` | admin | backups | `200` BackupSettings |
-| `PUT /api/instances/{id}/backups/settings` | admin | backups | `200` BackupSettings |
+| `GET /api/instances/{id}/backups/settings` | dueño | backups | `200` BackupSettings |
+| `PUT /api/instances/{id}/backups/settings` | dueño | backups | `200` BackupSettings |
 | `GET /api/instances/{id}/backups/{backup}` | viewer | backups | `200` Backup |
 | `PATCH /api/instances/{id}/backups/{backup}` | operator (admin para quitar `pinned`) | backups | `200` Backup |
-| `DELETE /api/instances/{id}/backups/{backup}` | admin | backups | `204` |
+| `DELETE /api/instances/{id}/backups/{backup}` | dueño | backups | `204` |
 | `POST /api/instances/{id}/backups/{backup}/verify` | operator | backups | `202` Task |
-| `POST /api/instances/{id}/backups/{backup}/restore` | admin | backups | `202` Task |
+| `POST /api/instances/{id}/backups/{backup}/restore` | dueño | backups | `202` Task |
 | `GET /api/instances/{id}/backups/{backup}/download` | operator | backups+files | `200` archivo |
 | `POST /api/instances/{id}/backups/{backup}/upload` | operator | backups | `202` Task (`backup_upload`): comprueba la copia y la sube cifrada |
 | `GET /api/instances/{id}/cloud` | viewer | backups | `200` `{ready, backups: CloudCopy[]}` (ver *Copias en la nube*) |
-| `POST /api/instances/{id}/cloud/{copy}/fetch` | admin | backups | `202` Task (`backup_fetch`): la añade a las copias de aquí |
+| `POST /api/instances/{id}/cloud/{copy}/fetch` | dueño | backups | `202` Task (`backup_fetch`): la añade a las copias de aquí |
 | `GET /api/cloud` | admin | global | `200` `{google, drive, email, key}` |
 | `POST /api/cloud/key` | admin | global | `200` `{key}`: crea la clave de recuperación. Pide la prueba de identidad |
 | `POST /api/cloud/key/show` | admin | global | `200` `{key}`. Pide la prueba de identidad |
@@ -181,10 +190,10 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/cloud/backups` | admin | global | `200` CloudCopy[] de todos los servidores |
 | `POST /api/cloud/backups/{server}/{copy}/recover` | admin | global | `202` `{instance, task}`: crea un servidor nuevo con esa copia. Cuerpo `{name?}` |
 | `GET /api/instances/{id}/schedules` | viewer | power | `200` Schedule[] |
-| `POST /api/instances/{id}/schedules` | admin | power | `201` Schedule |
+| `POST /api/instances/{id}/schedules` | dueño | power | `201` Schedule |
 | `GET /api/instances/{id}/schedules/{schedule}` | viewer | power | `200` Schedule |
-| `PATCH /api/instances/{id}/schedules/{schedule}` | admin | power | `200` Schedule |
-| `DELETE /api/instances/{id}/schedules/{schedule}` | admin | power | `204` |
+| `PATCH /api/instances/{id}/schedules/{schedule}` | dueño | power | `200` Schedule |
+| `DELETE /api/instances/{id}/schedules/{schedule}` | dueño | power | `204` |
 | `POST /api/instances/{id}/schedules/{schedule}/run` | operator | power | `202` Run |
 | `GET /api/instances/{id}/schedules/{schedule}/runs` | viewer | power | `200` Run[] (las últimas 50) |
 | `GET /api/minecraft/software` | viewer | global | `200` Software[] |
@@ -193,9 +202,9 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/instances/{id}/minecraft/properties` | viewer | files | `200` Properties |
 | `PUT /api/instances/{id}/minecraft/properties` | operator | files | `200` Properties |
 | `POST /api/instances/{id}/minecraft/preflight` | viewer | view | `200` Check[] (no cambia nada) |
-| `GET /api/webhooks` | admin | global | `200` Webhook[] |
-| `POST /api/webhooks` | admin | global | `201` Webhook |
-| `DELETE /api/webhooks/{webhook}` | admin | global | `204` |
+| `GET /api/webhooks` | con servidores | global | `200` Webhook[] |
+| `POST /api/webhooks` | con servidores | global | `201` Webhook |
+| `DELETE /api/webhooks/{webhook}` | con servidores | global | `204` |
 | `GET /api/settings/security` | admin | global | `200` Security |
 | `PUT /api/settings/security` | admin | global | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
 | `GET /api/settings/folders` | admin | global | `200` FolderSettings (ver *Carpetas de los servidores*) |
@@ -208,7 +217,6 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `PUT /api/settings/google` | admin | global | `200` igual. Cuerpo `{client_id, client_secret}` y la prueba de identidad |
 | `DELETE /api/settings/google` | admin | global | `200` igual: vuelve a la credencial incluida. Pide la prueba de identidad en el cuerpo |
 | `GET /api/users` | admin | global | `200` User[] |
-| `POST /api/users` | admin | global | `201` User |
 | `PATCH /api/users/{id}` | admin | global | `200` User (pide la prueba de identidad, ver *User*) |
 | `DELETE /api/users/{id}` | admin | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `GET /api/users/{id}/avatar` | admin | global | `200` PNG, o `404` |
@@ -247,8 +255,9 @@ equipo.
 Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
 ### Crear cuenta
 `POST /api/register` recibe `{username, password}`, con las mismas reglas que las demás cuentas; el correo solo identifica
-(no se comprueba ni se envía nada). La cuenta nace con rol `viewer` y sin permisos en ningún servidor: un administrador se
-los da en «Usuarios». Un nombre cogido responde `409` con `field: username`, sin más datos. Límite: 5 cada 15 minutos por
+(no se comprueba ni se envía nada). La cuenta nace con rol `member`, puede crear sus propios servidores dentro de sus límites
+(ver *User*) y no ve los de nadie. Mientras haya 50 que se
+registraron solas y ningún administrador ha revisado (tengan servidores o no), no se admiten más (`409`). Un nombre cogido responde `409` con `field: username`, sin más datos. Límite: 5 cada 15 minutos por
 dirección y 30 en total (`429`). Antes de crear el administrador responde `409`. Queda en la auditoría como `register`.
 
 Con Google: `register/google` pide el código y `register/google/poll` responde `need` (con `need: ["password"]` y el
@@ -256,8 +265,8 @@ correo) cuando se aprueba, o `exists` si esa cuenta de Google ya tiene usuario. 
 `{password}` y crea la cuenta, ya vinculada, con el correo como usuario (o, si ese nombre está cogido, uno parecido). Los
 intentos de registrarse no sirven para entrar ni al revés: «Entrar con Google» nunca crea cuentas.
 
-### Cuentas sin permisos
-Quien no es administrador y no tiene permisos en ningún servidor solo alcanza las rutas `sesión`, las públicas y
+### Cuentas sin servidores
+Quien no administra, no puede crear servidores y no ve ninguno solo alcanza las rutas `sesión`, las públicas y
 `GET /api/instances` (lista vacía). Las demás responden `403 forbidden` (`message_code: api.no_access`), y las de un
 servidor, `404`.
 
@@ -293,11 +302,11 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
 
 ### Updates
 ```json
-{"check": true, "current": "0.1.0", "latest": "0.2.0", "url": "https://github.com/skulls562/colmena/releases/tag/v0.2.0", "command": "sudo /usr/local/bin/colmena update", "failed": false}
+{"check": true, "others_running": 2, "current": "0.1.0", "latest": "0.2.0", "url": "https://github.com/skulls562/colmena/releases/tag/v0.2.0", "command": "sudo /usr/local/bin/colmena update", "failed": false}
 ```
 `latest` es la versión publicada más nueva que la que corre, o `""` si no hay (siempre en una compilada a mano). `url` y `command` solo
 van con ella; sin `command`, este programa no puede actualizarse solo y hay que descargarla. `failed`: no se pudo preguntar. Con
-`check` en `false` no se pregunta. Si está encendido, la consulta a `api.github.com` sale al hacer este `GET`, como mucho una vez cada
+`check` en `false` no se pregunta. `others_running`: cuántos servidores de otras cuentas están encendidos y se apagarían, sin decir de quién (no va si es 0). Si está encendido, la consulta a `api.github.com` sale al hacer este `GET`, como mucho una vez cada
 6 horas (15 minutos tras un fallo). **La API no instala nada**: eso lo hace `colmena update` en el equipo.
 
 ### Avisos push
@@ -318,54 +327,49 @@ instalación (P-256 sin comprimir, base64url), la que pide `pushManager.subscrib
 El service worker recibe, cifrado, `{kind, lang, instance, name, player, pending}`; los cuatro últimos solo si hacen falta.
 
 ### User
-> **Cambio de contrato: cambiar la contraseña de otra cuenta pide la prueba de identidad.** `PATCH /api/users/{id}` con
-> `password`, también cuando va sin `role`, exige `admin_password` y, si quien actúa tiene verificación en dos pasos,
-> `admin_code`. Antes bastaba la sesión, y con ella se podía tomar cualquier cuenta. La interfaz debe pedir ambos campos en
-> ese formulario; los errores son los de *Prueba de identidad de quien actúa*: `400 invalid_request` con `field`
-> `admin_password` o `admin_code`, y `429 too_many_requests` con `Retry-After`. Un `400` con `field` `password` es la
-> contraseña nueva, que no cumple las reglas.
-
 ```json
-{"id": "u7k2m9x4qa", "username": "admin", "role": "admin", "created_at": "2026-12-23T20:00:00Z",
+{"id": "u7k2m9x4qa", "username": "ana", "role": "member", "created_at": "2026-12-23T20:00:00Z",
  "totp": {"enabled": true, "required": false, "recovery_codes_left": 10},
- "can_modify": true, "can_modify_inherited": false,
- "permissions": {"default": ["view", "power", "console", "files", "backups", "players"], "servers": {}}}
+ "can_create": true, "max_servers": 2, "max_ram_mb": 4096, "suspended": false, "unreviewed": true,
+ "usage": {"servers": 1, "running": 1, "ram_mb": 2048}}
 ```
-`permissions` son sus *Áreas por servidor*: `default` vale para todo servidor sin entrada en `servers` (también los que se creen
-después) y una lista vacía en `servers` lo esconde. Un `admin` las tiene todas. No sale en las respuestas sobre la cuenta propia:
-ahí cada instancia dice sus `caps`.
-`can_modify` dice si puede instalar contenido y cambiar archivos: siempre en un `admin`, nunca en un `viewer` y a elegir en cada
-`operator`. `can_modify_inherited` marca a los operadores que ya existían cuando Colmena no separaba ese permiso: lo conservan
-hasta que un administrador lo fije con `PATCH /api/users/{id}` (`true` para dejarlo, `false` para quitarlo). Mientras quede alguno,
-la cuenta propia de un administrador trae `modify_inherited_users` con sus nombres.
+- `role`: `member` o `admin`. Administrar el equipo no da acceso a los servidores de las demás cuentas.
+- `can_create`, `max_servers` y `max_ram_mb`: si puede crear servidores, cuántos y la RAM sumada de los que tenga encendidos. Una cuenta
+  que se registra sola o con invitación nace con 2 y 4096. `0` es sin límite, y los límites no valen para un `admin`. Con límite de RAM,
+  cada servidor necesita el suyo (`409` si falta o no cabe). Tampoco puede fijar las variables de plantilla marcadas `trusted`
+  (Template), que cambian el programa que se ejecuta. Los que ya tenía siguen igual al bajarlos; solo cuentan al crear, editar o encender.
+- `usage`: cuántos servidores tiene, cuántos encendidos y la RAM que suman sus límites. Nunca sus nombres.
+- `suspended`: no puede entrar, sus servidores se apagan y no vuelven a encender. `unreviewed`: se registró sola y ningún
+  administrador ha cambiado nada en ella.
 
 En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), un administrador recibe además `warning` si
 Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
-texto listo para mostrar. Sin problemas, no está.
+texto listo para mostrar. Sin problemas, no está. `creates` dice si puede crear servidores y `review_shares` (solo tras actualizar una
+instalación con varias cuentas), que se quedó con los servidores que ya había y conviene mirar con quién se comparten.
 
-`POST /api/users` recibe `{username, password, role, can_modify?, permissions?, admin_password?, admin_code?}`; `PATCH /api/users/{id}`
-recibe `{role?, password?, can_modify?, permissions?, admin_password?, admin_code?}` (con `role` o `password` cierra las sesiones de ese usuario;
-`can_modify` solo vale desde su siguiente petición). `can_modify` es para operadores: con otro rol, `400` con `field`
-`can_modify`. Un operador nuevo, o quien cambia de rol, empieza sin él si no se dice nada. La contraseña propia se cambia en
-`/api/me/password`, que pide la actual (`409` si no). No se puede borrar ni degradar al último administrador (`409`).
+`PATCH /api/users/{id}` recibe `{role?, can_create?, max_servers?, max_ram_mb?, suspended?, admin_password, admin_code?}`. Cambiar `role` o
+suspender cierra las sesiones de esa cuenta; lo demás vale desde su siguiente petición. No se puede borrar, suspender ni degradar al
+último administrador, ni suspenderse uno mismo (`409`).
 
-`permissions` reemplaza todas las áreas de la cuenta; si falta, una cuenta nueva alcanza todo y una que ya existe conserva las
-suyas, también al cambiar de rol. Con un rol final `admin`, un área desconocida o un servidor que no existe, `400` con `field`
-`permissions`. Valen desde la siguiente petición, sin cerrar sesiones.
+`DELETE /api/users/{id}` borra también sus servidores (sus carpetas van a la papelera). Si tiene alguno, hay que decir cuántos con
+`servers`; si falta o no coincide, `409` con `field: servers`, `message_code: api.user_servers` y el número en `message_params.count`.
+
+**Nadie crea una cuenta con una contraseña que sabe, ni cambia la de otra**: se registran solas o con invitación. La propia se cambia en
+`/api/me/password`, que pide la actual (`409` si no). Olvidada, se pone otra desde el equipo con `colmena init --reset`.
 
 #### Prueba de identidad de quien actúa
 Para que una sesión robada no baste para dejarse una puerta abierta, estas acciones piden la contraseña **actual del
 administrador que las hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de la aplicación o de
 recuperación):
 
-- `POST /api/users`: si `role` es `admin` u `operator`, o lleva `permissions` (crear un `viewer` sin ellos no la pide).
-- `PATCH /api/users/{id}`: siempre que el cuerpo lleve `role` (subir o bajar), `password`, `can_modify` (darlo o quitarlo) o `permissions`.
+- `PATCH /api/users/{id}`: siempre.
 - `DELETE /api/users/{id}/totp`: siempre (restablecer el segundo factor de otro usuario).
-- `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{admin_password, admin_code?}`.
+- `DELETE /api/users/{id}`: siempre (borrar a otro usuario). Cuerpo `{servers?, admin_password, admin_code?}`.
+- `POST /api/invites`: siempre.
+- `PUT /api/instances/{id}/shares`: cuando lo que se da incluye `files` o `modify`. Ahí los campos se llaman `password` y `code`, porque quien actúa es su dueño.
 - `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`), o cuando apaga `require_confinement`; los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir exigencias no la pide.
 
-La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción (el `password` de `POST`/`PATCH` es el de la
-cuenta afectada, no el tuyo). `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con
+La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción. `DELETE .../totp` lleva cuerpo `{admin_password, admin_code?}` con
 `Content-Type: application/json`; sin cuerpo da `415`.
 
 ```json
@@ -383,8 +387,7 @@ la sesión sigue siendo válida; el mensaje está en español y se puede mostrar
 Con `429 too_many_requests` y `Retry-After` si hay demasiados intentos (comparte el límite con el inicio de sesión). Un
 fallo no cambia nada, pero un código de la aplicación aceptado se gasta aunque la acción falle después por otro motivo
 (validación, nombre repetido): hay que esperar al siguiente de 30 s o usar un código de recuperación. La interfaz sabe si
-pedir `admin_code` por `totp.enabled` de `GET /api/me`. Los intentos fallidos quedan en la auditoría (`user.create`,
-`user.update`, `totp.reset`) sin la contraseña ni el código.
+pedir `admin_code` por `totp.enabled` de `GET /api/me`. Los intentos fallidos quedan en la auditoría (`user.update`, `totp.reset`) sin la contraseña ni el código.
 
 ### Perfil
 Cada `User` lleva `profile`: `{"display_name": "Ana", "accent": "agua", "lang": "es", "home": "today", "avatar": 1798000000000}`.
@@ -399,15 +402,14 @@ recortada a 256×256.
 ### Invitaciones de cuenta
 Un enlace para que alguien cree su propia cuenta. No tiene que ver con las invitaciones de la portería del juego.
 
-`POST /api/invites` recibe `{label?, role, can_modify?, permissions?, hours?, admin_password, admin_code?}`. `role` es `operator`
-o `viewer`: nunca `admin`. `hours` va de 1 a 168 (72 si falta) y caben 20 pendientes (`409`). Responde
-`{id, label, role, can_modify, permissions, created_at, expires_at, token}`; el `token` solo sale esa vez, en la base queda su
+`POST /api/invites` recibe `{label?, hours?, admin_password, admin_code?}`. La cuenta nace como las que se registran solas: sin
+servidores de nadie. `hours` va de 1 a 168 (72 si falta) y caben 20 pendientes (`409`). Responde
+`{id, label, created_at, expires_at, token}`; el `token` solo sale esa vez, en la base queda su
 huella. La interfaz enlaza `/invitacion#<token>`: lo de detrás de `#` no viaja al servidor ni en `Referer`.
 
 `POST /api/invites/accept` recibe `{token, username, password, display_name?}` y deja la sesión abierta. Admite 10 intentos por dirección cada
 15 minutos, aparte de los de entrar. Una invitación inventada, usada, caducada, revocada o de quien ya no es administrador
-contesta siempre el mismo `404` con `code` `invite_invalid`. Un nombre repetido es `409` y no la gasta. Las áreas de servidores
-que ya no existen se ignoran, y al hacer una copia de un servidor las pendientes heredan su regla.
+contesta siempre el mismo `404` con `code` `invite_invalid`. Un nombre repetido es `409` y no la gasta.
 
 Al dejar de ser administrador (o borrarse la cuenta) sus invitaciones pendientes desaparecen. Las caducadas se borran a los 30
 días. La auditoría anota `invite.create`, `invite.revoke` e `invite.use`, sin el token.
@@ -461,6 +463,9 @@ el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, 
   plantilla no viajan. Restaurar sobre el mismo servidor conserva los archivos omitidos.
 - Lo que se baja se comprueba entero (rutas, enlaces, tamaños, huellas) antes de admitirlo.
 
+Por ahora hay **una sola nube por equipo**, la del administrador que la conectó: solo él la ve y solo sube copias de sus servidores. A otro
+administrador le responde `409` (`message_code: cloud.taken`).
+
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
 
 ### Template
@@ -513,7 +518,7 @@ CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de 
   "started_at": "2026-12-23T20:00:00Z", "exit_code": null, "last_error": "",
   "metrics": {"cpu": 1.2, "ram_mb": 34, "ram_max_mb": 256, "players": 2, "players_max": 8},
   "players": ["Ana", "Leo"],
-  "warnings": [],
+  "warnings": [], "caps": ["view", "power", "console", "files", "backups", "players"], "access": "owner",
   "created_at": "2026-12-23T19:00:00Z", "updated_at": "2026-12-23T19:00:00Z"
 }
 ```
@@ -526,9 +531,10 @@ CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de 
   `players_max` es `0` si no se conoce.
 - `timezone`: zona de las tareas programadas (nombre IANA); `""` usa la del sistema. Se puede dar al crear y al editar.
 - `started_at` y `exit_code` pueden ser `null`. `warnings` explica degradaciones (p. ej. sin permisos para cgroups).
-- `dir` solo se envía a `admin`. Los valores de variables `secret` nunca se devuelven: su clave sale en `secrets_set`.
+- `access` es el nivel de quien pregunta (`viewer`, `operator`, `editor` u `owner`); si no es suyo, `shared_by` dice de quién es.
+- `dir` solo se envía a su dueño, si además administra el equipo. Los valores de variables `secret` nunca se devuelven: su clave sale en `secrets_set`.
 
-Crear (`POST /api/instances`): solo `name` y `template` son obligatorios. Un puerto omitido usa el de la plantilla o el
+Crear (`POST /api/instances`): solo `name` y `template` son obligatorios. Es de quien lo crea y cuenta en sus límites (*User*). Un puerto ocupado por un servidor ajeno se rechaza sin decir cuál. Un puerto omitido usa el de la plantilla o el
 siguiente libre. La instalación empieza sola.
 ```json
 {"name": "Mundo", "template": "testgame", "variables": {"max_players": 8}, "ports": {"game": 27500},
@@ -542,13 +548,25 @@ Editar (`PATCH`): mismos campos salvo `template`, todos opcionales. `variables` 
 Borrar (`DELETE`): exige que esté apagada y sin tareas en marcha (`409`). Los archivos **no** se destruyen: la carpeta pasa
 a `trash/` dentro de los datos de Colmena o, si está fuera, a `.colmena-papelera/` junto a ella. Los archivos de sus copias se quedan en el disco, aunque dejan de aparecer.
 
+### Compartir un servidor
+```json
+{"user_id": "u7k2m9x4qa", "username": "beto", "areas": ["view", "power", "console"], "level": "operator", "modify": false}
+```
+`PUT …/shares` recibe `{username, areas, level, modify?, password?, code?}` y reemplaza lo que esa cuenta tuviera. Solo lo hace su dueño;
+quien lo recibe no lo comparte con nadie. `level` es `viewer` u `operator`; `modify` (instalar y cambiar archivos) pide `operator` y el
+área `files`. Si se da `files` o `modify`, hace falta la contraseña propia (y el código, con verificación en dos pasos).
+- El nombre va exacto. Uno que no existe, el propio o una cuenta suspendida contestan el mismo `404` (`message_code: api.share_who`), con 10
+  por minuto (`429`).
+- Vale desde la siguiente petición, y quitarlo cierra al instante su consola en vivo (`4404`).
+- La copia de un servidor se comparte con las mismas cuentas que el original.
+
 ### Carpetas de los servidores
 Solo en Windows; en otros sistemas `supported` es `false`, los servidores van en la carpeta de datos y estas rutas dan `409`.
 ```json
 {"supported": true, "can_open": true, "dir": "D:\\Servidores", "custom": true}
 {"path": "D:\\", "parent": "", "folders": [{"name": "Servidores", "path": "D:\\Servidores"}]}
 ```
-- `dir` en `PUT /api/settings/folders` es la carpeta donde nacen los servidores nuevos, cada uno en `<nombre>-<id>`. Los que ya
+- `dir` en `PUT /api/settings/folders` es la carpeta donde nacen los servidores nuevos, cada uno en `<id>`. Los que ya
   existen no se mueven.
 - `dir` al crear (`POST /api/instances` y `…/modpacks/install`) es la carpeta de ese servidor, que debe estar vacía o no existir.
   No se cambia con `PATCH`: para eso está la mudanza.
@@ -656,7 +674,7 @@ salga de la instancia.
 | `copy` | `{from, to}` | El destino no puede existir |
 | `compress` | `{paths: [], to}` | El formato lo da `to`: `.zip`, `.tar.gz` o `.tar.zst` |
 | `extract` | `{path, to?, overwrite?}` | Si algo falla o choca, no se escribe nada. Los enlaces se omiten |
-| `fetch` | `{url, to, sha256?, overwrite?, allow_private?}` | `http` o `https`. Este equipo y la red local están bloqueados; `allow_private` solo lo puede usar un `admin` |
+| `fetch` | `{url, to, sha256?, overwrite?, allow_private?}` | `http` o `https`. Este equipo y la red local están bloqueados; `allow_private` solo lo puede usar un dueño que además administre el equipo |
 
 **TrashEntry**: `{"id": "k3f9x2m7qa", "path": "mods/a.jar", "type": "file", "size": 1234, "deleted_at": "...", "deleted_by": "admin"}`.
 Restaurar da `409` si ya hay algo en su sitio.
@@ -752,6 +770,7 @@ instancia y 20 pasos.
 `step` empieza en `0`.
 
 ### Webhook
+Cada cuenta tiene los suyos: ni los ve ni los usa nadie más.
 ```json
 {"id": "w5m1c7v3bn", "name": "Discord", "host": "discord.com", "allow_private": false, "created_at": "2026-12-23T20:00:00Z"}
 ```
@@ -767,6 +786,8 @@ cambiarla se crea otro. Borrar uno que usa alguna tarea da `409`. El envío es u
 Se guardan 7 días.
 
 ### AuditEntry
+`GET /api/audit` lleva solo lo del equipo: entradas, cuentas, invitaciones y ajustes. Lo que pasa en un servidor lo ve su dueño en
+`GET /api/instances/{id}/audit`, con `ip` vacía en lo que hizo otra cuenta.
 ```json
 {"id": 41, "ts": 1798056000000, "user": "admin", "ip": "127.0.0.1", "action": "instance.command",
  "target": "k3f9x2m7qa", "detail": "say hola", "ok": true}
@@ -786,7 +807,7 @@ Servidor → cliente:
 {"type": "line", "ts": 1798056000123, "level": "info", "text": "Servidor listo"}
 {"type": "metrics", "cpu": 1.2, "ram_mb": 34, "ram_max_mb": 256, "players": 2, "players_max": 8}
 {"type": "task", "task": {"id": "t8d2k5w9xz", "kind": "backup", "status": "running", "step": "Copiando", "done": 1048576, "total": 8388608}}
-{"type": "error", "code": "forbidden", "message": "tu rol no puede enviar comandos"}
+{"type": "error", "code": "forbidden", "message": "este servidor lo compartieron contigo solo para mirar; pide permiso a su dueño"}
 ```
 - `task` lleva el Task completo cada vez que cambia, como mucho 4 veces por segundo. Al conectar no se repite: pide
   `GET .../tasks` una vez.
@@ -794,7 +815,7 @@ Servidor → cliente:
 - `text` es texto plano sin códigos de color. Muéstralo siempre como texto, nunca como HTML.
 - `metrics` llega cada 2 segundos mientras hay proceso.
 
-Cliente → servidor (solo `operator` y `admin`; queda en la auditoría):
+Cliente → servidor (nivel `operator` o más; queda en la auditoría):
 ```json
 {"type": "command", "text": "say hola"}
 ```
@@ -865,15 +886,24 @@ components:
       properties:
         id: {type: string}
         username: {type: string}
-        role: {enum: [admin, operator, viewer]}
+        role: {enum: [admin, member]}
         created_at: {type: string, format: date-time}
-        can_modify: {type: boolean}
-        can_modify_inherited: {type: boolean}
-        permissions:
+        can_create: {type: boolean}
+        max_servers: {type: integer, minimum: 0}
+        max_ram_mb: {type: integer, minimum: 0}
+        suspended: {type: boolean}
+        unreviewed: {type: boolean}
+        usage:
           type: object
-          properties:
-            default: {type: array, items: {enum: [view, power, console, files, backups, players]}}
-            servers: {type: object, additionalProperties: {type: array, items: {enum: [view, power, console, files, backups, players]}}}
+          properties: {servers: {type: integer}, running: {type: integer}, ram_mb: {type: integer}}
+    Share:
+      type: object
+      properties:
+        user_id: {type: string}
+        username: {type: string}
+        areas: {type: array, items: {enum: [view, power, console, files, backups, players]}}
+        level: {enum: [viewer, operator]}
+        modify: {type: boolean}
     Limits:
       type: object
       properties: {ram_mb: {type: integer, minimum: 0}, cpu_percent: {type: integer, minimum: 0, maximum: 100}}
@@ -925,6 +955,8 @@ components:
         variables: {type: object}
         secrets_set: {type: array, items: {type: string}}
         dir: {type: string}
+        access: {enum: [viewer, operator, editor, owner]}
+        shared_by: {type: string}
         started_at: {type: [string, 'null'], format: date-time}
         exit_code: {type: [integer, 'null']}
         last_error: {type: string}
@@ -989,6 +1021,20 @@ paths:
       - {$ref: '#/components/parameters/id'}
       - {name: action, in: path, required: true, schema: {enum: [start, stop, restart, kill, install]}}
     post: {responses: {'202': {$ref: '#/components/responses/Instance'}, default: {$ref: '#/components/responses/Error'}}}
+  /api/instances/{id}/audit:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Auditoría del servidor}}}
+  /api/instances/{id}/shares:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get: {responses: {'200': {description: Cuentas con las que se comparte}}}
+    put:
+      requestBody: {content: {application/json: {schema: {type: object, required: [username, areas, level]}}}}
+      responses: {'200': {description: Cuentas con las que se comparte}, default: {$ref: '#/components/responses/Error'}}
+  /api/instances/{id}/shares/{user}:
+    parameters:
+      - {$ref: '#/components/parameters/id'}
+      - {name: user, in: path, required: true, description: La cuenta o `me`, schema: {type: string}}
+    delete: {responses: {'204': {description: Quitado}, default: {$ref: '#/components/responses/Error'}}}
   /api/instances/{id}/folder/move:
     parameters: [{$ref: '#/components/parameters/id'}]
     post:
@@ -1015,7 +1061,6 @@ paths:
     get: {responses: {'101': {description: WebSocket}}}
   /api/users:
     get: {responses: {'200': {description: Usuarios}}}
-    post: {responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
   /api/users/{id}:
     parameters: [{$ref: '#/components/parameters/id'}]
     patch: {responses: {'200': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
@@ -1031,6 +1076,8 @@ paths:
     post: {responses: {'201': {$ref: '#/components/responses/User'}, default: {$ref: '#/components/responses/Error'}}}
   /api/audit:
     get: {responses: {'200': {description: Auditoría}}}
+  /api/me/shares/reviewed:
+    post: {responses: {'204': {description: Revisado}}}
   /api/me/password:
     post: {responses: {'204': {description: Contraseña cambiada}, default: {$ref: '#/components/responses/Error'}}}
   /api/me/totp:
@@ -1155,7 +1202,7 @@ Valen solo para instancias de la plantilla `minecraft-java` (`404` en las demás
 | `PUT /api/instances/{id}/minecraft/actions/preferences` | operator | players | `200` Prefs |
 | `GET /api/instances/{id}/minecraft/incidents` | viewer | view | `200` Incidents |
 | `POST /api/instances/{id}/minecraft/incidents/{incident}/dismiss` | operator | power | `204` |
-| `PUT /api/instances/{id}/minecraft/autorestart` | admin | power | `200` AutoRestart |
+| `PUT /api/instances/{id}/minecraft/autorestart` | dueño | power | `200` AutoRestart |
 
 ### Jugadores
 `Players` = `{online:[{name, since|null}], count:{online, max, source:"ping"|"console", latency_ms?}, ops:[nombre], op_levels:[{name, level}],
@@ -1188,7 +1235,7 @@ options?, labels?, min?, max?, optional?, source?}], danger, admin_only, when, a
   `memoria del juego: 3072 MB` para los ajustes. `warning` avisa de `online-mode=false` o de que un nombre de Bedrock (con punto) necesita `fwhitelist`.
 - **Ejecutar** (`POST …/actions/run`, cuerpo `{action, params, command}`): Colmena vuelve a construir el comando con el catálogo. En las acciones con
   `danger` (`op`, `ban`, `stop`, `restart`, apagar la lista blanca, `accept_eula`, `reinstall`) `command` es obligatorio y debe ser idéntico; en las demás es opcional, pero si
-  viene debe coincidir. Si no, `409 command_mismatch` con `field:"command"` y no se hace nada. Las de `admin_only` dan `403` a un operator.
+  viene debe coincidir. Si no, `409 command_mismatch` con `field:"command"` y no se hace nada. Las de `admin_only` (nombre heredado: son las del dueño) dan `403` a los demás.
   Respuesta: `{command, output:[…]}` con hasta 5 líneas que el juego escribió justo después (datos del juego, sin chat). Queda en la auditoría
   como `minecraft.action` (y `instance.accept` al aceptar el EULA).
 - **Bedrock y Floodgate**: los nombres con punto inicial se aceptan, pero `fwhitelist` (la lista blanca de Floodgate) **está pendiente**: `whitelist_add` con
@@ -1217,7 +1264,7 @@ last_at, source:"console"|"log"|"crash-report"|"state", examples:[línea], fixes
 - `POST …/incidents/{incident}/dismiss` descarta uno (queda en la auditoría): vuelve a salir, de cero, solo si pasa otra vez después. El descarte se guarda en la base.
 
 ### Autoencendido tras una caída
-`AutoRestart` = `{enabled, max, window_s, attempts, gave_up, last_attempt_at|null}`. **Apagado por defecto.** Si un administrador lo activa (`PUT …/autorestart`, cuerpo
+`AutoRestart` = `{enabled, max, window_s, attempts, gave_up, last_attempt_at|null}`. **Apagado por defecto.** Si su dueño lo activa (`PUT …/autorestart`, cuerpo
 `{"enabled":true|false}`), Colmena vuelve a encender una instancia que **cayó** — su estado es `crashed`, que mide Colmena; el texto de la consola nunca cuenta — tras esperar 20 s (por si la
 política de reintentos de la propia instancia ya lo hizo), con un tope de `max` intentos (3) por ventana de `window_s` (30 min). Cada intento deja un incidente `autorestart` y una entrada de
 auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja `gave_up` y no insiste. Activarlo no revive una caída anterior y cambiarlo reinicia la cuenta.
@@ -1233,7 +1280,7 @@ auditoría (`minecraft.autorestart`, usuario `colmena`); al llegar al tope deja 
 
 | Ruta | Rol | Área | Respuesta |
 |---|---|---|---|
-| `GET /api/minecraft/ports/suggest` | admin | global | `200` `{"port": 25565}`: el primer puerto desde 25565 que no usa otra instancia ni otro programa de este equipo. `409` si no hay ninguno en los 50 siguientes |
+| `GET /api/minecraft/ports/suggest` | con servidores | global | `200` `{"port": 25565}`: el primer puerto desde 25565 que no usa otra instancia ni otro programa de este equipo. `409` si no hay ninguno en los 50 siguientes |
 
 No admite parámetros (se ignoran): la ruta no sirve para sondear qué puertos están abiertos.
 
@@ -1248,9 +1295,9 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `GET /api/minecraft/content/search?source=&q=&kind=&mc_version=&loader=&page=` | viewer | global | `{hits: [ContentHit], total, offline}`, de 20 en 20. `source` es `modrinth` por defecto; `kind`, `plugin` o `mod`. `loader` incluye los compatibles: `paper` busca también `spigot` y `bukkit` |
 | `GET /api/minecraft/content/{source}/{content}?instance=` | viewer | filtered | Ficha con `versions` (hasta 50). Con `instance`, solo las que le sirven, y `recommended` es la que se instalaría |
 | `GET /api/minecraft/modpacks/search?q=&source=&page=` | viewer | global | `{hits: [{id, source, name, summary, author, url, downloads, loader, mc_version, version, mods}], total, offline}`. `mods` es aproximado |
-| `POST /api/minecraft/modpacks/preview` | admin | global | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
-| `POST /api/minecraft/modpacks/upload` | admin | global | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
-| `POST /api/minecraft/modpacks/install` | admin | global | Crea una instancia con el pack. `202` `{instance, task}` |
+| `POST /api/minecraft/modpacks/preview` | con servidores | global | `{source?, id, version_id?}` → **ModpackPreview**. Descarga el pack y lo lee sin instalar nada |
+| `POST /api/minecraft/modpacks/upload` | con servidores | global | `multipart/form-data`, un solo `file` (`.mrpack` o `.zip`, hasta 2 GB) → `201` **ModpackPreview** |
+| `POST /api/minecraft/modpacks/install` | con servidores | global | Crea una instancia con el pack. `202` `{instance, task}` |
 | `GET /api/instances/{id}/content` | viewer | files | `{items: [ContentItem], undo, offline, left_out}`. Busca versiones nuevas (`update_to`); con `?updates=false`, no. `left_out` son los mods del modpack que no se instalaron por ser solo de cliente: `[{name, file, why, source?, id?}]` |
 | `POST /api/instances/{id}/content` | operator con permiso | files | `{source, content_id, version_id?, force?}` → `201` **ContentChange** |
 | `DELETE /api/instances/{id}/content/{content}?source=&force=` | operator con permiso | files | `204`. `409` si otro lo necesita, salvo `force=true` |
@@ -1356,9 +1403,9 @@ Unas preguntas cortas y Colmena propone el servidor con recetas propias; lo que 
 | Ruta | Rol | Área | Respuesta |
 |---|---|---|---|
 | `GET /api/minecraft/guide` | viewer | global | `200` `{questions:[Step]}` |
-| `POST /api/minecraft/plans` | admin | global | `201` Draft |
-| `GET /api/minecraft/plans/{plan}` | admin | global | `200` Draft (solo quien lo pidió) |
-| `POST /api/minecraft/plans/{plan}/create` | admin | global | `202` `{instance, task\|null}` |
+| `POST /api/minecraft/plans` | con servidores | global | `201` Draft |
+| `GET /api/minecraft/plans/{plan}` | con servidores | global | `200` Draft (solo quien lo pidió) |
+| `POST /api/minecraft/plans/{plan}/create` | con servidores | global | `202` `{instance, task\|null}` |
 
 `Step` = `{key, label, type:"choice"|"number"|"text", options?:[{value, label, detail?}], min?, max?}`; las claves son los campos de `POST …/plans`:
 `{kind:""|"vanilla"|"plugins"|"mods", style:""|"survival"|"creative"|"minigames"|"technical"|"adventure", players, mc_version}`. Todos son opcionales.
@@ -1377,8 +1424,8 @@ Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet
 | Ruta | Rol | Área | Cuerpo → respuesta |
 |---|---|---|---|
 | `GET /api/instances/{id}/access` | viewer | players | → **Access** |
-| `PUT /api/instances/{id}/access` | admin | players | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
-| `PUT /api/instances/{id}/access/wake` | admin | power | `{"on": bool, "idle_minutes"?: 0..1440}` → **Access**, con `wake: {"on", "idle_minutes"}`. Encender cuando alguien intenta entrar; 15 min sin jugadores apagan por defecto, 0 no apaga |
+| `PUT /api/instances/{id}/access` | dueño | players | `{"mode": "open"\|"whitelist"\|"gate", "real_ip"?: bool}` → **Access**. `409` mientras se instala. Sin `real_ip` se queda como estaba; `true` da `400` con `field: "real_ip"` si el modo no es `gate` y `409` si el software no lo admite |
+| `PUT /api/instances/{id}/access/wake` | dueño | power | `{"on": bool, "idle_minutes"?: 0..1440}` → **Access**, con `wake: {"on", "idle_minutes"}`. Encender cuando alguien intenta entrar; 15 min sin jugadores apagan por defecto, 0 no apaga |
 | `GET /api/instances/{id}/access/requests` | viewer | players | → `{"requests": [Request]}`, la última primero |
 | `POST /api/instances/{id}/access/requests/{request}/approve` | operator | players | → `{"requests": [...]}` ya sin ella. `404` si ya no existe |
 | `POST /api/instances/{id}/access/requests/{request}/reject` | operator | players | igual |
@@ -1387,7 +1434,7 @@ Quién puede entrar a un servidor de Minecraft Java y cómo llega desde Internet
 | `DELETE /api/instances/{id}/access/denied/{name}` | operator | players | → `204`. Olvida el rechazo: podrá volver a pedir entrada |
 | `GET /api/instances/{id}/access/sessions?limit=50` | viewer | players | → `{"sessions": [Session]}`, la última primero; `limit` de 1 a 500 |
 | `POST /api/instances/{id}/access/invites` | operator | players | `{"label"?, "hours"?}` → `201` **Invite**. De 1 hora a 30 días (por defecto, 7 días); máximo 20 sin usar |
-| `PUT /api/instances/{id}/tunnel` | admin | players | `{"enabled": bool, "name"?}` → **Published**. Sin `name` conserva el que tenía |
+| `PUT /api/instances/{id}/tunnel` | dueño | players | `{"enabled": bool, "name"?}` → **Published**. Sin `name` conserva el que tenía |
 | `GET /api/tunnel` | admin | global | → **Tunnel** |
 | `POST /api/tunnel` | admin | global | `{"code": "colmena-..."}` → **Tunnel**. `400` con `field: "code"` si no vale; `503` si el relay no contesta; `409` si ya hay uno |
 | `PUT /api/tunnel` | admin | global | `{"paused": bool}` → **Tunnel** |
@@ -1462,10 +1509,10 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 | `PUT /api/instances/{id}/minecraft/icon` | operator | files | Cuerpo: la imagen (PNG, JPG o GIF, hasta 5 MB y 4096 px de lado) → `204`. Se guarda como PNG de 64×64 |
 | `DELETE /api/instances/{id}/minecraft/icon` | operator | files | → `204` |
 | `GET /api/instances/{id}/cover` | viewer | view | → portada propia (PNG de 640×360); `404` si usa la del mapa |
-| `PUT /api/instances/{id}/cover` | admin | view | Cuerpo: la imagen (mismos límites que el icono) → `204` |
-| `DELETE /api/instances/{id}/cover` | admin | view | → `204`: vuelve a la del mapa |
-| `POST /api/instances/{id}/minecraft/worlds/reset` | admin | files | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
-| `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | admin | files | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
+| `PUT /api/instances/{id}/cover` | dueño | view | Cuerpo: la imagen (mismos límites que el icono) → `204` |
+| `DELETE /api/instances/{id}/cover` | dueño | view | → `204`: vuelve a la del mapa |
+| `POST /api/instances/{id}/minecraft/worlds/reset` | dueño | files | `{"name", "dimension"?, "seed"?, "drop_datapacks"?}` → `200` **ChangedWorlds** |
+| `POST /api/instances/{id}/minecraft/worlds/upload?name=&replace=&activate=` | dueño | files | `multipart/form-data` con un archivo en `file` → `201` **ChangedWorlds** |
 | `PUT /api/instances/{id}/minecraft/worlds/seed` | operator | files | `{"seed": "123"}` → `{"next_seed"}`. Vacía, una al azar. Solo cuenta para el próximo mundo nuevo |
 | `GET /api/instances/{id}/minecraft/worlds/{world}/download` | operator | files | → un zip con el mundo entero, que se puede volver a subir. Con el servidor encendido, el juego deja de guardar mientras se lee |
 | `POST /api/instances/{id}/minecraft/worlds/{world}/datapacks?replace=` | operator con permiso | files | `multipart/form-data` con un `.zip` en `file` → `201` **Datapack** más `restart_required` |
@@ -1473,7 +1520,7 @@ Las rutas dan `404` si la instancia no es de Minecraft.
 | `GET /api/instances/{id}/minecraft/restart` | viewer | view | → `{"operation": Operation\|null}`: la que está en marcha o la última |
 | `POST /api/instances/{id}/minecraft/restart` | operator (admin con `update`) | power | **RestartOptions**, o al menos `{}` → `202` `{"operation"}` |
 | `DELETE /api/instances/{id}/minecraft/restart` | operator | power | → `200` `{"operation"}` cancelada. `409` si ya se está apagando y `404` si no hay ninguna |
-| `PUT /api/instances/{id}/minecraft/playit` | admin | players | `{"address"}` → `200` Access. Guarda la dirección que dio Playit.gg (`nombre` o IPv4, con puerto opcional); vacía, la borra. Access y el `address` del overview traen además `tailscale`, `playit` y, en el overview, `tunnel` |
+| `PUT /api/instances/{id}/minecraft/playit` | dueño | players | `{"address"}` → `200` Access. Guarda la dirección que dio Playit.gg (`nombre` o IPv4, con puerto opcional); vacía, la borra. Access y el `address` del overview traen además `tailscale`, `playit` y, en el overview, `tunnel` |
 | `GET /api/instances/{id}/minecraft/invite` | viewer | players | → **InviteCard** sin código |
 | `POST /api/instances/{id}/minecraft/invite` | operator | players | `{"label"?, "hours"?}` → `201` **InviteCard** con un código recién creado. `409` sin portería o sin túnel |
 
@@ -1557,11 +1604,11 @@ Las rutas por instancia dan `404` si la instancia no es de Minecraft. Las accion
 | `GET /api/instances/{id}/minecraft/updates` | viewer | files | → `{"current", "updates"}` |
 | `POST /api/instances/{id}/minecraft/updates` | operator con permiso (admin si `kind` ≠ `content`) | files | `{"kind", "ids"?, "mc_version"?, "loader_version"?, "remove_incompatible"?, "token"?, "source"?, "id"?, "version_id"?, "confirm"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
 | `GET /api/instances/{id}/minecraft/updates/{update}` | viewer | files | → `200` detalle de la actualización |
-| `POST /api/instances/{id}/minecraft/updates/{update}/revert` | admin | files | → `202` tarea para deshacer la actualización |
+| `POST /api/instances/{id}/minecraft/updates/{update}/revert` | dueño | files | → `202` tarea para deshacer la actualización |
 | `GET /api/instances/{id}/minecraft/staging` | viewer | files | → `{"copies", "copy_of", "max"}` |
-| `POST /api/instances/{id}/minecraft/staging` | admin | files | `{"name", "port"?, "network"?}` → `202` `{"copy", "task"}` (cabecera `Location`) |
-| `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | admin | files | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
-| `DELETE /api/instances/{id}/minecraft/staging/{copy}` | admin | files | → `204` descarta y borra la copia de prueba |
+| `POST /api/instances/{id}/minecraft/staging` | dueño | files | `{"name", "port"?, "network"?}` → `202` `{"copy", "task"}` (cabecera `Location`) |
+| `POST /api/instances/{id}/minecraft/staging/{copy}/promote` | dueño | files | `{"world"?, "dry_run"?, "auto_revert"?, "accept"?}` → `200` vista previa o `202` `{"update", "task"}` |
+| `DELETE /api/instances/{id}/minecraft/staging/{copy}` | dueño | files | → `204` descarta y borra la copia de prueba |
 | `GET /api/minecraft/recipes?software=` | viewer | global | → `200` recetas filtrables por `software` |
 | `POST /api/instances/{id}/minecraft/recipes/{recipe}/preview` | operator con permiso | files | `{"items"?}` → `200` vista previa resuelta contra Modrinth |
 | `POST /api/instances/{id}/minecraft/recipes/{recipe}/apply` | operator con permiso | files | `{"items"?, "confirm", "auto_revert"?, "accept"?}` → `202` `{"update", "task"}` |

@@ -81,7 +81,7 @@ type Step struct {
 	Command string         `json:"command,omitempty"`
 	Args    map[string]any `json:"args,omitempty"`
 	Seconds int            `json:"seconds,omitempty"`
-	// Webhook es el id de un aviso configurado por un administrador.
+	// Webhook es el id de un aviso del dueño del servidor.
 	Webhook string `json:"webhook,omitempty"`
 	Message string `json:"message,omitempty"`
 	// Restart es cómo se hace un smart_restart; sin él, con una cuenta atrás de un minuto.

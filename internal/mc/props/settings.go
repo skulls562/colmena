@@ -102,7 +102,7 @@ func isSecret(key string) bool {
 // IsSecret indica si el ajuste guarda una clave o secreto.
 func IsSecret(key string) bool { return isSecret(key) }
 
-// AdminOnly indica si cambiar el ajuste exige ser administrador: seguridad, acceso, red,
+// AdminOnly indica si cambiar el ajuste exige ser el dueño del servidor: seguridad, acceso, red,
 // consolas/puertos externos, claves o ajustes desconocidos.
 func AdminOnly(key string) bool {
 	s, known := Known(key)

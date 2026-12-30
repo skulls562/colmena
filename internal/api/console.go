@@ -189,7 +189,7 @@ func (c *consoleSession) write(ctx context.Context, v any) error {
 			e.Task = &t
 			v = e
 		}
-		if e.Line != nil && !user.Role.AtLeast(store.RoleOperator) {
+		if e.Line != nil && user.ReachOn(c.inst.ID()) < store.ReachOperate {
 			line := *e.Line // la línea es compartida con los demás: se cambia una copia
 			line.Text = doctor.HideAddresses(line.Text)
 			e.Line = &line
@@ -224,7 +224,7 @@ func (c *consoleSession) read(ctx context.Context) closing {
 	}
 }
 
-// handle procesa un mensaje. El rol se mira en cada uno: puede cambiar con la consola abierta.
+// handle procesa un mensaje. Los permisos se miran en cada uno: pueden cambiar con la consola abierta.
 func (c *consoleSession) handle(user store.User, kind websocket.MessageType, data []byte) error {
 	if !c.allow(time.Now()) {
 		return &apiError{Status: http.StatusTooManyRequests, Code: "too_many_requests", Message: "demasiados comandos seguidos", MessageCode: "api.console_rate_limit"}
@@ -233,8 +233,8 @@ func (c *consoleSession) handle(user store.User, kind websocket.MessageType, dat
 	if kind != websocket.MessageText || json.Unmarshal(data, &m) != nil || m.Type != "command" {
 		return badRequestCoded("", "mensaje no válido", "api.console_invalid_message")
 	}
-	if !user.Role.AtLeast(store.RoleOperator) {
-		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu rol no puede enviar comandos", MessageCode: "api.console_forbidden"}
+	if err := checkReach(user, c.inst.ID(), store.ReachOperate); err != nil {
+		return err
 	}
 	if err := checkArea(user, c.inst.ID(), store.CapConsole); err != nil {
 		return err

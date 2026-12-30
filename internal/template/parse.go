@@ -200,6 +200,9 @@ func (v *validator) variableRules(path string, x *Variable) {
 		}
 		x.Required = true
 	}
+	if x.Memory && x.Type != TypeInt {
+		v.add(path+".memory", "solo se usa con type: int")
+	}
 	if x.Type == TypeSecret && x.Default != nil {
 		v.add(path+".default", "una variable secreta no puede tener valor por defecto")
 	}

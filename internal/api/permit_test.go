@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,13 +33,11 @@ func (h *harness) account(name string) store.User {
 	return u
 }
 
-// areas deja a una cuenta con esas áreas y filas, sin tocar sus sesiones.
-func (h *harness) areas(name string, def store.Caps, servers map[string]store.Caps) {
+// areas deja a una cuenta con esas áreas en todos los servidores, salvo en los de servers, sin tocar sus sesiones.
+func (h *harness) areas(name string, all store.Caps, servers map[string]store.Caps) {
 	h.t.Helper()
-	p := &store.Permissions{Default: def, Servers: servers}
-	if err := h.api.Store.UpdateUser(ctx, h.account(name).ID, store.UserChange{Permissions: p}); err != nil {
-		h.t.Fatal(err)
-	}
+	h.friends[name].grant.Caps, h.friends[name].only = all, servers
+	h.share(name)
 	h.api.recheckAccounts()
 }
 
@@ -53,6 +50,9 @@ func TestUnclassifiedRoutesAreRefused(t *testing.T) {
 		{"GET", "/api/instances/{id}/nueva", viewer, global, (*Server).health},
 		{"GET", "/api/nueva", viewer, inView, (*Server).health},
 		{"GET", "/api/instances/{id}/nueva", viewer, global | inView, (*Server).health},
+		{"GET", "/api/instances/{id}/nueva", admin, inView, (*Server).health}, // administrar el equipo no abre ninguno
+		{"GET", "/api/instances/{id}/nueva", anySession, inView, (*Server).health},
+		{"GET", "/api/nueva", owner, global, (*Server).health},
 	} {
 		routes = append(slices.Clone(saved), bad)
 		if _, err := New(h.api.Options); err == nil {
@@ -89,7 +89,7 @@ func TestEveryInstanceRouteEnforcesItsArea(t *testing.T) {
 			t.Errorf("%s %s escondido = %d %s, inventado = %d %s", rt.method, path, hidden.status, hidden.body, none.status, none.body)
 		}
 		if rt.access > editor {
-			continue // solo de administradores, que tienen todas las áreas
+			continue // solo del dueño, que tiene todas las áreas
 		}
 		if hidden.status != 404 {
 			t.Errorf("%s %s sin view = %d %s", rt.method, path, hidden.status, hidden.body)
@@ -126,7 +126,7 @@ func TestConsoleFollowsTheAreas(t *testing.T) {
 	h.api.sessionCheck = time.Hour // lo que se ve cambiar es el aviso al instante, no la revisión periódica
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	state := func(want instance.State) func(wsMessage) bool {
 		return func(m wsMessage) bool { return m.Type == "state" && m.State == string(want) }
 	}
@@ -170,11 +170,11 @@ func TestConsoleFollowsTheAreas(t *testing.T) {
 func TestHiddenServersStayHidden(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	id := adm.instance()
+	id, other := adm.instance(), adm.instance()
 	c := h.editor(adm, "edita")
-	h.areas("edita", store.CapsAll, map[string]store.Caps{id: 0})
+	h.areas("edita", 0, map[string]store.Caps{other: store.CapsAll})
 
-	// Ni el original ni su copia, que hereda la fila.
+	// Ni el original ni su copia, que hereda con quién se comparte: con nadie.
 	name := "copia"
 	copied, done, err := h.api.Manager.Duplicate(ctx, id, instance.Input{Name: &name})
 	if err != nil {
@@ -183,7 +183,7 @@ func TestHiddenServersStayHidden(t *testing.T) {
 	done(nil)
 	var list []instance.View
 	c.want(200, "GET", "/api/instances", "").into(t, &list)
-	if len(list) != 0 {
+	if len(list) != 1 || list[0].ID != other {
 		t.Errorf("la lista enseña %+v", list)
 	}
 	c.want(404, "GET", "/api/instances/"+copied.ID(), "")
@@ -194,7 +194,7 @@ func TestHiddenServersStayHidden(t *testing.T) {
 			t.Errorf("recibiría %s de un servidor que no ve", kind)
 		}
 		if err := allowed(context.Background(), h.account("admin"), kind, id); err != nil {
-			t.Errorf("el administrador sí recibe %s: %v", kind, err)
+			t.Errorf("su dueño sí recibe %s: %v", kind, err)
 		}
 	}
 
@@ -298,7 +298,7 @@ func TestSchedulesFollowTheAreas(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	base := "/api/instances/" + id + "/schedules"
 	var created schedule.Schedule
 	adm.want(201, "POST", base, `{"name":"copia","trigger":{"type":"interval","every_s":3600},"steps":[{"action":"backup"}]}`).into(t, &created)
@@ -312,67 +312,6 @@ func TestSchedulesFollowTheAreas(t *testing.T) {
 	hidden := h.api.scheduleFor(h.account("opera"), id, schedule.Schedule{Steps: []schedule.Step{{Action: schedule.ActionCommand, Command: "c"}, {Action: schedule.ActionNotify, Webhook: "w"}}})
 	if hidden.Steps[0].Command != "" || hidden.Steps[1].Webhook != "" {
 		t.Errorf("%+v", hidden.Steps)
-	}
-}
-
-func TestPermissionsOverTheAPI(t *testing.T) {
-	h := setup(t, "")
-	h.api.sessionCheck = time.Hour
-	adm := h.admin()
-	id := adm.instance()
-	create := func(extra m) reply {
-		in := m{"username": "mira", "password": password, "role": "viewer"}
-		for k, v := range extra {
-			in[k] = v
-		}
-		return adm.do("POST", "/api/users", body(in))
-	}
-	perms := func(def []string, servers m) m { return m{"default": def, "servers": servers} }
-	if r := create(m{"permissions": perms([]string{"view"}, m{})}); r.status != 400 || !strings.Contains(r.body, "admin_password") {
-		t.Errorf("elegir áreas pide la contraseña: %d %s", r.status, r.body)
-	}
-	for name, bad := range map[string]m{
-		"administrador":     {"role": "admin", "permissions": perms([]string{"view"}, m{})},
-		"área desconocida":  {"permissions": perms([]string{"todo"}, m{})},
-		"servidor que no":   {"permissions": perms(nil, m{"noexiste00": []string{"view"}})},
-		"área en el server": {"permissions": perms(nil, m{id: []string{"todo"}})},
-	} {
-		bad["admin_password"] = password
-		if r := create(bad); r.status != 400 || !strings.Contains(r.body, `"permissions"`) {
-			t.Errorf("%s: %d %s", name, r.status, r.body)
-		}
-	}
-	var u userView
-	r := create(m{"permissions": perms(nil, m{id: []string{"console"}}), "admin_password": password})
-	if r.status != 201 {
-		t.Fatal(r.status, r.body)
-	}
-	r.into(t, &u)
-	if u.Permissions == nil || len(u.Permissions.Default) != 0 || !slices.Equal(u.Permissions.Servers[id], []string{"view", "console"}) {
-		t.Errorf("%+v", u.Permissions)
-	}
-	c := &client{h: h}
-	if r := c.want(200, "POST", "/api/login", creds("mira", password)); strings.Contains(r.body, "permissions") {
-		t.Errorf("la cuenta propia no lista servidores: %s", r.body)
-	}
-	live := c.socket(id)
-	live.next("el estado", func(m wsMessage) bool { return m.Type == "state" })
-
-	if r := adm.do("PATCH", "/api/users/"+u.ID, body(m{"permissions": perms(nil, m{})})); r.status != 400 {
-		t.Errorf("cambiar áreas pide la contraseña: %d %s", r.status, r.body)
-	}
-	adm.want(200, "PATCH", "/api/users/"+u.ID, body(m{"permissions": perms(nil, m{}), "admin_password": password}))
-	if code := live.closed(); code != websocket.StatusCode(4404) {
-		t.Errorf("quitar el servidor cierra al instante: %d", code)
-	}
-	c.want(404, "GET", "/api/instances/"+id, "")
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, "«Mundo»: view+console") || !strings.Contains(r.body, "áreas por defecto: ninguna") {
-		t.Errorf("la auditoría no nombra las áreas: %s", r.body)
-	}
-	role := adm.want(200, "PATCH", "/api/users/"+u.ID, body(m{"role": "operator", "admin_password": password}))
-	role.into(t, &u)
-	if len(u.Permissions.Default) != 0 {
-		t.Errorf("cambiar de rol conserva las áreas: %+v", u.Permissions)
 	}
 }
 
@@ -443,12 +382,12 @@ func TestUpdatesAndTasksHideConsoleIncidents(t *testing.T) {
 	}
 }
 
-// Los errores de ejecuciones programadas respetan el área del paso que falló y el rol admin para avisos.
+// Los errores de ejecuciones programadas respetan el área del paso que falló, y los de los avisos solo los ve el dueño.
 func TestScheduleRunsHideForeignStepErrors(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 
 	var wh schedule.Webhook
 	adm.want(201, "POST", "/api/webhooks", `{"name":"DiscordPrivado","url":"https://example.com/hook"}`).into(t, &wh)
@@ -489,10 +428,10 @@ func TestScheduleRunsHideForeignStepErrors(t *testing.T) {
 		t.Errorf("bak con backups: %s", r)
 	}
 	if r := op.want(200, "GET", "/api/instances/"+id+"/schedules/"+sHook.ID+"/runs", "").body; strings.Contains(r, "DiscordPrivado") {
-		t.Errorf("notify sin admin filtró webhook: %s", r)
+		t.Errorf("notify filtró un aviso del dueño: %s", r)
 	}
 	if r := adm.want(200, "GET", "/api/instances/"+id+"/schedules/"+sHook.ID+"/runs", "").body; !strings.Contains(r, "DiscordPrivado") {
-		t.Errorf("admin debía ver el error de notify: %s", r)
+		t.Errorf("el dueño debía ver el error de notify: %s", r)
 	}
 }
 
@@ -501,7 +440,7 @@ func TestLastErrorAndInstallErrorFollowAreas(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
-	_ = h.member(adm, "mira", store.RoleViewer)
+	_ = h.member(adm, "mira", store.LevelViewer)
 
 	sample := instance.View{
 		ID: id, LastError: "no se pudo encender: /ruta/secreta", LastErrorCode: "instance.err.start_failed",
@@ -509,9 +448,7 @@ func TestLastErrorAndInstallErrorFollowAreas(t *testing.T) {
 		Install:         instance.Install{Status: instance.InstallFailed, Error: "error de instalación", ErrorCode: "x", ErrorParams: map[string]string{"a": "b"}},
 	}
 	reqFor := func(u store.User) *instance.View {
-		r := httptest.NewRequest("GET", "/", nil)
-		r = r.WithContext(context.WithValue(r.Context(), userKey{}, u))
-		v := visible(r, sample)
+		v := visibleTo(u, sample)
 		return &v
 	}
 
@@ -532,14 +469,15 @@ func TestLastErrorAndInstallErrorFollowAreas(t *testing.T) {
 	}
 }
 
-// Ni las áreas por defecto parciales ni el 2FA pendiente revelan si un servidor existe y está escondido.
+// Ni las áreas que faltan ni el 2FA pendiente revelan si un servidor existe y está escondido.
 func TestHiddenServerHasNoExistenceOracle(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	id := adm.instance()
+	adm.instance()
 	c := h.editor(adm, "edita")
 
-	// DefaultCaps = view (sin files), id escondido (0): id e inventado deben devolver el mismo 404.
+	// Con otros servidores a la vista pero sin este, él y uno inventado deben devolver el mismo 404.
 	h.areas("edita", store.CapView, map[string]store.Caps{id: 0})
 	hidden, none := c.do("GET", "/api/instances/"+id+"/files", ""), c.do("GET", "/api/instances/noexiste00/files", "")
 	if hidden.status != 404 || none.status != 404 || hidden.body != none.body {
@@ -552,7 +490,7 @@ func TestHiddenServerHasNoExistenceOracle(t *testing.T) {
 
 	// Con 2FA pendiente, un servidor escondido y uno inventado devuelven el mismo totp_setup_required.
 	h.areas("edita", store.CapsAll, map[string]store.Caps{id: 0})
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["operator"]}`)
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["member"]}`)
 	h3, n3 := c.do("GET", "/api/instances/"+id, ""), c.do("GET", "/api/instances/noexiste00", "")
 	if h3.status != 403 || h3.code() != "totp_setup_required" || h3.body != n3.body {
 		t.Errorf("oráculo con 2FA: escondido=%d %s, inventado=%d %s", h3.status, h3.body, n3.status, n3.body)
@@ -602,7 +540,7 @@ func TestSecurityPolicyAndTOTPCloseOpenSockets(t *testing.T) {
 	h.api.sessionCheck = time.Hour
 	adm := h.admin()
 	id := adm.instance()
-	op := h.member(adm, "opera", store.RoleOperator)
+	op := h.member(adm, "opera", store.LevelOperator)
 	other := &client{h: h}
 	other.want(200, "POST", "/api/login", creds("opera", password))
 
@@ -617,10 +555,10 @@ func TestSecurityPolicyAndTOTPCloseOpenSockets(t *testing.T) {
 	}
 
 	// Exigir 2FA a un rol cierra al instante el WebSocket de quien no lo tiene.
-	view := h.member(adm, "mira", store.RoleViewer)
+	view := h.member(adm, "mira", store.LevelViewer)
 	sView := view.socket(id)
 	sView.next("estado", func(m wsMessage) bool { return m.Type == "state" })
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["viewer"]}`)
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["member"]}`)
 	if code := sView.closed(); code != websocket.StatusCode(4401) {
 		t.Errorf("putSecurity no cerró el WS sin 2FA: %d", code)
 	}

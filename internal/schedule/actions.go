@@ -28,7 +28,7 @@ func (l Live) Instance(id string) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
-	return Target{i.View().Name, i.Template(), i.Location()}, nil
+	return Target{i.View().Name, i.Owner(), i.Template(), i.Location()}, nil
 }
 
 func (l Live) with(ctx context.Context, id string, do func(context.Context, *instance.Instance) error) error {

@@ -72,13 +72,13 @@ func TestSetupOnlyOnce(t *testing.T) {
 
 func TestAccountValidation(t *testing.T) {
 	s, _ := service(t)
-	cases := []struct{ user, pass, role, field string }{
-		{"ab", password, "admin", "username"}, {"con espacio", password, "admin", "username"}, {"ñandú", password, "admin", "username"},
-		{"admin", "corta", "admin", "password"}, {"admin", strings.Repeat("a", 129), "admin", "password"},
-		{"unnombrelargo", "UnNombreLargo", "admin", "password"}, {"admin", password, "root", "role"}, {"admin", password, "", "role"},
+	cases := []struct{ user, pass, field string }{
+		{"ab", password, "username"}, {"con espacio", password, "username"}, {"ñandú", password, "username"},
+		{"admin", "corta", "password"}, {"admin", strings.Repeat("a", 129), "password"},
+		{"unnombrelargo", "UnNombreLargo", "password"},
 	}
 	for _, c := range cases {
-		_, err := s.CreateUser(ctx, c.user, c.pass, store.Role(c.role), false, nil)
+		_, err := s.create(c.user, c.pass, store.RoleMember)
 		var ie *InputError
 		if !errors.As(err, &ie) || ie.Field != c.field {
 			t.Errorf("%+v: %v", c, err)
@@ -225,18 +225,27 @@ func TestLoginGlobalAccountLimitAndIPv6Rotation(t *testing.T) {
 	}
 }
 
+// create guarda una cuenta sin pasar por el registro ni por una invitación.
+func (s *Service) create(username, password string, role store.Role) (store.User, error) {
+	u, err := s.newUser(ctx, username, password, role)
+	if err != nil {
+		return u, err
+	}
+	return u, s.store.CreateUser(ctx, u)
+}
+
 func TestUpdateUser(t *testing.T) {
 	s, _ := service(t)
 	admin, _ := s.Setup(ctx, "admin", password)
-	u, err := s.CreateUser(ctx, "ana", password, store.RoleViewer, false, nil)
+	u, err := s.create("ana", password, store.RoleMember)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateUser(ctx, "ANA", password, store.RoleViewer, false, nil); !errors.Is(err, store.ErrDuplicate) {
+	if _, err := s.create("ANA", password, store.RoleMember); !errors.Is(err, store.ErrDuplicate) {
 		t.Errorf("duplicado: %v", err)
 	}
 	cookie, _ := s.OpenSession(ctx, u)
-	role, pass, bad := store.RoleOperator, "otra clave larga", store.Role("x")
+	role, pass, bad := store.RoleAdmin, "otra clave larga", store.Role("x")
 	if got, err := s.UpdateUser(ctx, u.ID, Change{Role: &role, Password: &pass}); err != nil || got.Role != role {
 		t.Fatalf("%+v, %v", got, err)
 	}
@@ -246,10 +255,13 @@ func TestUpdateUser(t *testing.T) {
 	if _, err := s.Login(ctx, "1", "ana", pass, ""); err != nil {
 		t.Error(err)
 	}
-	short := "x"
+	member, short := store.RoleMember, "x"
+	if err := second(s.UpdateUser(ctx, u.ID, Change{Role: &member})); err != nil {
+		t.Fatal(err)
+	}
 	for _, err := range []error{
 		second(s.UpdateUser(ctx, u.ID, Change{Role: &bad})), second(s.UpdateUser(ctx, u.ID, Change{Password: &short})), second(s.UpdateUser(ctx, "nadie", Change{})),
-		second(s.UpdateUser(ctx, admin.ID, Change{Role: &role})),
+		second(s.UpdateUser(ctx, admin.ID, Change{Role: &member})),
 	} {
 		if err == nil {
 			t.Error("debía fallar")
@@ -257,64 +269,68 @@ func TestUpdateUser(t *testing.T) {
 	}
 }
 
-// El permiso de cambiar archivos solo se elige para operadores, y no sobrevive a un cambio de rol.
-func TestModifyPermission(t *testing.T) {
+func TestAccountLimits(t *testing.T) {
 	s, _ := service(t)
-	admin, _ := s.Setup(ctx, "admin", password)
-	if !admin.CanModify() {
-		t.Error("un administrador siempre puede")
-	}
-	yes, no, viewer, operator, boss := true, false, store.RoleViewer, store.RoleOperator, store.RoleAdmin
-	for _, role := range []store.Role{viewer, boss} {
-		var ie *InputError
-		if _, err := s.CreateUser(ctx, "nadie", password, role, true, nil); !errors.As(err, &ie) || ie.Field != "can_modify" {
-			t.Errorf("%s con el permiso: %v", role, err)
-		}
-	}
-	u, err := s.CreateUser(ctx, "ana", password, operator, false, nil)
-	if err != nil || u.CanModify() {
-		t.Fatalf("un operador nuevo empieza sin él: %+v, %v", u, err)
-	}
-	steps := []struct {
-		name   string
-		change Change
-		want   bool
-		bad    bool
-	}{
-		{"darlo", Change{Modify: &yes}, true, false},
-		{"mismo rol", Change{Role: &operator}, true, false},
-		{"a lector", Change{Role: &viewer}, false, false},
-		{"lector con él", Change{Modify: &yes}, false, true},
-		{"lector sin él", Change{Modify: &no}, false, true},
-		{"vuelve a operador sin decirlo", Change{Role: &operator}, false, false},
-		{"a administrador", Change{Role: &boss}, true, false},
-		{"administrador sin él", Change{Modify: &no}, true, true},
-		{"vuelve de administrador", Change{Role: &operator}, false, false},
-		{"operador con él, a la vez", Change{Role: &operator, Modify: &yes}, true, false},
-		{"quitarlo", Change{Modify: &no}, false, false},
-	}
-	for _, st := range steps {
-		got, err := s.UpdateUser(ctx, u.ID, st.change)
-		var ie *InputError
-		if st.bad != (errors.As(err, &ie) && ie.Field == "can_modify") || (!st.bad && err != nil) {
-			t.Errorf("%s: %v", st.name, err)
-		}
-		saved, err := s.store.UserByID(ctx, u.ID)
-		if err != nil || saved.CanModify() != st.want || (!st.bad && got.CanModify() != st.want) {
-			t.Errorf("%s: guardado %+v, devuelto %+v, %v", st.name, saved, got, err)
-		}
-	}
-	// Darlo o quitarlo vale desde la petición siguiente, sin echar a nadie de su sesión.
-	cookie, _ := s.OpenSession(ctx, second1(s.store.UserByID(ctx, u.ID)))
-	if _, err := s.UpdateUser(ctx, u.ID, Change{Modify: &yes}); err != nil {
+	if _, err := s.Setup(ctx, "admin", password); err != nil {
 		t.Fatal(err)
 	}
-	if who, err := s.Authenticate(ctx, cookie); err != nil || !who.CanModify() {
-		t.Errorf("%+v, %v", who, err)
+	u, err := s.create("ana", password, store.RoleMember)
+	if err != nil || !u.Creates() || u.MaxServers != store.DefaultMaxServers || u.MaxRAMMB != store.DefaultMaxRAMMB {
+		t.Fatalf("una cuenta nueva puede crear, con límites: %+v %v", u, err)
+	}
+	no, servers, ram := false, 5, 8192
+	got, err := s.UpdateUser(ctx, u.ID, Change{CanCreate: &no, MaxServers: &servers, MaxRAMMB: &ram})
+	if err != nil || got.Creates() || got.MaxServers != 5 || got.MaxRAMMB != 8192 {
+		t.Errorf("%+v %v", got, err)
+	}
+	for field, n := range map[string]int{"max_servers": maxServersLimit + 1, "max_ram_mb": maxRAMLimitMB + 1} {
+		for _, bad := range []int{-1, n} {
+			c := Change{MaxServers: &bad}
+			if field == "max_ram_mb" {
+				c = Change{MaxRAMMB: &bad}
+			}
+			var ie *InputError
+			if _, err := s.UpdateUser(ctx, u.ID, c); !errors.As(err, &ie) || ie.Field != field {
+				t.Errorf("%s = %d: %v", field, bad, err)
+			}
+		}
 	}
 }
 
-func second1(u store.User, _ error) store.User { return u }
+// Una cuenta suspendida no entra, y solo se le dice por qué a quien acierta la contraseña.
+func TestSuspendedAccountsCannotEnter(t *testing.T) {
+	s, _ := service(t)
+	if _, err := s.Setup(ctx, "admin", password); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.create("ana", password, store.RoleMember)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie, err := s.OpenSession(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes, no := true, false
+	if _, err := s.UpdateUser(ctx, u.ID, Change{Suspended: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Authenticate(ctx, cookie); !errors.Is(err, ErrNoSession) {
+		t.Errorf("su sesión sigue: %v", err)
+	}
+	if e, err := s.Login(ctx, "1", "ana", password, ""); !errors.Is(err, ErrSuspended) || e.Cookie != "" {
+		t.Errorf("%+v %v", e, err)
+	}
+	if _, err := s.Login(ctx, "1", "ana", "no es la clave", ""); !errors.Is(err, ErrCredentials) {
+		t.Errorf("no debe contarse a cualquiera: %v", err)
+	}
+	if _, err := s.UpdateUser(ctx, u.ID, Change{Suspended: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Login(ctx, "1", "ana", password, ""); err != nil {
+		t.Errorf("al levantarla vuelve a entrar: %v", err)
+	}
+}
 
 func second(_ store.User, err error) error { return err }
 

@@ -17,19 +17,18 @@ import (
 	"time"
 
 	"github.com/skulls562/colmena/internal/auth"
-	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/store"
 )
 
-func inviteBody(extra string) string {
-	return fmt.Sprintf(`{"label":"para Ana","role":"viewer","admin_password":%q%s}`, password, extra)
+func inviteBody() string {
+	return fmt.Sprintf(`{"label":"para Ana","admin_password":%q}`, password)
 }
 
 // invite crea una invitación y devuelve su id y su token.
-func (c *client) invite(extra string) (string, string) {
+func (c *client) invite() (string, string) {
 	c.h.t.Helper()
 	var v struct{ ID, Token string }
-	c.want(201, "POST", "/api/invites", inviteBody(extra)).into(c.h.t, &v)
+	c.want(201, "POST", "/api/invites", inviteBody()).into(c.h.t, &v)
 	return v.ID, v.Token
 }
 
@@ -43,15 +42,14 @@ func TestAccountInvites(t *testing.T) {
 	anon := &client{h: h}
 
 	for _, bad := range []string{
-		`{"role":"viewer"}`,
-		fmt.Sprintf(`{"role":"admin","admin_password":%q}`, password),
-		fmt.Sprintf(`{"role":"viewer","can_modify":true,"admin_password":%q}`, password),
-		fmt.Sprintf(`{"role":"viewer","hours":169,"admin_password":%q}`, password),
+		`{}`,
+		fmt.Sprintf(`{"role":"admin","admin_password":%q}`, password), // ya no llevan rol ni servidores
+		fmt.Sprintf(`{"hours":169,"admin_password":%q}`, password),
 	} {
 		adm.want(400, "POST", "/api/invites", bad)
 	}
 
-	_, token := adm.invite("")
+	_, token := adm.invite()
 	invented := anon.do("POST", "/api/invites/accept", acceptBody("NOEXISTE", "nadie"))
 	if invented.status != 404 || invented.code() != "invite_invalid" {
 		t.Fatalf("inventada = %d %s", invented.status, invented.body)
@@ -61,23 +59,23 @@ func TestAccountInvites(t *testing.T) {
 	ana := &client{h: h}
 	ana.want(201, "POST", "/api/invites/accept", acceptBody(token, "ana"))
 	ana.want(200, "GET", "/api/me", "")
-	if u := h.account("ana"); u.Role != store.RoleViewer || u.DefaultCaps != store.CapsAll {
+	if u := h.account("ana"); u.Role != store.RoleMember || !u.CanCreate || u.Unreviewed || u.SeesSomething() {
 		t.Fatalf("cuenta = %+v", u)
 	}
 
-	revoked, revokedToken := adm.invite("")
+	revoked, revokedToken := adm.invite()
 	adm.want(204, "DELETE", "/api/invites/"+revoked, "")
 	expiredToken := "CADUCADA"
 	old := time.Now().Add(-time.Hour)
-	err := h.api.Store.CreateInvite(ctx, store.AccountInvite{ID: "caducada00", Role: store.RoleViewer, CreatedBy: h.account("admin").ID,
+	err := h.api.Store.CreateInvite(ctx, store.AccountInvite{ID: "caducada00", CreatedBy: h.account("admin").ID,
 		CreatedAt: old.Add(-time.Hour), ExpiresAt: old}, hashOf(expiredToken), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// De quien ya no es administrador.
-	other := h.member(adm, "otra", store.RoleAdmin)
-	_, exToken := other.invite("")
-	adm.want(200, "PATCH", "/api/users/"+h.account("otra").ID, fmt.Sprintf(`{"role":"viewer","admin_password":%q}`, password))
+	other := h.otherAdmin("otra")
+	_, exToken := other.invite()
+	adm.want(200, "PATCH", "/api/users/"+h.account("otra").ID, fmt.Sprintf(`{"role":"member","admin_password":%q}`, password))
 	// Cada dirección tiene 10 intentos, así que estas se piden directamente al servicio con la suya.
 	dead := map[string]string{"usada": token, "revocada": revokedToken, "caducada": expiredToken, "de un ex administrador": exToken}
 	n := 0
@@ -95,7 +93,7 @@ func TestAccountInvites(t *testing.T) {
 	}
 
 	// 20 a la vez: una sola cuenta.
-	_, race := adm.invite("")
+	_, race := adm.invite()
 	var won atomic.Int32
 	var wg sync.WaitGroup
 	for i := range 20 {
@@ -119,8 +117,8 @@ func TestAccountInvites(t *testing.T) {
 	}
 
 	// El token no queda en la base, en el registro ni en la auditoría.
-	audit := adm.want(200, "GET", "/api/audit", "").body
-	_, live := adm.invite("")
+	audit := adm.audit().body
+	_, live := adm.invite()
 	for _, tk := range []string{token, race, live} {
 		if strings.Contains(audit, tk) || strings.Contains(h.log.String(), tk) {
 			t.Error("el token salió en la auditoría o en el registro")
@@ -150,29 +148,9 @@ func TestAccountInvites(t *testing.T) {
 	var list []json.RawMessage
 	adm.want(200, "GET", "/api/invites", "").into(t, &list)
 	for range 20 - len(list) {
-		adm.invite("")
+		adm.invite()
 	}
-	adm.want(409, "POST", "/api/invites", inviteBody(""))
-}
-
-func TestInviteGrantsFollowCopies(t *testing.T) {
-	h := setup(t, "")
-	adm := h.admin()
-	id := adm.instance()
-	_, token := adm.invite(fmt.Sprintf(`,"permissions":{"default":["view"],"servers":{%q:[]}}`, id))
-
-	copied, done, err := h.api.Manager.Duplicate(ctx, id, instance.Input{Name: ptr("copia")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	done(nil)
-	if _, err := h.api.Auth.AcceptInvite(ctx, "10.0.3.1", token, "ana", password); err != nil {
-		t.Fatal(err)
-	}
-	ana := h.account("ana")
-	if ana.CapsOn(id) != 0 || ana.CapsOn(copied.ID()) != 0 || ana.CapsOn("otro") != store.CapView {
-		t.Fatalf("áreas = %v / %+v", ana.DefaultCaps, ana.Grants)
-	}
+	adm.want(409, "POST", "/api/invites", inviteBody())
 }
 
 // hashOf es la huella que se guarda de un token.
@@ -181,13 +159,11 @@ func hashOf(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func ptr(s string) *string { return &s }
-
 // /api/invites/check tiene su propio límite por dirección: evita sondeos sin freno sin gastar los de accept ni login.
 func TestInviteCheckRateLimit(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	_, token := adm.invite("")
+	_, token := adm.invite()
 	anon := &client{h: h}
 
 	for range 20 {
@@ -206,7 +182,7 @@ func TestInviteCheckRateLimit(t *testing.T) {
 func TestAcceptInviteGlobalPerTokenLimit(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	_, token := adm.invite("")
+	_, token := adm.invite()
 
 	for i := range 20 {
 		ip := fmt.Sprintf("2001:db8:2:%x::1", i+1)

@@ -78,12 +78,12 @@ func TestOnlyOneFirstUserEvenInParallel(t *testing.T) {
 
 func TestUsersAndLastAdmin(t *testing.T) {
 	s := open(t)
-	for _, u := range []User{user("1", RoleAdmin), user("2", RoleViewer)} {
+	for _, u := range []User{user("1", RoleAdmin), user("2", RoleMember)} {
 		if err := s.CreateUser(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	dup := user("3", RoleViewer)
+	dup := user("3", RoleMember)
 	dup.Username = "u1"
 	if err := s.CreateUser(ctx, dup); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("duplicado: %v", err)
@@ -94,7 +94,7 @@ func TestUsersAndLastAdmin(t *testing.T) {
 	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("borrar el último admin: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "1", UserChange{Role: ptr(RoleViewer)}); !errors.Is(err, ErrLastAdmin) {
+	if err := s.UpdateUser(ctx, "1", UserChange{Role: ptr(RoleMember)}); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("degradar el último admin: %v", err)
 	}
 	if err := s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleAdmin), PasswordHash: ptr("h2")}); err != nil {
@@ -123,14 +123,14 @@ func TestUsersAndLastAdmin(t *testing.T) {
 func TestSessionsFollowTheirUser(t *testing.T) {
 	s := open(t)
 	_ = s.CreateUser(ctx, user("1", RoleAdmin))
-	_ = s.CreateUser(ctx, user("2", RoleViewer))
+	_ = s.CreateUser(ctx, user("2", RoleMember))
 	now := time.UnixMilli(5000)
 	for _, tok := range []string{"a", "b"} {
-		if err := s.CreateSession(ctx, tok, user("2", RoleViewer), now); err != nil {
+		if err := s.CreateSession(ctx, tok, user("2", RoleMember), now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	stale := user("2", RoleViewer)
+	stale := user("2", RoleMember)
 	stale.PasswordHash = "vieja"
 	if err := s.CreateSession(ctx, "c", stale, now); !errors.Is(err, ErrNotFound) {
 		t.Errorf("abrió sesión con una contraseña ya cambiada: %v", err)
@@ -146,7 +146,7 @@ func TestSessionsFollowTheirUser(t *testing.T) {
 	if _, err := s.SessionByToken(ctx, "a"); !errors.Is(err, ErrNotFound) {
 		t.Error("la sesión cerrada sigue viva")
 	}
-	_ = s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleOperator)})
+	_ = s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleAdmin)})
 	if _, err := s.SessionByToken(ctx, "b"); !errors.Is(err, ErrNotFound) {
 		t.Error("cambiar el rol debe cerrar las sesiones")
 	}
@@ -181,15 +181,18 @@ func TestInstancesMetricsAuditAndPurge(t *testing.T) {
 	for i := range 3 {
 		_ = s.AddAudit(ctx, AuditEntry{TS: int64(i), User: "u", Action: "x", OK: i == 2})
 	}
-	entries, err := s.Audit(ctx, 2)
+	entries, err := s.Audit(ctx, []string{"x"}, 2)
 	if err != nil || len(entries) != 2 || entries[0].TS != 2 || !entries[0].OK || entries[1].OK {
 		t.Errorf("%+v, %v", entries, err)
 	}
 	if err := s.Purge(ctx, time.UnixMilli(120_000), time.UnixMilli(2), time.UnixMilli(1), time.UnixMilli(1)); err != nil {
 		t.Fatal(err)
 	}
+	if none, err := s.Audit(ctx, []string{"y"}, 10); err != nil || len(none) != 0 {
+		t.Errorf("solo las acciones pedidas: %+v %v", none, err)
+	}
 	points, _ = s.Metrics(ctx, "i", time.UnixMilli(0), time.Minute)
-	entries, _ = s.Audit(ctx, 10)
+	entries, _ = s.Audit(ctx, []string{"x"}, 10)
 	if len(points) != 2 || len(entries) != 1 {
 		t.Errorf("purga: %d puntos, %d entradas", len(points), len(entries))
 	}
@@ -206,18 +209,12 @@ func TestInstancesMetricsAuditAndPurge(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-func TestRoles(t *testing.T) {
-	if !RoleAdmin.AtLeast(RoleOperator) || RoleViewer.AtLeast(RoleOperator) || Role("x").AtLeast("") || Role("").Valid() {
-		t.Error("jerarquía de roles incorrecta")
-	}
-}
-
 // Dos cuentas creadas en el mismo milisegundo salen en el orden en que se crearon.
 func TestUsersKeepCreationOrder(t *testing.T) {
 	s := open(t)
 	ids := []string{"z", "m", "a"}
 	for _, id := range ids {
-		if err := s.CreateUser(ctx, user(id, RoleViewer)); err != nil { // todas con la misma hora
+		if err := s.CreateUser(ctx, user(id, RoleMember)); err != nil { // todas con la misma hora
 			t.Fatal(err)
 		}
 	}

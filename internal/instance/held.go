@@ -76,7 +76,7 @@ const halfCopied = "la copia no llegó a terminar; borra esta instancia y crea o
 
 // Duplicate crea una instancia con los ajustes de otra, pero con la carpeta vacía, puertos libres propios
 // y sin portería, arranque automático ni reintentos. Quien llama la llena y avisa con done; hasta entonces
-// no se puede encender ni borrar. in.Name es obligatorio; in.Ports elige puertos concretos.
+// no se puede encender ni borrar. Es del mismo dueño y la ven los mismos. in.Name es obligatorio; in.Ports elige puertos concretos.
 func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied *Instance, done func(error), err error) {
 	if m.closing.Load() {
 		return nil, nil, conflict("Colmena se está cerrando")
@@ -105,16 +105,16 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 		return nil, nil, err
 	}
 	base.Ports = nil
-	cfg, err := m.apply(base, t, Input{Name: in.Name, Tags: in.Tags, Ports: ports}, "")
+	cfg, err := m.apply(base, t, Input{Name: in.Name, Tags: in.Tags, Ports: ports}, "", src.owner)
 	if err != nil {
 		return nil, nil, err
 	}
-	i, undo, err := m.settle(ctx, cfg, nil)
+	i, undo, err := m.settle(ctx, src.owner, cfg, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Antes de que se vea: sin sus filas, quien tiene la original escondida vería su contenido en la copia.
-	if err := m.opts.Store.CopyGrants(ctx, from, i.id); err != nil {
+	// Antes de que se vea: la siguen viendo los mismos que la original.
+	if err := m.opts.Store.CopyShares(ctx, from, i.id); err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("copiar los permisos: %w", err), m.opts.Store.DeleteInstance(context.WithoutCancel(ctx), i.id), undo())
 	}
 	// Solo en memoria: si Colmena se cierra ahora, lo guardado dice que no terminó y no se instala encima.
@@ -132,7 +132,7 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 // sparePorts busca para cada puerto sin elegir uno que no use ninguna instancia ni otro programa, a partir
 // del siguiente al de la original.
 func (m *Manager) sparePorts(t *template.Template, original, chosen map[string]int) (map[string]int, error) {
-	out, used := maps.Clone(chosen), m.usedPorts("")
+	out, used := maps.Clone(chosen), m.usedPorts("", "")
 	if out == nil {
 		out = map[string]int{}
 	}

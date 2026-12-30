@@ -39,5 +39,5 @@ func TestSuggestMinecraftPort(t *testing.T) {
 	if got := suggest("/api/minecraft/ports/suggest"); got <= second {
 		t.Errorf("sugirió %d, que es de otra instancia", got)
 	}
-	h.member(admin, "operador", store.RoleOperator).want(403, "GET", "/api/minecraft/ports/suggest", "")
+	h.member(admin, "operador", store.LevelOperator).want(403, "GET", "/api/minecraft/ports/suggest", "")
 }

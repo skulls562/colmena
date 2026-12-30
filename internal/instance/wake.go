@@ -62,7 +62,7 @@ func (m *Manager) SetWake(ctx context.Context, id string, w Wake) error {
 	cfg := i.cfg
 	cfg.Wake, cfg.Off = w, false
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	if err := m.save(ctx, i.id, cfg, i.createdAt, now); err != nil {
+	if err := m.save(ctx, i, cfg, now); err != nil {
 		return err
 	}
 	i.cfg, i.updatedAt = cfg, now
@@ -122,7 +122,7 @@ func (m *Manager) Sleep(id string, allowEnable bool) (View, error) {
 	}
 	if !wake.On {
 		if !allowEnable {
-			return View{}, fault.Forbidden("solo un administrador puede activar «encender al entrar»")
+			return View{}, fault.Forbidden("solo el dueño del servidor puede activar «encender al entrar»")
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 		defer cancel()
@@ -137,7 +137,7 @@ func (i *Instance) fallAsleep() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if !i.cfg.Wake.On {
-		return fault.Forbidden("solo un administrador puede activar «encender al entrar»")
+		return fault.Forbidden("solo el dueño del servidor puede activar «encender al entrar»")
 	}
 	i.setOff(false)
 	if i.run != nil {
@@ -163,7 +163,7 @@ func (i *Instance) setOff(off bool) {
 	i.cfg.Off = off
 	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 	defer cancel()
-	if err := i.m.save(ctx, i.id, i.cfg, i.createdAt, i.updatedAt); err != nil {
+	if err := i.m.save(ctx, i, i.cfg, i.updatedAt); err != nil {
 		i.m.log.Error("guardar el apagado", "instance", i.id, "error", err)
 	}
 }

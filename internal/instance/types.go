@@ -102,6 +102,8 @@ type Gate struct {
 
 // Input son los cambios que pide un usuario. Un campo nil no se toca.
 type Input struct {
+	// Owner es la cuenta dueña al crearla; la pone la API, nunca quien pide.
+	Owner     string            `json:"-"`
 	Name      *string           `json:"name"`
 	Template  *string           `json:"template"`
 	Variables map[string]any    `json:"variables"`
@@ -228,6 +230,9 @@ type View struct {
 	WarningCodes    []CodedText       `json:"warning_codes,omitempty"`
 	CreatedAt       time.Time         `json:"created_at"`
 	UpdatedAt       time.Time         `json:"updated_at"`
-	// Caps son las áreas de quien pregunta en esta instancia; las pone la API.
-	Caps []string `json:"caps,omitempty"`
+	// Caps son las áreas de quien pregunta en esta instancia y Access, hasta dónde llega en ella: viewer, operator,
+	// editor u owner. SharedBy es quién se la comparte; vacío si es suya. Las pone la API.
+	Caps     []string `json:"caps,omitempty"`
+	Access   string   `json:"access,omitempty"`
+	SharedBy string   `json:"shared_by,omitempty"`
 }

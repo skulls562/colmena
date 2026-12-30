@@ -140,7 +140,7 @@ func (s *Server) previewModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusOK, s.packView(p))
+	s.writeJSON(w, http.StatusOK, s.packView(currentUser(r), p))
 	return nil
 }
 
@@ -158,7 +158,7 @@ func (s *Server) uploadModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusCreated, s.packView(out))
+	s.writeJSON(w, http.StatusCreated, s.packView(currentUser(r), out))
 	return nil
 }
 
@@ -231,7 +231,7 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.Header().Set("Location", "/api/instances/"+view.ID)
-	s.writeJSON(w, http.StatusAccepted, map[string]any{"instance": visible(r, view), "task": t})
+	s.writeJSON(w, http.StatusAccepted, map[string]any{"instance": created(r, view), "task": t})
 	return nil
 }
 
@@ -259,7 +259,7 @@ func (s *Server) startModpack(r *http.Request, in modpackInput, plan *modpack.Pl
 	if _, err := s.Minecraft.Releases.ResolveBuild(r.Context(), plan.Software, plan.MCVersion, plan.Loader); err != nil {
 		return none(err)
 	}
-	vars := map[string]any{"ram_mb": java.Suggest(true, isolate.TotalRAMMB())}
+	vars := map[string]any{"ram_mb": affordable(currentUser(r), java.Suggest(true, isolate.TotalRAMMB()))}
 	for key, value := range in.Variables {
 		vars[key] = value
 	}
@@ -272,7 +272,7 @@ func (s *Server) startModpack(r *http.Request, in modpackInput, plan *modpack.Pl
 		name = strings.TrimSpace(string(letters[:maxPackName]))
 	}
 	view, err := s.Manager.Create(r.Context(), instance.Input{
-		Name: cmp.Or(in.Name, &name), Template: &id, Variables: vars, Ports: in.Ports, Limits: in.Limits, Restart: in.Restart,
+		Owner: currentUser(r).ID, Name: cmp.Or(in.Name, &name), Template: &id, Variables: vars, Ports: in.Ports, Limits: in.Limits, Restart: in.Restart,
 		Autostart: in.Autostart, Tags: in.Tags, Timezone: in.Timezone, Dir: in.Dir,
 	})
 	if err != nil {

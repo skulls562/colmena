@@ -146,13 +146,6 @@ func (s *Server) carryPlan(w http.ResponseWriter, r *http.Request, inst *instanc
 	return nil
 }
 
-func needAdmin(r *http.Request) error {
-	if !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return errForbidden
-	}
-	return nil
-}
-
 // ---- actualizaciones ----
 
 func (s *Server) listUpdates(w http.ResponseWriter, r *http.Request) error {
@@ -218,7 +211,7 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Kind != updates.Content { // como cambiar la versión o instalar un modpack por separado
-		if err := needAdmin(r); err != nil {
+		if err := reach(r, store.ReachOwner); err != nil {
 			return err
 		}
 	}

@@ -536,8 +536,10 @@ func (s *Server) beginRestart(w http.ResponseWriter, r *http.Request) error {
 	if in, err = in.Clean(); err != nil {
 		return err
 	}
-	if in.Action == restart.ActionUpdate && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return errForbidden // actualizar cambia los archivos del servidor, como reinstalarlo
+	if in.Action == restart.ActionUpdate { // cambia los archivos del servidor, como reinstalarlo
+		if err := reach(r, store.ReachOwner); err != nil {
+			return err
+		}
 	}
 	o, err := s.Restarts.Begin(inst.ID(), currentUser(r).Username, in)
 	s.audited(r, "minecraft.restart", inst.ID(), in.Action+", "+in.Mode, err)

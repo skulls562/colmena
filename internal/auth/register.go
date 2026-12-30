@@ -9,12 +9,13 @@ import (
 	"github.com/skulls562/colmena/internal/store"
 )
 
-// Registro abierto: cualquiera que llegue a la página puede crear una cuenta, que nace como viewer y sin permisos en
-// ningún servidor. El nombre puede ser un correo, pero solo identifica: no se comprueba ni se envía nada.
+// Registro abierto: cualquiera que llegue a la página puede crear una cuenta, que nace sin servidores
+// de nadie y puede crear los suyos. El nombre puede ser un correo, pero solo identifica: no se comprueba ni se envía nada.
 
 const (
 	maxEmail = 254
-	// maxPendingAccounts acota cuántas cuentas sin permisos se acumulan esperando a un administrador.
+	// maxPendingAccounts acota cuántas cuentas nuevas se acumulan sin que un administrador las mire. Cuentan aunque ya
+	// tengan servidores: cada una puede ocupar memoria y disco.
 	maxPendingAccounts = 50
 	// suffixLength y maxSuggested arman un nombre libre para quien entra con Google y ya tiene su correo cogido.
 	suffixLength = 6
@@ -24,7 +25,7 @@ const (
 // ErrNameTaken no dice de quién es el nombre ni qué cuenta hay detrás.
 var ErrNameTaken = errors.New("ese nombre no está disponible; elige otro")
 
-// Register crea una cuenta sin permisos y abre su sesión. Solo funciona cuando ya hay un administrador.
+// Register crea una cuenta y abre su sesión. Solo funciona cuando ya hay un administrador.
 func (s *Service) Register(ctx context.Context, ip, username, password string) (Entry, error) {
 	if err := s.canRegister(ctx); err != nil {
 		return Entry{}, err
@@ -37,7 +38,7 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 	if err := s.takeSignup(ip); err != nil {
 		return Entry{}, err
 	}
-	u, err := s.newRegistered(ctx, username, password)
+	u, err := s.newUser(ctx, username, password, store.RoleMember)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -58,8 +59,8 @@ func (s *Service) canRegister(ctx context.Context) error {
 	if !has {
 		return store.ErrNotSetUp
 	}
-	waiting, err := s.store.WaitingUsers(ctx)
-	if err == nil && waiting >= maxPendingAccounts {
+	unreviewed, err := s.store.UnreviewedUsers(ctx)
+	if err == nil && unreviewed >= maxPendingAccounts {
 		return store.ErrTooManyUsers
 	}
 	return err
@@ -75,12 +76,6 @@ func (s *Service) takeSignup(ip string) error {
 		return &ThrottledError{wait}
 	}
 	return nil
-}
-
-func (s *Service) newRegistered(ctx context.Context, username, password string) (store.User, error) {
-	u, err := s.newUser(ctx, username, password, store.RoleViewer)
-	u.DefaultCaps = 0 // ningún servidor hasta que un administrador lo dé
-	return u, err
 }
 
 // StartGoogleSignup pide un código de Google para crear una cuenta. Es el único camino que la crea con Google.
@@ -147,7 +142,7 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 	if err := s.takeSignup(ip); err != nil {
 		return GoogleStep{}, err
 	}
-	u, err := s.newRegistered(ctx, username, password)
+	u, err := s.newUser(ctx, username, password, store.RoleMember)
 	if err != nil {
 		return GoogleStep{}, err
 	}

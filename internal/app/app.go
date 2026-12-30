@@ -127,6 +127,11 @@ func open(dataDir string, log *slog.Logger) (*core, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n, err := db.Ownerless(context.Background()); err != nil {
+		log.Warn("no se pudo comprobar de quién es cada servidor", "error", err)
+	} else if n > 0 {
+		log.Warn("hay servidores sin dueño: no los ve nadie hasta que se cree la primera cuenta", "servidores", n)
+	}
 	accounts, err := auth.New(db, key, auth.DefaultParams)
 	if err != nil {
 		db.Close()
@@ -465,7 +470,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 func isolateOptions(dir string, cfg Config, require *atomic.Bool) isolate.Options {
 	hidden := []string{dir}
 	secrets := []string{}
-	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", httpsKeyFile} {
+	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade, httpsKeyFile} {
 		secrets = append(secrets, filepath.Join(dir, name))
 	}
 	if key, err := filepath.Abs(cfg.TLSKey); err == nil && cfg.TLSKey != "" {

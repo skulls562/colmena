@@ -101,7 +101,7 @@ func TestContentStore(t *testing.T) {
 	h.publishModrinth()
 	adm := h.admin()
 	id := adm.minecraft()
-	look, op := h.member(adm, "mira", store.RoleViewer), h.editor(adm, "opera")
+	look, op := h.member(adm, "mira", store.LevelViewer), h.editor(adm, "opera")
 
 	var sources []struct {
 		ID        string
@@ -213,7 +213,7 @@ func TestContentStore(t *testing.T) {
 	op.want(202, "POST", "/api/instances/"+id+"/stop", "")
 	op.state(id, instance.StateStopped)
 
-	entries := adm.want(200, "GET", "/api/audit?limit=100", "").body
+	entries := adm.audit().body
 	for _, want := range []string{"content.install", "Main 1.0, Lib 1.0", "content.update", "content.remove", "content.rollback", "content.upload"} {
 		if !strings.Contains(entries, want) {
 			t.Errorf("la auditoría no tiene %q", want)
@@ -295,7 +295,7 @@ func TestModpackCreatesInstance(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if !strings.Contains(adm.want(200, "GET", "/api/audit?limit=100", "").body, "modpack.install") {
+	if !strings.Contains(adm.audit().body, "modpack.install") {
 		t.Error("falta en la auditoría")
 	}
 	var list struct {
@@ -409,7 +409,7 @@ func TestCurseForgeKey(t *testing.T) {
 	if err != nil || saved == "" || strings.Contains(saved, "secreta") {
 		t.Errorf("%q, %v", saved, err)
 	}
-	if logs := h.log.String() + adm.want(200, "GET", "/api/audit?limit=100", "").body; strings.Contains(logs, "secreta") || !strings.Contains(logs, "settings.curseforge") {
+	if logs := h.log.String() + adm.audit().body; strings.Contains(logs, "secreta") || !strings.Contains(logs, "settings.curseforge") {
 		t.Error("la clave no se anota; el cambio, sí")
 	}
 	adm.want(200, "PUT", path, `{"key":""}`)

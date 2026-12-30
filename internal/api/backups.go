@@ -58,8 +58,8 @@ func (s *Server) updateBackup(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.Pinned != nil && !*in.Pinned && !currentUser(r).Role.AtLeast(store.RoleAdmin) {
-		return fault.Forbidden("solo un administrador puede quitar la protección de una copia")
+	if in.Pinned != nil && !*in.Pinned && reach(r, store.ReachOwner) != nil {
+		return fault.Forbidden("solo el dueño del servidor puede quitar la protección de una copia")
 	}
 	b, err := s.Backups.Update(r.Context(), r.PathValue("id"), r.PathValue("backup"), in)
 	if err != nil {
@@ -129,8 +129,14 @@ func (s *Server) putBackupSettings(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
+	dir := set.Dir
 	if err := readJSON(w, r, &set); err != nil {
 		return err
+	}
+	if set.Dir != dir && set.Dir != "" { // es una carpeta cualquiera del disco del equipo
+		if err := needAdmin(r); err != nil {
+			return err
+		}
 	}
 	set, err = s.Backups.SetSettings(r.Context(), id, set)
 	if err != nil {
@@ -209,7 +215,7 @@ func (s *Server) runSchedule(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Una tarea apagada puede estar a medio hacer: solo la prueba quien la puede editar.
 	if !v.Enabled {
-		if err := needAdmin(r); err != nil {
+		if err := reach(r, store.ReachOwner); err != nil {
 			return err
 		}
 	}
@@ -245,7 +251,7 @@ func (s *Server) scheduleRuns(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listWebhooks(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.Schedules.Webhooks(r.Context())
+	list, err := s.Schedules.Webhooks(r.Context(), currentUser(r).ID)
 	if err != nil {
 		return err
 	}
@@ -258,7 +264,10 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	v, err := s.Schedules.CreateWebhook(r.Context(), in)
+	if in.AllowPrivate && currentUser(r).Role != store.RoleAdmin {
+		return fault.Forbidden("solo quien administra este equipo puede avisar a este equipo o a la red local")
+	}
+	v, err := s.Schedules.CreateWebhook(r.Context(), currentUser(r).ID, in)
 	if err != nil {
 		return err
 	}
@@ -268,7 +277,7 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) deleteWebhook(w http.ResponseWriter, r *http.Request) error {
-	v, err := s.Schedules.DeleteWebhook(r.Context(), r.PathValue("webhook"))
+	v, err := s.Schedules.DeleteWebhook(r.Context(), currentUser(r).ID, r.PathValue("webhook"))
 	if err != nil {
 		return err
 	}

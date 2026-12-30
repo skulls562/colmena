@@ -4,12 +4,11 @@ import (
 	"net/http"
 
 	"github.com/skulls562/colmena/internal/auth"
-	"github.com/skulls562/colmena/internal/store"
 )
 
 // registered anota el alta, deja la sesión abierta y recuerda el navegador, que acaba de ver la contraseña.
 func (s *Server) registered(w http.ResponseWriter, r *http.Request, e auth.Entry, how string) {
-	s.record(r, e.User.Username, "register", e.User.Username, "rol "+string(store.RoleViewer)+", sin permisos"+how, nil)
+	s.record(r, e.User.Username, "register", e.User.Username, how, nil)
 	s.setSession(w, r, e.Cookie)
 	s.rememberBrowser(w, r, e.User)
 }
@@ -56,7 +55,7 @@ func (s *Server) finishGoogleSignup(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	s.registered(w, r, step.Entry, ", con Google")
+	s.registered(w, r, step.Entry, "con Google")
 	v, err := s.selfView(r.Context(), step.Entry.User)
 	if err != nil {
 		return err

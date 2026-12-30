@@ -64,7 +64,7 @@ type Action struct {
 	When []string
 	// Danger decide si pide confirmación según los valores; nil, nunca.
 	Danger func(values map[string]string) bool
-	// Admin exige el rol de administrador (cambia la configuración de la instancia).
+	// Admin exige ser el dueño del servidor (cambia la configuración de la instancia).
 	Admin bool
 }
 

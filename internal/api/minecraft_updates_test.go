@@ -123,9 +123,11 @@ func TestUpkeepRoutesReturn501WithoutUpkeep(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := setupWithoutUpkeep(t, tc.minecraft, tc.library)
 			adm := h.admin()
-			id := "cualquiera"
+			id := ""
 			if tc.minecraft {
 				id = adm.minecraft()
+			} else {
+				id = adm.instance()
 			}
 			base := "/api/instances/" + id + "/minecraft"
 			endpoints := [][3]string{
@@ -275,9 +277,9 @@ func TestUpkeepRoleMatrix(t *testing.T) {
 	h.publishUpkeepModrinth()
 	h.publishFabric()
 	adm := h.admin()
-	viewer := h.member(adm, "usuario", store.RoleViewer)
+	viewer := h.member(adm, "usuario", store.LevelViewer)
 	oper := h.editor(adm, "ana")
-	plain := h.member(adm, "sinpermiso", store.RoleOperator)
+	plain := h.member(adm, "sinpermiso", store.LevelOperator)
 	anon := &client{h: h}
 
 	paperID := adm.minecraft()
@@ -485,7 +487,7 @@ func TestUpkeepDryRunHasNoSideEffects(t *testing.T) {
 	if len(backups) != 0 {
 		t.Errorf("dry_run creó copias de seguridad: %+v", backups)
 	}
-	if audit := adm.want(200, "GET", "/api/audit?limit=100", "").body; strings.Contains(audit, "minecraft.update.start") {
+	if audit := adm.audit().body; strings.Contains(audit, "minecraft.update.start") {
 		t.Errorf("dry_run no debe auditar minecraft.update.start: %s", audit)
 	}
 }

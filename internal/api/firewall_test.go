@@ -26,7 +26,7 @@ func TestFirewallAsksOnceAndOnlyForAdmins(t *testing.T) {
 	if !v.Supported || v.Allowed || v.Asked || !v.Local {
 		t.Fatalf("%+v", v)
 	}
-	h.member(admin, "operador", store.RoleOperator).want(403, "POST", "/api/host/firewall", "")
+	h.member(admin, "operador", store.LevelOperator).want(403, "POST", "/api/host/firewall", "")
 	admin.want(202, "POST", "/api/host/firewall", "")
 	admin.want(200, "GET", "/api/host/firewall", "").into(t, &v)
 	if !v.Allowed || !v.Asked {

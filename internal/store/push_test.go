@@ -77,14 +77,14 @@ func TestClosingSessionsStopsTheNotices(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hash, role, modify := "otra", RoleOperator, true
+	hash, role, create := "otra", RoleMember, true
 	for name, c := range map[string]struct {
 		do    func() error
 		stays bool
 	}{
 		"contraseña": {func() error { return s.UpdateUser(ctx, "1", UserChange{PasswordHash: &hash}) }, false},
 		"rol":        {func() error { return s.UpdateUser(ctx, "1", UserChange{Role: &role}) }, false},
-		"permiso":    {func() error { return s.UpdateUser(ctx, "1", UserChange{Modify: &modify}) }, true},
+		"permiso":    {func() error { return s.UpdateUser(ctx, "1", UserChange{CanCreate: &create}) }, true},
 		"segundo factor": {func() error {
 			return errors.Join(s.BeginTOTP(ctx, "1", "s", 1), s.ConfirmTOTP(ctx, "1", 1, nil, ""))
 		}, false},

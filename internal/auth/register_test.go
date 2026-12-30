@@ -47,7 +47,7 @@ func TestRegisterRules(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	e, err := s.Register(ctx, "1", " Nueva ", password)
-	if err != nil || e.User.Username != "nueva" || e.User.Role != store.RoleViewer || e.User.DefaultCaps != 0 || e.Cookie == "" {
+	if err != nil || e.User.Username != "nueva" || e.User.Role != store.RoleMember || e.User.SeesSomething() || !e.User.Creates() || e.Cookie == "" {
 		t.Fatalf("%+v %v", e, err)
 	}
 	if u, err := s.Authenticate(ctx, e.Cookie); err != nil || u.ID != e.User.ID {
@@ -55,7 +55,7 @@ func TestRegisterRules(t *testing.T) {
 	}
 }
 
-// Acumular cuentas sin permisos tiene un tope; al aprobar una vuelve a quedar sitio.
+// Acumular cuentas nuevas tiene un tope; al revisar una vuelve a quedar sitio.
 func TestRegisterCapsWaitingAccounts(t *testing.T) {
 	s, now := service(t)
 	if _, err := s.Setup(ctx, "admin", password); err != nil {
@@ -76,13 +76,13 @@ func TestRegisterCapsWaitingAccounts(t *testing.T) {
 	}
 	*now = now.Add(attemptWindow)
 	if _, err := s.Register(ctx, "10.8.9.1", "sobrante", password); !errors.Is(err, store.ErrTooManyUsers) {
-		t.Fatalf("sin tope de cuentas en espera: %v", err)
+		t.Fatalf("sin tope de cuentas sin revisar: %v", err)
 	}
-	if _, err := s.UpdateUser(ctx, first.ID, Change{Permissions: &store.Permissions{Default: store.CapView}}); err != nil {
+	if _, err := s.UpdateUser(ctx, first.ID, Change{Reviewed: true}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Register(ctx, "10.8.9.2", "cabe-una", password); err != nil {
-		t.Fatalf("al aprobar una debía dejar entrar otra: %v", err)
+		t.Fatalf("al revisar una debía dejar entrar otra: %v", err)
 	}
 	if _, err := s.Register(ctx, "10.8.9.3", "ya-no-cabe", password); !errors.Is(err, store.ErrTooManyUsers) {
 		t.Fatalf("volvió a llenarse: %v", err)

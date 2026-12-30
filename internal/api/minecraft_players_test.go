@@ -150,7 +150,7 @@ func TestMinecraftActionsCatalogAndPreferences(t *testing.T) {
 	for _, bad := range []string{`{"order":["rm -rf"]}`, `{"pinned":["op","op"]}`, `{"hidden":["op; stop"]}`, `{"orden":[]}`} {
 		adm.want(400, "PUT", base+"/minecraft/actions/preferences", bad)
 	}
-	viewer := h.member(adm, "mira", store.RoleViewer)
+	viewer := h.member(adm, "mira", store.LevelViewer)
 	viewer.want(200, "GET", base+"/minecraft/actions", "")
 	viewer.want(403, "PUT", base+"/minecraft/actions/preferences", `{}`)
 }
@@ -160,8 +160,8 @@ func TestMinecraftPreviewAndRunAreStrict(t *testing.T) {
 	adm := h.admin()
 	id := adm.minecraft()
 	base := "/api/instances/" + id
-	oper := h.member(adm, "opera", store.RoleOperator)
-	viewer := h.member(adm, "mira", store.RoleViewer)
+	oper := h.member(adm, "opera", store.LevelOperator)
+	viewer := h.member(adm, "mira", store.LevelViewer)
 
 	// La vista previa dice lo que se haría y si se puede, sin hacerlo.
 	var pv previewView
@@ -231,7 +231,7 @@ func TestMinecraftPreviewAndRunAreStrict(t *testing.T) {
 	// La acción que cambia lo guardado exige la instancia apagada.
 	adm.run(409, base, "set_ram", `{"mb":3072}`, "memoria del juego: 3072 MB")
 
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"minecraft.action"`) || !strings.Contains(r.body, "op Amigo") {
+	if r := adm.audit(); !strings.Contains(r.body, `"minecraft.action"`) || !strings.Contains(r.body, "op Amigo") {
 		t.Errorf("las acciones deben quedar en la auditoría: %s", r.body)
 	}
 }
@@ -307,8 +307,8 @@ func TestMinecraftIncidentsAndDismiss(t *testing.T) {
 	h.startDoctor(time.Hour)
 	adm := h.admin()
 	id := adm.minecraft()
-	oper := h.member(adm, "opera", store.RoleOperator)
-	viewer := h.member(adm, "mira", store.RoleViewer)
+	oper := h.member(adm, "opera", store.LevelOperator)
+	viewer := h.member(adm, "mira", store.LevelViewer)
 	base := adm.running(id)
 
 	// Un anuncio y un chat con el texto de un error no crean incidentes.
@@ -344,7 +344,7 @@ func TestMinecraftIncidentsAndDismiss(t *testing.T) {
 	if got := adm.incident(base, "port"); got.Count != 2 { // las dos líneas de un mismo aviso
 		t.Errorf("tras descartarlo vuelve a contar de cero: %+v", got)
 	}
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"minecraft.incident.dismiss"`) {
+	if r := adm.audit(); !strings.Contains(r.body, `"minecraft.incident.dismiss"`) {
 		t.Error("descartar queda en la auditoría")
 	}
 	adm.want(404, "GET", "/api/instances/noexiste00/minecraft/incidents", "")
@@ -355,7 +355,7 @@ func TestMinecraftAutoRestartRoles(t *testing.T) {
 	adm := h.admin()
 	id := adm.minecraft()
 	base := "/api/instances/" + id
-	oper := h.member(adm, "opera", store.RoleOperator)
+	oper := h.member(adm, "opera", store.LevelOperator)
 	oper.want(403, "PUT", base+"/minecraft/autorestart", `{"enabled":true}`)
 	adm.want(400, "PUT", base+"/minecraft/autorestart", `{}`)
 	adm.want(400, "PUT", base+"/minecraft/autorestart", `{"enabled":"si"}`)
@@ -371,7 +371,7 @@ func TestMinecraftAutoRestartRoles(t *testing.T) {
 	if st.Enabled {
 		t.Error("debía apagarse")
 	}
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"minecraft.autorestart"`) {
+	if r := adm.audit(); !strings.Contains(r.body, `"minecraft.autorestart"`) {
 		t.Error("cambiarlo queda en la auditoría")
 	}
 }
@@ -391,7 +391,7 @@ func TestMinecraftAutoRestartRestartsACrashedServer(t *testing.T) {
 	}
 	adm.incident(base, "autorestart")
 	adm.state(id, instance.StateRunning)
-	if r := adm.want(200, "GET", "/api/audit", ""); !strings.Contains(r.body, `"minecraft.autorestart"`) || !strings.Contains(r.body, "intento 1 de 3") {
+	if r := adm.audit(); !strings.Contains(r.body, `"minecraft.autorestart"`) || !strings.Contains(r.body, "intento 1 de 3") {
 		t.Errorf("el intento queda en la auditoría: %s", r.body)
 	}
 }
