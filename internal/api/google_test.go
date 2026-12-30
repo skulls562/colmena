@@ -39,9 +39,13 @@ type fakeGoogle struct {
 	revoked   bool
 	refreshed int
 	issued    []string
+	// Flujo de navegador: lo que llevaba la dirección de Google y con qué cliente se cambió y renovó.
+	challenge, redirect, browserSub string
+	exchanged, refreshedBy          string
 }
 
-func newFakeGoogle(t *testing.T, h *harness, admin *client) *fakeGoogle {
+// newFakeGoogleAlone no configura nada en el panel: todavía puede no haber ninguna cuenta.
+func newFakeGoogleAlone(t *testing.T, h *harness) *fakeGoogle {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -58,6 +62,12 @@ func newFakeGoogle(t *testing.T, h *harness, admin *client) *fakeGoogle {
 		return time.Now().Add(f.ahead)
 	}
 	h.api.TrustProxy = true // cada navegador de la prueba entra desde su dirección
+	return f
+}
+
+func newFakeGoogle(t *testing.T, h *harness, admin *client) *fakeGoogle {
+	t.Helper()
+	f := newFakeGoogleAlone(t, h)
 	admin.want(200, "PUT", "/api/settings/google", body(m{"client_id": googleID, "client_secret": googleSecret, "admin_password": password}))
 	return f
 }
@@ -94,10 +104,21 @@ func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f.refreshed++
+			f.refreshedBy = r.PostFormValue("client_id")
 			_ = json.NewEncoder(w).Encode(m{"access_token": "acceso-secreto", "expires_in": 3600})
 			return
 		}
-		sub := f.answer[r.PostFormValue("device_code")]
+		audience, sub := googleID, f.answer[r.PostFormValue("device_code")]
+		if r.PostFormValue("grant_type") == "authorization_code" {
+			proof := sha256.Sum256([]byte(r.PostFormValue("code_verifier")))
+			if r.PostFormValue("code") != "codigo-secreto" || b64(proof[:]) != f.challenge || r.PostFormValue("redirect_uri") != f.redirect ||
+				r.PostFormValue("client_id") != desktopID || r.PostFormValue("client_secret") != desktopSecret {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(m{"error": "invalid_grant"})
+				return
+			}
+			f.exchanged, audience, sub = r.PostFormValue("code"), desktopID, f.browserSub
+		}
 		if sub == "" || sub == "access_denied" {
 			w.WriteHeader(http.StatusBadRequest)
 			if sub == "" {
@@ -107,7 +128,7 @@ func (f *fakeGoogle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		header, _ := json.Marshal(m{"alg": "RS256", "kid": "k1"})
-		claims, _ := json.Marshal(m{"iss": "https://accounts.google.com", "aud": googleID, "sub": sub, "email": sub + "@ejemplo.com",
+		claims, _ := json.Marshal(m{"iss": "https://accounts.google.com", "aud": audience, "sub": sub, "email": sub + "@ejemplo.com",
 			"email_verified": true, "iat": time.Now().Add(f.ahead).Unix(), "exp": time.Now().Add(f.ahead + time.Hour).Unix()})
 		input := b64(header) + "." + b64(claims)
 		digest := sha256.Sum256([]byte(input))
@@ -143,7 +164,9 @@ func (h *harness) browser() *browser {
 func (b *browser) do(method, path, payload string) reply {
 	b.h.t.Helper()
 	r := (&client{h: b.h}).request(method, path, payload, func(req *http.Request) {
-		req.Header.Set("X-Forwarded-For", b.ip)
+		if b.ip != "" {
+			req.Header.Set("X-Forwarded-For", b.ip)
+		}
 		for name, value := range b.jar {
 			req.AddCookie(&http.Cookie{Name: name, Value: value})
 		}

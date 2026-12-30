@@ -11,7 +11,7 @@ import (
 )
 
 // Registro abierto: cualquiera que llegue a la página puede crear una cuenta, que nace sin servidores
-// de nadie y puede crear los suyos. El nombre puede ser un correo, pero solo identifica: no se comprueba ni se envía nada.
+// de nadie y puede crear los suyos. Si el nombre es un correo, se comprueba con un código (email.go).
 
 const (
 	maxEmail = 254
@@ -26,8 +26,9 @@ const (
 // ErrNameTaken no dice de quién es el nombre ni qué cuenta hay detrás.
 var ErrNameTaken = errors.New("ese nombre no está disponible; elige otro")
 
-// Register crea una cuenta y abre su sesión. Solo funciona cuando ya existe la primera.
-func (s *Service) Register(ctx context.Context, ip, username, password string) (Entry, error) {
+// Register crea una cuenta y abre su sesión. Solo funciona cuando ya existe la primera. Si el nombre es un correo,
+// code es el que se le mandó con RegisterCode.
+func (s *Service) Register(ctx context.Context, ip, username, password, code string) (Entry, error) {
 	if err := s.canRegister(ctx); err != nil {
 		return Entry{}, err
 	}
@@ -35,6 +36,12 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 	// Lo que se puede rechazar sin mirar las cuentas no gasta intentos ni memoria.
 	if err := checkNewAccount(username, password); err != nil {
 		return Entry{}, err
+	}
+	email := isEmail(username)
+	if email {
+		if err := s.useMailCode(ctx, ip, codeSignup, username, code); err != nil {
+			return Entry{}, err
+		}
 	}
 	if err := s.takeSignup(ip); err != nil {
 		return Entry{}, err
@@ -47,6 +54,11 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 		return Entry{}, ErrNameTaken
 	} else if err != nil {
 		return Entry{}, err
+	}
+	if email {
+		if err := s.store.SetEmailVerified(ctx, u.ID); err != nil {
+			return Entry{}, err
+		}
 	}
 	cookie, err := s.OpenSession(ctx, u)
 	return Entry{User: u, Cookie: cookie, Known: true}, err
@@ -79,12 +91,26 @@ func (s *Service) takeSignup(ip string) error {
 	return nil
 }
 
-// StartGoogleSignup pide un código de Google para crear una cuenta. Es el único camino que la crea con Google.
-func (s *Service) StartGoogleSignup(ctx context.Context, ip, old string) (GoogleStart, error) {
-	if err := s.canRegister(ctx); err != nil {
+// StartGoogleSignup abre un intento de crear una cuenta con Google. Es el único camino que la crea con Google. Sin
+// ninguna todavía, crea la primera.
+func (s *Service) StartGoogleSignup(ctx context.Context, ip, old string, o GoogleOptions) (GoogleStart, error) {
+	has, err := s.store.HasUsers(ctx)
+	if err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{signup: true}, false)
+	if has {
+		if err := s.canRegister(ctx); err != nil {
+			return GoogleStart{}, err
+		}
+	}
+	if o.Drive { // la nube es una por equipo: si ya es de alguien, no se pide un permiso que no se va a usar
+		owner, err := s.store.CloudOwner(ctx)
+		if err != nil {
+			return GoogleStart{}, err
+		}
+		o.Drive = owner == ""
+	}
+	return s.startGoogle(ctx, ip, old, &googleAttempt{signup: true, first: !has, owner: !has}, o)
 }
 
 // signupAttempt devuelve, con su candado tomado, el intento de registro de ese identificador.
@@ -143,16 +169,28 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 	if err := s.takeSignup(ip); err != nil {
 		return GoogleStep{}, err
 	}
-	u, err := s.newUser(ctx, username, password, store.RoleMember)
+	role := store.RoleMember
+	if a.first {
+		role = store.RoleOwner
+	}
+	u, err := s.newUser(ctx, username, password, role)
 	if err != nil {
 		return GoogleStep{}, err
 	}
 	link := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	err = s.store.CreateRegisteredUser(ctx, u, &link, maxDailyAccounts)
-	if errors.Is(err, store.ErrDuplicate) {
-		// Alguien registró ese correo como nombre. Nunca se vincula a su cuenta: nace otra.
-		u.Username = suggestName(username)
+	// Con la verificación en dos pasos obligatoria, Drive espera a que la cuenta la active.
+	if a.refresh != "" && s.Enforce(ctx, u) == nil {
+		link.SealedRefresh, link.DriveState = s.SealSecret("google.refresh."+u.ID, a.refresh), store.DriveOK
+	}
+	if a.first {
+		err = s.store.CreateFirstUser(ctx, u, &link)
+	} else {
 		err = s.store.CreateRegisteredUser(ctx, u, &link, maxDailyAccounts)
+		if errors.Is(err, store.ErrDuplicate) {
+			// Alguien registró ese correo como nombre. Nunca se vincula a su cuenta: nace otra.
+			u.Username = suggestName(username)
+			err = s.store.CreateRegisteredUser(ctx, u, &link, maxDailyAccounts)
+		}
 	}
 	if errors.Is(err, store.ErrGoogleLinked) {
 		s.pending.drop(id, a)
@@ -162,11 +200,16 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 		return GoogleStep{}, err
 	}
 	s.pending.drop(id, a) // antes de abrir la sesión: no se puede repetir
+	if u.Username == normalize(a.identity.Email) {
+		if err := s.store.SetEmailVerified(ctx, u.ID); err != nil {
+			return GoogleStep{}, err
+		}
+	}
 	cookie, err := s.OpenSession(ctx, u)
 	if err != nil {
 		return GoogleStep{}, err
 	}
-	return GoogleStep{Status: GoogleDone, Proved: true, Entry: Entry{User: u, Cookie: cookie, Known: true}}, nil
+	return GoogleStep{Status: GoogleDone, Proved: true, First: a.first, Entry: Entry{User: u, Cookie: cookie, Known: true}}, nil
 }
 
 // suggestName saca de un correo un nombre de usuario válido y distinto.

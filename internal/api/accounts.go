@@ -133,7 +133,22 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has, "google": google})
+	picker := false
+	if loopbackRedirect(r) != "" {
+		if picker, err = s.Auth.GooglePicker(r.Context()); err != nil {
+			return err
+		}
+	}
+	_, email, err := s.Auth.SMTP(r.Context())
+	if err != nil {
+		return err
+	}
+	cloudOwner, err := s.Store.CloudOwner(r.Context())
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has,
+		"google": google || picker, "google_picker": picker, "email": email, "cloud_taken": cloudOwner != ""})
 	return nil
 }
 
@@ -148,6 +163,11 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	var in credentials
 	if err := readJSON(w, r, &in); err != nil {
 		return err
+	}
+	// La primera cuenta no puede comprobar un correo: todavía no hay quien configure el envío. «colmena init» sí admite
+	// cualquiera, porque lo escribe quien tiene el equipo.
+	if strings.Contains(in.Username, "@") {
+		return &auth.InputError{Field: "username", Message: "en el primer arranque no se puede comprobar un correo: usa un nombre de usuario o Google"}
 	}
 	u, err := s.Auth.Setup(r.Context(), in.Username, in.Password)
 	if err != nil {
@@ -339,7 +359,7 @@ var machineActions = []string{
 	"google.link", "google.link.begin", "google.unlink", "user.create", "user.update", "user.delete", "invite.create", "invite.revoke",
 	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.security", "settings.textures",
 	"settings.updates", "update.apply", "firewall.allow", "tunnel.pair", "tunnel.pause", "tunnel.unpair", "cloud.disconnect",
-	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable",
+	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable", "password.recover", "settings.smtp",
 }
 
 // auditLimit lee cuántas entradas se piden.

@@ -2,6 +2,8 @@ package google
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,7 @@ const (
 	deviceURL = "https://oauth2.googleapis.com/device/code"
 	tokenURL  = "https://oauth2.googleapis.com/token"
 	certsURL  = "https://www.googleapis.com/oauth2/v3/certs"
+	authURL   = "https://accounts.google.com/o/oauth2/v2/auth"
 
 	requestTimeout  = 15 * time.Second
 	maxBody         = 64 << 10
@@ -63,7 +66,11 @@ type Client struct {
 	DeviceURL string
 	TokenURL  string
 	CertsURL  string
+	AuthURL   string
 	Now       func() time.Time
+	// Builtin y Desktop son las credenciales incluidas; vacías si el binario salió sin ellas.
+	Builtin Credential
+	Desktop Credential
 
 	keys keyCache
 }
@@ -72,7 +79,8 @@ type Client struct {
 func New() *Client {
 	return &Client{
 		HTTP:      netguard.Policy{HTTPSOnly: true}.Client(requestTimeout),
-		DeviceURL: deviceURL, TokenURL: tokenURL, CertsURL: certsURL, Now: time.Now,
+		DeviceURL: deviceURL, TokenURL: tokenURL, CertsURL: certsURL, AuthURL: authURL, Now: time.Now,
+		Builtin: builtin(), Desktop: builtinDesktop(),
 	}
 }
 
@@ -161,6 +169,45 @@ func (c *Client) Poll(ctx context.Context, cred Credential, deviceCode string) (
 	case "access_denied":
 		return Tokens{}, ErrDenied
 	case "expired_token", "invalid_grant":
+		return Tokens{}, ErrExpired
+	}
+	if err == nil && t.IDToken == "" {
+		return Tokens{}, errors.New("Google no devolvió la identidad")
+	}
+	return t, err
+}
+
+// Authorization es una petición de permiso por el navegador (código de autorización con PKCE).
+type Authorization struct {
+	Redirect string
+	State    string
+	Verifier string
+	Drive    bool
+}
+
+// AuthAddress es la página de Google donde se elige la cuenta. Con Drive hace falta «consent» para que dé un token de
+// renovación aunque ya se hubiera dado el permiso antes.
+func (c *Client) AuthAddress(cred Credential, a Authorization) string {
+	challenge := sha256.Sum256([]byte(a.Verifier))
+	q := url.Values{
+		"client_id": {cred.ClientID}, "redirect_uri": {a.Redirect}, "response_type": {"code"}, "scope": {ScopeSignIn},
+		"state": {a.State}, "prompt": {"select_account"}, "code_challenge_method": {"S256"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])},
+	}
+	if a.Drive {
+		q.Set("scope", ScopeSignIn+" "+ScopeDrive)
+		q.Set("access_type", "offline")
+		q.Set("prompt", "consent select_account")
+	}
+	return c.AuthURL + "?" + q.Encode()
+}
+
+// Exchange cambia el código que Google devolvió al navegador por los tokens.
+func (c *Client) Exchange(ctx context.Context, cred Credential, code string, a Authorization) (Tokens, error) {
+	t, err := c.token(ctx, cred, url.Values{
+		"grant_type": {"authorization_code"}, "code": {code}, "code_verifier": {a.Verifier}, "redirect_uri": {a.Redirect},
+	})
+	if errorCode(err) == "invalid_grant" {
 		return Tokens{}, ErrExpired
 	}
 	if err == nil && t.IDToken == "" {

@@ -115,8 +115,8 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 }
 
 // CreateFirstUser crea la primera cuenta solo si no hay ninguna, de forma atómica. Los servidores que no fueran de
-// nadie pasan a ser suyos.
-func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
+// nadie pasan a ser suyos. Con g, ya vinculada con Google.
+func (s *Store) CreateFirstUser(ctx context.Context, u User, g ...*GoogleAccount) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM users").Scan(&n); err != nil {
@@ -128,9 +128,42 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User) error {
 		if _, err := tx.ExecContext(ctx, insertUser, u.values()...); err != nil {
 			return mapError(err)
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE instances SET owner_id = ? WHERE owner_id IS NULL", u.ID)
-		return err
+		if _, err := tx.ExecContext(ctx, "UPDATE instances SET owner_id = ? WHERE owner_id IS NULL", u.ID); err != nil {
+			return err
+		}
+		if len(g) == 0 || g[0] == nil {
+			return nil
+		}
+		return insertGoogle(ctx, tx, u.ID, *g[0])
 	})
+}
+
+// insertGoogle vincula una cuenta recién creada. Si trae Drive y la nube ya es de otra, se vincula sin él.
+func insertGoogle(ctx context.Context, tx *sql.Tx, userID string, g GoogleAccount) error {
+	if g.DriveState == DriveOK {
+		switch err := claimCloudTx(ctx, tx, userID); {
+		case errors.Is(err, ErrDriveTaken):
+			g.SealedRefresh, g.DriveState = "", DriveOff
+		case err != nil:
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, userID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli())
+	return mapError(err)
+}
+
+// SetEmailVerified anota que el nombre de la cuenta es un correo comprobado.
+func (s *Store) SetEmailVerified(ctx context.Context, userID string) error {
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO verified_emails (user_id) VALUES (?)", userID)
+	return err
+}
+
+// EmailVerified indica si se comprobó el correo de la cuenta.
+func (s *Store) EmailVerified(ctx context.Context, userID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM verified_emails WHERE user_id = ?", userID).Scan(&n)
+	return n > 0, err
 }
 
 const recentQuery = "SELECT count(*) FROM users WHERE role <> 'admin' AND created_at > ?"
@@ -177,9 +210,7 @@ func (s *Store) CreateRegisteredUser(ctx context.Context, u User, g *GoogleAccou
 		if g == nil {
 			return nil
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
-			VALUES (?, ?, ?, '', ?, ?)`, u.ID, g.Subject, g.Email, DriveOff, g.LinkedAt.UnixMilli())
-		return mapError(err)
+		return insertGoogle(ctx, tx, u.ID, *g)
 	})
 }
 

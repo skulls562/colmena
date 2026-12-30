@@ -11,6 +11,10 @@ import (
 // cualquiera los saca del binario, así que ninguna defensa puede depender de ellos.
 var clientID, clientSecret string
 
+// desktopClientID y desktopClientSecret son el segundo cliente, de tipo «App de escritorio»: el que deja elegir la
+// cuenta sin escribir ningún código cuando el navegador está en el mismo equipo.
+var desktopClientID, desktopClientSecret string
+
 var (
 	clientIDForm     = regexp.MustCompile(`^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$`)
 	clientSecretForm = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -36,11 +40,16 @@ func (c Credential) Validate() error {
 	return nil
 }
 
-// Builtin es la credencial incluida al compilar; false si el binario salió sin ella o está mal escrita.
-func Builtin() (Credential, bool) {
-	c := Credential{ClientID: clientID, ClientSecret: clientSecret}
+// builtin y builtinDesktop son las credenciales incluidas al compilar; la de cero si el binario salió sin ella o está
+// mal escrita.
+func builtin() Credential { return checked(Credential{ClientID: clientID, ClientSecret: clientSecret}) }
+func builtinDesktop() Credential {
+	return checked(Credential{ClientID: desktopClientID, ClientSecret: desktopClientSecret})
+}
+
+func checked(c Credential) Credential {
 	if c.Validate() != nil {
-		return Credential{}, false
+		return Credential{}
 	}
-	return c, true
+	return c
 }

@@ -83,7 +83,7 @@ func (s *Service) GoogleCredential(ctx context.Context) (google.Credential, stri
 		return google.Credential{}, CredentialNone, err
 	}
 	if sealed == "" {
-		if c, ok := google.Builtin(); ok {
+		if c := s.Google.Builtin; c.Validate() == nil {
 			return c, CredentialBuiltin, nil
 		}
 		return google.Credential{}, CredentialNone, nil
@@ -95,7 +95,24 @@ func (s *Service) GoogleCredential(ctx context.Context) (google.Credential, stri
 	return google.Credential{ClientID: c.ClientID, ClientSecret: c.ClientSecret}, CredentialCustom, nil
 }
 
-// GoogleReady indica si se puede ofrecer Google.
+// desktop es el cliente con el que se elige la cuenta sin código. Con una credencial propia no se usa: es de otro
+// proyecto de Google y las copias quedarían repartidas entre los dos.
+func (s *Service) desktop(ctx context.Context) (google.Credential, bool, error) {
+	sealed, err := s.store.Setting(ctx, googleSetting)
+	if err != nil || sealed != "" {
+		return google.Credential{}, false, err
+	}
+	c := s.Google.Desktop
+	return c, c.Validate() == nil, nil
+}
+
+// GooglePicker indica si se puede elegir la cuenta sin código (solo desde el mismo equipo, que decide quien llama).
+func (s *Service) GooglePicker(ctx context.Context) (bool, error) {
+	_, ok, err := s.desktop(ctx)
+	return ok, err
+}
+
+// GoogleReady indica si se puede ofrecer Google con código.
 func (s *Service) GoogleReady(ctx context.Context) (bool, error) {
 	c, _, err := s.GoogleCredential(ctx)
 	return err == nil && c.Validate() == nil, err
@@ -153,6 +170,7 @@ type googleAttempt struct {
 	// link, signup, owner, drive, userID y session no cambian: se leen sin el candado.
 	link    bool
 	signup  bool
+	first   bool // crea la primera cuenta, la dueña del equipo
 	owner   bool
 	drive   bool
 	userID  string // de quién se vincula
@@ -165,6 +183,8 @@ type googleAttempt struct {
 	next     time.Time
 	expires  time.Time
 	// Tras aprobarlo en Google.
+	// browser es el viaje por el navegador; nil si es con código.
+	browser  *browserFlow
 	identity *google.Identity
 	refresh  string
 	account  string // usuario de Colmena vinculado, al entrar
@@ -179,9 +199,11 @@ type googleAttempts struct {
 	m  map[string]*googleAttempt
 }
 
-// GoogleStart es lo que se enseña para aprobar un intento. ID va en una cookie.
+// GoogleStart es lo que se enseña para aprobar un intento. ID va en una cookie. Con URL se elige la cuenta en el
+// navegador; sin ella, se escribe UserCode en Google.
 type GoogleStart struct {
 	ID              string
+	URL             string
 	UserCode        string
 	VerificationURL string
 	Interval        time.Duration
@@ -199,16 +221,30 @@ type GoogleStep struct {
 	// Entry es la sesión abierta, con GoogleDone; Proved, si además dio su contraseña.
 	Entry  Entry
 	Proved bool
+	// First: la cuenta que se acaba de crear es la primera.
+	First bool
+}
+
+// GoogleOptions es cómo se pide un intento.
+type GoogleOptions struct {
+	// Redirect es la dirección de vuelta en este equipo; vacía si el navegador no está en él.
+	Redirect string
+	// App: se aprueba en otro navegador que el que pidió el intento (la ventana de Windows).
+	App bool
+	// Drive pide además las copias.
+	Drive bool
 }
 
 // StartGoogleLogin pide un código para entrar. old es el intento anterior del mismo navegador.
-func (s *Service) StartGoogleLogin(ctx context.Context, ip, old string) (GoogleStart, error) {
-	return s.startGoogle(ctx, ip, old, &googleAttempt{}, false)
+func (s *Service) StartGoogleLogin(ctx context.Context, ip, old string, o GoogleOptions) (GoogleStart, error) {
+	o.Drive = false
+	return s.startGoogle(ctx, ip, old, &googleAttempt{}, o)
 }
 
-// StartGoogleLink pide un código para vincular la cuenta de quien tiene la sesión; drive pide además las
+// StartGoogleLink abre un intento de vincular la cuenta de quien tiene la sesión; o.Drive pide además las
 // copias, que son de quien las conecta primero. Vuelve a exigir su contraseña y su segundo factor.
-func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.User, cookie, password, code string, drive bool) (GoogleStart, error) {
+func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.User, cookie, password, code string, o GoogleOptions) (GoogleStart, error) {
+	drive := o.Drive
 	if drive {
 		if err := s.Enforce(ctx, u); err != nil {
 			return GoogleStart{}, err
@@ -222,13 +258,19 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, owner: u.Role == store.RoleOwner, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
+	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, owner: u.Role == store.RoleOwner, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, o)
 }
 
-func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, drive bool) (GoogleStart, error) {
-	cred, _, err := s.GoogleCredential(ctx)
+func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, o GoogleOptions) (GoogleStart, error) {
+	cred, picker, err := s.desktop(ctx)
 	if err != nil {
 		return GoogleStart{}, err
+	}
+	picker = picker && o.Redirect != ""
+	if !picker {
+		if cred, _, err = s.GoogleCredential(ctx); err != nil {
+			return GoogleStart{}, err
+		}
 	}
 	if cred.Validate() != nil {
 		return GoogleStart{}, ErrGoogleOff
@@ -240,17 +282,25 @@ func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAtte
 	if wait := s.limiter.takeKeys(keys, s.now()); wait > 0 {
 		return GoogleStart{}, &ThrottledError{wait}
 	}
-	d, err := s.Google.RequestCode(ctx, cred, drive)
-	if err != nil {
-		return GoogleStart{}, fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
-	}
-	now := s.Google.Now()
-	a.cred, a.code, a.interval, a.next, a.expires, a.created = cred, d.DeviceCode, d.Interval, now.Add(d.Interval), now.Add(d.ExpiresIn), now
+	a.cred, a.drive, a.created = cred, o.Drive, s.Google.Now()
 	id := rand.Text()
-	if err := s.pending.add(id, old, a, now); err != nil {
+	out := GoogleStart{ID: id, Interval: googleBrowserInterval}
+	if picker {
+		a.browser = newBrowserFlow(o)
+		a.interval, a.expires = googleBrowserInterval, a.created.Add(googleBrowserLife)
+		out.URL, out.Expires = BrowserStartPath+"?k="+a.browser.ticket, a.expires
+	} else {
+		d, err := s.Google.RequestCode(ctx, cred, o.Drive)
+		if err != nil {
+			return GoogleStart{}, fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
+		}
+		a.code, a.interval, a.next, a.expires = d.DeviceCode, d.Interval, a.created.Add(d.Interval), a.created.Add(d.ExpiresIn)
+		out = GoogleStart{ID: id, UserCode: d.UserCode, VerificationURL: d.VerificationURL, Interval: d.Interval, Expires: a.expires}
+	}
+	if err := s.pending.add(id, old, a, a.created); err != nil {
 		return GoogleStart{}, err
 	}
-	return GoogleStart{ID: id, UserCode: d.UserCode, VerificationURL: d.VerificationURL, Interval: d.Interval, Expires: a.expires}, nil
+	return out, nil
 }
 
 type googlePool uint8
@@ -376,6 +426,13 @@ func (s *Service) ask(ctx context.Context, id string, a *googleAttempt) (string,
 	if a.identity != nil {
 		return "", nil
 	}
+	if a.browser != nil { // lo completa la vuelta de Google, no una pregunta
+		if a.browser.failed == "" && a.browser.err == nil {
+			return GooglePending, nil
+		}
+		s.pending.drop(id, a)
+		return a.browser.failed, a.browser.err
+	}
 	if now.Before(a.next) {
 		return GooglePending, nil
 	}
@@ -397,19 +454,33 @@ func (s *Service) ask(ctx context.Context, id string, a *googleAttempt) (string,
 	case err != nil:
 		return "", fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
 	}
-	identity, err := s.Google.VerifyIDToken(ctx, a.cred.ClientID, tokens.IDToken)
-	if err != nil {
+	if err := s.approve(ctx, a, tokens); err != nil {
 		s.pending.drop(id, a) // el código ya se gastó
-		if !errors.Is(err, google.ErrIDToken) && !errors.Is(err, google.ErrClock) {
-			return "", fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
-		}
 		return "", err
 	}
-	a.identity, a.expires = &identity, now.Add(googleConfirmLife)
-	if a.link && a.drive && tokens.HasDrive() {
-		a.refresh = tokens.Refresh // los demás se descartan
-	}
 	return "", nil
+}
+
+// desktopRefresh marca un token de renovación que dio el cliente de escritorio: solo se renueva con él.
+const desktopRefresh = "desktop:"
+
+// approve comprueba la identidad que dio Google y la deja en el intento. Con su candado tomado.
+func (s *Service) approve(ctx context.Context, a *googleAttempt, tokens google.Tokens) error {
+	identity, err := s.Google.VerifyIDToken(ctx, a.cred.ClientID, tokens.IDToken)
+	if err != nil {
+		if !errors.Is(err, google.ErrIDToken) && !errors.Is(err, google.ErrClock) {
+			return fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
+		}
+		return err
+	}
+	a.identity, a.expires = &identity, s.Google.Now().Add(googleConfirmLife)
+	if a.drive && tokens.HasDrive() && tokens.Refresh != "" { // los demás se descartan
+		a.refresh = tokens.Refresh
+		if a.browser != nil {
+			a.refresh = desktopRefresh + tokens.Refresh
+		}
+	}
+	return nil
 }
 
 // PollGoogleLogin pregunta por un intento de entrar. known da la cookie de navegador conocido de una cuenta.

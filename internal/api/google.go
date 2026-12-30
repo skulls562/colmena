@@ -15,8 +15,10 @@ import (
 const googleCookie = "colmena_google"
 
 type googleStartView struct {
-	UserCode        string    `json:"user_code"`
-	VerificationURL string    `json:"verification_url"`
+	// Con URL se elige la cuenta en el navegador; sin ella, se escribe UserCode en Google.
+	URL             string    `json:"url,omitempty"`
+	UserCode        string    `json:"user_code,omitempty"`
+	VerificationURL string    `json:"verification_url,omitempty"`
 	Interval        int       `json:"interval"`
 	ExpiresAt       time.Time `json:"expires_at"`
 }
@@ -56,7 +58,21 @@ func (s *Server) googleAttemptID(r *http.Request) string {
 func (s *Server) writeGoogleStart(w http.ResponseWriter, r *http.Request, g auth.GoogleStart) {
 	// Dura algo más que el código: aprobado, todavía hay que escribir la contraseña o confirmar el correo.
 	http.SetCookie(w, s.cookie(r, s.cookieNameFor(r, googleCookie), g.ID, int(time.Until(g.Expires)/time.Second)+600))
-	s.writeJSON(w, http.StatusOK, googleStartView{g.UserCode, g.VerificationURL, int(g.Interval / time.Second), g.Expires.UTC()})
+	s.writeJSON(w, http.StatusOK, googleStartView{g.URL, g.UserCode, g.VerificationURL, int(g.Interval / time.Second), g.Expires.UTC()})
+}
+
+// googleOptions lee el cuerpo, que puede faltar, y mira si el navegador está en este equipo.
+func (s *Server) googleOptions(w http.ResponseWriter, r *http.Request) (auth.GoogleOptions, error) {
+	var in struct {
+		App   bool `json:"app"`
+		Drive bool `json:"drive"`
+	}
+	if r.ContentLength != 0 {
+		if err := readJSON(w, r, &in); err != nil {
+			return auth.GoogleOptions{}, err
+		}
+	}
+	return auth.GoogleOptions{Redirect: loopbackRedirect(r), App: in.App, Drive: in.Drive}, nil
 }
 
 // googleFailure deja en el registro por qué no se pudo hablar con Google; los errores no llevan secretos.
@@ -68,7 +84,11 @@ func (s *Server) googleFailure(err error) error {
 }
 
 func (s *Server) startGoogleLogin(w http.ResponseWriter, r *http.Request) error {
-	g, err := s.Auth.StartGoogleLogin(r.Context(), s.clientIP(r), s.googleAttemptID(r))
+	o, err := s.googleOptions(w, r)
+	if err != nil {
+		return err
+	}
+	g, err := s.Auth.StartGoogleLogin(r.Context(), s.clientIP(r), s.googleAttemptID(r), o)
 	if err != nil {
 		return s.googleFailure(err)
 	}
@@ -159,11 +179,13 @@ func (s *Server) startGoogleLink(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		reauthInput
 		Drive bool `json:"drive"`
+		App   bool `json:"app"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	g, err := s.Auth.StartGoogleLink(r.Context(), s.clientIP(r), s.googleAttemptID(r), currentUser(r), s.sessionValue(r), in.Password, in.Code, in.Drive)
+	g, err := s.Auth.StartGoogleLink(r.Context(), s.clientIP(r), s.googleAttemptID(r), currentUser(r), s.sessionValue(r), in.Password, in.Code,
+		auth.GoogleOptions{Redirect: loopbackRedirect(r), App: in.App, Drive: in.Drive})
 	s.recordAuth(r, "google.link.begin", err)
 	if err != nil {
 		return s.googleFailure(err)

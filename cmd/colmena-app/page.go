@@ -7,6 +7,8 @@ var browserArgs = []string{"--disable-features=ElasticOverscroll", "--overscroll
 // pageScript se carga antes que cada página: sin rebote, y el menú del botón derecho solo donde sirve para copiar o pegar
 // (un campo, o el texto seleccionado, como el de la consola).
 const pageScript = `(() => {
+	// El panel sabe que está dentro de la aplicación: Google se aprueba en el navegador y hay que volver aquí.
+	globalThis.colmenaApp = true;
 	const CAMPO = 'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type="button"], [type="submit"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"])';
 	const enSeleccion = (e) => {
 		const s = getSelection();

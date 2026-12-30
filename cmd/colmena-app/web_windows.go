@@ -128,7 +128,7 @@ func (w *web) guard() error {
 			return
 		}
 		_ = args.call(navPutCancel, 1)
-		if err == nil && where == outside && args.flag(navUserInitiated) {
+		if err == nil && where == outside && (args.flag(navUserInitiated) || isGoogleStep(w.panel, target)) {
 			openOutside(target)
 		}
 	}

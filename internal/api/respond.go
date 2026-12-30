@@ -103,6 +103,10 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: google.ErrIDToken.Error(), MessageCode: "google.identity"}
 	case errors.Is(err, auth.ErrGoogleUnreachable):
 		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: auth.ErrGoogleUnreachable.Error(), MessageCode: "google.unreachable"}
+	case errors.Is(err, auth.ErrNoMail):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: auth.ErrNoMail.Error(), MessageCode: "mail.off"}
+	case errors.Is(err, auth.ErrMailSend):
+		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: auth.ErrMailSend.Error(), MessageCode: "mail.send"}
 	case errors.Is(err, auth.ErrNoSession):
 		return &apiError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: auth.ErrNoSession.Error(), MessageCode: "auth.no_session"}
 	case errors.Is(err, store.ErrNotFound):

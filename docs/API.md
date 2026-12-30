@@ -97,13 +97,18 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/setup` | público, solo sin usuarios | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
 | `POST /api/register` | público, solo con la primera cuenta ya creada | global | `201` User + cookie (ver *Crear cuenta*) |
-| `POST /api/register/google` | público | global | `200` GoogleStart + cookie del intento |
+| `POST /api/register/code` | público | global | `202` `{sent}`. Cuerpo `{username, password}` con un correo: le manda el código |
+| `POST /api/recover/code` | público | global | `202` `{sent}`, haya cuenta o no. Cuerpo `{username}` (ver *Correo*) |
+| `POST /api/recover` | público | global | `204`. Cuerpo `{username, code, password}` |
+| `POST /api/register/google` | público | global | `200` GoogleStart + cookie del intento. Cuerpo opcional `{app?, drive?}` |
 | `POST /api/register/google/poll` | público | global | `200` GoogleStep |
 | `POST /api/register/google/finish` | público | global | `200` GoogleStep con `done` + cookie de sesión |
 | `POST /api/logout` | sesión | global | `204` |
 | `POST /api/login/google` | público | global | `200` GoogleStart + cookie del intento (ver *Entrar con Google*) |
 | `POST /api/login/google/poll` | público | global | `200` GoogleStep; con `done`, también la cookie de sesión |
 | `POST /api/login/google/finish` | público | global | `200` GoogleStep. Cuerpo `{password?, code?}` |
+| `GET /api/google/go?k=` | público, solo desde este equipo | global | `303` a Google (ver *Entrar con Google*) |
+| `GET /api/google/callback` | público, solo desde este equipo | global | `303` a la interfaz, o una página «vuelve a Colmena» |
 | `GET /api/me/google` | sesión | global | `200` `{linked, email?, drive?}` |
 | `POST /api/me/google` | sesión | global | `200` GoogleStart. Cuerpo `{password, code?, drive?}` |
 | `POST /api/me/google/poll` | sesión | global | `200` GoogleStep |
@@ -217,6 +222,9 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/google` | dueña del equipo | global | `200` `{source, client_id, secret_set}` |
 | `PUT /api/settings/google` | dueña del equipo | global | `200` igual. Cuerpo `{client_id, client_secret}` y la prueba de identidad |
 | `DELETE /api/settings/google` | dueña del equipo | global | `200` igual: vuelve a la credencial incluida. Pide la prueba de identidad en el cuerpo |
+| `GET /api/settings/smtp` | dueña del equipo | global | `200` `{configured, host, port, security, username, from, password_set}` |
+| `PUT /api/settings/smtp` | dueña del equipo | global | `200` igual. Cuerpo `{host, port, security, username, password, from}` y la prueba de identidad |
+| `DELETE /api/settings/smtp` | dueña del equipo | global | `200` igual: quita el envío. Pide la prueba de identidad en el cuerpo |
 | `GET /api/users` | dueña del equipo | global | `200` User[] |
 | `DELETE /api/users/{id}` | dueña del equipo | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `GET /api/users/{id}/avatar` | dueña del equipo | global | `200` PNG, o `404` |
@@ -229,9 +237,11 @@ por el WebSocket o con un `GET` posterior.
 
 ### Health
 ```json
-{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false}
+{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false, "google_picker": false, "email": false, "cloud_taken": false}
 ```
-`google` dice si hay credencial de Google; sin ella la interfaz no enseña ningún botón.
+`google` dice si se puede ofrecer Google; sin ello la interfaz no enseña ningún botón. `google_picker`: esta petición viene
+de este mismo equipo y se puede elegir la cuenta sin código. `email`: hay envío de correos configurado. `cloud_taken`: la
+nube del equipo ya es de una cuenta.
 Si `setup_required` es `true`, la interfaz debe mostrar la creación de la primera cuenta, la dueña del equipo.
 
 ### Credenciales
@@ -244,23 +254,37 @@ Límite: 5 fallos por usuario y dirección (20 por dirección) cada 15 minutos. 
 dirección del proxy, salvo que se arranque con `--trust-proxy` y el proxy (en el mismo equipo) añada `X-Forwarded-For`. Si falta
 la opción, Colmena lo dice en el `warning` de la dueña del equipo.
 
-**Configuración inicial.** Mientras no hay usuarios, `setup` crea la primera cuenta, la dueña del equipo, con solo usuario y contraseña:
+**Configuración inicial.** Mientras no hay usuarios, `setup` crea la primera cuenta, la dueña del equipo, con solo usuario y
+contraseña (no admite un correo: todavía no hay cómo comprobarlo; con Google sí, ver *Crear cuenta*):
 quien llegue primero se queda con el panel. Lo protegen las comprobaciones de `Host` y `Origin` (otra web abierta en tu
 navegador no puede hacerlo). Vale una sola vez, también si llegan dos peticiones a la vez. Otra forma: `colmena init` en el
 equipo.
 Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
 ### Crear cuenta
-`POST /api/register` recibe `{username, password}`, con las mismas reglas que las demás cuentas; el correo solo identifica
-(no se comprueba ni se envía nada). La cuenta nace con rol `member`, con los mismos poderes que cualquiera sobre sus
+`POST /api/register` recibe `{username, password, code?}`, con las mismas reglas que las demás cuentas. Si `username` es un
+correo hace falta el `code` que manda `register/code` (ver *Correo*). La cuenta nace con rol `member`, con los mismos poderes que cualquiera sobre sus
 servidores, y no ve los de nadie. Contra las altas en masa se admiten como mucho 20 cuentas nuevas en 24 horas (`409`,
 `message_code: store.too_many_users`); nadie tiene que revisar nada y el cupo se abre solo. Un nombre cogido responde `409` con
 `field: username`, sin más datos. Límite: 5 cada 15 minutos por dirección y 30 en total (`429`). Antes de que exista la primera
 cuenta responde `409`. Queda en la auditoría como `register`.
 
-Con Google: `register/google` pide el código y `register/google/poll` responde `need` (con `need: ["password"]` y el
+Con Google (también para la primera cuenta, cuando no hay ninguna): `register/google` abre el intento y `register/google/poll` responde `need` (con `need: ["password"]` y el
 correo) cuando se aprueba, o `exists` si esa cuenta de Google ya tiene usuario. `register/google/finish` recibe
 `{password}` y crea la cuenta, ya vinculada, con el correo como usuario (o, si ese nombre está cogido, uno parecido). Los
-intentos de registrarse no sirven para entrar ni al revés: «Entrar con Google» nunca crea cuentas.
+intentos de registrarse no sirven para entrar ni al revés: «Entrar con Google» nunca crea cuentas. Con `{"drive": true}`, si
+la nube del equipo está libre, pide además el permiso de Drive y la cuenta nace conectada.
+
+### Correo
+Lo configura la dueña del equipo (`/api/settings/smtp`). `security` es `starttls` o `tls`: sin cifrado y certificado válido no
+se envía nada. La contraseña se guarda cifrada y no se devuelve; cambiar de servidor o de usuario obliga a escribirla. Sin
+envío, `register/code`, `register` con un correo y `recover` dan `409` `mail.off`.
+
+Los códigos son de 6 cifras, valen 10 minutos, una sola vez y admiten 5 fallos. Se guardan solo en memoria. Se mandan como
+mucho 3 correos al mismo buzón, 5 por dirección y 30 en total cada 15 minutos, y se prueban 20 códigos por dirección.
+
+Recuperar solo vale para cuentas cuyo correo se comprobó (creadas con código o con Google). `recover/code` responde igual haya
+cuenta o no. `recover` cambia la contraseña y cierra las sesiones; no inicia ninguna, así que la verificación en dos pasos se
+sigue pidiendo.
 
 ### Verificación en dos pasos (TOTP)
 Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada lado. Cada código vale una vez.
@@ -381,10 +405,19 @@ vea; en la cuenta propia llega vacío si dejó de verse. `avatar` es cuándo se 
 recortada a 256×256.
 
 ### Entrar con Google
-Usa el flujo de código de dispositivo: Colmena enseña un código, la persona lo escribe en `google.com/device` y el navegador
-pregunta a Colmena hasta que Google responde. Sin credencial (`health.google` es `false`), empezar da `409` `google.off`.
+Hay dos maneras, y después de aprobar el camino es el mismo (`poll`, `finish`, `confirm`). Sin credencial (`health.google` es
+`false`), empezar da `409` `google.off`.
 
-`GoogleStart` es `{user_code, verification_url, interval, expires_at}`. `verification_url` es siempre
+**Elegir la cuenta** (`health.google_picker`). Cuando el navegador está en el mismo equipo (conexión de loopback, `Host` y
+`Origin` de este equipo, sin cabeceras de proxy y sin HTTPS), `GoogleStart` es `{url, interval, expires_at}`. La interfaz abre
+`url` (`/api/google/go`, un pase de un solo uso), que pone la cookie `colmena_google_cb` y lleva a Google con código de
+autorización y PKCE. Google vuelve a `/api/google/callback` en el mismo `Host`; esa vuelta se admite una sola vez, solo con la
+cookie y el `state` de ese navegador y en 5 minutos, y no abre sesión: deja la identidad para el siguiente `poll`. La aplicación
+de Windows manda `app: true` y abre `url` en el navegador del sistema (Google no admite ventanas incrustadas). Usa un segundo
+cliente, de tipo «App de escritorio», incluido al compilar; con una credencial propia en el panel no se usa.
+
+**Con código** (cualquier otro origen). Colmena enseña un código, la persona lo escribe en `google.com/device` y el navegador
+pregunta a Colmena hasta que Google responde. `GoogleStart` es `{user_code, verification_url, interval, expires_at}`. `verification_url` es siempre
 `https://www.google.com/device` o `https://google.com/device`. El intento va en una cookie `colmena_google`
 (`HttpOnly`, `Strict`, `__Host-` con HTTPS); el `device_code` y los tokens de Google no salen nunca del servidor. Se admiten
 5 inicios por dirección cada 15 minutos.

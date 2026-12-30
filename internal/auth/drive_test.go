@@ -132,7 +132,7 @@ func TestDriveLinkEnforcesRequiredTOTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.StartGoogleLink(ctx, "1.1.1.1", "", admin2, c2, password, "", true); !errors.Is(err, ErrFactorSetup) {
+	if _, err := s.StartGoogleLink(ctx, "1.1.1.1", "", admin2, c2, password, "", GoogleOptions{Drive: true}); !errors.Is(err, ErrFactorSetup) {
 		t.Fatalf("StartGoogleLink sin 2FA obligatorio: %v", err)
 	}
 	seedDriveAttempt(s, "sin-2fa", admin2, c2)

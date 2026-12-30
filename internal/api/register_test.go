@@ -31,7 +31,7 @@ func TestRegisterCreatesAPlainAccount(t *testing.T) {
 		t.Fatal("se creó una cuenta antes que la del administrador", err)
 	}
 	adm := h.admin()
-	for _, name := range []string{"Nueva", "Ana.Perez+juegos@Ejemplo.com"} {
+	for _, name := range []string{"Nueva", "Ana.Perez"} {
 		c := &client{h: h}
 		r := c.want(201, "POST", "/api/register", creds(name, password))
 		if !strings.Contains(r.body, `"role":"member"`) || strings.Contains(r.body, "argon2") {
@@ -48,7 +48,7 @@ func TestRegisterCreatesAPlainAccount(t *testing.T) {
 		t.Errorf("%d cuentas", got)
 	}
 	audit := adm.want(200, "GET", "/api/audit", "").body
-	if !strings.Contains(audit, `"action":"register"`) || !strings.Contains(audit, "ana.perez+juegos@ejemplo.com") || strings.Contains(audit, password) {
+	if !strings.Contains(audit, `"action":"register"`) || !strings.Contains(audit, "ana.perez") || strings.Contains(audit, password) {
 		t.Error(audit)
 	}
 }
@@ -179,7 +179,7 @@ func TestRegisterWithGoogle(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 	// Si alguien ya registró ese correo como nombre, no se toca su cuenta: nace otra con otro nombre.
-	(&client{h: h}).want(201, "POST", "/api/register", creds("sub-ocupada@ejemplo.com", "otra clave larga"))
+	h.signupUnverified("sub-ocupada@ejemplo.com")
 	taken := h.account("sub-ocupada@ejemplo.com")
 	other := h.browser()
 	signup(other, "sub-ocupada")

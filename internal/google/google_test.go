@@ -274,13 +274,14 @@ func TestCredential(t *testing.T) {
 			t.Error("aceptada", c.ClientID)
 		}
 	}
-	if _, ok := Builtin(); ok {
+	if builtin() != (Credential{}) || builtinDesktop() != (Credential{}) {
 		t.Fatal("las pruebas no llevan credencial")
 	}
 	clientID, clientSecret = testCred.ClientID, testCred.ClientSecret
-	defer func() { clientID, clientSecret = "", "" }()
-	if got, ok := Builtin(); !ok || got != testCred {
-		t.Fatal(got, ok)
+	desktopClientID, desktopClientSecret = testCred.ClientID, "con espacio"
+	defer func() { clientID, clientSecret, desktopClientID, desktopClientSecret = "", "", "", "" }()
+	if c := New(); c.Builtin != testCred || c.Desktop != (Credential{}) {
+		t.Fatal(c.Builtin.ClientID, c.Desktop.ClientID)
 	}
 }
 

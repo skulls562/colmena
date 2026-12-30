@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -74,7 +75,13 @@ func (s *Service) DriveToken(ctx context.Context) (DriveAccess, error) {
 	if err != nil { // cambió session.key
 		return broken()
 	}
-	cred, _, err := s.GoogleCredential(ctx)
+	var cred google.Credential
+	if token, ok := strings.CutPrefix(refresh, desktopRefresh); ok {
+		refresh = token
+		cred, _, err = s.desktop(ctx)
+	} else {
+		cred, _, err = s.GoogleCredential(ctx)
+	}
 	if err != nil {
 		return DriveAccess{}, err
 	}

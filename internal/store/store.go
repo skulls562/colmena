@@ -343,6 +343,11 @@ ALTER TABLE users DROP COLUMN max_ram_mb;
 ALTER TABLE users DROP COLUMN unreviewed;
 ALTER TABLE users RENAME COLUMN suspended TO removing;
 UPDATE users SET removing = 0;
+`, `
+-- Cuentas cuyo nombre es un correo que se comprobó (con un código o por Google): solo esas se recuperan por correo.
+CREATE TABLE verified_emails (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

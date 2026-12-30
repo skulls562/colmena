@@ -22,16 +22,16 @@ func TestRegisterHasAGlobalLimit(t *testing.T) {
 	address := func(i int) string { return fmt.Sprintf("10.9.%d.%d", i/250, i%250+1) }
 	// Con el nombre repetido desde la segunda: cuentan como alta aunque no creen nada, y no llegan al tope del día.
 	for i := range maxSignupGlobal {
-		if _, err := s.Register(ctx, address(i), "repetida", password); err != nil && !errors.Is(err, ErrNameTaken) {
+		if _, err := s.Register(ctx, address(i), "repetida", password, ""); err != nil && !errors.Is(err, ErrNameTaken) {
 			t.Fatal(i, err)
 		}
 	}
 	var te *ThrottledError
-	if _, err := s.Register(ctx, address(1000), "otra", password); !errors.As(err, &te) {
+	if _, err := s.Register(ctx, address(1000), "otra", password, ""); !errors.As(err, &te) {
 		t.Fatalf("sin tope global: %v", err)
 	}
 	*now = now.Add(attemptWindow)
-	if _, err := s.Register(ctx, address(1000), "otra", password); err != nil {
+	if _, err := s.Register(ctx, address(1000), "otra", password, ""); err != nil {
 		t.Errorf("pasada la ventana: %v", err)
 	}
 }
@@ -39,16 +39,16 @@ func TestRegisterHasAGlobalLimit(t *testing.T) {
 // El registro no puede quedarse con el sitio del primer administrador, y un nombre cogido no dice nada más.
 func TestRegisterRules(t *testing.T) {
 	s, _ := service(t)
-	if _, err := s.Register(ctx, "1", "primero", password); !errors.Is(err, store.ErrNotSetUp) {
+	if _, err := s.Register(ctx, "1", "primero", password, ""); !errors.Is(err, store.ErrNotSetUp) {
 		t.Fatalf("%v", err)
 	}
-	if _, err := s.Setup(ctx, "jefa@ejemplo.com", password); err != nil {
+	if _, err := s.Setup(ctx, "jefa", password); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Register(ctx, "1", "JEFA@ejemplo.com", password); !errors.Is(err, ErrNameTaken) {
+	if _, err := s.Register(ctx, "1", "JEFA", password, ""); !errors.Is(err, ErrNameTaken) {
 		t.Fatalf("%v", err)
 	}
-	e, err := s.Register(ctx, "1", " Nueva ", password)
+	e, err := s.Register(ctx, "1", " Nueva ", password, "")
 	if err != nil || e.User.Username != "nueva" || e.User.Role != store.RoleMember || e.User.SeesSomething() || e.Cookie == "" {
 		t.Fatalf("%+v %v", e, err)
 	}
@@ -64,16 +64,16 @@ func TestRegisterIsCappedPerDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range maxDailyAccounts {
-		if _, err := s.Register(ctx, fmt.Sprintf("10.8.0.%d", i+1), fmt.Sprintf("persona%d", i), password); err != nil {
+		if _, err := s.Register(ctx, fmt.Sprintf("10.8.0.%d", i+1), fmt.Sprintf("persona%d", i), password, ""); err != nil {
 			t.Fatal(i, err)
 		}
 	}
 	*now = now.Add(attemptWindow)
-	if _, err := s.Register(ctx, "10.8.9.1", "sobrante", password); !errors.Is(err, store.ErrTooManyUsers) {
+	if _, err := s.Register(ctx, "10.8.9.1", "sobrante", password, ""); !errors.Is(err, store.ErrTooManyUsers) {
 		t.Fatalf("sin tope de altas: %v", err)
 	}
 	*now = now.Add(24 * time.Hour)
-	if _, err := s.Register(ctx, "10.8.9.2", "manana", password); err != nil {
+	if _, err := s.Register(ctx, "10.8.9.2", "manana", password, ""); err != nil {
 		t.Fatalf("al día siguiente debía dejar entrar: %v", err)
 	}
 }
@@ -99,18 +99,18 @@ func TestGoogleStartGlobalLimitAndPools(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	login, err := s.StartGoogleLogin(ctx, "10.7.0.1", "")
+	login, err := s.StartGoogleLogin(ctx, "10.7.0.1", "", GoogleOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range maxGoogleStartGlobal - 1 {
 		ip := fmt.Sprintf("10.7.%d.%d", (i+2)/250, (i+2)%250+1)
-		if _, err := s.StartGoogleSignup(ctx, ip, ""); err != nil {
+		if _, err := s.StartGoogleSignup(ctx, ip, "", GoogleOptions{}); err != nil {
 			t.Fatal(i, err)
 		}
 	}
 	var te *ThrottledError
-	if _, err := s.StartGoogleSignup(ctx, "10.7.9.9", ""); !errors.As(err, &te) {
+	if _, err := s.StartGoogleSignup(ctx, "10.7.9.9", "", GoogleOptions{}); !errors.As(err, &te) {
 		t.Fatalf("sin tope global en StartGoogleSignup: %v", err)
 	}
 	if s.pending.get(login.ID) == nil {
@@ -120,7 +120,7 @@ func TestGoogleStartGlobalLimitAndPools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.StartGoogleLink(ctx, "10.7.9.10", "", adm, cookie, password, "", true); err != nil {
+	if _, err := s.StartGoogleLink(ctx, "10.7.9.10", "", adm, cookie, password, "", GoogleOptions{Drive: true}); err != nil {
 		t.Errorf("el tope público bloqueó el enlace de un administrador: %v", err)
 	}
 }

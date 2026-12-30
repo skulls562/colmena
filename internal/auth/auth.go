@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/skulls562/colmena/internal/google"
+	"github.com/skulls562/colmena/internal/mail"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -93,6 +94,9 @@ type Service struct {
 	// Google habla con Google. Solo se cambia antes de atender peticiones (pruebas con uno simulado).
 	Google  *google.Client
 	pending googleAttempts
+	// Mail envía los correos con el SMTP del panel.
+	Mail  mail.Sender
+	codes mailCodes
 	// drive guarda el último token de acceso a Drive, solo en memoria.
 	driveMu sync.Mutex
 	drive   cachedDrive

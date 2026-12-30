@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// googlePath es el pase hacia Google del panel (auth.BrowserStartPath).
+const googlePath = "/api/google/go"
+
 type verdict int
 
 const (
@@ -26,6 +29,9 @@ func judge(panel, target string) verdict {
 		return block
 	}
 	if strings.EqualFold(to.Scheme, home.Scheme) && strings.EqualFold(to.Host, home.Host) {
+		if to.Path == googlePath {
+			return outside // Google no admite ventanas incrustadas y la cuenta ya abierta está en el navegador
+		}
 		return allow
 	}
 	// Otro programa de este equipo no es una página de internet: no hay nada suyo que abrir desde el panel.
@@ -33,6 +39,12 @@ func judge(panel, target string) verdict {
 		return outside
 	}
 	return block
+}
+
+// isGoogleStep: la dirección es el pase hacia Google de este panel.
+func isGoogleStep(panel, target string) bool {
+	to, err := url.Parse(target)
+	return err == nil && to.Path == googlePath && judge(panel, target) == outside && strings.HasPrefix(strings.ToLower(target), strings.ToLower(panel)+"/")
 }
 
 func isLocalHost(host, home string) bool {
