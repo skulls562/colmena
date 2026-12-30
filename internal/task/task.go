@@ -176,7 +176,9 @@ func (r *Runner) run(ctx context.Context, e *entry, s Spec) {
 		e.Status, e.Error, e.ErrorCode = Canceled, "cancelada", "task.canceled"
 	default:
 		e.Status, e.Error = Failed, fault.Text(err)
-		if _, ok := fault.As(err); !ok {
+		if f, ok := fault.As(err); ok {
+			e.ErrorCode, e.ErrorParams = f.Code, f.Params
+		} else {
 			e.ErrorCode = "task.internal"
 		}
 		r.log.Warn("tarea fallida", "instance", e.instance, "kind", e.Kind, "error", err)

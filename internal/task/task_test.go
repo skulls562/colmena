@@ -154,6 +154,14 @@ func TestCodedFields(t *testing.T) {
 	if got.StepCode != "" || got.StepParams != nil || got.ErrorCode != "task.internal" {
 		t.Errorf("%+v", got)
 	}
+	known, _ := r.Start(Spec{Instance: "i", Kind: "k", Run: func(context.Context, *Progress) error {
+		return fault.WithCode(fault.Conflict("no se puede"), "code.no", map[string]string{"k": "v"})
+	}})
+	_ = r.Wait(ctx, "i", known.ID)
+	got, _ = r.Get("i", known.ID)
+	if got.Error != "no se puede" || got.ErrorCode != "code.no" || got.ErrorParams["k"] != "v" {
+		t.Errorf("%+v", got)
+	}
 	canceled, _ := r.Start(Spec{Instance: "i", Kind: "k",
 		Run: func(c context.Context, _ *Progress) error { <-c.Done(); return c.Err() }})
 	_ = r.Cancel("i", canceled.ID)
