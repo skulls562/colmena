@@ -301,6 +301,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	if err := s.removeAvatar(u.ID); err != nil {
 		s.Log.Warn("borrar la foto de la cuenta", "error", err)
 	}
+	s.unlinkDiscord(r.Context(), u.ID)
 	s.recheckAccounts()
 	detail := ""
 	if in.Servers > 0 {
@@ -361,6 +362,7 @@ var machineActions = []string{
 	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.player_heads", "settings.security", "settings.textures",
 	"settings.updates", "update.apply", "firewall.allow", "tunnel.pair", "tunnel.pause", "tunnel.unpair", "cloud.disconnect",
 	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable", "password.recover", "settings.smtp",
+	"settings.discord", "discord.code", "discord.unlink",
 }
 
 // auditLimit lee cuántas entradas se piden.

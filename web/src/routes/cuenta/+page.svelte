@@ -10,6 +10,7 @@
 	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import About from '#lib/components/About.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import DiscordCard from '#lib/components/DiscordCard.svelte';
 	import CloudCard from '#lib/components/CloudCard.svelte';
 	import GoogleCard from '#lib/components/GoogleCard.svelte';
 	import Panel from '#lib/components/Panel.svelte';
@@ -88,6 +89,7 @@
 				</div>
 				<div id="acct-panel-conexiones" role="tabpanel" aria-labelledby="acct-conexiones" hidden={tab !== 'conexiones'} class="panels">
 					<GoogleCard />
+					{#if !pending}<DiscordCard />{/if}
 					{#if pending}
 						<p class="note">{t('cloud.needFactor')}</p>
 					{:else}

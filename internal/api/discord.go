@@ -240,16 +240,24 @@ func (d *DiscordService) settings(ctx context.Context) discordSettingsView {
 
 // ---- rutas ----
 
-// routes son las rutas del bot, con el mismo formato y la misma comprobación que las demás.
-func (d *DiscordService) routes() []route {
-	const settings, mine = "/api/settings/discord", "/api/me/discord"
-	return []route{
-		{http.MethodGet, settings, machine, global, d.getSettings},
-		{http.MethodPut, settings, machine, global, d.putSettings},
-		{http.MethodDelete, settings, machine, global, d.deleteSettings},
-		{http.MethodGet, mine, anySession, global, d.getAccount},
-		{http.MethodPost, mine + "/code", viewer, global, d.newCode},
-		{http.MethodDelete, mine, anySession, global, d.unlinkAccount},
+// discordRoute pone una función del bot en la lista de rutas; sin bot, contesta que no está.
+func discordRoute(h func(*DiscordService, *Server, http.ResponseWriter, *http.Request) error) func(*Server, http.ResponseWriter, *http.Request) error {
+	return func(s *Server, w http.ResponseWriter, r *http.Request) error {
+		if s.Discord == nil {
+			return errDiscordOff
+		}
+		return h(s.Discord, s, w, r)
+	}
+}
+
+// unlinkDiscord separa una cuenta a la que se le quitó el acceso o se le cambió la contraseña. No deshace lo anterior
+// si falla: queda en el registro.
+func (s *Server) unlinkDiscord(ctx context.Context, accountID string) {
+	if s.Discord == nil {
+		return
+	}
+	if err := s.Discord.Unlink(context.WithoutCancel(ctx), accountID); err != nil {
+		s.Log.Error("quitar el vínculo de Discord", "error", err)
 	}
 }
 

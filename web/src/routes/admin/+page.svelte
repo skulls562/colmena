@@ -8,6 +8,7 @@
 	import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import Users from 'phosphor-svelte/lib/Users';
+	import AdminDiscord from '#lib/components/admin/AdminDiscord.svelte';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
 	import AdminGoogle from '#lib/components/admin/AdminGoogle.svelte';
@@ -66,7 +67,7 @@
 						<div class="comb-panel wide textures" data-hue="wax"><AdminTextures /></div>
 					</div>
 				{:else if section === 'carpetas'}<div class="comb-panel" data-hue="pollen"><AdminFolders /></div>
-				{:else if section === 'conexiones'}<div class="panels"><AdminGoogle /><AdminSMTP /><AdminHeads /></div>
+				{:else if section === 'conexiones'}<div class="panels"><AdminGoogle /><AdminSMTP /><AdminDiscord /><AdminHeads /></div>
 				{:else}<div class="panels"><AdminSecurity /><AdminUpdates settings bind:info={updates} /></div>{/if}
 			</div>
 		</div>

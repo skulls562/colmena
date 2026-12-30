@@ -1,3 +1,4 @@
+import type { DiscordBackend } from './discord';
 import type { AccessEvent, McRestartOp, MinecraftBackend } from './minecraft/types';
 
 export type InstanceState = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
@@ -622,7 +623,7 @@ export interface FirewallState {
 	local: boolean;
 }
 
-export interface Backend extends MinecraftBackend {
+export interface Backend extends MinecraftBackend, DiscordBackend {
 	hostFirewall(): Promise<FirewallState>;
 	allowFirewall(): Promise<void>;
 	/** Sin id, el equipo; con id, con el disco de esa instancia. */

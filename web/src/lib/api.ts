@@ -25,6 +25,7 @@ import {
 import { ApiError } from './errors';
 import { getLocale, tApiError } from './i18n';
 import { createMinecraftClient } from './minecraft/client';
+import { createDiscordClient } from './discord';
 import { parseServerMessage } from './protocol';
 import type {
 	Backend,
@@ -214,6 +215,7 @@ export function createHttpBackend(
 	const q = (path: string) => `path=${enc(path)}`;
 	const list = <R>(map: (r: never) => R) => (data: unknown) => (Array.isArray(data) ? data : []).map((r) => map(r as never));
 	return {
+		...createDiscordClient(request),
 		...createMinecraftClient(
 			request,
 			<T>(u: string, file: File, onProgress: (p: UploadProgress) => void) => xhrUploadJson<T>(base + u, file, onProgress),

@@ -88,20 +88,8 @@ func (h *harness) discord() (*DiscordService, *bots) {
 	return d, made
 }
 
-// serveDiscord pone las rutas del bot delante del servidor de prueba, con la misma comprobación de acceso.
-func (h *harness) serveDiscord(d *DiscordService) {
-	h.t.Helper()
-	list := d.routes()
-	if err := checkRoutes(list); err != nil {
-		h.t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	for _, r := range list {
-		mux.Handle(r.method+" "+r.path, h.api.endpoint(r))
-	}
-	mux.Handle("/", h.api.handler)
-	h.server.Config.Handler = h.api.recoverPanics(h.api.secure("", mux))
-}
+// serveDiscord deja el bot puesto en el servidor de prueba.
+func (h *harness) serveDiscord(d *DiscordService) { h.api.Discord = d }
 
 func setToken(token, pass string) string {
 	return body(m{"token": token, "admin_password": pass})
@@ -410,5 +398,39 @@ func TestDiscordInviteAsksForNoPermissions(t *testing.T) {
 	const want = "https://discord.com/oauth2/authorize?client_id=1&permissions=0&scope=bot+applications.commands"
 	if got := discord.InviteURL("1"); got != want {
 		t.Fatalf("InviteURL = %s", got)
+	}
+}
+
+func TestDiscordUnlinksWhenTheAccountChanges(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	ana := h.owner("ana")
+	d, _ := h.discord()
+	h.serveDiscord(d)
+	adm.want(200, "PUT", "/api/settings/discord", setToken(botToken, password))
+
+	link := func(c *client, discordID string) {
+		var code discordCodeView
+		c.want(200, "POST", "/api/me/discord/code", "").into(t, &code)
+		if _, err := d.links.Redeem(ctx, code.Code, discordID, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := func(discordID string) string {
+		id, err := d.links.Account(ctx, discordID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	link(ana, "1")
+	ana.want(204, "POST", "/api/me/password", body(m{"password": password, "new_password": "otra clave bien larga"}))
+	if linked("1") != "" {
+		t.Fatal("sigue unido tras cambiar la contraseña")
+	}
+	link(ana, "1")
+	adm.want(204, "DELETE", "/api/users/id-ana", body(m{"servers": 0, "admin_password": password}))
+	if linked("1") != "" {
+		t.Fatal("sigue unido tras quitar la cuenta")
 	}
 }

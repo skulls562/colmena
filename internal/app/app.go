@@ -23,6 +23,7 @@ import (
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
 	"github.com/skulls562/colmena/internal/cloud"
+	"github.com/skulls562/colmena/internal/discord"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/firewall"
 	"github.com/skulls562/colmena/internal/gate"
@@ -179,6 +180,9 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if u, err = c.auth.SetPassword(ctx, u.ID, password); err != nil {
 		return "", err
 	}
+	if err := discord.NewLinks(c.store).Unlink(ctx, u.ID); err != nil {
+		return "", err
+	}
 	if dropFactor {
 		if _, err := c.auth.ResetTOTP(ctx, u.ID); err != nil && !fault.Is(err, fault.KindConflict) {
 			return "", err // Conflict: no tenía, que es lo que se pide
@@ -292,6 +296,7 @@ func Run(ctx context.Context, cfg Config) error {
 		wall = f
 	}
 	updates := &update.Checker{Updater: update.New(cfg.Version)}
+	bot := api.NewDiscord(api.DiscordOptions{Store: c.store, Auth: c.auth, Manager: manager, Players: tracker, Log: cfg.Log, Version: cfg.Version})
 	handler, err := api.New(api.Options{
 		Firewall: wall, ShowTestTemplate: os.Getenv("COLMENA_DEV") == "1",
 		Doctor: watcher, Tracker: tracker,
@@ -300,6 +305,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Sync: sync, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  updates,
+		Discord:  bot,
 		Textures: games.textures,
 		Heads:    heads.New(heads.Options{Dir: filepath.Join(c.dir, "cache", "cabezas"), UserAgent: "Colmena/" + cfg.Version + " (+https://github.com/skulls562/colmena)", Context: live, Log: cfg.Log}),
 		Items:    games.items, Folders: newFolders(), DataDir: c.dir, Playit: games.playit,
@@ -338,6 +344,7 @@ func Run(ctx context.Context, cfg Config) error {
 		resume()
 	}
 	access.Tunnel.Start()
+	bot.Start(ctx)
 	views := manager.List()
 	ids := make([]string, len(views))
 	for i, v := range views {
@@ -357,6 +364,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	down, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	bot.Shutdown() // primero: que no llegue ninguna orden mientras se apaga
 	watcher.Stop()
 	jobs.schedules.Shutdown()
 	jobs.restarts.Shutdown()

@@ -89,6 +89,8 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'sync.already_here': 'That server is already on this computer',
 	'sync.empty': 'The other computer has not finished uploading it yet',
 	'sync.still_on': 'Stop syncing it on this computer before deleting it from the cloud',
+	'api.discord_token': 'That does not look like a Discord bot token: copy it whole',
+	'api.discord_off': 'The Discord bot is not set up: ask the machine owner',
 	'mail.off': 'This Colmena cannot send email: use a username or Google, or ask whoever installed it to set it up',
 	'mail.send': 'The email could not be sent; tell whoever manages this computer',
 	'google.off': '“Sign in with Google” is not set up on this Colmena',

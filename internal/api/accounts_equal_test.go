@@ -22,6 +22,7 @@ var machineRoutes = []string{
 	"GET /api/settings/heads", "PUT /api/settings/heads",
 	"GET /api/settings/google", "PUT /api/settings/google", "DELETE /api/settings/google",
 	"GET /api/settings/smtp", "PUT /api/settings/smtp", "DELETE /api/settings/smtp",
+	"GET /api/settings/discord", "PUT /api/settings/discord", "DELETE /api/settings/discord",
 	"GET /api/users", "DELETE /api/users/{id}", "GET /api/users/{id}/avatar",
 	"GET /api/audit",
 }

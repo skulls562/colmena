@@ -73,6 +73,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.unlinkDiscord(r.Context(), currentUser(r).ID)
 	s.recheckAccounts()
 	s.setSession(w, r, cookie)
 	// Las cookies de navegador conocido van atadas a la contraseña anterior: este vuelve a quedar anotado.

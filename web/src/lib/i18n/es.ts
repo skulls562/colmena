@@ -14,6 +14,7 @@ import pwa from './es.pwa';
 import seal from './es.seal';
 import packs from './es.packs';
 import guard from './es.guard';
+import discord from './es.discord';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -824,6 +825,7 @@ const es = {
 	...seal,
 	...packs,
 	...guard,
+	...discord,
 	...misc,
 	...power,
 	...extra,

@@ -238,6 +238,12 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/smtp` | dueña del equipo | global | `200` `{configured, host, port, security, username, from, password_set}` |
 | `PUT /api/settings/smtp` | dueña del equipo | global | `200` igual. Cuerpo `{host, port, security, username, password, from}` y la prueba de identidad |
 | `DELETE /api/settings/smtp` | dueña del equipo | global | `200` igual: quita el envío. Pide la prueba de identidad en el cuerpo |
+| `GET /api/settings/discord` | dueña del equipo | global | `200` `{token_set, connected, name, invite_url, problem, problem_code}` (ver *Bot de Discord*). El token nunca se devuelve |
+| `PUT /api/settings/discord` | dueña del equipo | global | `200` igual. Cuerpo `{token}` y la prueba de identidad; arranca o reinicia el bot |
+| `DELETE /api/settings/discord` | dueña del equipo | global | `200` igual: borra el token y para el bot. Pide la prueba de identidad en el cuerpo |
+| `GET /api/me/discord` | sesión | global | `200` `{enabled, bot_name, linked, discord_name, linked_at}` |
+| `POST /api/me/discord/code` | viewer | global | `200` `{code, expires_at}` para `/vincular`; anula el anterior. `409` sin bot configurado |
+| `DELETE /api/me/discord` | sesión | global | `204`: quita el vínculo y el código pendiente, también si no había |
 | `GET /api/users` | dueña del equipo | global | `200` User[] |
 | `DELETE /api/users/{id}` | dueña del equipo | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
 | `GET /api/users/{id}/avatar` | dueña del equipo | global | `200` PNG, o `404` |
@@ -359,6 +365,13 @@ instalación (P-256 sin comprimir, base64url), la que pide `pushManager.subscrib
 - Prueba: `404` si ese navegador no está activado en tu cuenta, `409` si su servicio lo rechaza y `503` si no se pudo llegar a él.
 
 El service worker recibe, cifrado, `{kind, lang, instance, name, player, pending}`; los cuatro últimos solo si hacen falta.
+
+### Bot de Discord
+El bot solo abre conexiones hacia Discord: no hay que publicar el equipo. `invite_url` aparece cuando Discord ya dijo qué aplicación es;
+pide `permissions=0` con los alcances `bot` y `applications.commands`. `problem_code` es `token`, `refused`, `key` (no se puede leer el
+token guardado) o `connection`. El código de `/vincular` vale una vez y 10 minutos. Órdenes: `/estado`, `/jugadores`, `/encender`,
+`/apagar`, `/vincular` y `/desvincular`; cada una pide lo mismo que su ruta de la API, leído en ese momento. El vínculo se quita al quitar
+la cuenta o cambiar su contraseña.
 
 ### User
 ```json

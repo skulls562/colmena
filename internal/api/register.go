@@ -80,6 +80,7 @@ func (s *Server) recoverPassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.unlinkDiscord(r.Context(), u.ID)
 	s.recheckAccounts()
 	s.record(r, u.Username, "password.recover", u.Username, "con un código por correo", nil)
 	w.WriteHeader(http.StatusNoContent)

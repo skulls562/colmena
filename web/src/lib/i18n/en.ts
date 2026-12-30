@@ -19,6 +19,7 @@ import pwa from './en.pwa';
 import seal from './en.seal';
 import packs from './en.packs';
 import guard from './en.guard';
+import discord from './en.discord';
 
 // Inglés completo: mismas claves y marcadores {x} que es.ts (lo comprueba tests/i18n-en.test.ts).
 // Se reparte en fragmentos para que ningún archivo pase de ~400 líneas.
@@ -34,6 +35,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...seal,
 	...packs,
 	...guard,
+	...discord,
 	...misc,
 	...power,
 	...extra,

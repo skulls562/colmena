@@ -105,6 +105,8 @@ type Options struct {
 	Folders Folders
 	// Updates dice si hay una versión nueva de Colmena. Puede ser nil.
 	Updates Updates
+	// Discord es el bot de Discord. Puede ser nil: sus rutas contestan que no está.
+	Discord *DiscordService
 	// Context se cancela al apagar Colmena y corta los WebSocket abiertos.
 	Context context.Context
 }
@@ -407,6 +409,12 @@ var routes = []route{
 	{"GET", "/api/settings/updates", machine, global, (*Server).getUpdates},
 	{"PUT", "/api/settings/updates", machine, global, (*Server).putUpdates},
 	{"POST", "/api/settings/updates/apply", machine, global, (*Server).applyUpdate},
+	{"GET", "/api/settings/discord", machine, global, discordRoute((*DiscordService).getSettings)},
+	{"PUT", "/api/settings/discord", machine, global, discordRoute((*DiscordService).putSettings)},
+	{"DELETE", "/api/settings/discord", machine, global, discordRoute((*DiscordService).deleteSettings)},
+	{"GET", "/api/me/discord", anySession, global, discordRoute((*DiscordService).getAccount)},
+	{"POST", "/api/me/discord/code", viewer, global, discordRoute((*DiscordService).newCode)},
+	{"DELETE", "/api/me/discord", anySession, global, discordRoute((*DiscordService).unlinkAccount)},
 	{"GET", "/api/textures", viewer, global, (*Server).texturesStatus},
 	{"GET", "/api/textures/{name}", viewer, global, (*Server).textureFile},
 	{"PUT", "/api/settings/textures", machine, global, (*Server).putTextures},
