@@ -1,0 +1,39 @@
+# Pone la última versión publicada de Colmena, si su firma es correcta, y reinicia el servicio. Si la nueva no atiende,
+# vuelve la de antes con su base de datos. Es root porque cambia programas del sistema, y por eso no acepta nada de fuera:
+# ni versión, ni dirección, ni orden. Lo enciende colmena-update.path; a mano:  sudo systemctl start colmena-update
+# Registro:  journalctl -u colmena-update
+[Unit]
+Description=Actualización de Colmena con vuelta atrás
+Documentation=https://github.com/skulls562/colmena
+After=network-online.target
+# Un freno por si alguien lo pide sin parar.
+StartLimitIntervalSec=10min
+StartLimitBurst=10
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/colmena update --service --data /var/lib/colmena
+StateDirectory=colmena-update
+StateDirectoryMode=0755
+UMask=0022
+# Al apagar el equipo se espera a que termine: a medias no se queda.
+KillMode=mixed
+TimeoutStopSec=10min
+
+# Lo que dpkg no necesita para cambiar el programa y la unidad.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_KILL CAP_SETGID CAP_SETUID
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native

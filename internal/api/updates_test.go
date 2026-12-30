@@ -17,12 +17,16 @@ type fakeUpdates struct {
 	asked     int
 	canApply  bool
 	installed string
+	handsOver bool
+	progress  *update.Progress
 	apply     func(context.Context) (string, error)
 }
 
 func (f *fakeUpdates) Refresh(ctx context.Context) (string, error) { return f.Latest(ctx) }
 func (f *fakeUpdates) CanApply() bool                              { return f.canApply }
 func (f *fakeUpdates) Installed() string                           { return f.installed }
+func (f *fakeUpdates) HandsOver() bool                             { return f.handsOver }
+func (f *fakeUpdates) Progress() *update.Progress                  { return f.progress }
 func (f *fakeUpdates) Apply(ctx context.Context) (string, error) {
 	if f.apply != nil {
 		return f.apply(ctx)
@@ -129,6 +133,38 @@ func TestApplyUpdate(t *testing.T) {
 	if r := adm.want(200, "POST", path+"/apply", proof); !strings.Contains(r.body, `"installed":"0.2.0"`) {
 		t.Error(r.body)
 	}
+}
+
+// TestApplyUpdateHandedOver: en Linux la web solo la encarga; nada de lo que mande llega al ayudante.
+func TestApplyUpdateHandedOver(t *testing.T) {
+	const path = "/api/settings/updates"
+	h := setup(t, "")
+	adm := h.admin()
+	fake := &fakeUpdates{latest: "0.2.0", canApply: true, handsOver: true}
+	h.api.Updates = fake
+	fake.apply = func(context.Context) (string, error) { return "0.2.0", nil }
+	proof := `{"admin_password":"` + password + `"}`
+
+	if r := adm.want(200, "GET", path, ""); !strings.Contains(r.body, `"apply":true`) || !strings.Contains(r.body, `"restarts":true`) || strings.Contains(r.body, "progress") {
+		t.Error(r.body)
+	}
+	adm.want(400, "POST", path+"/apply", `{"admin_password":"`+password+`","version":"0.0.1"}`)
+	adm.want(400, "POST", path+"/apply", `{"admin_password":"otra-cualquiera"}`)
+	if r := adm.want(200, "POST", path+"/apply", proof); !strings.Contains(r.body, `"progress":{"state":"running","version":"0.2.0"}`) || strings.Contains(r.body, "installed") {
+		t.Error(r.body)
+	}
+	fake.progress = &update.Progress{State: update.StateReverted, From: "0.1.0", Version: "0.2.0", At: time.Now()}
+	if r := adm.want(200, "GET", path+"?ask=no", ""); !strings.Contains(r.body, `"progress":{"state":"reverted","version":"0.2.0"}`) {
+		t.Error(r.body)
+	}
+	fake.apply = func(context.Context) (string, error) { return "", fmt.Errorf("%w: /run/colmena", update.ErrNoHelper) }
+	if r := adm.want(409, "POST", path+"/apply", proof); !strings.Contains(r.body, `"api.update_no_helper"`) || strings.Contains(r.body, "/run") {
+		t.Error(r.body)
+	}
+	// Las demás cuentas ni lo ven ni lo piden.
+	other := h.owner("otra")
+	other.want(403, "GET", path, "")
+	other.want(403, "POST", path+"/apply", proof)
 }
 
 func TestApplyUpdateCancelsOnShutdown(t *testing.T) {

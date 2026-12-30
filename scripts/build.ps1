@@ -80,6 +80,7 @@ try {
 
     # 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
     foreach ($f in 'packaging/linux/install.sh', 'packaging/linux/uninstall.sh', 'packaging/linux/colmena.service',
+        'packaging/linux/colmena-update.service', 'packaging/linux/colmena-update.path',
                    'packaging/windows/install.ps1', 'packaging/windows/uninstall.ps1',
                    'packaging/windows/integracion.ps1', 'packaging/windows/colmena.ico') {
         Copy-Item -LiteralPath $f -Destination $dist -Force

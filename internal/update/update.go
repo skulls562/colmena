@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -60,14 +61,20 @@ type Updater struct {
 	exe          string
 	goos, goarch string
 	exists       func(path string) bool
+	// as cambia la cuenta con la que se prueba un programa; nil es la de este proceso.
+	as func(*exec.Cmd)
+	// runtime es la carpeta de ejecución que da systemd, vacía fuera del servicio; state, la del ayudante (handoff.go).
+	runtime, state string
+	pickup         time.Duration
 }
 
 // New prepara un Updater para este programa.
 func New(version string) *Updater {
 	u := &Updater{
 		Version: version, Out: io.Discard, key: embeddedKey, goos: runtime.GOOS, goarch: runtime.GOARCH,
-		http:   netguard.Policy{HTTPSOnly: true}.Client(0),
-		exists: func(path string) bool { _, err := os.Stat(path); return err == nil },
+		http:    netguard.Policy{HTTPSOnly: true}.Client(0),
+		exists:  func(path string) bool { _, err := os.Stat(path); return err == nil },
+		runtime: runtimeDir(), state: StateDir, pickup: pickupTimeout,
 	}
 	if exe, err := os.Executable(); err == nil {
 		// Si es un enlace, se cambia el programa y no el enlace.
@@ -217,9 +224,9 @@ func (c *Checker) Refresh(ctx context.Context) (string, error) {
 	return c.Latest(ctx)
 }
 
-// CanApply indica si este mismo proceso puede actualizarse. Solo en Windows: en Linux el servicio corre sin permiso
-// sobre el programa y la orden va con sudo.
-func (c *Checker) CanApply() bool { return c.goos == "windows" && c.Command() != "" }
+// CanApply indica si se puede actualizar desde el panel: en Windows lo hace este mismo proceso; en Linux, el ayudante del
+// sistema, si está. Si no, queda la orden con sudo.
+func (c *Checker) CanApply() bool { return c.goos == "windows" && c.Command() != "" || c.HandsOver() }
 
 // Installed es la versión ya puesta en disco que espera un reinicio, o "".
 func (c *Checker) Installed() string {
@@ -229,7 +236,8 @@ func (c *Checker) Installed() string {
 }
 
 // Apply instala la versión más nueva con una sola consulta de versión, comprobando firma, huella y arranque.
-// Devuelve la versión que quedó puesta, o "" si no había ninguna. Si ya hay otra en marcha devuelve ErrBusy.
+// Devuelve la versión que quedó puesta, o "" si no había ninguna. Si ya hay otra en marcha devuelve ErrBusy. Con
+// HandsOver solo la deja encargada: cómo va lo dice Progress.
 func (c *Checker) Apply(ctx context.Context) (string, error) {
 	if !c.applying.TryLock() {
 		return "", ErrBusy
@@ -243,6 +251,9 @@ func (c *Checker) Apply(ctx context.Context) (string, error) {
 	}
 	if done != "" {
 		return done, nil
+	}
+	if c.HandsOver() {
+		return c.handOver(ctx)
 	}
 	version, err := c.run(ctx)
 	if err != nil || version == "" {

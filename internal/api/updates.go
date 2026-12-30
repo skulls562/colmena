@@ -29,6 +29,9 @@ type Updates interface {
 	CanApply() bool
 	Apply(ctx context.Context) (string, error)
 	Installed() string
+	// HandsOver indica que instala el ayudante del sistema, que reinicia Colmena solo; Progress es cómo va, o nil.
+	HandsOver() bool
+	Progress() *update.Progress
 }
 
 type updatesView struct {
@@ -41,8 +44,25 @@ type updatesView struct {
 	// Apply: se puede instalar desde el panel. Installed: versión ya puesta que espera un reinicio.
 	Apply     bool   `json:"apply,omitempty"`
 	Installed string `json:"installed,omitempty"`
+	// Restarts: al instalarla, Colmena se reinicia sola. Progress: cómo va o cómo acabó lo último que se pidió así.
+	Restarts bool            `json:"restarts,omitempty"`
+	Progress *updateProgress `json:"progress,omitempty"`
 	// OthersRunning es cuántos servidores de otras cuentas se apagarían al reiniciar Colmena; nunca cuáles.
 	OthersRunning int `json:"others_running,omitempty"`
+}
+
+// updateProgress es lo que se cuenta: State es uno de los update.State*.
+type updateProgress struct {
+	State   string `json:"state"`
+	Version string `json:"version,omitempty"`
+}
+
+func (s *Server) updateProgress() *updateProgress {
+	p := s.Updates.Progress()
+	if p == nil {
+		return nil
+	}
+	return &updateProgress{p.State, p.Version}
 }
 
 // getUpdates pregunta a GitHub solo si alguien mira esta página y el aviso está encendido. Con ask=no no pregunta
@@ -54,7 +74,7 @@ func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request) error {
 	}
 	v := updatesView{Check: text != "false", Current: s.Version, OthersRunning: s.othersRunning(currentUser(r))}
 	if s.Updates != nil {
-		v.Installed = s.Updates.Installed()
+		v.Installed, v.Restarts, v.Progress = s.Updates.Installed(), s.Updates.HandsOver(), s.updateProgress()
 		ask, latest := r.URL.Query().Get("ask"), ""
 		switch {
 		case ask == "now":
@@ -85,7 +105,8 @@ func (s *Server) othersRunning(u store.User) int {
 	return n
 }
 
-// applyUpdate cambia el programa por la versión nueva. Pide la contraseña de quien actúa.
+// applyUpdate cambia el programa por la versión nueva, o se lo encarga al ayudante del sistema. Pide la contraseña de
+// quien actúa.
 func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) error {
 	var in adminProof
 	if err := readJSON(w, r, &in); err != nil {
@@ -114,6 +135,9 @@ func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) error {
 		switch {
 		case errors.Is(err, update.ErrBusy):
 			return fault.WithCode(fault.Conflict("ya hay una actualización en marcha"), "api.update_busy", nil)
+		case errors.Is(err, update.ErrNoHelper):
+			s.Log.Error("no se pudo actualizar Colmena", "error", err)
+			return fault.WithCode(fault.Conflict("el actualizador del sistema no respondió y no se cambió nada; usa la orden en el equipo"), "api.update_no_helper", nil)
 		case errors.Is(err, update.ErrRestoreFailed):
 			s.Log.Error("no se pudo actualizar Colmena ni volver atrás", "error", err)
 			return fault.WithCode(fault.Conflict("falló la actualización y no se pudo devolver el programa anterior a su sitio; revisa el registro antes de cerrar Colmena"), "api.update_restore_failed", nil)
@@ -124,7 +148,13 @@ func (s *Server) applyUpdate(w http.ResponseWriter, r *http.Request) error {
 			return fault.WithCode(fault.Conflict("no se pudo actualizar y no se cambió nada; revisa el registro o descarga la versión a mano"), "api.update_failed", nil)
 		}
 	}
-	s.writeJSON(w, http.StatusOK, updatesView{Current: s.Version, Installed: version})
+	v := updatesView{Current: s.Version, Restarts: s.Updates.HandsOver()}
+	if v.Restarts {
+		v.Progress = &updateProgress{update.StateRunning, version}
+	} else {
+		v.Installed = version
+	}
+	s.writeJSON(w, http.StatusOK, v)
 	return nil
 }
 

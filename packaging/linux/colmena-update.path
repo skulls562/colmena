@@ -1,0 +1,13 @@
+# Vigila si la cuenta dueña de Colmena pidió actualizar desde el panel. El servicio de Colmena solo puede crear ese
+# archivo; qué se instala lo decide colmena-update.service, sin leerlo.
+# Para que el panel no pueda pedirlo:  sudo systemctl disable --now colmena-update.path
+[Unit]
+Description=Petición de actualizar Colmena desde el panel
+Documentation=https://github.com/skulls562/colmena
+
+[Path]
+PathExists=/run/colmena/actualizar
+Unit=colmena-update.service
+
+[Install]
+WantedBy=multi-user.target

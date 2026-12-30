@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -359,15 +358,10 @@ CREATE TABLE sync_servers (
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.
 func Open(path string) (*Store, error) {
-	pragmas := url.Values{"_pragma": {"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"},
-		"_txlock": {"immediate"}}
-	dsn := (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath(), RawQuery: pragmas.Encode()}).String()
-	db, err := sql.Open("sqlite", dsn)
+	db, err := openRaw(path)
 	if err != nil {
-		return nil, fmt.Errorf("abrir la base de datos: %w", err)
+		return nil, err
 	}
-	// Una sola conexión evita bloqueos entre escrituras; la carga de un panel es pequeña.
-	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(path); err != nil {
 		db.Close()
@@ -376,29 +370,21 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// BeforeUpgrade es lo que se añade al nombre de la base para la copia que se guarda antes de cambiar su forma.
-const BeforeUpgrade = ".antes-de-actualizar"
-
-// keepCopy guarda la base entera tal como está. Solo se conserva la última.
-func (s *Store) keepCopy(path string) error {
-	next := path + BeforeUpgrade + ".tmp"
-	if err := removeIfThere(next); err != nil {
-		return err
+// openRaw abre la base sin tocar su forma.
+func openRaw(path string) (*sql.DB, error) {
+	pragmas := url.Values{"_pragma": {"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"},
+		"_txlock": {"immediate"}}
+	db, err := sql.Open("sqlite", dsn(path, pragmas.Encode()))
+	if err != nil {
+		return nil, fmt.Errorf("abrir la base de datos: %w", err)
 	}
-	if _, err := s.db.Exec("VACUUM INTO ?", next); err != nil {
-		return errors.Join(err, removeIfThere(next))
-	}
-	if err := os.Chmod(next, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(next, path+BeforeUpgrade)
+	// Una sola conexión evita bloqueos entre escrituras; la carga de un panel es pequeña.
+	db.SetMaxOpenConns(1)
+	return db, nil
 }
 
-func removeIfThere(name string) error {
-	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
+func dsn(path, query string) string {
+	return (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: filepath.ToSlash(path)}).EscapedPath(), RawQuery: query}).String()
 }
 
 func (s *Store) migrate(path string) error {
@@ -410,7 +396,7 @@ func (s *Store) migrate(path string) error {
 		return fmt.Errorf("la base es de una versión más nueva de Colmena (%d)", version)
 	}
 	if version > 0 && version < len(migrations) {
-		if err := s.keepCopy(path); err != nil {
+		if err := copyTo(context.Background(), s.db, path+BeforeUpgrade); err != nil {
 			return fmt.Errorf("copiar la base antes de actualizarla: %w", err)
 		}
 	}

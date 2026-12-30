@@ -11,8 +11,9 @@ set -eu
 
 DESTDIR=${DESTDIR:-}
 BIN=/usr/local/bin/colmena
-UNIT=/etc/systemd/system/colmena.service
+UNIT_DIR=/etc/systemd/system
 DATA_DIR=/var/lib/colmena
+UPDATE_DIR=/var/lib/colmena-update
 ENV_FILE=/etc/default/colmena
 
 say() { printf '%s\n' "$*"; }
@@ -32,9 +33,12 @@ main() {
 
 	if [ -z "$DESTDIR" ] && [ -d /run/systemd/system ]; then
 		# Si el paquete .deb/.rpm sigue instalado, quítalo con apt/dnf en vez de esto.
+		systemctl disable --now colmena-update.path 2>/dev/null || true
 		systemctl disable --now colmena 2>/dev/null || true
 	fi
-	rm -f "$DESTDIR$UNIT" "$DESTDIR$BIN" "$DESTDIR$BIN-anterior"
+	rm -f "$DESTDIR$UNIT_DIR/colmena.service" "$DESTDIR$UNIT_DIR/colmena-update.service" "$DESTDIR$UNIT_DIR/colmena-update.path"
+	rm -f "$DESTDIR$BIN" "$DESTDIR$BIN-anterior"
+	rm -rf "$DESTDIR$UPDATE_DIR" # solo el estado de la última actualización
 	if [ -z "$DESTDIR" ] && [ -d /run/systemd/system ]; then
 		systemctl daemon-reload
 	fi

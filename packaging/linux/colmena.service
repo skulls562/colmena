@@ -39,6 +39,9 @@ PrivateDevices=yes
 ProtectProc=invisible
 StateDirectory=colmena
 StateDirectoryMode=0700
+# Aquí avisa de que ya atiende y pide que lo actualicen (colmena-update.path). Se borra al parar.
+RuntimeDirectory=colmena
+RuntimeDirectoryMode=0700
 ReadWritePaths=/var/lib/colmena
 UMask=0077
 CapabilityBoundingSet=

@@ -5,9 +5,9 @@
 #
 # Qué hace:
 #   - comprueba la arquitectura (amd64 o arm64),
-#   - descarga colmena y colmena.service de la release y verifica su sha256 contra SHA256SUMS,
+#   - descarga colmena y sus unidades de systemd de la release y verifica su sha256 contra SHA256SUMS,
 #   - instala /usr/local/bin/colmena, el usuario de sistema «colmena» y /var/lib/colmena,
-#   - instala y arranca la unidad systemd (escucha solo en 127.0.0.1:8420).
+#   - instala y arranca la unidad systemd (escucha solo en 127.0.0.1:8420) y la que permite actualizar desde el panel.
 #
 # Variables opcionales:
 #   COLMENA_VERSION=0.1.0   versión concreta (por defecto, la última)
@@ -25,6 +25,7 @@ DESTDIR=${DESTDIR:-}
 BIN_DIR=/usr/local/bin
 UNIT_DIR=/etc/systemd/system
 DATA_DIR=/var/lib/colmena
+UPDATE_DIR=/var/lib/colmena-update
 ENV_FILE=/etc/default/colmena
 
 say() { printf '%s\n' "$*"; }
@@ -98,11 +99,15 @@ main() {
 	fetch SHA256SUMS "$TMP/SHA256SUMS"
 	verified "colmena-linux-$arch"
 	verified colmena.service
+	verified colmena-update.service
+	verified colmena-update.path
 	say "Huellas SHA-256 verificadas."
 
-	# El mismo colmena.service sirve a los paquetes .deb/.rpm (/usr/bin); aquí el binario va a /usr/local/bin.
-	sed "s#^ExecStart=/usr/bin/colmena #ExecStart=$BIN_DIR/colmena #" "$TMP/colmena.service" >"$TMP/colmena.unit"
-	grep -q "^ExecStart=$BIN_DIR/colmena " "$TMP/colmena.unit" || die "colmena.service no tiene el formato esperado"
+	# Las mismas unidades sirven a los paquetes .deb/.rpm (/usr/bin); aquí el binario va a /usr/local/bin.
+	for unit in colmena colmena-update; do
+		sed "s#^ExecStart=/usr/bin/colmena #ExecStart=$BIN_DIR/colmena #" "$TMP/$unit.service" >"$TMP/$unit.unit"
+		grep -q "^ExecStart=$BIN_DIR/colmena " "$TMP/$unit.unit" || die "$unit.service no tiene el formato esperado"
+	done
 
 	have_systemd=0
 	[ -d /run/systemd/system ] && have_systemd=1
@@ -133,9 +138,16 @@ main() {
 	if [ "$have_systemd" -eq 1 ] || [ -n "$DESTDIR" ]; then
 		install -d -m 0755 "$DESTDIR$UNIT_DIR"
 		install -m 0644 "$TMP/colmena.unit" "$DESTDIR$UNIT_DIR/colmena.service"
+		install -m 0644 "$TMP/colmena-update.unit" "$DESTDIR$UNIT_DIR/colmena-update.service"
+		install -m 0644 "$TMP/colmena-update.path" "$DESTDIR$UNIT_DIR/colmena-update.path"
 		if [ -z "$DESTDIR" ]; then
 			systemctl daemon-reload
 			systemctl enable colmena >/dev/null 2>&1
+			# Se activa solo la primera vez, para respetar a quien lo desactive.
+			if [ ! -d "$UPDATE_DIR" ]; then
+				install -d -m 0755 "$UPDATE_DIR"
+				systemctl enable --now colmena-update.path >/dev/null 2>&1
+			fi
 			if [ "${COLMENA_NO_START:-0}" != 1 ]; then
 				systemctl restart colmena
 			fi

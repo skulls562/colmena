@@ -271,7 +271,7 @@ func TestNeverWithoutAProgram(t *testing.T) {
 	}
 	// Sin nada nuevo que poner, swap falla y deja solo el de antes.
 	stage := t.TempDir()
-	if err := swap(t.Context(), exe, previous, filepath.Join(stage, "no-existe"), "0.2.0"); err == nil {
+	if err := (&Updater{exe: exe}).swap(t.Context(), previous, filepath.Join(stage, "no-existe"), "0.2.0"); err == nil {
 		t.Error("cambió por un programa que no existe")
 	}
 	untouched(t, exe)

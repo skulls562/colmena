@@ -76,8 +76,11 @@ type Config struct {
 	TLSCert, TLSKey string
 	// NoConfine deja a los juegos ver el resto del equipo, como antes de tener Landlock.
 	NoConfine bool
-	Version   string
-	Log       *slog.Logger
+	// Closed arranca sin atender a nadie. Es para probar que una versión enciende: sin cuentas todavía, el primero que
+	// llegara a esa Colmena de un momento se quedaría con ella, y con los permisos de quien la prueba.
+	Closed  bool
+	Version string
+	Log     *slog.Logger
 	// Ready se llama con la dirección real cuando ya se aceptan conexiones. needsAdmin avisa de que todavía no hay
 	// ningún usuario y fingerprint es la huella del certificado propio, vacía sin HTTPS.
 	Ready func(addr net.Addr, needsAdmin bool, fingerprint string)
@@ -315,6 +318,9 @@ func Run(ctx context.Context, cfg Config) error {
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 		ErrorLog: slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug),
 	}
+	if cfg.Closed {
+		server.Handler = http.NotFoundHandler()
+	}
 	hasUsers, err := c.store.HasUsers(ctx)
 	if err != nil {
 		return err
@@ -480,7 +486,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 func isolateOptions(dir string, cfg Config, require *atomic.Bool) isolate.Options {
 	hidden := []string{dir}
 	secrets := []string{}
-	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade, httpsKeyFile} {
+	for _, name := range []string{"session.key", "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade, "colmena.db" + store.BeforeInstall, httpsKeyFile} {
 		secrets = append(secrets, filepath.Join(dir, name))
 	}
 	if key, err := filepath.Abs(cfg.TLSKey); err == nil && cfg.TLSKey != "" {

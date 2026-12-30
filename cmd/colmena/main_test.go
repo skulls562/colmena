@@ -7,6 +7,8 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/skulls562/colmena/internal/app"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/testgame"
 	"github.com/skulls562/colmena/internal/update"
@@ -50,7 +53,7 @@ func TestVersionHelpAndBadUsage(t *testing.T) {
 	if out, err := cli("", "help"); err != nil || !strings.Contains(out, "colmena init") {
 		t.Errorf("%s, %v", out, err)
 	}
-	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}, {"update", "ya"}, {"folder"}, {"version", "--nada"}} {
+	for _, args := range [][]string{{"volar"}, {"serve", "--nada"}, {"serve", "sobra"}, {"init", "--password=x"}, {"init", "--disable-2fa"}, {"update", "ya"}, {"folder"}, {"version", "--nada"}, {"database"}, {"database", "--save", "--restore"}} {
 		if _, err := cli("", args...); !errors.Is(err, errUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -89,6 +92,80 @@ func TestInit(t *testing.T) {
 	}
 	if _, err := cli("otra clave larga", "init", "--data", dir, "--username", "nadie", "--reset"); err == nil {
 		t.Error("restableció un usuario que no existe")
+	}
+}
+
+// TestDatabaseCopy: con Colmena abierta no se toca la base; cerrada, la copia vuelve.
+func TestDatabaseCopy(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := cli("", "database", "--save", "--data", dir); err == nil {
+		t.Error("copió una base que no existe")
+	}
+	if _, err := cli("Admin\n"+password+"\n", "init", "--data", dir); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli("", "database", "--save", "--data", dir); err != nil {
+		t.Fatalf("%s, %v", out, err)
+	}
+	if _, err := cli("otra clave larga", "init", "--data", dir, "--username", "admin", "--reset"); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := os.ReadFile(filepath.Join(dir, "colmena.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	done := make(chan error, 1)
+	ready := make(chan struct{})
+	go func() {
+		done <- app.Run(ctx, app.Config{DataDir: dir, Listen: "127.0.0.1:0", Version: version, Log: slog.New(slog.DiscardHandler),
+			Ready: func(net.Addr, bool, string) { close(ready) }})
+	}()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	if _, err := cli("", "database", "--restore", "--data", dir); err == nil {
+		t.Error("restauró con Colmena abierta")
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli("", "database", "--restore", "--data", dir); err != nil {
+		t.Fatalf("%s, %v", out, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "colmena.db")); err != nil || bytes.Equal(data, changed) {
+		t.Errorf("no volvió la de antes: %v", err)
+	}
+}
+
+// TestCheckServesNobody: la Colmena de un momento con la que se prueba una versión no deja crear la primera cuenta.
+func TestCheckServesNobody(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	asked := 0
+	err := app.Run(ctx, app.Config{
+		DataDir: t.TempDir(), Listen: "127.0.0.1:0", Closed: true, Version: version, Log: slog.New(slog.DiscardHandler),
+		Ready: func(addr net.Addr, _ bool, _ string) {
+			defer stop()
+			for _, path := range []string{"/", "/api/health", "/api/setup"} {
+				resp, err := http.Post("http://"+addr.String()+path, "application/json", strings.NewReader(`{}`))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				resp.Body.Close()
+				if asked++; resp.StatusCode != http.StatusNotFound {
+					t.Errorf("%s contestó %d", path, resp.StatusCode)
+				}
+			}
+		},
+	})
+	if err != nil || asked != 3 {
+		t.Errorf("%d peticiones, %v", asked, err)
 	}
 }
 

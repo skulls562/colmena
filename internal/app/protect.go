@@ -18,7 +18,7 @@ var errOtherOwner = errors.New("es de otra cuenta de este equipo, que podría ca
 
 // sensitiveFiles se protegen también uno a uno, por si vienen de una carpeta que estaba abierta o
 // la carpeta no se puede tocar. Los que acaban en -wal y -shm son partes de colmena.db mientras está en uso.
-var sensitiveFiles = []string{"session.key", httpsKeyFile, "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade}
+var sensitiveFiles = []string{"session.key", httpsKeyFile, "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade, "colmena.db" + store.BeforeInstall}
 
 // ownEntries es lo que Colmena crea en su carpeta de datos, además de lo que empieza por «colmena».
 var ownEntries = []string{"session.key", "avatars", "backups", "cache", "cloud", "covers", "instances", "items", "modpacks", "playit", "runtimes", "templates", "textures", "trash"}

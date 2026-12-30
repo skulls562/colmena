@@ -76,6 +76,8 @@ func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer
 		return setFolder(ctx, args, out, errOut)
 	case "update":
 		return updateSelf(ctx, args, out, errOut)
+	case "database":
+		return copyDatabase(ctx, args, out, errOut)
 	case "version":
 		return showVersion(ctx, args, out, errOut)
 	case "help":
@@ -141,6 +143,9 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 		HTTPS: *https, TLSCert: *cert, TLSKey: *key, NoConfine: *noConfine,
 		Log: slog.New(slog.NewTextHandler(errOut, &slog.HandlerOptions{Level: level})),
 		Ready: func(addr net.Addr, needsAdmin bool, fingerprint string) {
+			if err := update.MarkReady(version); err != nil {
+				fmt.Fprintln(errOut, "no se pudo avisar de que ya atiende; actualizar desde el panel no funcionará:", err)
+			}
 			scheme := "http"
 			if fingerprint != "" {
 				scheme = "https"
@@ -248,12 +253,46 @@ func setFolder(ctx context.Context, args []string, out, errOut io.Writer) error 
 func updateSelf(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	fs.SetOutput(errOut)
+	service := fs.Bool("service", false, "lo usa colmena-update.service: actualiza, reinicia el servicio y vuelve atrás si falla")
+	data := fs.String("data", "/var/lib/colmena", "con --service, la carpeta de datos del servicio")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
 	u := update.New(version)
 	u.Out = out
+	if *service {
+		return u.RunService(ctx, *data)
+	}
 	return u.Run(ctx)
+}
+
+// copyDatabase lo usa la actualización con reinicio, siempre con la cuenta del servicio. No sale en la ayuda.
+func copyDatabase(ctx context.Context, args []string, out, errOut io.Writer) error {
+	fs := flag.NewFlagSet("database", flag.ContinueOnError)
+	fs.SetOutput(errOut)
+	data, defaultErr := dataFlag(fs)
+	save := fs.Bool("save", false, "guarda la base de datos antes de instalar otra versión")
+	restore := fs.Bool("restore", false, "devuelve la que se guardó")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *save == *restore {
+		fmt.Fprintln(errOut, "falta --save o --restore (solo uno)")
+		return errUsage
+	}
+	dir, err := dataDir(*data, defaultErr)
+	if err != nil {
+		return err
+	}
+	act, done := app.SaveDatabase, "Base de datos guardada."
+	if *restore {
+		act, done = app.RestoreDatabase, "Base de datos devuelta a como estaba."
+	}
+	if err := act(ctx, dir); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, done)
+	return nil
 }
 
 // showVersion escribe la versión. Una «colmena update» anterior depende de --check y de lo que escribe: no cambies ni lo
@@ -285,7 +324,7 @@ func selfCheck(ctx context.Context) error {
 	defer stop()
 	ready := false
 	err = app.Run(ctx, app.Config{
-		DataDir: dir, Listen: "127.0.0.1:0", Version: version, Log: slog.New(slog.DiscardHandler),
+		DataDir: dir, Listen: "127.0.0.1:0", Closed: true, Version: version, Log: slog.New(slog.DiscardHandler),
 		Ready: func(net.Addr, bool, string) { ready = true; stop() },
 	})
 	if err == nil && !ready {
