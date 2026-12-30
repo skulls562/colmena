@@ -9,6 +9,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Cubos de Jugadores, Copias y Archivos con las texturas del juego** (cabeza de Steve, cofre y librería) cuando la dueña del equipo tiene activadas las originales. Si las activaste antes, apágalas y vuelve a activarlas en Administración › Contenido para que se descarguen las que faltan.
 - **Cabezas con la skin de cada jugador** de Minecraft en la sección Jugadores. Para sacarlas, Colmena pregunta a Mojang por cada nombre; viene encendido y la dueña del equipo lo apaga en Administración › Conexiones. Sin skin, sin red o apagado, se ve la cabeza dibujada de siempre.
 - **Cada cuenta con sus servidores:** quien crea un servidor es su dueño y nadie más lo ve en Colmena, tampoco la dueña del equipo.
 - **Compartir un servidor** con otra cuenta del equipo: qué partes ve, si solo mira o lo usa, y si puede instalar y cambiar archivos. Se quita cuando quieras, y quien lo recibe puede salirse.
@@ -19,6 +20,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **El mismo servidor en varios equipos tuyos (en pruebas, apagado por defecto):** actívalo en la pestaña Copias de un servidor y úsalo en otro equipo desde «Tus servidores en la nube». Solo se enciende en uno a la vez; si está en otro, Colmena lo dice. Si el otro lleva más de 5 minutos sin dar señales, su dueño puede tomar el control confirmándolo. Nunca se pisa un mundo: lo que no coincide queda aparte, como otro servidor. No sustituye a las copias.
 
 ### Cambiado
+- **Los cubos ya no se ven aplastados:** tienen las proporciones de un bloque del inventario y se dibujan a la resolución de la pantalla.
 - **Cara de panal:** colores de miel, cera y polen en toda la aplicación (con el color de acento que elija cada cuenta), y entrada, «Mi cuenta» y «Administración» rehechas en secciones compactas. «Mi cuenta» solo ofrece lo que puede funcionar en cada caso.
 - **Entrada nueva:** el formulario a un lado y, en pantallas anchas, el panel con servidores de ejemplo al otro.
 - **Sin arte de juego en las portadas:** cada servidor lleva un color y el icono de su tipo, o su imagen propia. El mapa del mundo ya no se usa como portada. El estado sin servidores y las cabeceras son compactos.

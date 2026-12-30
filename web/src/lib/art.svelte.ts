@@ -2,6 +2,7 @@
 // («Pixel-Perfection», CC BY-SA 4.0; ver static/arte/CREDITOS.md) o, si un administrador las activó, las originales que
 // el servidor bajó de Mojang. Si una original falta, se usa la libre.
 import { api } from './api.ts';
+import { cubeFaces, type Face } from './cube.ts';
 import type { TexturesStatus } from './types.ts';
 
 export const art = $state<TexturesStatus>({ state: 'off' });
@@ -32,24 +33,26 @@ function image(src: string): Promise<HTMLImageElement> {
 	return p;
 }
 
-const original = (name: string, version: string) => `/api/textures/${name}?v=${encodeURIComponent(version)}`;
+/** La textura original que bajó el equipo; falla si no la tiene. */
+export const original = (name: string, version: string) => image(`/api/textures/${name}?v=${encodeURIComponent(version)}`);
 
 /** La textura con ese nombre; `version` es la de las originales, o `''` para las libres. */
 export function texture(name: string, version: string): Promise<HTMLImageElement> {
 	const free = `/arte/pp/${name}.png`;
-	return version ? image(original(name, version)).catch(() => image(free)) : image(free);
+	return version ? original(name, version).catch(() => image(free)) : image(free);
 }
 export const artVersion = (): string => (art.state === 'ready' ? (art.version ?? 'x') : '');
 
-type Point = [number, number];
+type Picture = HTMLImageElement | HTMLCanvasElement;
 
-/** Una cara del cubo: la textura deformada entre el origen y los dos lados, con sombra. */
-function face(c: CanvasRenderingContext2D, img: HTMLImageElement | HTMLCanvasElement, [x, y]: Point, [ux, uy]: Point, [vx, vy]: Point, shade: number) {
+/** Una cara del cubo: la textura deformada sobre ella, con sombra. */
+function face(c: CanvasRenderingContext2D, img: Picture, { origin, u, v }: Face, shade: number) {
 	const n = img.width;
+	// Medio píxel de más tapa las costuras entre caras.
+	const extra = (n * 0.5) / Math.hypot(u[0], u[1]);
 	c.save();
-	c.transform(ux / n, uy / n, vx / n, vy / n, x, y);
-	// Un pelo de más tapa las costuras entre bloques.
-	c.drawImage(img, 0, 0, n, n, 0, 0, n + 0.3, n + 0.3);
+	c.setTransform(u[0] / n, u[1] / n, v[0] / n, v[1] / n, origin[0], origin[1]);
+	c.drawImage(img, 0, 0, n, n, 0, 0, n + extra, n + extra);
 	if (shade) {
 		c.fillStyle = `rgb(0 0 0 / ${shade})`;
 		c.fillRect(0, 0, n, n);
@@ -57,12 +60,11 @@ function face(c: CanvasRenderingContext2D, img: HTMLImageElement | HTMLCanvasEle
 	c.restore();
 }
 
-/** Cubo isométrico de ancho `w` cuyo vértice superior izquierdo está en (x, y). Ocupa w de ancho y w de alto. */
-export function cube(c: CanvasRenderingContext2D, x: number, y: number, w: number, top: HTMLImageElement | HTMLCanvasElement, side: HTMLImageElement | HTMLCanvasElement, right = side) {
-	const h = w / 2;
-	const q = w / 4;
+/** Cubo como los del inventario, llenando un lienzo cuadrado de lado `size` (ver cube.ts). */
+export function cube(c: CanvasRenderingContext2D, size: number, top: Picture, left: Picture, right = left) {
+	const faces = cubeFaces(size);
 	c.imageSmoothingEnabled = false;
-	face(c, side, [x, y + q], [h, q], [0, h], 0.18);
-	face(c, right, [x + h, y + h], [h, -q], [0, h], 0.36);
-	face(c, top, [x + h, y], [h, q], [-h, q], 0);
+	face(c, left, faces.left, 0.18);
+	face(c, right, faces.right, 0.36);
+	face(c, top, faces.top, 0);
 }

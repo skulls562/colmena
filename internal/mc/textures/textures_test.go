@@ -78,6 +78,32 @@ func TestEnableExtractsOnlyListed(t *testing.T) {
 	}
 }
 
+// Las de los cubos de las secciones: el cofre y la skin de Steve no están entre los bloques, y Steve cambió de sitio
+// en la 1.19.3.
+func TestCubeTextures(t *testing.T) {
+	for what, steve := range map[string][]string{
+		"actual":  {"assets/minecraft/textures/entity/player/wide/steve.png"},
+		"antigua": {"assets/minecraft/textures/entity/steve.png"},
+		"las dos": {"assets/minecraft/textures/entity/steve.png", "assets/minecraft/textures/entity/player/wide/steve.png"},
+	} {
+		names := append([]string{blockDir + "bookshelf.png", "assets/minecraft/textures/entity/chest/normal.png"}, steve...)
+		for _, n := range required {
+			names = append(names, blockDir+n+".png")
+		}
+		jar := fakeJar(t, names...)
+		s := New(Options{Dir: filepath.Join(t.TempDir(), "textures"), Log: slog.New(slog.DiscardHandler),
+			Client: func(context.Context) (versions.File, string, error) { return versions.File{}, "1.0", nil },
+			Fetch:  func(_ context.Context, root *os.Root, f install.File) error { return root.WriteFile(f.Dest, jar, 0o600) }})
+		s.Enable(context.Background())
+		s.Wait()
+		for _, name := range []string{"bookshelf", "chest", "steve"} {
+			if _, _, err := s.Open(name); err != nil {
+				t.Errorf("%s: %s: %v", what, name, err)
+			}
+		}
+	}
+}
+
 func TestHardening(t *testing.T) {
 	// Panorama re-codificado: descarta datos sobrantes tras IEND.
 	var pic, jar bytes.Buffer

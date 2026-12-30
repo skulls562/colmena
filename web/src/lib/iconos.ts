@@ -1,6 +1,8 @@
-// Iconos en cubo de los accesos del inicio: dibujo propio de 16×16, sobre la textura de tablones (la libre o la que
-// mande el ajuste de texturas). La cabeza es de un personaje propio: pelo turquesa y cascos.
-import { texture } from './art.svelte.ts';
+// Iconos en cubo de las secciones y de los accesos del inicio. Con las texturas originales descargadas, Jugadores,
+// Copias y Archivos son la cabeza de Steve, el cofre y la librería del juego (reales.ts); sin ellas, dibujo propio de
+// 16×16 sobre la textura de tablones: la cabeza es de un personaje propio, de pelo turquesa y cascos.
+import { original, texture } from './art.svelte.ts';
+import { REALES, type Layer } from './reales.ts';
 
 export const ICONOS = ['cabeza', 'cofre', 'mesa', 'libro'] as const;
 export type Icono = (typeof ICONOS)[number];
@@ -57,8 +59,37 @@ const FACES: Record<Icono, { top: Box[]; left: Box[]; right: Box[]; wood: boolea
 	}
 };
 
+type Caras = [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
+
+/** Las caras recortadas de las texturas originales; falla si alguna no está. */
+async function reales(name: keyof typeof REALES, version: string): Promise<Caras> {
+	const cube = REALES[name];
+	const face = async (layers: Layer[]) => {
+		const out = document.createElement('canvas');
+		out.width = out.height = cube.size;
+		const c = out.getContext('2d')!;
+		c.imageSmoothingEnabled = false;
+		const images = await Promise.all(layers.map((l) => original(l.texture, version)));
+		layers.forEach(({ from: [x, y, w, h], to: [dx, dy], flip }, i) => {
+			c.save();
+			c.translate(dx, flip ? dy + h : dy);
+			if (flip) c.scale(1, -1);
+			c.drawImage(images[i]!, x, y, w, h, 0, 0, w, h);
+			c.restore();
+		});
+		return out;
+	};
+	return Promise.all([face(cube.top), face(cube.left), face(cube.right)]);
+}
+
 /** Las tres caras del cubo: arriba, la de la izquierda (la más iluminada) y la de la derecha. */
-export async function caras(name: Icono, version: string): Promise<[HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement]> {
+export async function caras(name: Icono, version: string): Promise<Caras> {
+	// Quien las activó antes de que existieran estos cubos no las tiene todas: se dibuja como siempre.
+	if (version && name !== 'mesa') return reales(name, version).catch(() => dibujadas(name, version));
+	return dibujadas(name, version);
+}
+
+async function dibujadas(name: Icono, version: string): Promise<Caras> {
 	const f = FACES[name];
 	const wood = f.wood ? await texture('oak_planks', version) : null;
 	const face = (list: Box[]) => {

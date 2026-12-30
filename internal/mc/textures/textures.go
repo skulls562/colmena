@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,7 +55,15 @@ var blocks = []string{
 	"oak_log", "oak_log_top", "spruce_log_top", "birch_log_top", "oak_leaves", "spruce_leaves", "birch_leaves", "snow", "ice",
 	"water_still", "lava_still", "diamond_ore", "gold_ore", "emerald_ore", "redstone_ore", "sandstone", "sandstone_top",
 	"cactus_side", "cactus_top", "deepslate", "andesite", "granite", "diorite", "netherrack", "end_stone", "obsidian",
-	"terracotta", "clay", "podzol_top", "mycelium_top", "moss_block",
+	"terracotta", "clay", "podzol_top", "mycelium_top", "moss_block", "bookshelf",
+}
+
+// entities son las que no son bloques: el cofre y la skin de Steve, para los cubos de las secciones. Steve cambió de
+// sitio en la 1.19.3; vale la que traiga la versión.
+var entities = map[string]string{
+	"assets/minecraft/textures/entity/chest/normal.png":      "chest",
+	"assets/minecraft/textures/entity/player/wide/steve.png": "steve",
+	"assets/minecraft/textures/entity/steve.png":             "steve",
 }
 
 // required son las que tienen que estar para darlo por bueno.
@@ -207,6 +216,7 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 	for _, n := range panoramas {
 		wanted[panoramaDir+n+".png"] = n
 	}
+	maps.Copy(wanted, entities)
 	found := map[string]bool{}
 	for _, entry := range z.File {
 		name, ok := wanted[entry.Name]
@@ -221,9 +231,6 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 			return err
 		}
 		found[name] = true
-		if len(found) == len(wanted) {
-			break
-		}
 	}
 	if i := slices.IndexFunc(required, func(n string) bool { return !found[n] }); i >= 0 {
 		return fmt.Errorf("el client.jar no trae la textura %s", required[i])
@@ -278,7 +285,7 @@ func convert(entry *zip.File, name string) ([]byte, error) {
 // Open lee una textura ya descargada.
 func (s *Service) Open(name string) ([]byte, time.Time, error) {
 	missing := fault.NotFound("esa textura no está disponible")
-	if !slices.Contains(blocks, name) && !slices.Contains(panoramas, name) {
+	if !slices.Contains(blocks, name) && !slices.Contains(panoramas, name) && !slices.Contains(slices.Collect(maps.Values(entities)), name) {
 		return nil, time.Time{}, missing
 	}
 	s.mu.Lock()
