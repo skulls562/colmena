@@ -6,7 +6,8 @@ firmes y **ya se probaron contra el ejecutable real** (ver «Qué difería de la
 (`web/src/lib/minecraft/client.ts`) lee con tolerancia: una lista puede venir suelta o dentro de un objeto con la clave indicada.
 
 Reglas generales: errores con la forma de `docs/API.md` (`{"error":{"code","message","field"}}`); permisos como en el resto de la API
-(según lo que permita [API.md](API.md): `viewer` lee, `operator` ejecuta y cambia ajustes, el dueño crea y reinicia mundos). **Un `404` o `501` en una ruta marcada «llega pronto»
+(según [API.md](API.md): cada servidor pertenece a su dueño y se comparte eligiendo áreas y nivel —`viewer` mira, `operator`
+maneja, `editor` instala y cambia archivos—; la dueña del equipo solo controla los ajustes globales). **Un `404` o `501` en una ruta marcada «llega pronto»
 hace que la pantalla enseñe «Llega pronto» en vez de un error**: así el modo real es honesto mientras el backend no la tenga.
 
 ## Firme (M1)
@@ -30,11 +31,9 @@ camino. Si la plantilla las añade, basta quitar la excepción en `buildCreateBo
 **Lista blanca (paso «Quién entra» del asistente).** Desde Minecraft 26.3 `white-list` viene encendida y vacía: en un servidor nuevo no
 entra nadie. El asistente pregunta con tres opciones: «Cualquiera con la dirección» (recomendada si el servidor es solo de casa, con
 `online-mode` activado), «Solo gente aprobada (lista blanca)» (recomendada si se abre a internet) y «Aprobar a mano cada entrada»
-(portería; ya se puede, ver «Acceso y túnel»). **La plantilla no tiene variable para esto**, así que la interfaz no inventa una:
-cuando la instalación termina hace `PUT …/minecraft/properties` con `{"white-list":"true"|"false"}` (`accessProperties` en `create.ts`).
-Si falla, el Resumen sigue avisando con la comprobación previa `whitelist` («Todavía no puede entrar nadie»). **Para M4:** conviene
-añadir a la plantilla una variable booleana (p. ej. `whitelist`, por defecto `false`) que escriba `white-list` al crear, para que la
-elección sobreviva aunque la persona cierre la página antes de que termine la instalación; entonces se quita el `PUT` posterior.
+(portería; ver «Acceso y túnel»). La plantilla `minecraft-java` ya incluye `whitelist`, `view_distance` y `simulation_distance`, así
+que `buildCreateBody` (`web/src/lib/minecraft/create.ts`) envía `whitelist` al crear (salvo con portería, que se aplica con
+`PUT …/access {"mode":"gate"}` al terminar la instalación) y baja las distancias si la memoria elegida es menor que la recomendada.
 
 ## Propuesta
 ### Tienda de plugins, mods y modpacks (M2) — implementado; contrato completo en `docs/API.md` (sección «Contenido de Minecraft»)
@@ -42,7 +41,7 @@ Las rutas y formas que proponía la interfaz se respetaron. Los campos de más s
 
 | Método y ruta | Forma |
 |---|---|
-| `GET /api/minecraft/content/sources` | `[{id, name, available, needs_key, key_set, kinds}]`. CurseForge sale con `available:false` hasta que un administrador ponga la clave. |
+| `GET /api/minecraft/content/sources` | `[{id, name, available, needs_key, key_set, kinds}]`. CurseForge sale con `available:false` hasta que la dueña del equipo ponga la clave. |
 | `GET /api/minecraft/content/search?source=&q=&kind=plugin\|mod&mc_version=&loader=&page=` | `{hits:[ContentHit], total, offline}`. `409 key_missing` si falta la clave de CurseForge. |
 | `GET /api/minecraft/content/{source}/{content}?instance=` | Ficha con versiones y `recommended` (la que se instalaría). |
 | `GET /api/minecraft/modpacks/search?q=&source=` | `{hits:[{id,source,name,summary,author,url,downloads,loader,mc_version,version,mods}], total, offline}` |
@@ -65,7 +64,7 @@ Las rutas y formas que proponía la interfaz se respetaron. Los campos de más s
   `202 {instance, task}`; (4) seguir la tarea `modpack.install` de la instancia. Si `software` viene vacío, pedir cargador y versión de Minecraft.
   La vista previa trae `mods` por grupos (`both`, `server`, `client`, `unknown`) con su motivo: el último paso los enseña separados, con «Solo cliente, no se instalan» abierto
   (`packmods.ts`, `ModReasons.svelte`). Lo que se dejó fuera (`left_out`) sale plegado en Revisión, y la alerta `client_mod` enlaza a ella con `?tab=contenido&vista=revision`.
-- **Clave de CurseForge** en Ajustes (admin): `GET/PUT /api/settings/minecraft/curseforge`. Nunca se devuelve; solo `key_set`.
+- **Clave de CurseForge** en *Administración → Contenido* (dueña del equipo): `GET/PUT /api/settings/minecraft/curseforge`. Nunca se devuelve; solo `key_set`.
 
 Las instalaciones responden al terminar y pueden tardar minutos: enseña el avance con las tareas de la instancia (WebSocket) y no pongas un plazo corto a la petición.
 
@@ -95,7 +94,7 @@ La interfaz manda `action` + `params` y **el comando exacto que mostró**; el se
 ### Alertas del doctor (M4) — implementado
 `GET /api/instances/{id}/minecraft/incidents` → `{incidents:[{id, rule, severity:"warn"\|"bad", title, detail, hint?, count, first_at, last_at, source, examples:[línea], fixes:[Fix]}], autorestart:{enabled,max,window_s,attempts,gave_up,last_attempt_at}}`.
 Un incidente ya viene agrupado con su `count` (la interfaz sigue agrupando solo las líneas de la consola). Cada `Fix` es una acción del catálogo de arriba con su `command` exacto: la interfaz
-la aplica con `POST …/actions/run` mandando ese `command`; el doctor nunca las aplica solo. Descartar: `POST …/incidents/{id}/dismiss` (204). Autoencendido (apagado por defecto): `PUT …/autorestart {enabled}` (admin).
+la aplica con `POST …/actions/run` mandando ese `command`; el doctor nunca las aplica solo. Descartar: `POST …/incidents/{id}/dismiss` (204). Autoencendido (apagado por defecto): `PUT …/autorestart {enabled}` (dueño).
 
 ### Guía «Ayúdame a armarlo» (contrato en `docs/API.md`)
 Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servidor y versión, memoria, y cada plugin o mod con casilla (las de `requested:false` van con quien las necesita y no se pueden quitar solas), `dropped` con su motivo y `notes`. Crear pide el nombre y
@@ -105,15 +104,15 @@ Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servido
 | Método y ruta | Forma |
 |---|---|
 | `GET /api/instances/{id}/access` | `{mode:"open"\|"whitelist"\|"gate", restart_required, offline_mode, port, pending, allowed, inside, invites:[{id,label,expires_at}], tunnel:{enabled,name,address\|null,open,phase,error}, warnings:[texto]}` |
-| `PUT /api/instances/{id}/access` (admin) | `{mode}` → lo mismo |
+| `PUT /api/instances/{id}/access` (dueño) | `{mode}` → lo mismo |
 | `GET …/access/requests` | `{requests:[{id,name,ip,via:"direct"\|"tunnel",at,last_at,attempts,name_known,invited,invite}]}` |
 | `POST …/access/requests/{id}/approve` y `…/reject` | `{requests:[…]}` actualizado |
 | `GET …/access/allowed` | `{allowed:[{name,addresses:[ip],approved_by,since,online}], denied:[{name,ip,at}]}` |
 | `DELETE …/access/allowed/{name}` y `…/access/denied/{name}` | `204` |
 | `GET …/access/sessions?limit=` | `{sessions:[{name,ip,via,started_at,ended_at\|null,online}]}` |
 | `POST …/access/invites` | `{label?, hours?}` → `201 {id,label,expires_at,code,address\|null}` |
-| `PUT /api/instances/{id}/tunnel` (admin) | `{enabled, name?}` → el objeto `tunnel` de arriba |
-| `GET/POST/PUT/DELETE /api/tunnel` (admin) | `{phase:"off"\|"paused"\|"connecting"\|"connected", relay, domain, account, max_tunnels, since, latency_ms, players, bytes_in, bytes_out, error}`; `POST {code}`, `PUT {paused}` |
+| `PUT /api/instances/{id}/tunnel` (dueño) | `{enabled, name?}` → el objeto `tunnel` de arriba |
+| `GET/POST/PUT/DELETE /api/tunnel` (dueña del equipo) | `{phase:"off"\|"paused"\|"connecting"\|"connected", relay, domain, account, max_tunnels, since, latency_ms, players, bytes_in, bytes_out, error}`; `POST {code}`, `PUT {paused}` |
 
 **Lo que cambió respecto a la propuesta de la maqueta (la interfaz debe ajustarse):**
 - `mode` dice **quién entra** (`open`, `whitelist`, `gate`), no por dónde: «casa» y «solo LAN» dependen del router, y el túnel va aparte en `tunnel.enabled`.
@@ -132,8 +131,8 @@ Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servido
 | Método y ruta | Forma |
 |---|---|
 | `GET /api/instances/{id}/minecraft/worlds` | `{worlds:[{name,active,exists,size_bytes,modified_at,seed?,mc_version?,folders,dimensions:[{id,size_bytes}],datapacks:[archivo],packs:[{file,folder,description,format,size_bytes,enabled?,problem?}]}], next_seed}` |
-| `POST …/minecraft/worlds/reset` (admin) | `{name, dimension?, seed?, drop_datapacks?}` → lo de arriba más `{backup, notes}` |
-| `POST …/minecraft/worlds/upload?name=&replace=&activate=` (admin) | `multipart/form-data`, campo `file` → `201`, igual |
+| `POST …/minecraft/worlds/reset` (dueño) | `{name, dimension?, seed?, drop_datapacks?}` → lo de arriba más `{backup, notes}` |
+| `POST …/minecraft/worlds/upload?name=&replace=&activate=` (dueño) | `multipart/form-data`, campo `file` → `201`, igual |
 | `PUT …/minecraft/worlds/seed` | `{seed}` → `{next_seed}` |
 | `GET …/minecraft/worlds/{mundo}/download` (operator) | zip |
 | `POST …/minecraft/worlds/{mundo}/datapacks?replace=` y `DELETE …/datapacks/{archivo}` | `201` paquete más `restart_required`; `204` |
@@ -159,16 +158,16 @@ Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servido
 - Una instancia de Minecraft no tiene vista de pestañas, así que el nombre, el puerto, la memoria, el reinicio y **eliminar** se alcanzan desde Ajustes → «Instancia» (`SettingsTab`).
 - **Contenido (M2), probado contra el ejecutable real**: la tienda busca en Modrinth, instalar trae las dependencias obligatorias (`requested:false`), quitar algo que otro necesita da `409` y la interfaz ofrece «Quitar igualmente» (`force`), `client_only` y `wrong_loader` ofrecen «Instalar igualmente», «Deshacer» usa `undo`/`rollback` y la revisión sale de `content/audit` (la interfaz solo recurre a su propia `auditContent` si el servidor no tiene la ruta).
 - **Modpacks**: el asistente lee el paquete con `preview` al pasar del paso «Versión» (trae `software`, `mc_version`, `recommended_ram_mb`, `scripts`) y crea con `install {token, name, variables, ports, limits, restart, tags, keep_scripts: []}`; los guiones del paquete se enseñan pero nunca se conservan. **`install.status` pasa a `ready` antes de que termine la tarea `modpack.install`** (sigue «Descargando N archivos», «Extrayendo la configuración», «Reconociendo los mods…»): la interfaz espera a esa tarea (`GET …/tasks`) antes de decir «listo». `mods` vale 0 en las búsquedas (es aproximado): no se enseña.
-- **Jugadores, acciones y alertas (M4) están conectados** y probados contra el ejecutable real (Paper 1.21.11, Windows): la interfaz pide `GET …/actions` (catálogo, disponibilidad por fase y motivo, preferencias), pide la **vista previa** del servidor al llenar el formulario, y ejecuta mandando el mismo `command` (en las peligrosas, tras un diálogo con ese texto; `danger` lo dice la vista previa, no el catálogo, por `whitelist_toggle`). Los motivos de `kick` y `ban` son la lista cerrada, el nombre acepta `^\.?[A-Za-z0-9_]{1,16}$` y no hay `ping_ms`. Las alertas salen de `GET …/incidents` (agrupadas, con gravedad, «cómo arreglarlo» y los `fixes` con su comando; «Aplicar» pasa por vista previa), con descartar y el interruptor de autoencendido (solo administrador). Un fix con `needs` (p. ej. `whitelist_add` sin jugador) se enseña desactivado: hoy no tiene formulario propio.
-- Mundos sigue dando `404` en el servidor (o sin conectar) y la interfaz dice «Llega pronto» (`isSoon`); no se toca aquí.
+- **Jugadores, acciones y alertas (M4) están conectados** y probados contra el ejecutable real (Paper 1.21.11, Windows): la interfaz pide `GET …/actions` (catálogo, disponibilidad por fase y motivo, preferencias), pide la **vista previa** del servidor al llenar el formulario, y ejecuta mandando el mismo `command` (en las peligrosas, tras un diálogo con ese texto; `danger` lo dice la vista previa, no el catálogo, por `whitelist_toggle`). Los motivos de `kick` y `ban` son la lista cerrada, el nombre acepta `^\.?[A-Za-z0-9_]{1,16}$` y no hay `ping_ms`. Las alertas salen de `GET …/incidents` (agrupadas, con gravedad, «cómo arreglarlo» y los `fixes` con su comando; «Aplicar» pasa por vista previa), con descartar y el interruptor de autoencendido (solo dueño). Un fix con `needs` (p. ej. `whitelist_add` sin jugador) se enseña desactivado: hoy no tiene formulario propio.
+- **Mundos, Gráficas y Cabezas de jugadores (1.1):** la sección *Mundos* (`McWorlds.svelte`) está conectada a las rutas reales; la navegación añade *Gráficas* (`graficas`, con periodos `1h`, `24h` y `7d` desde `GET /api/instances/{id}/metrics`), y la sección general *Jugadores* muestra cabezas con skin desde `GET /api/minecraft/heads/{name}` (apagable por la dueña del equipo en *Administración → Conexiones* con `PUT /api/settings/heads`).
 - **Red y túnel (M6) conectado**, probado contra el ejecutable real (Paper 1.21.11, Windows): la pestaña tiene dos vistas, **Quién entra** y **Abrir a amigos**.
-  - *Quién entra*: selector de modo (`PUT …/access`, solo admin, con confirmación que dice qué cambia: reinicio, escucha solo en este equipo, lista blanca apagada), estadística, `warnings` tal cual (y el aviso del modo
+  - *Quién entra*: selector de modo (`PUT …/access`, solo dueño, con confirmación que dice qué cambia: reinicio, escucha solo en este equipo, lista blanca apagada), estadística, `warnings` tal cual (y el aviso del modo
     en línea solo si el servidor no mandó uno parecido), «Reiniciar ahora» con `restart_required`, solicitudes con **Aceptar/Rechazar** (con `name_known` pide confirmar; un `404` al decidir dice «ya no estaba» y recarga),
     aprobados con «Quitar», rechazados con «Olvidar», entradas recientes e invitaciones (`POST …/access/invites`; la ficha «cómo conectarse» con QR local y texto para compartir solo se enseña al crearla, y sin `address` dice
     que hace falta el relay propio o un dominio con comodín).
-  - *Abrir a amigos*: guía estática en pestañas (casa con reenvío de puerto, Playit.gg con *Conectar con Playit* y el aviso de que **se salta la portería**, Tailscale o ZeroTier). Ningún enlace lleva datos del usuario. Debajo, plegado,
+  - *Abrir a amigos*: guía estática en pestañas (casa con reenvío de puerto, Playit.gg con *Conectar con Playit* para el dueño del servidor y el aviso de que **se salta la portería**, Tailscale o ZeroTier). Ningún enlace lleva datos del usuario. Debajo, plegado,
     **«Avanzado: relay propio»**: estado de `GET /api/tunnel`, emparejar con código (error `field: "code"` junto al campo; el `503` como aviso), pausar, desvincular, publicar con subdominio (`PUT …/tunnel`) y la
-    frase «Necesitas tu propio servidor con IP pública; Colmena no ofrece ni exige ninguno». Solo lo gestiona un admin.
+    frase «Necesitas tu propio servidor con IP pública; Colmena no ofrece ni exige ninguno». Emparejar el relay es solo de la dueña del equipo (en un servidor propio).
   - Aviso en vivo: la consola ya entiende `{type:"access", access:{request,name,invited,pending}}` (`parseServerMessage`) y sube el contador de la barra lateral, el punto de «Más» en el móvil y el aviso del Resumen. Un
     solo aviso emergente cada 6 s para no apilar una avalancha. Al abrir la instancia y cada 30 s se lee `pending` de `GET …/access` por si se perdió alguno.
   - Los nombres de desconocidos se enseñan con `cleanName` (sin marcas de dirección ni caracteres invisibles, en una línea, 32 como mucho) y las direcciones con `cleanAddr`; la API recibe siempre el nombre tal cual.

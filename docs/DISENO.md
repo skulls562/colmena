@@ -15,11 +15,12 @@ Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
 - Cabecera: nombre de la sección en pequeño y pestañas en línea (Instancias, Hoy) con subrayado del acento; búsqueda a la derecha.
 - Inicio: escena propia por capas (`web/src/lib/hero/`, siempre con las texturas libres) con el rótulo «COLMENA · by skulls»; franja con selector de servidor (izquierda), **botón grande
   Encender/Apagar** que monta sobre la imagen (centro) y estado más dirección con copiar (derecha); fila de tarjetas
-  (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (lista con sus botones, portadas o mapa) con una sola barra de búsqueda y filtros. Los medidores van dentro de cada servidor.
+  (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (lista con sus botones y portadas) con una sola barra de búsqueda, filtros y el botón «Úsalo en el celular». Los medidores van dentro de cada servidor.
 - Nueva instancia: título, pasos en casillas y fichas con un icono por tipo. Sin servidores, un estado vacío con un botón.
 
-Los cubos isométricos (`Block.svelte`: cabeza, cofre, estantería, mesa y bloques con las texturas libres) marcan los accesos
-del inicio, las secciones generales del menú (Jugadores, Copias, Archivos) y los servidores que aún no tienen mapa.
+Los cubos isométricos (`Block.svelte`, con proporciones de inventario y dibujados a la resolución de pantalla: cabeza, cofre,
+estantería, mesa y bloques) marcan los accesos del inicio y las secciones generales del menú (Jugadores, Copias, Archivos).
+Con las texturas originales activadas, Jugadores, Copias y Archivos muestran la cabeza de Steve, el cofre y la librería del juego (`reales.ts`).
 
 ## Color
 Panel de abejas: oscuro (marrones de propóleo) es el principal; el claro (cera) sigue al sistema, sin blanco puro. Valores en
@@ -76,7 +77,9 @@ Solo es lo que se ve: quién puede hacer qué lo decide el servidor. La lógica 
 | Sincronizado y sin conexión | A su dueño, «Encender sin conexión», si el turno no era de aquí | «Tomar el control» |
 | Dos pasos activados | «Códigos nuevos» y «Desactivar»; se pide el código al cambiar contraseña, Google o Drive | |
 | Dos pasos desactivados | «Activar» | campos de código |
-| Dos pasos exigidos y sin activar | Abre en «Seguridad»; una línea en nube y avisos a Discord | nube y avisos a Discord |
+| Dos pasos exigidos y sin activar | Abre en «Seguridad»; una línea en nube y avisos a Discord | nube, bot de Discord y avisos a Discord |
+| Bot de Discord (en «Conexiones») | La dueña pone el token e invita el bot; en «Mi cuenta», cada cuenta pide código `/vincular` o desvincula (si no hay bot, solo avisa) | token guardado |
+| Cabezas de jugadores (en «Conexiones») | La dueña activa o apaga consultar skins a Mojang; en «Jugadores» se ve la skin o la cabeza dibujada | el ajuste para otras cuentas |
 
 ## Movimiento
 150 ms en controles, 200 ms en tarjetas, `cubic-bezier(.4,0,.2,1)`. Con `prefers-reduced-motion` no se anima nada.

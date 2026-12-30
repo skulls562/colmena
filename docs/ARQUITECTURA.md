@@ -24,11 +24,12 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 ## Comandos
 
 `colmena serve` (por defecto) abre Colmena; `colmena init` crea la primera cuenta, la dueña del equipo, desde la terminal (`--reset` cambia la
-contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena update` pone la última versión publicada (`--service` es lo que ejecuta `colmena-update.service`, y `colmena database` copia o
+contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena folder --set <ruta>` elige la carpeta de los
+servidores nuevos en Windows con Colmena cerrada; `colmena update` pone la última versión publicada (`--service` es lo que ejecuta `colmena-update.service`, y `colmena database` copia o
 devuelve la base de datos para ella); `colmena version`
-(con `--check` prueba antes que arranca: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,
+(con `--check` prueba antes que arranca sin abrir ningún puerto: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,
 `--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy`, `--https`, `--tls-cert`,
-`--tls-key` y `--debug`.
+`--tls-key`, `--no-confine` y `--debug`.
 
 ## Módulos de `internal/`
 
@@ -59,15 +60,21 @@ devuelve la base de datos para ella); `colmena version`
 | `mc/players` | La gente de un servidor: lee `ops.json`, `whitelist.json`, `banned-players.json` y `usercache.json` sin fiarse de ellos, el historial de entradas y el ping de estado, y el **catálogo cerrado de acciones** (op, vetos, lista blanca, hora, clima, apagar…) con su comando exacto y su confirmación. |
 | `mc/doctor` | El vigilante de errores: lee la consola, `crash-reports/` y `logs/latest.log`, agrupa lo que ve en incidentes explicados en español con arreglos propuestos del catálogo (nunca aplicados solos) y, si se activa, vuelve a encender un servidor caído con tope de intentos. |
 | `mc/planner` | La guía para armar un servidor: recetas propias comprobadas en Modrinth. No crea nada hasta que se aprueba. |
+| `mc/heads`, `mc/textures`, `mc/items` | Cabezas con la skin de cada jugador (Mojang, con caché y límite), texturas originales opcionales y catálogo de objetos de Minecraft. |
 | `gate` | La **portería**: abre el puerto de los jugadores mientras el servidor está encendido, deja pasar parejas de nombre y dirección aprobadas y anota las demás. `gate/mcwire` es lo mínimo del protocolo de Minecraft. |
 | `tunnel` | El cliente del túnel: emparejar, mantener la conexión con el relay y entregar cada jugador a la portería. `tunnel/link` es el protocolo y `tunnel/relay`, el servidor que usa `cmd/colmena-relay`. |
+| `playit` | Enlaza cada instancia con Playit.gg: baja y supervisa el agente oficial y recoge la dirección del túnel. |
 | `files` | Explorador de archivos de una instancia: leer, editar, subir, mover, comprimir, extraer, descargar y papelera. |
-| `backup` | Copias de seguridad (zip, tar.gz o tar.zst según la plantilla): crear, comprobar, restaurar, fijar, retención. Hoy solo a una carpeta local. |
-| `schedule` | Tareas programadas por intervalo, reloj (cron) o sucesos del juego, con pasos (encender, parar, copia, comando de lista cerrada, esperar, avisar) y webhooks de aviso. |
+| `backup` | Copias de seguridad locales (zip, tar.gz o tar.zst según la plantilla): crear, comprobar, restaurar, fijar, retención. |
+| `cloud`, `tandem` | Copias cifradas por cuenta en Google Drive (vía rclone `crypt` descargado con SHA-256) y sincronización entre equipos (en pruebas, con turno y copias aparte ante conflictos). |
+| `google`, `mail` | Acceso con Google (código de dispositivo y app de escritorio con PKCE) y envío de correos SMTP siempre cifrado (STARTTLS/TLS). |
+| `discord` | Bot de Discord opcional: Gateway hacia fuera, órdenes de barra (`/panel`, `/estado`, `/jugadores`, `/encender`, `/apagar`, `/vincular`, `/desvincular`), panel fijable y avisos por mensaje directo. |
+| `schedule` | Tareas programadas por intervalo, reloj (cron) o sucesos del juego, con pasos (encender, parar, copia, comando de lista cerrada, esperar, avisar) y webhooks por cuenta. |
 | `task` | Trabajos largos por instancia (copias, descargas, compresiones): uno a la vez por instancia, con avance y cancelación. |
 | `archive`, `safepath`, `glob` | Zip y tar sin confiar en el archivo (rutas, enlaces y tamaños), validación de rutas relativas y exclusiones de copias. |
 | `push` | Avisos a los navegadores (Web Push, sin bibliotecas): cifrado RFC 8291, firma VAPID, a quién le toca cada uno y su ritmo. |
 | `netguard` | Descargas a direcciones que elige un usuario sin poder alcanzar este equipo ni la red local (SSRF). |
+| `firewall`, `host`, `listen` | Regla del Firewall de Windows para puertos de juego en red local, uso de CPU/RAM/disco del equipo y ayuda para escuchar puertos. |
 | `update` | Busca versiones nuevas en las releases de GitHub, comprueba la firma minisign de `SHA256SUMS` (con la versión dentro de lo firmado) y la huella, prueba que la nueva arranca y cambia el programa con vuelta atrás. En Linux el panel solo lo encarga (`handoff.go`) y lo hace una unidad root sin parámetros (`service.go`), que vuelve atrás si la nueva no atiende: [por qué es seguro](SEGURIDAD.md#actualizar-desde-el-panel-en-linux). La clave pública es `colmena.pub`. Ver [FIRMA.md](FIRMA.md). |
 | `disk`, `fault`, `testgame` | Espacio libre, errores que se pueden mostrar al usuario y el servidor de juego falso para pruebas. |
 
@@ -167,8 +174,7 @@ No hay contenedores, ni espacios de nombres, ni aislamiento de red.
 - **Archivos:** todo acceso pasa por `safepath` y `os.Root`, que impide salir de la carpeta de la instancia aunque haya
   enlaces simbólicos o un zip trucado. Las descargas son HTTPS con SHA-256 obligatorio y `netguard` contra SSRF.
 - **Secretos de plantilla:** se ocultan en API, consola y auditoría, pero **no están cifrados en disco**.
-- **Auditoría:** entradas, cambios de usuarios y de seguridad, comandos y tareas, 90 días, solo visible a la dueña del equipo y
-  sin contraseñas ni códigos.
+- **Auditoría:** 90 días, sin contraseñas ni códigos. La dueña del equipo ve la del equipo (entradas, cuentas y ajustes en `/api/audit`); lo que pasa en cada servidor (comandos, archivos, copias) solo lo ve su dueño en `/api/instances/{id}/audit`.
 
 ## Fuentes de Minecraft y Java
 
@@ -212,6 +218,5 @@ instala tal cual, sin cambiarla por Quilted Fabric API.
   desde Internet sin el túnel: haría falta preguntar a un servicio de fuera, y no se hace.
 - **Renovar los Java descargados:** Colmena baja el último parche de cada versión la primera vez y no lo actualiza después
   (para forzarlo, borra su carpeta en `runtimes/` y reinstala).
-- **Más destinos de copia** (disco remoto, S3): `backup` ya separa el destino detrás de una interfaz, pero solo existe la
-  carpeta local.
+- **Más destinos de copia** (S3, OneDrive, Dropbox, disco remoto): `cloud` ya sube cifrado a Google Drive vía rclone `crypt` y separa el proveedor detrás de un `Backend`, pero hoy solo está conectado Google Drive.
 - **Aislamiento real en Windows y límites de recursos en macOS**, firma de ejecutables y servicio de Windows nativo.
