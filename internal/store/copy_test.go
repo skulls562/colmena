@@ -23,8 +23,8 @@ func TestCopyBeforeInstallComesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	// Como si se hubiera cortado de golpe: un -wal de la nueva no puede aplicarse sobre la base de antes.
-	for _, tail := range []string{"-wal", "-shm"} {
+	// Como si se hubiera cortado de golpe: un -wal o -journal de la nueva no puede aplicarse sobre la base de antes.
+	for _, tail := range []string{"-wal", "-shm", "-journal"} {
 		if err := os.WriteFile(path+tail, []byte("restos"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +32,7 @@ func TestCopyBeforeInstallComesBack(t *testing.T) {
 	if err := RestoreCopy(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
-	for _, tail := range []string{"-wal", "-shm", ".tmp"} {
+	for _, tail := range []string{"-wal", "-shm", "-journal", ".tmp"} {
 		if _, err := os.Stat(path + tail); !os.IsNotExist(err) {
 			t.Errorf("quedó %s: %v", tail, err)
 		}
@@ -64,14 +64,39 @@ func TestCopyRefuses(t *testing.T) {
 	if err := RestoreCopy(t.Context(), path); err == nil {
 		t.Error("restauró sin copia")
 	}
-	// Una copia rota no pisa la base que hay.
-	if err := os.WriteFile(path+BeforeInstall, []byte("no es una base de datos, de verdad que no"), 0o600); err != nil {
+	// Una copia rota o vacía no pisa la base que hay.
+	for name, content := range map[string][]byte{
+		"rota":  []byte("no es una base de datos, de verdad que no"),
+		"vacía": nil,
+	} {
+		if err := os.WriteFile(path+BeforeInstall, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := RestoreCopy(t.Context(), path); err == nil {
+			t.Errorf("restauró una copia %s", name)
+		}
+		if data, _ := os.ReadFile(path); string(data) != "la de ahora" {
+			t.Errorf("tocó la base tras copia %s: %q", name, data)
+		}
+	}
+	// Una base SQLite válida pero sin esquema de Colmena (user_version=0) tampoco puede pisar la real.
+	if err := os.Remove(path + BeforeInstall); err != nil {
+		t.Fatal(err)
+	}
+	emptyDB, err := openRaw(path + BeforeInstall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := emptyDB.Exec("CREATE TABLE otra (x INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := emptyDB.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := RestoreCopy(t.Context(), path); err == nil {
-		t.Error("restauró una copia rota")
+		t.Error("restauró una base con user_version=0")
 	}
 	if data, _ := os.ReadFile(path); string(data) != "la de ahora" {
-		t.Errorf("tocó la base: %q", data)
+		t.Errorf("tocó la base tras copia sin versión: %q", data)
 	}
 }

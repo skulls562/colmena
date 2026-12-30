@@ -12,6 +12,7 @@ StartLimitBurst=10
 
 [Service]
 Type=oneshot
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/usr/bin/colmena update --service --data /var/lib/colmena
 StateDirectory=colmena-update
 StateDirectoryMode=0755

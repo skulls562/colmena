@@ -11,7 +11,7 @@ import (
 // lockUpdate evita que dos procesos actualicen el mismo ejecutable a la vez.
 func lockUpdate(path string) (func(), error) {
 	for range 2 {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return nil, err
 		}
@@ -23,8 +23,8 @@ func lockUpdate(path string) (func(), error) {
 			return nil, err
 		}
 		a, errA := f.Stat()
-		b, errB := os.Stat(path)
-		if errA == nil && errB == nil && os.SameFile(a, b) {
+		b, errB := os.Lstat(path)
+		if errA == nil && errB == nil && a.Mode().IsRegular() && os.SameFile(a, b) {
 			return func() {
 				_ = os.Remove(path)
 				_ = f.Close()

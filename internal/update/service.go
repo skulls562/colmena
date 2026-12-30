@@ -52,7 +52,7 @@ func (h *helper) run(ctx context.Context) error {
 	if err := h.report(p); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(h.request); err != nil {
+	if err := removeRequest(h.request); err != nil {
 		p.State = StateFailed
 		return errors.Join(fmt.Errorf("recoger la petición: %w", err), h.report(p))
 	}
@@ -64,6 +64,30 @@ func (h *helper) run(ctx context.Context) error {
 	return errors.Join(err, h.report(p))
 }
 
+// removeRequest borra la petición sin seguir enlaces simbólicos ni entrar en carpetas.
+func removeRequest(path string) error {
+	dir, name := filepath.Dir(path), filepath.Base(path)
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s no es una carpeta", dir)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // report deja el estado donde lo lee el panel.
 func (h *helper) report(p Progress) error {
 	p.At = time.Now().UTC()
@@ -71,11 +95,24 @@ func (h *helper) report(p Progress) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(h.state, stateFile)
-	if err := os.WriteFile(path+".tmp", data, 0o644); err != nil { //nolint:gosec // lo lee el servicio, que es otra cuenta
+	f, err := os.CreateTemp(h.state, ".estado-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(path+".tmp", path)
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		return errors.Join(err, f.Close(), os.Remove(tmp))
+	}
+	if err := errors.Join(f.Sync(), f.Close()); err != nil {
+		return errors.Join(err, os.Remove(tmp))
+	}
+	if err := os.Chmod(tmp, 0o644); err != nil { //nolint:gosec // lo lee el servicio, que es otra cuenta
+		return errors.Join(err, os.Remove(tmp))
+	}
+	if err := os.Rename(tmp, filepath.Join(h.state, stateFile)); err != nil {
+		return errors.Join(err, os.Remove(tmp))
+	}
+	return nil
 }
 
 func (h *helper) update(ctx context.Context) (version, state string, err error) {
@@ -175,12 +212,19 @@ func (h *helper) prepareProgram(ctx context.Context, version string, sums []byte
 		return nil, err
 	}
 	previous := previousPath(h.exe)
+	needsRestore := false
 	return &change{
 		release: release,
-		install: func(ctx context.Context) error { return h.swap(ctx, previous, fresh, version) },
+		install: func(ctx context.Context) error {
+			err := h.swap(ctx, previous, fresh, version)
+			if err == nil || errors.Is(err, ErrRestoreFailed) {
+				needsRestore = true
+			}
+			return err
+		},
 		undo: func(ctx context.Context) error {
-			if h.starts(ctx, h.exe, h.Version) == nil {
-				return nil // swap ya la había devuelto
+			if !needsRestore {
+				return nil // swap no llegó a cambiar el programa, o ya lo había devuelto
 			}
 			return restore(h.exe, previous)
 		},
