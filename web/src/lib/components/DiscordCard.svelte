@@ -18,7 +18,7 @@
 	async function load() {
 		try {
 			account = await api.discordAccount();
-			if (account.linked) code = null;
+			if (account.linked || !account.enabled) code = null;
 		} catch (e) {
 			error = errorMessage(e);
 		}
