@@ -24,7 +24,8 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 ## Comandos
 
 `colmena serve` (por defecto) abre Colmena; `colmena init` crea la primera cuenta, la dueña del equipo, desde la terminal (`--reset` cambia la
-contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena update` pone la última versión publicada; `colmena version`
+contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena update` pone la última versión publicada (`--service` es lo que ejecuta `colmena-update.service`, y `colmena database` copia o
+devuelve la base de datos para ella); `colmena version`
 (con `--check` prueba antes que arranca: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,
 `--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy`, `--https`, `--tls-cert`,
 `--tls-key` y `--debug`.
@@ -67,7 +68,7 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 | `archive`, `safepath`, `glob` | Zip y tar sin confiar en el archivo (rutas, enlaces y tamaños), validación de rutas relativas y exclusiones de copias. |
 | `push` | Avisos a los navegadores (Web Push, sin bibliotecas): cifrado RFC 8291, firma VAPID, a quién le toca cada uno y su ritmo. |
 | `netguard` | Descargas a direcciones que elige un usuario sin poder alcanzar este equipo ni la red local (SSRF). |
-| `update` | Busca versiones nuevas en las releases de GitHub, comprueba la firma minisign de `SHA256SUMS` (con la versión dentro de lo firmado) y la huella, prueba que la nueva arranca y cambia el programa con vuelta atrás. La clave pública es `colmena.pub`. Ver [FIRMA.md](FIRMA.md). |
+| `update` | Busca versiones nuevas en las releases de GitHub, comprueba la firma minisign de `SHA256SUMS` (con la versión dentro de lo firmado) y la huella, prueba que la nueva arranca y cambia el programa con vuelta atrás. En Linux el panel solo lo encarga (`handoff.go`) y lo hace una unidad root sin parámetros (`service.go`), que vuelve atrás si la nueva no atiende: [por qué es seguro](SEGURIDAD.md#actualizar-desde-el-panel-en-linux). La clave pública es `colmena.pub`. Ver [FIRMA.md](FIRMA.md). |
 | `disk`, `fault`, `testgame` | Espacio libre, errores que se pueden mostrar al usuario y el servidor de juego falso para pruebas. |
 
 ## Flujos principales

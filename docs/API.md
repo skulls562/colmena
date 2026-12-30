@@ -229,7 +229,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/folders?path=D:\` | dueña del equipo | global | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
 | `GET /api/settings/updates` | dueña del equipo | global | `200` Updates |
 | `PUT /api/settings/updates` | dueña del equipo | global | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
-| `POST /api/settings/updates/apply` | dueña del equipo | global | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
+| `POST /api/settings/updates/apply` | dueña del equipo | global | `200` Updates. Pide la prueba de identidad (ver *User*) y no acepta nada más. Misma comprobación que `colmena update`. En Windows responde al terminar, con `installed`, y hay que reiniciar Colmena. En Linux con el ayudante del sistema responde enseguida con `progress`, y Colmena se reinicia sola. `409` si no se puede desde el panel (`api.update_manual`), si ya hay una en marcha (`api.update_busy`) o si el ayudante no respondió (`api.update_no_helper`) |
 | `GET /api/settings/heads` | dueña del equipo | global | `200` `{"enabled": true}`: si las cabezas de los jugadores usan su skin |
 | `PUT /api/settings/heads` | dueña del equipo | global | `200` igual. Cuerpo `{"enabled": false}`; apagado, ningún nombre sale hacia Mojang |
 | `GET /api/settings/google` | dueña del equipo | global | `200` `{source, client_id, secret_set}` |
@@ -338,7 +338,10 @@ Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las r
 `latest` es la versión publicada más nueva que la que corre, o `""` si no hay (siempre en una compilada a mano). `url` y `command` solo
 van con ella; sin `command`, este programa no puede actualizarse solo y hay que descargarla. `failed`: no se pudo preguntar. Con
 `check` en `false` no se pregunta. `others_running`: cuántos servidores de otras cuentas están encendidos y se apagarían, sin decir de quién (no va si es 0). Si está encendido, la consulta a `api.github.com` sale al hacer este `GET`, como mucho una vez cada
-6 horas (15 minutos tras un fallo). **La API no instala nada**: eso lo hace `colmena update` en el equipo.
+6 horas (15 minutos tras un fallo). `apply`: se puede instalar desde el panel. `restarts`: al hacerlo, Colmena se reinicia sola (Linux).
+`progress` (`{"state", "version"}`) es cómo va o cómo acabó lo último que se pidió así, durante un día: `running`, `none` (no había nada nuevo),
+`busy` y `failed` (no se cambió nada), `reverted` (la nueva no funcionó y volvió la de antes) o `broken` (a medias: mirar el equipo). Si salió bien, no va:
+`current` ya es la nueva. Mientras se reinicia, la API no contesta.
 
 ### Avisos push
 Web Push: cada usuario decide en cada navegador. Hasta la primera petición no hay ni clave. `public_key` es la clave VAPID de esta

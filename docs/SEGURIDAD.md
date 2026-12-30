@@ -47,6 +47,25 @@ el disco. En Windows, un plugin instalado por otra persona también puede. Usa C
   conservan lo que ya podían hacer como servidores compartidos (también las otras administradoras). Un aviso te lleva a repasarlo, y queda una
   copia de la base de datos de antes, `colmena.db.antes-de-actualizar`: bórrala cuando compruebes que todo está bien.
 
+## Actualizar desde el panel en Linux
+
+El servicio de Colmena no puede escribir su programa ni nada del sistema, y sigue así. Lo cambia `colmena-update.service`, que es root y por eso
+**no acepta nada de fuera**:
+
+- El panel solo crea un archivo vacío, `/run/colmena/actualizar`. `colmena-update.path` lo ve y enciende la unidad, que lo borra **sin leerlo**. No hay
+  forma de decirle qué versión, de dónde ni con qué orden.
+- La unidad pregunta por su cuenta a GitHub y solo instala una versión **más nueva** que la que hay, con la firma correcta para ese número. La
+  descarga queda en `/var/lib/colmena-update`, donde solo escribe root. Para la vuelta atrás usa el paquete, igual de firmado, de la versión instalada.
+- Root no abre nada en la carpeta de datos, que es de la cuenta `colmena`: la copia de la base de datos y la prueba de que la nueva arranca se hacen con
+  esa cuenta. Lo único que lee de ella es la versión que dice estar en marcha, sin seguir enlaces y sin pasar de 64 letras.
+- **Qué lograría quien se hiciera con el servicio de Colmena:** adelantar la instalación de la última versión firmada, con su reinicio, o fingir que una
+  versión rota funciona. Un juego [confinado](#juegos-confinados-linux) ni siquiera puede pedirla; sin confinar, sí.
+- **Lo que no cambia:** quien tenga la clave con la que se firman las versiones puede instalar lo que quiera en tu equipo, igual que con
+  `sudo colmena update`.
+- Se quita con `sudo systemctl disable --now colmena-update.path`.
+
+Antes de instalar queda una copia de la base de datos, `colmena.db.antes-de-instalar`, solo legible por Colmena. Se pisa en la siguiente.
+
 ## Qué NO hace Colmena
 
 Conviene tenerlo claro para no confiarse de más:
@@ -81,7 +100,7 @@ Conviene tenerlo claro para no confiarse de más:
   propia de tu Colmena. El servicio que los lleva (Apple, Google, Mozilla o Microsoft) ve la dirección de tu casa, cuándo se mandan y a qué
   dispositivo, pero no de qué son. Cada uno solo le llega a quien puede ver aquello de lo que avisa en ese momento. Colmena únicamente escribe a esos servicios, nunca a tu red, diga lo que diga el navegador. La clave y las
   direcciones se guardan cifradas con `session.key`. Un teléfono perdido los sigue recibiendo hasta que cambies tu contraseña.
-- **No se actualiza sola.** El panel solo avisa; instalar es cosa de quien tiene acceso al equipo, con `colmena update`. Falla cerrado: sin clave
+- **No se actualiza sola.** El panel avisa; instalar lo pide la dueña del equipo desde el panel, con su contraseña, o quien tiene acceso al equipo, con `colmena update`. Falla cerrado: sin clave
   pública dentro del programa, sin firma, con la firma de otra versión, con otra huella o si la nueva no arranca, no cambia nada. Quien
   controle la página de versiones puede esconderte que hay una nueva, pero no colarte otra.
 - **Las copias en la nube no quitan todos los secretos de tus juegos.** Van cifradas y antes se quitan los archivos de claves y

@@ -414,7 +414,20 @@ cuadra, no toca nada. No instala nunca una versión anterior y, desde una establ
 
 **Desde el panel.** Al pie del menú (en el móvil, en *Mi cuenta*), «Buscar actualizaciones». En Windows el botón «Actualizar» hace lo mismo
 que `colmena update`, tras pedir tu contraseña; si Colmena está instalada para todos los usuarios y no puede escribir su programa, falla sin
-cambiar nada: usa la orden. En Linux muestra la orden y el enlace de descarga.
+cambiar nada: usa la orden.
+
+En **Linux con el `.deb`** (o con `install.sh`), desde la 1.1, el mismo botón lo hace todo: descarga la versión nueva y la que tienes, comprueba
+sus firmas, prueba que la nueva arranca, para el servicio (y con él los servidores de juego), guarda una copia de la base de datos, instala y
+enciende. Si la nueva no se mantiene en marcha, vuelve la de antes con su base de datos y el panel lo dice. Después se encienden solo los servidores con
+arranque automático.
+
+- **La primera vez hay que hacerlo a mano**, porque las versiones anteriores a la 1.1 no traen esta pieza: `sudo colmena update` y la orden que te diga.
+- **Quién lo hace:** no es Colmena, que sigue sin permisos, sino una unidad aparte del sistema, `colmena-update.service`
+  ([qué puede y qué no](SEGURIDAD.md#actualizar-desde-el-panel-en-linux)). Su registro: `journalctl -u colmena-update`. También sirve sin el panel:
+  `sudo systemctl start colmena-update`.
+- **Para que no se pueda pedir desde el panel:** `sudo systemctl disable --now colmena-update.path`. Quedan el aviso y la orden, y las
+  actualizaciones no lo vuelven a activar.
+- **Con un `.rpm` hecho por ti, el programa suelto u otro gestor de paquetes** no hay botón: el panel muestra la orden o el enlace.
 
 **El aviso.** Al abrir *Administración*, Colmena pregunta a GitHub si hay una versión más nueva y lo dice ahí, con la orden para tu equipo. Es una
 consulta normal, que como cualquier otra enseña tu dirección IP; no manda datos tuyos ni instala nada. Se apaga en
@@ -478,4 +491,6 @@ un Mac real**.
 | «La carpeta de datos no se pudo proteger» | Otras cuentas del PC pueden entrar en ella. El registro dice el motivo: mueve la carpeta a un disco NTFS dentro de tu usuario, o usa una solo para Colmena. Si nadie más usa el PC, puedes seguir igual. |
 | `Access is denied` o «Acceso denegado» en Windows con una carpeta que antes funcionaba | La carpeta es de otra cuenta: reinstalaste Windows, conectaste el disco a otro PC o abriste Colmena una vez con otro usuario. Tus datos siguen ahí. Con Colmena cerrada, en una consola de administrador: `icacls "C:\ruta\datos" /setowner TU_USUARIO /T /C` y luego `icacls "C:\ruta\datos" /reset /T /C`. Al abrir Colmena, la vuelve a cerrar para ti. |
 | Falta `colmena.exe` y hay un `colmena-anterior.exe` | Se fue la luz justo al actualizar. Quítale el `-anterior` al nombre y repite `colmena update`. |
+| El panel dice que el actualizador del sistema no respondió (Linux) | Mira `systemctl status colmena-update.path`. Si se pidió muchas veces seguidas, systemd lo frena: `sudo systemctl reset-failed colmena-update.service` y `sudo systemctl restart colmena-update.path`. |
+| El panel dice que la actualización se quedó a medias (Linux) | El motivo está en `journalctl -u colmena-update`. Instala a mano el `.deb` de la versión que quieras. Si es la de antes y dice que la base es de una versión más nueva, para el servicio y devuelve la copia: `sudo -u colmena colmena database --restore --data /var/lib/colmena`. |
 | SmartScreen avisa en Windows | El instalador/ejecutable aún no está firmado. Comprueba su huella en `SHA256SUMS`. |

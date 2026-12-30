@@ -9,6 +9,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Actualizar desde el menú en Linux** (`.deb` e `install.sh`): «Buscar actualizaciones» → «Actualizar», con tu contraseña. Comprueba la firma, guarda la base de datos, instala y se reinicia sola; si la versión nueva no se mantiene en marcha, vuelve la de antes. Colmena sigue sin permisos de administrador: lo hace una pieza aparte del sistema que no recibe nada de la web ([SEGURIDAD.md](docs/SEGURIDAD.md#actualizar-desde-el-panel-en-linux)). **El paso a esta versión todavía es a mano**, con `sudo colmena update`.
 - **Cubos de Jugadores, Copias y Archivos con las texturas del juego** (cabeza de Steve, cofre y librería) cuando la dueña del equipo tiene activadas las originales. Si las activaste antes, apágalas y vuelve a activarlas en Administración › Contenido para que se descarguen las que faltan.
 - **Cabezas con la skin de cada jugador** de Minecraft en la sección Jugadores. Para sacarlas, Colmena pregunta a Mojang por cada nombre; viene encendido y la dueña del equipo lo apaga en Administración › Conexiones. Sin skin, sin red o apagado, se ve la cabeza dibujada de siempre.
 - **Cada cuenta con sus servidores:** quien crea un servidor es su dueño y nadie más lo ve en Colmena, tampoco la dueña del equipo.
@@ -18,6 +19,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. Como mucho 20 cuentas nuevas al día, contra las altas en masa.
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro. Cada cuenta conecta su propio Drive y tiene su propia clave; la que hubiera pasa a la cuenta que la usaba.
 - **El mismo servidor en varios equipos tuyos (en pruebas, apagado por defecto):** actívalo en la pestaña Copias de un servidor y úsalo en otro equipo desde «Tus servidores en la nube». Solo se enciende en uno a la vez; si está en otro, Colmena lo dice. Si el otro lleva más de 5 minutos sin dar señales, su dueño puede tomar el control confirmándolo. Nunca se pisa un mundo: lo que no coincide queda aparte, como otro servidor. No sustituye a las copias.
+
+### Seguridad
+- **Probar una versión nueva ya no deja una puerta abierta:** mientras `colmena update` comprobaba que arranca, esa Colmena de un momento, sin cuentas y con los permisos de quien actualizaba, atendía en un puerto del equipo. Ahora no atiende a nadie.
 
 ### Cambiado
 - **Los cubos ya no se ven aplastados:** tienen las proporciones de un bloque del inventario y se dibujan a la resolución de la pantalla.

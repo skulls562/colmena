@@ -95,6 +95,9 @@ Tiene que decir `Trusted comment: colmena X.Y.Z`, con el número de esa versión
 
 **La primera versión con tu clave hay que instalarla a mano**: las anteriores no saben actualizarse. Desde ella, vale `colmena update`.
 
+**No borres versiones publicadas:** al actualizar desde el panel en Linux, Colmena descarga también la que está instalada, para poder volver a ella. Si
+falta, no actualiza.
+
 ## De qué protege y de qué no
 
 - **Sí:** de que alguien cambie los archivos de una versión ya publicada, publique otros con su nombre o vuelva a publicar una versión
