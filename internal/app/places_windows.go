@@ -238,6 +238,9 @@ func (places) Browse(dir string) (api.FolderList, error) {
 	if dir, err = real(dir); err != nil {
 		return out, err
 	}
+	if instance.InPlace(dir) { // puede ser el servidor de otra persona
+		return out, badDir("esa carpeta es de un servidor de Colmena")
+	}
 	items, err := os.ReadDir(dir)
 	if err != nil {
 		return out, badDir("no se puede entrar en esa carpeta")
@@ -256,7 +259,7 @@ func (places) Browse(dir string) (api.FolderList, error) {
 		if err != nil {
 			continue
 		}
-		if attrs, err := windows.GetFileAttributes(name); err != nil || attrs&skip != 0 {
+		if attrs, err := windows.GetFileAttributes(name); err != nil || attrs&skip != 0 || instance.InPlace(full) {
 			continue
 		}
 		if out.Folders = append(out.Folders, api.FolderEntry{Name: item.Name(), Path: full}); len(out.Folders) == maxFolders {

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/skulls562/colmena/internal/files"
 )
 
 func TestPlacesRejectDangerousFolders(t *testing.T) {
@@ -86,5 +88,25 @@ func TestPlacesPrepareRejectsJunctions(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(target, "sub")); err == nil {
 		t.Error("se creó una subcarpeta en el destino de la junction")
+	}
+}
+
+// La carpeta de un servidor puede ser de otra persona: ni se enseña ni se entra en ella.
+func TestBrowseHidesServerFolders(t *testing.T) {
+	root := t.TempDir()
+	server := filepath.Join(root, "k3f9x2m7qa")
+	if err := os.MkdirAll(filepath.Join(server, files.Private), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(server, files.Private, "instancia.txt"), []byte("k3f9x2m7qa"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := (places{}).Browse(root); err != nil || len(list.Folders) != 0 {
+		t.Errorf("%+v %v", list, err)
+	}
+	for _, dir := range []string{server, filepath.Join(server, files.Private)} {
+		if list, err := (places{}).Browse(dir); err == nil {
+			t.Errorf("entró en %s: %+v", dir, list)
+		}
 	}
 }
