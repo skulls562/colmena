@@ -2,6 +2,7 @@ package tandem
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -52,25 +53,22 @@ func writeTable(k Sealer, dir string, t table) error {
 	return writeSealed(k, filepath.Join(dir, tableFile), data)
 }
 
-// sealOld cifra lo que una versión anterior dejó en claro en la carpeta de trabajo de un servidor.
-func sealOld(k Sealer, work string) error {
-	list, err := filepath.Glob(filepath.Join(work, pointsDir, "*"))
-	if err != nil {
-		return err
-	}
+// sealOld cifra lo que una versión anterior dejó en claro en la carpeta de trabajo de un servidor. Si uno falla, sigue con
+// los demás; se vuelve a intentar al abrir.
+func sealOld(k Sealer, work string) (failed error) {
 	pending := filepath.Join(work, pendingDir)
-	list = append(list, filepath.Join(work, tableFile), filepath.Join(pending, tableFile), filepath.Join(pending, pointFile))
+	points, err := filepath.Glob(filepath.Join(work, pointsDir, "*"))
+	list := append([]string{filepath.Join(work, tableFile), filepath.Join(pending, tableFile), filepath.Join(pending, pointFile)}, points...)
+	failed = err
 	for _, file := range list {
 		data, err := os.ReadFile(file)
 		if os.IsNotExist(err) || err == nil && !inClear(data) {
 			continue
 		}
-		if err != nil {
-			return err
+		if err == nil {
+			err = writeSealed(k, file, data)
 		}
-		if err := writeSealed(k, file, data); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, err)
 	}
-	return nil
+	return failed
 }

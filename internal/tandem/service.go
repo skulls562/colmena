@@ -69,6 +69,9 @@ type link struct {
 	Freeing *freed `json:"freeing,omitempty"`
 	// Seen es la época más alta vista. La nube no puede enseñar una menor sin que le falte algo.
 	Seen int `json:"seen"`
+	// Tried es la época más alta que pidió este equipo, la consiguiera o no. La siguiente va por encima: con la misma, una toma
+	// suya ya suelta que la nube tardó en enseñar taparía a la que vale, y otro equipo creería que está libre.
+	Tried int `json:"tried,omitempty"`
 	// Loose indica que se encendió sin Internet y sin el turno, porque la persona lo confirmó.
 	Loose bool `json:"loose,omitempty"`
 	// Evicted indica que otro equipo tomó el turno y falta poner a salvo lo de este.

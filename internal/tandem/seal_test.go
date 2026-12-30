@@ -56,3 +56,21 @@ func TestSealsWhatWasInClear(t *testing.T) {
 		t.Errorf("cambió la tabla: %+v", after)
 	}
 }
+
+// Un archivo que no se deja leer no impide cifrar los demás, y se dice.
+func TestSealOldGoesOnAfterAFailure(t *testing.T) {
+	_, sala, _, a, _ := dos(t, 0)
+	work := sala.work(a)
+	data, err := readSealed(sala.Sealer, filepath.Join(work, tableFile))
+	must(t, err)
+	must(t, os.MkdirAll(filepath.Join(work, pointsDir, "0"), dirPerm)) // una carpeta no se puede leer como archivo
+	for _, file := range []string{filepath.Join(work, tableFile), filepath.Join(work, pointsDir, "zz")} {
+		must(t, os.WriteFile(file, data, filePerm))
+	}
+	if err := sealOld(sala.Sealer, work); err == nil {
+		t.Error("no dijo que uno falló")
+	}
+	if sinClaro(sala, a) < 3 {
+		t.Error("faltan archivos")
+	}
+}

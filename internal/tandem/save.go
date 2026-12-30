@@ -584,7 +584,11 @@ func (j *job) regularize(ctx context.Context, a *account, remote cloud.Remote, s
 		return err
 	}
 	f, free := st.freed(h)
-	if !taken || (free && f.Last == have.Point && !have.Aside) {
+	last := f.Last
+	if !free && j.s.own(a, h) && (have.Point == h.Base || have.Point.Nonce == h.Nonce) {
+		free, last = true, have.Point // la soltó este equipo y la nube todavía no lo enseña
+	}
+	if !taken || (free && last == have.Point && !have.Aside) {
 		return j.claim(ctx, a, remote, h.Epoch, have.Point)
 	}
 	return j.evict(ctx, remote, st)

@@ -37,6 +37,8 @@ type Drive struct {
 
 	// Lag es lo que tarda un equipo en ver lo que subió otro. Lo propio se ve enseguida.
 	Lag time.Duration
+	// Hide deja fuera de las listas lo que diga: Drive también tarda a veces en enseñar lo de uno mismo.
+	Hide func(name string) bool
 	// NoDates hace que la nube no diga cuándo se guardó nada.
 	NoDates bool
 	// Limit es el espacio total; 0, sin tope.
@@ -166,7 +168,7 @@ func (c *Computer) Folder(ctx context.Context, dir string) ([]cloud.Entry, error
 	out := []cloud.Entry{}
 	for _, f := range d.files {
 		rel, ok := strings.CutPrefix(f.path, dir)
-		if !ok || (f.by != c && d.now.Sub(f.at) < d.Lag) {
+		if !ok || (f.by != c && d.now.Sub(f.at) < d.Lag) || (d.Hide != nil && d.Hide(f.path)) {
 			continue
 		}
 		e := cloud.Entry{Path: rel, Size: int64(len(f.data)), At: f.at}

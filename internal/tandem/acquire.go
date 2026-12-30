@@ -23,8 +23,6 @@ type job struct {
 	still bool
 	// blocked indica que la carpeta quedó a medias: la instancia ya está bloqueada y no se suelta.
 	blocked bool
-	// tried es la época de una toma propia que se acaba de soltar sin saber si ganó: la siguiente va por encima.
-	tried int
 }
 
 func conflict(code, message string, params map[string]string) error {
@@ -174,10 +172,9 @@ func (j *job) settle(ctx context.Context, remote cloud.Remote) error {
 		if err := j.s.mark(ctx, remote, freed{t.Server, t.Epoch, t.Device, t.Nonce, t.Base}.name()); err != nil {
 			return j.s.Cloud.Explain(ctx, err)
 		}
-		if err := j.s.change(j.sv, func(l *link) { l.Trying = nil }); err != nil {
+		if err := j.s.change(j.sv, func(l *link) { l.Trying, l.Tried = nil, max(l.Tried, t.Epoch) }); err != nil {
 			return err
 		}
-		j.tried = t.Epoch
 	}
 	if f := l.Freeing; f != nil {
 		if err := j.s.mark(ctx, remote, f.name()); err != nil {
@@ -205,6 +202,9 @@ func (j *job) pick(ctx context.Context, remote cloud.Remote, a *account, st stat
 			return ref{}, err
 		}
 		target = latest(h, data)
+		if have := readTable(j.s.Sealer, j.s.work(j.sv.id)).Point; have.Nonce == h.Nonce && compareRef(target, have) < 0 {
+			return ref{}, errNewState // falta en la lista lo que subió este equipo: partir de lo anterior lo desharía
+		}
 	}
 	if !target.none() && !slices.ContainsFunc(data, func(x stored) bool { return x.point == target }) {
 		return ref{}, errNotYet
@@ -249,9 +249,9 @@ func (j *job) claim(ctx context.Context, a *account, remote cloud.Remote, over i
 	s, sv := j.s, j.sv
 	l := s.read(sv)
 	s.mu.Lock()
-	c := claim{Server: l.Server, Epoch: max(over, j.tried, l.Seen) + 1, Device: a.me.ID, Nonce: task.NewID(), Base: base}
+	c := claim{Server: l.Server, Epoch: max(over, l.Tried, l.Seen) + 1, Device: a.me.ID, Nonce: task.NewID(), Base: base}
 	s.mu.Unlock()
-	if err := s.change(sv, func(l *link) { l.Trying = &c }); err != nil {
+	if err := s.change(sv, func(l *link) { l.Trying, l.Tried = &c, c.Epoch }); err != nil {
 		return err
 	}
 	if err := s.mark(ctx, remote, c.name()); err != nil {
