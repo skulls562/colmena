@@ -9,7 +9,7 @@ import (
 func TestPushSubscriptions(t *testing.T) {
 	s := open(t)
 	for _, id := range []string{"1", "2"} {
-		if err := s.CreateUser(ctx, user(id, RoleAdmin)); err != nil {
+		if err := s.CreateUser(ctx, user(id, RoleMember)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,18 +73,17 @@ func TestPushSubscriptions(t *testing.T) {
 func TestClosingSessionsStopsTheNotices(t *testing.T) {
 	s := open(t)
 	for _, id := range []string{"1", "2"} {
-		if err := s.CreateUser(ctx, user(id, RoleAdmin)); err != nil {
+		if err := s.CreateUser(ctx, user(id, RoleMember)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	hash, role, create := "otra", RoleMember, true
 	for name, c := range map[string]struct {
 		do    func() error
 		stays bool
 	}{
-		"contraseña": {func() error { return s.UpdateUser(ctx, "1", UserChange{PasswordHash: &hash}) }, false},
-		"rol":        {func() error { return s.UpdateUser(ctx, "1", UserChange{Role: &role}) }, false},
-		"permiso":    {func() error { return s.UpdateUser(ctx, "1", UserChange{CanCreate: &create}) }, true},
+		"contraseña": {func() error { return s.SetPassword(ctx, "1", "otra") }, false},
+		"quitarla":   {func() error { return s.SetRemoving(ctx, "1", true) }, false},
+		"desmarcar":  {func() error { return s.SetRemoving(ctx, "1", false) }, true},
 		"segundo factor": {func() error {
 			return errors.Join(s.BeginTOTP(ctx, "1", "s", 1), s.ConfirmTOTP(ctx, "1", 1, nil, ""))
 		}, false},

@@ -23,7 +23,7 @@ func (h *harness) users(admin *client) []userView {
 
 func TestRegisterCreatesAPlainAccount(t *testing.T) {
 	h := setup(t, "")
-	// Sin administrador no hay registro: la primera cuenta se quedaría con el sitio del administrador.
+	// Sin ninguna cuenta no hay registro: la primera es la dueña del equipo.
 	if r := (&client{h: h}).want(409, "POST", "/api/register", creds("ana", password)); r.code() != "conflict" {
 		t.Fatal(r.body)
 	}
@@ -34,13 +34,13 @@ func TestRegisterCreatesAPlainAccount(t *testing.T) {
 	for _, name := range []string{"Nueva", "Ana.Perez+juegos@Ejemplo.com"} {
 		c := &client{h: h}
 		r := c.want(201, "POST", "/api/register", creds(name, password))
-		if !strings.Contains(r.body, `"role":"member"`) || !strings.Contains(r.body, `"creates":true`) || strings.Contains(r.body, "argon2") {
+		if !strings.Contains(r.body, `"role":"member"`) || strings.Contains(r.body, "argon2") {
 			t.Fatal(r.body)
 		}
 		c.want(200, "GET", "/api/me", "")
 		(&client{h: h}).want(200, "POST", "/api/login", creds(name, password))
 		u := h.account(strings.ToLower(name))
-		if u.Role != store.RoleMember || !u.Unreviewed || u.MaxServers != store.DefaultMaxServers || u.MaxRAMMB != store.DefaultMaxRAMMB || u.SeesSomething() {
+		if u.Role != store.RoleMember || u.SeesSomething() {
 			t.Errorf("%+v", u)
 		}
 	}
@@ -117,49 +117,6 @@ func TestRegisterIsLimitedPerAddress(t *testing.T) {
 	}
 }
 
-// TestAnAccountWithNothing: quien ni tiene servidores ni puede crearlos solo llega a lo suyo y a una lista vacía.
-func TestAnAccountWithNothing(t *testing.T) {
-	h := setup(t, "")
-	adm := h.admin()
-	id := adm.instance()
-	c := &client{h: h}
-	c.want(201, "POST", "/api/register", creds("recien", password))
-	c.want(200, "GET", "/api/host", "") // al nacer puede crear el suyo
-	me := "/api/users/" + h.account("recien").ID
-	adm.want(200, "PATCH", me, body(m{"can_create": false, "admin_password": password}))
-	for _, rt := range routes {
-		if rt.access == public || rt.access == anySession {
-			continue
-		}
-		path := pathValue.ReplaceAllString(strings.Replace(rt.path, "{id}", id, 1), "x")
-		r := c.do(rt.method, path, "")
-		switch {
-		case rt.method == "GET" && rt.path == instancesPath:
-			if r.status != 200 || strings.TrimSpace(r.body) != "[]" {
-				t.Errorf("%s %s = %d %s; quería una lista vacía", rt.method, path, r.status, r.body)
-			}
-		case isInstanceRoute(rt.path) && r.status == 404:
-		case !isInstanceRoute(rt.path) && r.status == 403 && r.code() == "forbidden":
-		default:
-			t.Errorf("%s %s = %d %s", rt.method, path, r.status, r.body)
-		}
-	}
-	c.want(403, "GET", "/api/me/push", "")
-	if r := c.want(200, "GET", "/api/me", ""); strings.Contains(r.body, id) || strings.Contains(r.body, "warning") {
-		t.Error(r.body)
-	}
-	// Con un servidor compartido, lo ve, y con él las páginas generales.
-	adm.want(200, "PUT", "/api/instances/"+id+"/shares", body(m{"username": "recien", "level": "viewer", "areas": []string{"view"}}))
-	if r := c.want(200, "GET", "/api/instances", ""); !strings.Contains(r.body, id) {
-		t.Error(r.body)
-	}
-	c.want(200, "GET", "/api/instances/"+id, "")
-	c.want(200, "GET", "/api/host", "")
-	c.want(200, "GET", "/api/templates", "")
-	c.want(403, "GET", "/api/users", "")
-	c.want(403, "POST", "/api/instances", "{}")
-}
-
 func TestRegisterWithGoogle(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
@@ -205,7 +162,7 @@ func TestRegisterWithGoogle(t *testing.T) {
 	if v.Status != "done" || v.User == nil || v.User.Username != "sub-nueva@ejemplo.com" || v.User.Role != store.RoleMember || !b.signedIn() {
 		t.Fatalf("%+v", v)
 	}
-	if u := h.account("sub-nueva@ejemplo.com"); u.SeesSomething() || !u.CanCreate || !u.Unreviewed {
+	if u := h.account("sub-nueva@ejemplo.com"); u.SeesSomething() {
 		t.Errorf("%+v", u)
 	}
 	b.jar[googleCookie] = attempt
@@ -239,24 +196,12 @@ func TestRegisterWithGoogle(t *testing.T) {
 	}
 }
 
-// Una cuenta sin servidores que no puede crearlos no puede activar ni probar avisos push, ni llenar la auditoría desvinculando Google en vacío.
-func TestAccountWithNothingCannotUsePushOrFloodGoogleUnlink(t *testing.T) {
+// Desvincular Google sin vínculo no llena la auditoría.
+func TestUnlinkingNothingIsNotRecorded(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	c := &client{h: h}
 	c.want(201, "POST", "/api/register", creds("recien", password))
-	adm.want(200, "PATCH", "/api/users/"+h.account("recien").ID, body(m{"can_create": false, "admin_password": password}))
-
-	for _, req := range []struct{ method, path, body string }{
-		{"GET", "/api/me/push", ""},
-		{"PUT", "/api/me/push", subscription(t, "intruso")},
-		{"POST", "/api/me/push/test", "{" + endpoint("intruso") + "}"},
-	} {
-		r := c.want(403, req.method, req.path, req.body)
-		if !strings.Contains(r.body, "api.no_access") {
-			t.Errorf("%s %s = %s", req.method, req.path, r.body)
-		}
-	}
 	for range 5 {
 		c.want(204, "DELETE", "/api/me/google", "")
 	}
@@ -265,7 +210,7 @@ func TestAccountWithNothingCannotUsePushOrFloodGoogleUnlink(t *testing.T) {
 	}
 }
 
-// Llenar enlaces de Google con cuentas recién registradas no bloquea al administrador para conectar Google Drive.
+// Llenar enlaces de Google con cuentas recién registradas no bloquea a la dueña del equipo para conectar Drive.
 func TestAdminGoogleLinkSurvivesNonAdminFlood(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()

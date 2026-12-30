@@ -369,7 +369,7 @@ func (s *Service) SetSettings(ctx context.Context, instanceID string, in Setting
 	return in, s.Store.PutDoc(ctx, store.BackupSettings, store.Doc{ID: instanceID, InstanceID: instanceID, Data: data, CreatedAt: now()})
 }
 
-// checkDir valida una carpeta de destino elegida por un administrador.
+// checkDir valida una carpeta de destino elegida por la dueña del equipo.
 func (s *Service) checkDir(dir string) (string, error) {
 	// Una ruta de red haría que Windows envíe las credenciales del usuario a ese servidor. Se
 	// limpia antes de mirar: «/\servidor» también lo es.

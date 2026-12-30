@@ -64,8 +64,6 @@ var (
 	ErrCredentials = errors.New("usuario o contraseña incorrectos")
 	// ErrNoSession indica que la cookie no vale.
 	ErrNoSession = errors.New("inicia sesión para continuar")
-	// ErrSuspended solo se dice a quien ya demostró que la cuenta es suya.
-	ErrSuspended = errors.New("tu cuenta está suspendida; habla con quien administra este equipo")
 )
 
 // ThrottledError indica demasiados intentos.
@@ -190,11 +188,10 @@ func (s *Service) newUser(ctx context.Context, username, password string, role s
 	return store.User{
 		ID: strings.ToLower(rand.Text()[:idLength]), Username: username, PasswordHash: hash, Role: role,
 		CreatedAt: s.now().UTC().Truncate(time.Millisecond),
-		CanCreate: true, MaxServers: store.DefaultMaxServers, MaxRAMMB: store.DefaultMaxRAMMB,
 	}, nil
 }
 
-// Setup crea el primer administrador. Falla si ya hay usuarios.
+// Setup crea la primera cuenta, la dueña del equipo. Falla si ya hay usuarios.
 func (s *Service) Setup(ctx context.Context, username, password string) (store.User, error) {
 	// Se mira antes de calcular la huella para que no sea un gasto de CPU abierto a todos.
 	if has, err := s.store.HasUsers(ctx); err != nil {
@@ -202,66 +199,28 @@ func (s *Service) Setup(ctx context.Context, username, password string) (store.U
 	} else if has {
 		return store.User{}, store.ErrAlreadySetup
 	}
-	u, err := s.newUser(ctx, username, password, store.RoleAdmin)
+	u, err := s.newUser(ctx, username, password, store.RoleOwner)
 	if err != nil {
 		return store.User{}, err
 	}
 	return u, s.store.CreateFirstUser(ctx, u)
 }
 
-// Topes de lo que un administrador puede dar a una cuenta.
-const (
-	maxServersLimit = 100
-	maxRAMLimitMB   = 1 << 20
-)
-
-// Change es lo que cambia de una cuenta. nil deja lo que hay.
-type Change struct {
-	Role *store.Role
-	// Password solo lo cambian la propia persona y la terminal del equipo.
-	Password *string
-	// CanCreate, MaxServers y MaxRAMMB dicen si puede crear servidores y cuántos.
-	CanCreate  *bool
-	MaxServers *int
-	MaxRAMMB   *int
-	Suspended  *bool
-	// Reviewed: un administrador ya la miró.
-	Reviewed bool
-}
-
-func (c Change) check() error {
-	switch {
-	case c.Role != nil && !c.Role.Valid():
-		return &InputError{"role", "el rol debe ser admin o member"}
-	case c.MaxServers != nil && (*c.MaxServers < 0 || *c.MaxServers > maxServersLimit):
-		return &InputError{"max_servers", fmt.Sprintf("elige de 0 a %d servidores", maxServersLimit)}
-	case c.MaxRAMMB != nil && (*c.MaxRAMMB < 0 || *c.MaxRAMMB > maxRAMLimitMB):
-		return &InputError{"max_ram_mb", fmt.Sprintf("elige de 0 a %d MB", maxRAMLimitMB)}
-	}
-	return nil
-}
-
-// UpdateUser cambia una cuenta.
-func (s *Service) UpdateUser(ctx context.Context, id string, c Change) (store.User, error) {
+// SetPassword cambia la contraseña de una cuenta y cierra sus sesiones. Solo lo hacen la propia persona y la terminal
+// del equipo.
+func (s *Service) SetPassword(ctx context.Context, id, password string) (store.User, error) {
 	u, err := s.store.UserByID(ctx, id)
 	if err != nil {
 		return store.User{}, err
 	}
-	if err := c.check(); err != nil {
+	if err := checkPassword(u.Username, password); err != nil {
 		return store.User{}, err
 	}
-	next := store.UserChange{Role: c.Role, CanCreate: c.CanCreate, MaxServers: c.MaxServers, MaxRAMMB: c.MaxRAMMB, Suspended: c.Suspended, Reviewed: c.Reviewed}
-	if c.Password != nil {
-		if err := checkPassword(u.Username, *c.Password); err != nil {
-			return store.User{}, err
-		}
-		hash, err := s.hash(ctx, *c.Password)
-		if err != nil {
-			return store.User{}, err
-		}
-		next.PasswordHash = &hash
+	hash, err := s.hash(ctx, password)
+	if err != nil {
+		return store.User{}, err
 	}
-	if err := s.store.UpdateUser(ctx, id, next); err != nil {
+	if err := s.store.SetPassword(ctx, id, hash); err != nil {
 		return store.User{}, err
 	}
 	return s.store.UserByID(ctx, id)
@@ -329,9 +288,6 @@ func (s *Service) Login(ctx context.Context, ip, username, password, code string
 
 // OpenSession crea una sesión y devuelve el valor firmado de su cookie.
 func (s *Service) OpenSession(ctx context.Context, u store.User) (string, error) {
-	if u.Suspended {
-		return "", ErrSuspended
-	}
 	raw := make([]byte, tokenBytes)
 	_, _ = rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)

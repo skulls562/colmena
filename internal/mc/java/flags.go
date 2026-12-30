@@ -13,7 +13,7 @@ import (
 const (
 	// Recommended usa opciones conocidas y probadas según la memoria.
 	Recommended = "recommended"
-	// Advanced usa las que escribe el administrador.
+	// Advanced usa las que escribe la dueña del equipo.
 	Advanced = "advanced"
 )
 

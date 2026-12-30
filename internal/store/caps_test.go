@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func saveInstances(t *testing.T, s *Store, owner string, ids ...string) {
@@ -35,7 +36,7 @@ func byID(t *testing.T, s *Store, id string) User {
 
 func TestOnlyTheOwnerAndTheInvitedReachAServer(t *testing.T) {
 	s := open(t)
-	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember), user("beto", RoleMember))
+	createUsers(t, s, user("jefe", RoleOwner), user("ana", RoleMember), user("beto", RoleMember))
 	saveInstances(t, s, "ana", "a", "b")
 	if err := s.SaveShare(ctx, "a", "beto", Grant{Caps: CapConsole, Level: LevelOperator, Modify: true}); err != nil {
 		t.Fatal(err)
@@ -111,7 +112,7 @@ func TestOnlyTheOwnerAndTheInvitedReachAServer(t *testing.T) {
 
 func TestAccountsWithServersAreNotDeleted(t *testing.T) {
 	s := open(t)
-	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember))
+	createUsers(t, s, user("jefe", RoleOwner), user("ana", RoleMember))
 	saveInstances(t, s, "ana", "a")
 	if err := s.DeleteUser(ctx, "ana"); !errors.Is(err, ErrOwnsServers) {
 		t.Fatal(err)
@@ -132,14 +133,14 @@ func TestAccountsWithServersAreNotDeleted(t *testing.T) {
 	}
 }
 
-func TestSuspendedAccountsLoseTheirSessions(t *testing.T) {
+func TestAccountsBeingRemovedLoseTheirSessions(t *testing.T) {
 	s := open(t)
-	createUsers(t, s, user("jefe", RoleAdmin), user("ana", RoleMember))
+	createUsers(t, s, user("jefe", RoleOwner), user("ana", RoleMember))
 	ana := byID(t, s, "ana")
 	if err := s.CreateSession(ctx, "h", ana, ana.CreatedAt); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateUser(ctx, "ana", UserChange{Suspended: ptr(true)}); err != nil {
+	if err := s.SetRemoving(ctx, "ana", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SessionByToken(ctx, "h"); !errors.Is(err, ErrNotFound) {
@@ -148,36 +149,35 @@ func TestSuspendedAccountsLoseTheirSessions(t *testing.T) {
 	if err := s.CreateSession(ctx, "h2", ana, ana.CreatedAt); !errors.Is(err, ErrNotFound) {
 		t.Errorf("pudo abrir otra: %v", err)
 	}
-	for id, c := range map[string]UserChange{"ana": {Role: ptr(RoleAdmin)}, "jefe": {Suspended: ptr(true)}} {
-		if err := s.UpdateUser(ctx, id, c); !errors.Is(err, ErrSuspendedAdmin) {
-			t.Errorf("%s: %v", id, err)
-		}
+	if err := s.SetRemoving(ctx, "jefe", true); !errors.Is(err, ErrMachineOwner) || byID(t, s, "jefe").Removing {
+		t.Errorf("a la dueña del equipo no se la quita: %v", err)
 	}
-	if byID(t, s, "jefe").Suspended || byID(t, s, "ana").Role != RoleMember {
-		t.Error("el cambio rechazado se quedó a medias")
+	if err := errors.Join(s.SetRemoving(ctx, "ana", false), s.CreateSession(ctx, "h3", ana, ana.CreatedAt)); err != nil {
+		t.Error(err)
 	}
 }
 
-// El tope de registros cuenta a quien nadie ha mirado, tenga o no servidores.
-func TestRegisteredAccountsCountUntilReviewed(t *testing.T) {
+// El tope de altas cuenta las cuentas del último día, sin la dueña del equipo, y se abre solo.
+func TestSignupsAreCappedPerDay(t *testing.T) {
 	s := open(t)
-	createUsers(t, s, user("jefe", RoleAdmin), user("invitada", RoleMember))
-	register := func(id string) error { return s.CreateRegisteredUser(ctx, user(id, RoleMember), nil, 2) }
-	if err := errors.Join(register("1"), register("2")); err != nil {
+	createUsers(t, s, user("jefe", RoleOwner))
+	now := user("x", RoleMember).CreatedAt
+	register := func(id string, at time.Time) error {
+		u := user(id, RoleMember)
+		u.CreatedAt = at
+		return s.CreateRegisteredUser(ctx, u, nil, 2)
+	}
+	if err := errors.Join(register("1", now), register("2", now)); err != nil {
 		t.Fatal(err)
 	}
-	saveInstances(t, s, "1", "suyo")
-	if err := register("3"); !errors.Is(err, ErrTooManyUsers) {
-		t.Fatalf("crear un servidor no libra del tope: %v", err)
+	if err := register("3", now.Add(23*time.Hour)); !errors.Is(err, ErrTooManyUsers) {
+		t.Fatalf("sin tope: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "1", UserChange{PasswordHash: ptr("otra")}); err != nil {
-		t.Fatal(err)
+	if n, err := s.RecentAccounts(ctx, now.Add(-time.Hour)); err != nil || n != 2 {
+		t.Errorf("%d %v", n, err)
 	}
-	if n, err := s.UnreviewedUsers(ctx); err != nil || n != 2 {
-		t.Errorf("cambiar su contraseña no la revisa: %d %v", n, err)
-	}
-	if err := errors.Join(s.UpdateUser(ctx, "1", UserChange{Reviewed: true}), register("3")); err != nil {
-		t.Error(err)
+	if err := register("3", now.Add(25*time.Hour)); err != nil {
+		t.Errorf("al día siguiente cabe otra: %v", err)
 	}
 }
 

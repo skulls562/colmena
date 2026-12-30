@@ -39,7 +39,7 @@ func TestTwoFactorFlow(t *testing.T) {
 		}
 		(&client{h: h}).want(401, method, path, "")
 	}
-	adm.want(409, "PUT", "/api/settings/security", `{"totp_required_roles":["admin"]}`)
+	adm.want(409, "PUT", "/api/settings/security", `{"totp_required_roles":["owner"]}`)
 	if r := adm.want(400, "POST", "/api/me/totp", `{"password":"mala mala mala"}`); !strings.Contains(r.body, `"field":"password"`) {
 		t.Error(r.body)
 	}
@@ -81,7 +81,7 @@ func TestTwoFactorFlow(t *testing.T) {
 	op.want(200, "GET", "/api/instances", "")
 	adm.want(400, "PUT", "/api/settings/security", `{}`)
 	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["dios"]}`)
-	if r := adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","member"]}`); !strings.Contains(r.body, `["admin","member"]`) {
+	if r := adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["owner","member"]}`); !strings.Contains(r.body, `["owner","member"]`) {
 		t.Error(r.body)
 	}
 	for _, path := range []string{"/api/instances", "/api/instances/" + id + "/files", "/api/templates"} {
@@ -103,47 +103,18 @@ func TestTwoFactorFlow(t *testing.T) {
 	if !other.TOTP.Enabled || !other.TOTP.Required {
 		t.Errorf("%+v", other)
 	}
-	op.want(403, "DELETE", "/api/users/"+other.ID+"/totp", "")
-	resetPath := "/api/users/" + other.ID + "/totp"
-	adm.want(400, "DELETE", resetPath, "{}") // sin la prueba de quien actúa no se toca la cuenta
-	if r := adm.want(400, "DELETE", resetPath, `{"admin_password":"mala mala mala"}`); !strings.Contains(r.body, `"field":"admin_password"`) {
-		t.Error(r.body)
-	}
-	if r := adm.want(400, "DELETE", resetPath, `{"admin_`+pass[1:]+`}`); !strings.Contains(r.body, `"field":"admin_code"`) {
-		t.Errorf("con 2FA falta el código: %s", r.body)
-	}
-	if r := adm.want(400, "DELETE", resetPath, `{"admin_`+pass[1:]+`,"admin_code":"000000"}`); !strings.Contains(r.body, `"field":"admin_code"`) {
-		t.Errorf("código incorrecto: %s", r.body)
-	}
-	if r := adm.want(200, "GET", "/api/users", ""); !strings.Contains(r.body, `"enabled":true`) {
-		t.Error("un intento fallido no puede quitar el segundo factor")
-	}
-	adm.want(204, "DELETE", resetPath, `{"admin_`+pass[1:]+`,"admin_code":"`+adminCodes[1]+`"}`) // vale un código de recuperación
-	adm.want(409, "DELETE", resetPath, `{"admin_`+pass[1:]+`,"admin_code":"`+adminCodes[2]+`"}`)
-	adm.want(404, "DELETE", "/api/users/nadie/totp", "{}")
-	op.want(401, "GET", "/api/me", "")
-
 	// Dejar de exigir el segundo factor a un rol es quitar una protección: pide la prueba de quien actúa.
 	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[]}`)
-	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["admin"]}`) // quitarlo solo a las demás también
+	adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":["owner"]}`) // quitarlo solo a las demás también
 	if r := adm.want(400, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`}`); !strings.Contains(r.body, `"field":"admin_code"`) {
 		t.Errorf("con 2FA falta el código: %s", r.body)
 	}
-	if r := adm.want(200, "GET", "/api/settings/security", ""); !strings.Contains(r.body, `["admin","member"]`) {
+	if r := adm.want(200, "GET", "/api/settings/security", ""); !strings.Contains(r.body, `["owner","member"]`) {
 		t.Errorf("un intento sin prueba cambió los roles: %s", r.body)
 	}
-	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["admin","member"]}`) // no quita nada: sin prueba
+	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":["owner","member"]}`) // no quita nada: sin prueba
 	adm.want(200, "PUT", "/api/settings/security", `{"totp_required_roles":[],"admin_`+pass[1:]+`,"admin_code":"`+adminCodes[5]+`"}`)
 
-	// Hacer administradora a otra cuenta le da el mismo poder que quien actúa: pide contraseña y código.
-	otherPath, promote := "/api/users/"+other.ID, `{"role":"admin","admin_`+pass[1:]
-	adm.want(400, "PATCH", otherPath, `{"role":"admin"}`)
-	for _, code := range []string{"", `,"admin_code":"000000"`, `,"admin_code":"` + adminCodes[1] + `"`} { // el último ya se usó
-		if r := adm.want(400, "PATCH", otherPath, promote+code+"}"); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_code"`) {
-			t.Errorf("%q: %s", code, r.body)
-		}
-	}
-	adm.want(200, "PATCH", otherPath, promote+`,"admin_code":"`+appCode(t, adminSecret, 0)+`"}`)
 	adm.want(400, "POST", "/api/me/totp/recovery-codes", "{"+pass+"}")
 	var renewed struct {
 		List []string `json:"recovery_codes"`
@@ -153,7 +124,7 @@ func TestTwoFactorFlow(t *testing.T) {
 	in.want(401, "GET", "/api/me", "") // las otras sesiones se cierran
 
 	audit := adm.audit().body
-	for _, want := range []string{"totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset", "user.update", "settings.security", "con un código de recuperación", "código de verificación incorrecto"} {
+	for _, want := range []string{"totp.begin", "totp.enable", "totp.disable", "totp.codes", "settings.security", "con un código de recuperación", "código de verificación incorrecto"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("la auditoría no tiene %s", want)
 		}

@@ -1,4 +1,4 @@
-// Package textures descarga, si un administrador lo pide, las texturas originales de Minecraft desde
+// Package textures descarga, si la dueña del equipo lo pide, las texturas originales de Minecraft desde
 // Mojang para uso propio. Van a la carpeta de datos: nada de Mojang entra en el repositorio ni en el
 // programa. Del client.jar solo se sacan los archivos de una lista fija.
 package textures

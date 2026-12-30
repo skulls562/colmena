@@ -22,16 +22,14 @@ var (
 	ErrNotFound = errors.New("no existe")
 	// ErrDuplicate indica que ya hay un registro con ese valor único.
 	ErrDuplicate = errors.New("ya existe")
-	// ErrLastAdmin protege al último administrador.
-	ErrLastAdmin = errors.New("debe quedar al menos un administrador")
+	// ErrMachineOwner protege a la cuenta dueña del equipo.
+	ErrMachineOwner = errors.New("la cuenta dueña del equipo no se puede quitar")
 	// ErrNotSetUp indica que todavía no hay ningún usuario.
-	ErrNotSetUp = errors.New("todavía no hay administrador; créalo primero")
-	// ErrTooManyUsers limita cuántas cuentas nuevas se acumulan sin que un administrador las mire.
-	ErrTooManyUsers = errors.New("hay demasiadas cuentas nuevas sin revisar; pide a quien administra este equipo que mire «Usuarios»")
+	ErrNotSetUp = errors.New("todavía no hay ninguna cuenta; crea la primera")
+	// ErrTooManyUsers frena el alta masiva.
+	ErrTooManyUsers = errors.New("hoy ya se crearon demasiadas cuentas en este equipo; prueba mañana")
 	// ErrOwnsServers impide borrar una cuenta que todavía tiene servidores.
 	ErrOwnsServers = errors.New("esa cuenta todavía tiene servidores")
-	// ErrSuspendedAdmin: suspender a quien administra no lo frenaría y podría dejar el equipo sin nadie.
-	ErrSuspendedAdmin = errors.New("una cuenta suspendida no puede administrar: quítale antes el rol o levanta la suspensión")
 	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
 	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
 	// ErrDriveTaken indica que otra cuenta ya usa la nube de este equipo.
@@ -321,6 +319,30 @@ CREATE INDEX audit_instance ON audit(instance_id, id);
 
 UPDATE webhooks SET data = json_set(data, '$.owner',
 	(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1));
+`, `
+-- No hay administradores: todas las cuentas son iguales. La más antigua de las que administraban es la dueña del
+-- equipo, y nadie pierde servidores ni lo que le comparten.
+-- La nube sigue siendo de quien la usaba o, si solo quedaba la clave, de la dueña del equipo: libre, cualquiera podría
+-- leerla.
+INSERT INTO settings (key, value)
+	SELECT 'cloud.owner', coalesce(
+		(SELECT user_id FROM google_accounts WHERE drive_state <> 'off' ORDER BY drive_state <> 'ok', linked_at DESC LIMIT 1),
+		(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1))
+	WHERE EXISTS (SELECT 1 FROM users WHERE role = 'admin') AND (
+		EXISTS (SELECT 1 FROM google_accounts WHERE drive_state <> 'off') OR EXISTS (SELECT 1 FROM settings WHERE key = 'cloud.key' AND value <> ''))
+	ON CONFLICT (key) DO UPDATE SET value = CASE WHEN settings.value = '' THEN excluded.value ELSE settings.value END;
+UPDATE google_accounts SET sealed_refresh = '', drive_state = 'off'
+	WHERE user_id <> (SELECT value FROM settings WHERE key = 'cloud.owner' AND value <> '');
+UPDATE users SET role = 'viewer'
+	WHERE role = 'admin' AND id <> (SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1);
+CREATE UNIQUE INDEX users_machine_owner ON users(role) WHERE role = 'admin';
+DROP TABLE account_invites;
+ALTER TABLE users DROP COLUMN can_create;
+ALTER TABLE users DROP COLUMN max_servers;
+ALTER TABLE users DROP COLUMN max_ram_mb;
+ALTER TABLE users DROP COLUMN unreviewed;
+ALTER TABLE users RENAME COLUMN suspended TO removing;
+UPDATE users SET removing = 0;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

@@ -31,7 +31,7 @@ const usage = `Colmena, gestor de servidores de juegos
 
 Uso:
   colmena [serve] [opciones]   Abre Colmena en este equipo (por defecto)
-  colmena init [opciones]      Crea el primer administrador desde la terminal
+  colmena init [opciones]      Crea la primera cuenta, la dueña del equipo
                              (--reset cambia la contraseña de un usuario existente)
   colmena folder --set <ruta>  Elige la carpeta de los servidores nuevos (solo en Windows y con Colmena cerrada)
   colmena update               Pone la última versión publicada, si su firma es correcta
@@ -151,7 +151,7 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 					"Si el navegador avisa de que no lo conoce, acéptalo solo si enseña esta misma huella.\n", fingerprint)
 			}
 			if needsAdmin {
-				fmt.Fprintf(out, "\nTodavía no hay ningún usuario: abre la página y crea el administrador, o usa «colmena init» en este equipo.\n"+
+				fmt.Fprintf(out, "\nTodavía no hay ningún usuario: abre la página y crea tu cuenta, o usa «colmena init» en este equipo.\n"+
 					"Hazlo ya: hasta entonces, el primero que llegue a la página se queda con el panel.\n")
 			}
 		},
@@ -162,7 +162,7 @@ func initAdmin(ctx context.Context, args []string, in io.Reader, out, errOut io.
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	data, defaultErr := dataFlag(fs)
-	username := fs.String("username", "", "nombre del administrador (si falta, se pregunta)")
+	username := fs.String("username", "", "nombre de la cuenta (si falta, se pregunta)")
 	reset := fs.Bool("reset", false, "cambia la contraseña de un usuario que ya existe")
 	noFactor := fs.Bool("disable-2fa", false, "con --reset, quita además su verificación en dos pasos")
 	if err := parse(fs, args); err != nil {
@@ -215,7 +215,7 @@ func initAdmin(ctx context.Context, args []string, in io.Reader, out, errOut io.
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Administrador «%s» creado. Ahora ejecuta: colmena serve\n", created)
+	fmt.Fprintf(out, "Cuenta «%s» creada: es la dueña de este equipo. Ahora ejecuta: colmena serve\n", created)
 	return nil
 }
 

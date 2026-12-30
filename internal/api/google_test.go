@@ -328,9 +328,6 @@ func TestGoogleLinkBelongsToItsSession(t *testing.T) {
 	if r := ana.do("POST", "/api/me/google", `{"password":"mala mala mala"}`); r.status != 400 {
 		t.Fatal(r.status, r.body)
 	}
-	if r := ana.do("POST", "/api/me/google", body(m{"password": password, "drive": true})); r.status != 400 {
-		t.Fatal(r.status, r.body)
-	}
 	ana.step(200, "/api/me/google", body(m{"password": password}))
 	f.approve("sub-ana")
 	f.wait()
@@ -387,25 +384,6 @@ func TestGoogleDriveNotSavedWithoutRequestOrAdmin(t *testing.T) {
 	}
 	if got.DriveState != store.DriveOff || got.SealedRefresh != "" {
 		t.Fatalf("guardó Drive sin pedirlo: %+v", got)
-	}
-	// Si la cuenta deja de ser administradora justo antes de LinkGoogle, tampoco conserva Drive.
-	h.member(adm, "ana", store.LevelOperator)
-	ana, err := h.api.Store.UserByName(ctx, "ana")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := h.api.Store.LinkGoogle(ctx, store.GoogleAccount{
-		UserID: ana.ID, Subject: "sub-ana", Email: "ana@ejemplo.com",
-		SealedRefresh: "cifrado", DriveState: store.DriveOK, LinkedAt: time.Now(),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	got, err = h.api.Store.GoogleByUser(ctx, ana.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.DriveState != store.DriveOff || got.SealedRefresh != "" {
-		t.Fatalf("conservó Drive en un no-administrador: %+v", got)
 	}
 }
 

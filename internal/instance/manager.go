@@ -60,7 +60,7 @@ type Options struct {
 	// AfterFunc programa los reintentos; nil usa time.AfterFunc. Se le llama con la instancia
 	// bloqueada: no puede ejecutar la función en ese momento.
 	AfterFunc func(time.Duration, func()) Timer
-	// Places son las reglas del sistema para las carpetas que elige un administrador; nil si no se puede elegir.
+	// Places son las reglas del sistema para las carpetas que elige la dueña del equipo; nil si no se puede elegir.
 	Places Places
 }
 
@@ -82,10 +82,6 @@ type Manager struct {
 	mu        sync.RWMutex
 	instances map[string]*Instance
 	servers   string // carpeta elegida para los servidores nuevos; vacía, la de datos
-
-	// loadMu no se combina con ningún otro candado: se puede tomar con Instance.mu.
-	loadMu sync.Mutex
-	loads  map[string]load // memoria de las instancias encendidas de cuentas con límites
 }
 
 // NewManager carga las instancias guardadas. Llama a Boot para ponerlas en marcha.
@@ -96,7 +92,7 @@ func NewManager(ctx context.Context, opts Options) (*Manager, error) {
 	if opts.AfterFunc == nil {
 		opts.AfterFunc = func(d time.Duration, fn func()) Timer { return time.AfterFunc(d, fn) }
 	}
-	m := &Manager{opts: opts, log: opts.Log, totalRAM: isolate.TotalRAMMB(), instances: map[string]*Instance{}, loads: map[string]load{}}
+	m := &Manager{opts: opts, log: opts.Log, totalRAM: isolate.TotalRAMMB(), instances: map[string]*Instance{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	for _, dir := range []string{m.instancesDir(), m.trashDir()} {
 		if err := os.MkdirAll(dir, dirPerm); err != nil {

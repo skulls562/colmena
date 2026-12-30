@@ -45,7 +45,7 @@ type Confinement struct {
 func (c Confinement) Active() bool { return c.Level == LevelFull || c.Level == LevelPartial }
 
 var errUnconfined = errors.New("los ajustes de seguridad exigen que cada juego corra confinado, y en este equipo no se puede; " +
-	"un administrador puede quitar esa exigencia en «Seguridad»")
+	"la cuenta dueña del equipo puede quitar esa exigencia en «Seguridad»")
 
 // admit se niega a lanzar un juego sin confinar si así se pidió.
 func (o Options) admit(c Confinement) error {

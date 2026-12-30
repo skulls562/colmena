@@ -140,7 +140,7 @@ func (s *Server) previewModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusOK, s.packView(currentUser(r), p))
+	s.writeJSON(w, http.StatusOK, s.packView(p))
 	return nil
 }
 
@@ -158,7 +158,7 @@ func (s *Server) uploadModpack(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusCreated, s.packView(currentUser(r), out))
+	s.writeJSON(w, http.StatusCreated, s.packView(out))
 	return nil
 }
 
@@ -260,7 +260,7 @@ func (s *Server) startModpack(r *http.Request, in modpackInput, plan *modpack.Pl
 	if _, err := s.Minecraft.Releases.ResolveBuild(r.Context(), plan.Software, plan.MCVersion, plan.Loader); err != nil {
 		return none(err)
 	}
-	vars := map[string]any{"ram_mb": affordable(currentUser(r), java.Suggest(true, isolate.TotalRAMMB()))}
+	vars := map[string]any{"ram_mb": java.Suggest(true, isolate.TotalRAMMB())}
 	for key, value := range in.Variables {
 		vars[key] = value
 	}

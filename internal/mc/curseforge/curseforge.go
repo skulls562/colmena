@@ -321,7 +321,7 @@ func ask[T any](ctx context.Context, s *Source, path string, q url.Values, body 
 	case errors.Is(err, feed.ErrMissing):
 		err = fault.NotFound("eso no existe en %s", name)
 	case err != nil && rejected(code):
-		err = fault.Conflict("%s rechazó la clave guardada; un administrador puede cambiarla en Ajustes", name)
+		err = fault.Conflict("%s rechazó la clave guardada; la cuenta dueña del equipo puede cambiarla en Ajustes", name)
 	}
 	return out, o, err
 }

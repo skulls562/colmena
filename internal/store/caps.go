@@ -111,7 +111,7 @@ func (g Grant) reach() Reach {
 }
 
 // CapsOn son las áreas de la cuenta en un servidor: todas si es suyo, las que diga su fila si se lo comparten y
-// ninguna en los demás. Administrar el equipo no da ninguna.
+// ninguna en los demás. Ser dueña del equipo no da ninguna.
 func (u User) CapsOn(instanceID string) Caps {
 	if u.Owned[instanceID] {
 		return CapsAll

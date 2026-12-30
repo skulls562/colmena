@@ -82,8 +82,9 @@ func (i *Instance) startLocked(manual bool) error {
 
 // launch lanza el proceso. Llamar con mu y sin proceso en marcha.
 func (i *Instance) launch() error {
-	free, err := i.m.admit(i)
-	if err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if _, err := i.m.account(ctx, i.owner); err != nil {
 		return err // no llegó a intentarse: sigue como estaba
 	}
 	i.unsleep() // el puerto tiene que quedar libre
@@ -91,7 +92,6 @@ func (i *Instance) launch() error {
 	i.setState(StateStarting)
 	r, err := i.spawn()
 	if err != nil {
-		free()
 		rawErr := i.redactor.Replace(err.Error())
 		i.lastError = i.redactor.Replace("no se pudo encender: " + err.Error())
 		i.lastErrorCode, i.lastErrorParams = "instance.err.start_failed", map[string]string{"error": rawErr}
@@ -101,8 +101,6 @@ func (i *Instance) launch() error {
 		i.scheduleRetry()
 		return conflict("%s", i.lastError)
 	}
-	door := r.release
-	r.release = func() { door(); free() }
 	now := time.Now().UTC()
 	i.run, i.startedAt, i.warnings = r, &now, r.proc.Warnings()
 	for _, w := range i.warnings {

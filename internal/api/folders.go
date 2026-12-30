@@ -11,7 +11,7 @@ import (
 	"github.com/skulls562/colmena/internal/task"
 )
 
-// Carpetas de los servidores: solo un administrador, y solo donde el sistema lo permite (Windows).
+// Carpetas de los servidores: solo la dueña del equipo, y solo donde el sistema lo permite (Windows).
 
 // Folders enseña y abre carpetas de este equipo.
 type Folders interface {

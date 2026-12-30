@@ -52,7 +52,7 @@ type Variable struct {
 	Accept bool `yaml:"accept"`
 	// Memory marca la memoria que se da a un juego en Java (int): cuenta para los límites de cada cuenta.
 	Memory bool `yaml:"memory"`
-	// Trusted es una opción que cambia cómo se ejecuta el programa: solo la toca quien administra el equipo.
+	// Trusted es una opción que cambia cómo se ejecuta el programa: solo la toca la cuenta dueña del equipo.
 	Trusted bool `yaml:"trusted"`
 
 	regex *regexp.Regexp

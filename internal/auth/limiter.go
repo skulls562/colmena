@@ -12,10 +12,8 @@ const (
 	maxPerAddress        = 20 // por dirección, probando varios usuarios
 	maxPerAccountGlobal  = 20 // por cuenta, desde cualquier dirección
 	maxPerFactor         = 10 // códigos de segundo factor por cuenta, desde cualquier dirección
-	maxPerInvite         = 10 // intentos de aceptar una invitación por dirección; no gastan los de entrar
-	maxPerInviteCheck    = 20 // consultas públicas de una invitación por dirección; evita sondeos sin límite
 	maxPerGoogleStart    = 5  // códigos de Google pedidos por dirección
-	maxGoogleStartGlobal = 30 // códigos de Google públicos/no-admin en total, desde cualquier dirección
+	maxGoogleStartGlobal = 30 // códigos de Google en total, sin contar los de la dueña del equipo, desde cualquier dirección
 	maxPerSignup         = 5  // cuentas nuevas pedidas por dirección
 	maxSignupGlobal      = 30 // y en total, desde cualquier dirección
 	maxTrackedCount      = 10_000

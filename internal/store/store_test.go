@@ -33,7 +33,7 @@ func TestReopenKeepsDataAndRejectsNewerSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateUser(ctx, user("1", RoleAdmin)); err != nil {
+	if err := s.CreateUser(ctx, user("1", RoleOwner)); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -60,7 +60,7 @@ func TestOnlyOneFirstUserEvenInParallel(t *testing.T) {
 	created := 0
 	for i := range 8 {
 		wg.Go(func() {
-			err := s.CreateFirstUser(ctx, user(string(rune('a'+i)), RoleAdmin))
+			err := s.CreateFirstUser(ctx, user(string(rune('a'+i)), RoleOwner))
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {
@@ -78,7 +78,7 @@ func TestOnlyOneFirstUserEvenInParallel(t *testing.T) {
 
 func TestUsersAndLastAdmin(t *testing.T) {
 	s := open(t)
-	for _, u := range []User{user("1", RoleAdmin), user("2", RoleMember)} {
+	for _, u := range []User{user("1", RoleOwner), user("2", RoleMember)} {
 		if err := s.CreateUser(ctx, u); err != nil {
 			t.Fatal(err)
 		}
@@ -91,25 +91,25 @@ func TestUsersAndLastAdmin(t *testing.T) {
 	if err := s.CreateUser(ctx, user("4", "rey")); err == nil {
 		t.Error("un rol inventado no puede guardarse")
 	}
-	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrLastAdmin) {
-		t.Errorf("borrar el último admin: %v", err)
+	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrMachineOwner) {
+		t.Errorf("borrar a la dueña del equipo: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "1", UserChange{Role: ptr(RoleMember)}); !errors.Is(err, ErrLastAdmin) {
-		t.Errorf("degradar el último admin: %v", err)
+	if err := s.CreateUser(ctx, user("5", RoleOwner)); err == nil {
+		t.Error("solo puede haber una dueña del equipo")
 	}
-	if err := s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleAdmin), PasswordHash: ptr("h2")}); err != nil {
+	if err := s.SetPassword(ctx, "2", "h2"); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := s.UserByID(ctx, "2"); err != nil || u.Role != RoleAdmin || u.PasswordHash != "h2" {
+	if u, err := s.UserByID(ctx, "2"); err != nil || u.Role != RoleMember || u.PasswordHash != "h2" {
 		t.Errorf("%+v, %v", u, err)
 	}
-	if err := s.DeleteUser(ctx, "1"); err != nil {
+	if err := s.DeleteUser(ctx, "2"); err != nil {
 		t.Error(err)
 	}
-	if err := s.DeleteUser(ctx, "1"); !errors.Is(err, ErrNotFound) {
+	if err := s.DeleteUser(ctx, "2"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("borrar dos veces: %v", err)
 	}
-	if err := s.UpdateUser(ctx, "9", UserChange{Role: ptr(RoleAdmin)}); !errors.Is(err, ErrNotFound) {
+	if err := s.SetPassword(ctx, "9", "h"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("editar uno inexistente: %v", err)
 	}
 	if _, err := s.UserByName(ctx, "u1' OR '1'='1"); !errors.Is(err, ErrNotFound) {
@@ -122,7 +122,7 @@ func TestUsersAndLastAdmin(t *testing.T) {
 
 func TestSessionsFollowTheirUser(t *testing.T) {
 	s := open(t)
-	_ = s.CreateUser(ctx, user("1", RoleAdmin))
+	_ = s.CreateUser(ctx, user("1", RoleOwner))
 	_ = s.CreateUser(ctx, user("2", RoleMember))
 	now := time.UnixMilli(5000)
 	for _, tok := range []string{"a", "b"} {
@@ -146,9 +146,9 @@ func TestSessionsFollowTheirUser(t *testing.T) {
 	if _, err := s.SessionByToken(ctx, "a"); !errors.Is(err, ErrNotFound) {
 		t.Error("la sesión cerrada sigue viva")
 	}
-	_ = s.UpdateUser(ctx, "2", UserChange{Role: ptr(RoleAdmin)})
+	_ = s.SetPassword(ctx, "2", "otra")
 	if _, err := s.SessionByToken(ctx, "b"); !errors.Is(err, ErrNotFound) {
-		t.Error("cambiar el rol debe cerrar las sesiones")
+		t.Error("cambiar la contraseña debe cerrar las sesiones")
 	}
 }
 

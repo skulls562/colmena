@@ -9,7 +9,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/textures"
 )
 
-// Texturas originales de Minecraft: apagadas hasta que un administrador las pide, y solo con sesión.
+// Texturas originales de Minecraft: apagadas hasta que la dueña del equipo las pide, y solo con sesión.
 
 func (s *Server) texturesStatus(w http.ResponseWriter, _ *http.Request) error {
 	st := textures.Status{State: textures.Off}

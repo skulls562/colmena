@@ -50,16 +50,8 @@ func (s *Store) GoogleBySubject(ctx context.Context, subject string) (GoogleAcco
 
 // LinkGoogle vincula o cambia el vínculo de una cuenta. Da ErrDuplicate si esa cuenta de Google ya es de otra,
 // y ErrDriveTaken si intenta conectar Drive cuando otra cuenta ya usa la nube del equipo.
-// Solo conserva el token de Drive si la cuenta sigue siendo administradora dentro de la misma transacción.
 func (s *Store) LinkGoogle(ctx context.Context, g GoogleAccount) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var role Role
-		if err := tx.QueryRowContext(ctx, "SELECT role FROM users WHERE id = ?", g.UserID).Scan(&role); err != nil {
-			return mapError(err)
-		}
-		if role != RoleAdmin {
-			g.SealedRefresh, g.DriveState = "", DriveOff
-		}
 		if g.DriveState != DriveOff {
 			if err := claimCloudTx(ctx, tx, g.UserID); err != nil {
 				return err
@@ -101,21 +93,10 @@ func (s *Store) BreakDrive(ctx context.Context) error {
 	return err
 }
 
-// dropDrive quita el Drive de quien deja de ser administrador: las copias son cosa de administradores.
-func dropDrive(ctx context.Context, tx *sql.Tx, userID string) error {
-	if err := preserveCloudOwnerTx(ctx, tx, userID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE google_accounts SET sealed_refresh = '', drive_state = ? WHERE user_id = ?", DriveOff, userID); err != nil {
-		return err
-	}
-	return releaseCloudTx(ctx, tx, userID)
-}
-
 func claimCloudTx(ctx context.Context, tx *sql.Tx, userID string) error {
 	var others int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE drive_state != ? AND user_id <> ? AND user_id IN (SELECT id FROM users WHERE role = ?)",
-		DriveOff, userID, RoleAdmin).Scan(&others); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE drive_state != ? AND user_id <> ?",
+		DriveOff, userID).Scan(&others); err != nil {
 		return err
 	}
 	if others > 0 {
@@ -194,12 +175,11 @@ func (s *Store) CloudOwner(ctx context.Context) (string, error) {
 	return s.Setting(ctx, SettingCloudOwner)
 }
 
-// DriveAccount es la cuenta de la que se usa el Drive: la administradora que lo conectó más tarde. Si ninguna
-// lo tiene bien pero alguna hay que volver a conectarla, devuelve esa. ErrNotFound si no hay ninguna.
+// DriveAccount es la cuenta de la que se usa el Drive: la que lo tiene conectado o la que hay que volver a conectar.
+// ErrNotFound si no hay ninguna.
 func (s *Store) DriveAccount(ctx context.Context) (GoogleAccount, error) {
-	return scanGoogle(s.db.QueryRowContext(ctx, selectGoogle+
-		"drive_state != ? AND user_id IN (SELECT id FROM users WHERE role = ?) ORDER BY drive_state != ?, linked_at DESC LIMIT 1",
-		DriveOff, RoleAdmin, DriveOK))
+	return scanGoogle(s.db.QueryRowContext(ctx, selectGoogle+"drive_state != ? ORDER BY drive_state != ?, linked_at DESC LIMIT 1",
+		DriveOff, DriveOK))
 }
 
 // DisconnectDrive olvida todos los permisos de Drive guardados. Los vínculos para entrar siguen.

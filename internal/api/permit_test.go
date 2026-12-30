@@ -50,7 +50,7 @@ func TestUnclassifiedRoutesAreRefused(t *testing.T) {
 		{"GET", "/api/instances/{id}/nueva", viewer, global, (*Server).health},
 		{"GET", "/api/nueva", viewer, inView, (*Server).health},
 		{"GET", "/api/instances/{id}/nueva", viewer, global | inView, (*Server).health},
-		{"GET", "/api/instances/{id}/nueva", admin, inView, (*Server).health}, // administrar el equipo no abre ninguno
+		{"GET", "/api/instances/{id}/nueva", machine, inView, (*Server).health}, // ser la dueña del equipo no abre ninguno
 		{"GET", "/api/instances/{id}/nueva", anySession, inView, (*Server).health},
 		{"GET", "/api/nueva", owner, global, (*Server).health},
 	} {
@@ -60,7 +60,7 @@ func TestUnclassifiedRoutesAreRefused(t *testing.T) {
 		}
 	}
 	routes = saved
-	admin := store.User{Role: store.RoleAdmin}
+	admin := store.User{Role: store.RoleOwner}
 	for _, a := range []area{unclassified, global | inView, filtered | global} {
 		if err := permit(ctx, h.api.Auth, admin, route{access: viewer, area: a}, "x"); err != errForbidden {
 			t.Errorf("área %d: %v", a, err)

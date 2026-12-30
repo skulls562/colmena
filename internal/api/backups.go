@@ -134,7 +134,7 @@ func (s *Server) putBackupSettings(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	if set.Dir != dir && set.Dir != "" { // es una carpeta cualquiera del disco del equipo
-		if err := needAdmin(r); err != nil {
+		if err := needMachineOwner(r); err != nil {
 			return err
 		}
 	}
@@ -264,8 +264,8 @@ func (s *Server) createWebhook(w http.ResponseWriter, r *http.Request) error {
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if in.AllowPrivate && currentUser(r).Role != store.RoleAdmin {
-		return fault.Forbidden("solo quien administra este equipo puede avisar a este equipo o a la red local")
+	if in.AllowPrivate && currentUser(r).Role != store.RoleOwner {
+		return fault.Forbidden("solo la cuenta dueña de este equipo puede avisar a este equipo o a la red local")
 	}
 	v, err := s.Schedules.CreateWebhook(r.Context(), currentUser(r).ID, in)
 	if err != nil {

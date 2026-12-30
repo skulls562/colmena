@@ -140,7 +140,7 @@ func TestReviewSharesNotice(t *testing.T) {
 	}
 }
 
-// Una cuenta nueva crea su primer servidor, dentro de sus límites y sin lo que toca al equipo.
+// Una cuenta nueva crea y maneja lo suyo sin topes, menos lo que alcanza el equipo y los archivos de otras cuentas.
 func TestNewAccountsCreateServers(t *testing.T) {
 	h := setup(t, "")
 	h.api.ShowTestTemplate = true
@@ -149,22 +149,13 @@ func TestNewAccountsCreateServers(t *testing.T) {
 	ana.want(201, "POST", "/api/register", creds("ana", password))
 	ana.want(200, "GET", "/api/templates", "")
 	ana.want(200, "GET", "/api/webhooks", "")
-	in := func(extra m) string {
-		out := m{"name": "Uno", "template": "testgame", "limits": m{"ram_mb": 512}}
-		for k, v := range extra {
-			out[k] = v
-		}
-		return body(out)
-	}
-	ana.want(403, "POST", "/api/instances", in(m{"dir": t.TempDir()}))
-	ana.want(409, "POST", "/api/instances", in(m{"limits": m{"ram_mb": store.DefaultMaxRAMMB + 1}}))
+	ana.want(403, "POST", "/api/instances", body(m{"name": "Uno", "template": "testgame", "dir": t.TempDir()}))
 	if len(h.api.Manager.List()) != 0 {
 		t.Fatal("quedó algo de lo rechazado")
 	}
 	id := ana.named("Uno")
 	ana.want(202, "POST", "/api/instances/"+id+"/start", "")
 	ana.state(id, instance.StateRunning)
-	// Lo suyo lo maneja entero, menos lo que da acceso al equipo.
 	base := "/api/instances/" + id
 	ana.want(403, "PUT", base+"/backups/settings", body(m{"dir": t.TempDir()}))
 	ana.want(200, "PUT", base+"/backups/settings", `{"keep":3}`)
@@ -172,13 +163,11 @@ func TestNewAccountsCreateServers(t *testing.T) {
 	ana.want(403, "POST", base+"/folder/open", "")
 	ana.want(403, "POST", "/api/webhooks", `{"name":"x","url":"https://192.168.1.1/x","allow_private":true}`)
 	ana.named("Dos")
-	if r := ana.want(409, "POST", "/api/instances", in(nil)); !strings.Contains(r.body, "2 servidores") {
-		t.Error(r.body)
-	}
+	ana.named("Tres")
 	adm.want(404, "GET", base, "")
 }
 
-// Los avisos son de quien los crea: ni quien administra los ve, ni sirven en el servidor de otra persona.
+// Los avisos son de quien los crea: ni la dueña del equipo los ve, ni sirven en el servidor de otra persona.
 func TestWebhooksBelongToTheirOwner(t *testing.T) {
 	h := setup(t, "")
 	adm, ana := h.admin(), h.owner("ana")
@@ -215,18 +204,20 @@ func TestUpdatesCountOthersServers(t *testing.T) {
 	}
 }
 
-// La nube del equipo es de quien la conectó: ni otra cuenta ni otra administradora ven sus copias.
+// La nube del equipo es de quien la conectó: ni otra cuenta ni la dueña del equipo ven sus copias.
 func TestCloudBelongsToWhoConnectedIt(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
-	connectDrive(t, h, newFakeGoogle(t, h, adm), adm)
-	adm.want(200, "POST", "/api/cloud/key", proof)
-	other, ana := h.otherAdmin("otra"), h.owner("ana")
-	for _, c := range [][2]string{{"GET", "/api/cloud"}, {"POST", "/api/cloud/key"}, {"POST", "/api/cloud/key/show"}} {
-		if r := other.want(409, c[0], c[1], proof); !strings.Contains(r.body, "cloud.taken") {
-			t.Errorf("%v: %s", c, r.body)
+	f := newFakeGoogle(t, h, adm)
+	ana, other := h.owner("ana"), h.owner("otra")
+	connectDrive(t, h, f, ana)
+	ana.want(200, "POST", "/api/cloud/key", proof)
+	for _, who := range []*client{adm, other} {
+		for _, c := range [][2]string{{"GET", "/api/cloud"}, {"POST", "/api/cloud/key"}, {"POST", "/api/cloud/key/show"}} {
+			if r := who.want(409, c[0], c[1], proof); !strings.Contains(r.body, "cloud.taken") {
+				t.Errorf("%v: %s", c, r.body)
+			}
 		}
-		ana.want(403, c[0], c[1], proof)
 	}
 	id := other.instance()
 	copyID := makeBackup(other, id)
@@ -267,17 +258,17 @@ func TestModpackTokensBelongToTheirUploader(t *testing.T) {
 		fmt.Sprintf(`{"kind":"modpack","token":%q,"dry_run":true}`, pack.Token))
 }
 
-// Otra administradora no puede conectar su Drive por encima ni robar la clave tras desconectar Drive o borrar la cuenta.
-func TestCloudKeyCannotBeTakenOverByAnotherAdmin(t *testing.T) {
+// Otra cuenta no puede conectar su Drive por encima ni quedarse la clave tras desconectar Drive; al quitar la cuenta
+// dueña de la nube, la clave se va con ella.
+func TestCloudKeyCannotBeTakenOverByAnotherAccount(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
-	connectDrive(t, h, f, adm)
+	ana, other := h.owner("ana"), h.owner("otra")
+	connectDrive(t, h, f, ana)
 	var made cloudKeyView
-	adm.want(200, "POST", "/api/cloud/key", proof).into(t, &made)
-	other := h.otherAdmin("otra")
+	ana.want(200, "POST", "/api/cloud/key", proof).into(t, &made)
 
-	// Otra administradora no puede iniciar el vínculo de Drive ni guardarlo en la base.
 	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
 		t.Fatalf("pudo iniciar vínculo Drive: %s", r.body)
 	}
@@ -288,24 +279,21 @@ func TestCloudKeyCannotBeTakenOverByAnotherAdmin(t *testing.T) {
 		t.Fatalf("LinkGoogle debía dar ErrDriveTaken: %v", err)
 	}
 
-	// Aunque adm desconecte Drive, su clave sigue protegida frente a otra administradora.
-	adm.want(200, "DELETE", "/api/cloud/drive", "")
+	// Aunque su dueña desconecte Drive, la clave sigue protegida.
+	ana.want(200, "DELETE", "/api/cloud/drive", "")
 	if r := other.want(409, "POST", "/api/cloud/key/show", proof); !strings.Contains(r.body, "cloud.taken") {
 		t.Fatalf("pudo ver la clave tras desconectar Drive: %s", r.body)
 	}
 	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
 		t.Fatalf("pudo tomar Drive con clave ajena: %s", r.body)
 	}
-	// La dueña sí puede volver a conectar su Drive.
-	connectDrive(t, h, f, adm)
+	connectDrive(t, h, f, ana)
 
-	// Al borrar la cuenta dueña de la nube, la clave guardada se borra y la otra administradora no puede leerla.
-	other.want(204, "DELETE", "/api/users/"+h.account("admin").ID, body(m{"servers": 0, "admin_password": password}))
+	adm.want(204, "DELETE", "/api/users/"+h.account("ana").ID, body(m{"servers": 0, "admin_password": password}))
 	other.want(409, "POST", "/api/cloud/key/show", proof)
 	if sealed, err := h.api.Store.Setting(ctx, "cloud.key"); err != nil || sealed != "" {
-		t.Fatalf("quedó cloud.key tras borrar a su dueña: %q %v", sealed, err)
+		t.Fatalf("quedó cloud.key tras quitar a su dueña: %q %v", sealed, err)
 	}
-	// Con la nube libre, la otra administradora sí puede conectar su Drive.
 	connectDrive(t, h, f, other)
 }
 
@@ -365,7 +353,7 @@ func TestSetupAdoptsOwnerlessInstancesInMemory(t *testing.T) {
 	adm.want(200, "GET", "/api/instances/"+dupInst.ID(), "")
 }
 
-// deleteUser no borra servidores de más si la cuenta creó otros mientras tanto, ni deja la cuenta suspendida al rechazar.
+// deleteUser no borra servidores de más si la cuenta creó otros mientras tanto, ni deja la cuenta marcada al rechazar.
 func TestDeleteUserRejectsStaleServerCount(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
@@ -379,7 +367,7 @@ func TestDeleteUserRejectsStaleServerCount(t *testing.T) {
 	if !strings.Contains(r.body, "api.user_servers") {
 		t.Fatalf("esperaba api.user_servers: %s", r.body)
 	}
-	if got := h.account("ana"); got.Suspended || len(got.Owned) != 2 {
+	if got := h.account("ana"); got.Removing || len(got.Owned) != 2 {
 		t.Fatalf("modificó la cuenta tras rechazo: %+v", got)
 	}
 
@@ -393,8 +381,8 @@ func TestDeleteUserRejectsStaleServerCount(t *testing.T) {
 	if !errors.As(err, &ae) || ae.Status != http.StatusConflict || ae.MessageCode != "api.user_servers" {
 		t.Fatalf("deleteServersOf debía rechazar con api.user_servers: %v", err)
 	}
-	if got := h.account("ana"); got.Suspended || len(h.api.Manager.OwnedBy(anaUser.ID)) != 2 {
-		t.Fatalf("dejó la cuenta suspendida o borró servidores de más: suspended=%v owned=%d", got.Suspended, len(h.api.Manager.OwnedBy(anaUser.ID)))
+	if got := h.account("ana"); got.Removing || len(h.api.Manager.OwnedBy(anaUser.ID)) != 2 {
+		t.Fatalf("dejó la cuenta marcada o borró servidores de más: removing=%v owned=%d", got.Removing, len(h.api.Manager.OwnedBy(anaUser.ID)))
 	}
 
 	// Con el recuento real sí borra y limpia todas sus instancias (incluidas sus programaciones).
@@ -404,20 +392,18 @@ func TestDeleteUserRejectsStaleServerCount(t *testing.T) {
 	}
 }
 
-// Si un administrador baja a cuenta normal, sus avisos privados ya no pueden conectar a la red local.
-func TestDemotedAdminCannotUsePrivateWebhook(t *testing.T) {
+// Un aviso a la red local de una cuenta que no es la dueña del equipo (como una que antes administraba) no conecta.
+func TestOnlyTheMachineOwnerReachesThePrivateNetwork(t *testing.T) {
 	h := setup(t, "")
-	adm := h.admin()
-	other := h.otherAdmin("otra")
-	var hook struct{ ID string }
-	other.want(201, "POST", "/api/webhooks", `{"name":"Local","url":"https://127.0.0.1:1/hook","allow_private":true}`).into(t, &hook)
-
-	member := store.RoleMember
-	adm.want(200, "PATCH", "/api/users/"+h.account("otra").ID, body(m{"role": member, "admin_password": password}))
-
+	h.admin()
+	h.owner("ana")
+	other, err := h.api.Schedules.CreateWebhook(ctx, h.account("ana").ID, schedule.WebhookInput{Name: "Local", URL: "https://127.0.0.1:1/hook", AllowPrivate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	n := schedule.Notifier{Store: h.api.Store, Sealer: h.api.Auth}
-	err := n.Send(ctx, hook.ID, schedule.Notice{Message: "hola"})
+	err = n.Send(ctx, other.ID, schedule.Notice{Message: "hola"})
 	if err == nil || !strings.Contains(err.Error(), "red privada") {
-		t.Fatalf("un aviso privado de un ex-administrador debía bloquearse: %v", err)
+		t.Fatalf("debía bloquearse: %v", err)
 	}
 }

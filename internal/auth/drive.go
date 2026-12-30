@@ -12,11 +12,11 @@ import (
 )
 
 // El permiso de Drive de las copias en la nube. El token de renovación está cifrado en la base; el de acceso,
-// solo en memoria. Cada vez se relee la cuenta: desconectar, bajar de administrador o cambiar la credencial
+// solo en memoria. Cada vez se relee la cuenta: desconectar o cambiar la credencial
 // vale al instante.
 
 var (
-	// ErrNoDrive: ninguna cuenta de administrador tiene Drive conectado.
+	// ErrNoDrive: ninguna cuenta tiene Drive conectado.
 	ErrNoDrive = fault.WithCode(fault.Conflict("no hay ninguna cuenta de Google Drive conectada"), "cloud.no_drive", nil)
 	// ErrDriveBroken: el permiso guardado ya no vale.
 	ErrDriveBroken = fault.WithCode(fault.Conflict("Google Drive dejó de aceptar el permiso: vuelve a conectar la cuenta"), "cloud.drive_broken", nil)

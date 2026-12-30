@@ -227,7 +227,7 @@ func (n Notifier) Send(ctx context.Context, id string, notice Notice) error {
 	}
 	allowPrivate := w.AllowPrivate
 	if allowPrivate && w.Owner != "" {
-		if u, err := n.Store.UserByID(ctx, w.Owner); err == nil && u.Role != store.RoleAdmin {
+		if u, err := n.Store.UserByID(ctx, w.Owner); err == nil && u.Role != store.RoleOwner {
 			allowPrivate = false
 		}
 	}

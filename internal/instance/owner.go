@@ -9,28 +9,14 @@ import (
 	"strings"
 
 	"github.com/skulls562/colmena/internal/fault"
-	"github.com/skulls562/colmena/internal/files"
 	"github.com/skulls562/colmena/internal/mc/java"
 	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/template"
 )
 
-// Cada instancia es de una cuenta. Lo que puede crear y encender quien no administra el equipo se comprueba aquí y no
-// en la API: también lo encienden las programaciones, quien entra a jugar y el arranque de Colmena.
-
-const (
-	// memberShare es la parte de la memoria del equipo, en porcentaje, que pueden ocupar a la vez entre todas las
-	// cuentas que no lo administran: sus límites de una en una no protegen de que sean muchas.
-	memberShare = 75
-	// memberDisk es el espacio que debe quedar libre para que una de ellas cree otro servidor.
-	memberDisk = 5 << 30
-)
-
-// load es la memoria reservada por una instancia encendida.
-type load struct {
-	owner string
-	ramMB int
-}
+// Cada instancia es de una cuenta, y todas las cuentas crean y encienden las suyas sin topes. Lo único que no puede
+// quien no es dueña del equipo es lo que alcanzaría los archivos de las demás: elegir la carpeta del servidor y las
+// opciones de Java. Se comprueba aquí y no en la API porque también se llega por planes, modpacks y copias.
 
 // Owner es la cuenta dueña de la instancia; vacía, de nadie.
 func (i *Instance) Owner() string { return i.owner }
@@ -62,9 +48,9 @@ func need(t *template.Template, cfg Config) int {
 	return 0
 }
 
-// limited devuelve la cuenta si tiene límites: la de quien no administra el equipo. nil es sin límites, también para
-// una instancia de nadie, que solo se crea en pruebas.
-func (m *Manager) limited(ctx context.Context, owner string) (*store.User, error) {
+// account es la cuenta dueña de una instancia; nil si no es de nadie, que solo pasa en pruebas. Falla si se está
+// quitando.
+func (m *Manager) account(ctx context.Context, owner string) (*store.User, error) {
 	if owner == "" {
 		return nil, nil
 	}
@@ -75,124 +61,46 @@ func (m *Manager) limited(ctx context.Context, owner string) (*store.User, error
 	if err != nil {
 		return nil, fmt.Errorf("leer la cuenta dueña: %w", err)
 	}
-	if u.Suspended {
-		return nil, conflict("la cuenta dueña de este servidor está suspendida")
-	}
-	if u.Role == store.RoleAdmin {
-		return nil, nil
+	if u.Removing {
+		return nil, conflict("la cuenta dueña de este servidor se está quitando")
 	}
 	return &u, nil
 }
 
-// checkNew comprueba que la cuenta puede tener otra instancia. Llamar con mu.
+// checkNew comprueba que la cuenta puede crear esta instancia. Llamar con mu.
 func (m *Manager) checkNew(ctx context.Context, owner string, t *template.Template, cfg Config, dir *string) error {
-	u, err := m.limited(ctx, owner)
-	if u == nil || err != nil {
+	u, err := m.account(ctx, owner)
+	if u == nil || err != nil || u.Role == store.RoleOwner {
 		return err
-	}
-	if !u.CanCreate {
-		return fault.Forbidden("tu cuenta no puede crear servidores; pídeselo a quien administra este equipo")
-	}
-	if len(u.Owned) >= u.MaxServers {
-		return conflict("tu cuenta admite %d servidores y ya los tienes (las copias de pruebas también cuentan): borra uno o pide más a quien administra este equipo", u.MaxServers)
 	}
 	if dir != nil && strings.TrimSpace(*dir) != "" {
-		return fault.Forbidden("la carpeta de un servidor solo la elige quien administra este equipo")
+		return fault.Forbidden("la carpeta de un servidor solo la elige la cuenta dueña de este equipo")
 	}
-	if err := checkConfig(*u, t, Config{}, cfg); err != nil {
-		return err
-	}
-	where := m.servers
-	if where == "" {
-		where = m.instancesDir()
-	}
-	return files.Room(where, 0, memberDisk)
+	return checkConfig(t, Config{}, cfg)
 }
 
 // checkChange comprueba que la cuenta puede dejar así la configuración de su instancia.
 func (m *Manager) checkChange(ctx context.Context, owner string, t *template.Template, old, next Config) error {
-	u, err := m.limited(ctx, owner)
-	if u == nil || err != nil {
+	u, err := m.account(ctx, owner)
+	if u == nil || err != nil || u.Role == store.RoleOwner {
 		return err
 	}
-	return checkConfig(*u, t, old, next)
+	return checkConfig(t, old, next)
 }
 
-func checkConfig(u store.User, t *template.Template, old, next Config) error {
+func checkConfig(t *template.Template, old, next Config) error {
 	for _, x := range t.Variables {
 		value := next.Variables[x.Key]
 		if x.Trusted && !reflect.DeepEqual(value, old.Variables[x.Key]) && !isDefault(x, value) {
 			return &fault.Error{Kind: fault.KindForbidden, Field: "variables." + x.Key,
-				Message: fmt.Sprintf("«%s» solo lo cambia quien administra este equipo", x.Label)}
+				Message: fmt.Sprintf("«%s» solo lo cambia la cuenta dueña de este equipo", x.Label)}
 		}
 	}
-	ram := need(t, next)
-	if old.Template != "" {
-		// Lo que ya tenía de más se puede dejar igual o bajar: si no, no podría ni cambiar otra cosa.
-		if before := need(t, old); ram == before || (ram > 0 && ram < before) {
-			return nil
-		}
-	}
-	switch {
-	case ram == 0:
-		return invalid("limits.ram_mb", "ponle un límite de memoria: tu cuenta admite hasta %d MB", u.MaxRAMMB)
-	case ram <= u.MaxRAMMB:
-		return nil
-	}
-	return &fault.Error{Kind: fault.KindConflict, Field: ramField(t),
-		Message: fmt.Sprintf("necesita %d MB de memoria y tu cuenta admite hasta %d MB en total", ram, u.MaxRAMMB)}
-}
-
-func ramField(t *template.Template) string {
-	if n := slices.IndexFunc(t.Variables, func(x template.Variable) bool { return x.Memory }); n >= 0 {
-		return "variables." + t.Variables[n].Key
-	}
-	return "limits.ram_mb"
+	return nil
 }
 
 func isDefault(x template.Variable, value any) bool {
 	return value == nil || value == "" || reflect.DeepEqual(value, x.Default)
-}
-
-// admit reserva la memoria de una instancia que se va a encender. release la devuelve. Llamar con i.mu.
-func (m *Manager) admit(i *Instance) (release func(), err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
-	defer cancel()
-	u, err := m.limited(ctx, i.owner)
-	if err != nil {
-		return nil, err
-	}
-	if u == nil {
-		return func() {}, nil
-	}
-	ram := need(i.tpl, i.cfg)
-	m.loadMu.Lock()
-	defer m.loadMu.Unlock()
-	mine, all := ram, ram
-	for id, l := range m.loads {
-		if id == i.id {
-			continue
-		}
-		all += l.ramMB
-		if l.owner == i.owner {
-			mine += l.ramMB
-		}
-	}
-	if ram == 0 {
-		return nil, conflict("este servidor no tiene límite de memoria: pónselo en sus ajustes para poder encenderlo")
-	}
-	if mine > u.MaxRAMMB {
-		return nil, conflict("con este servidor encendido serían %d MB de memoria y tu cuenta admite %d MB en total: apaga otro o bájale la memoria", mine, u.MaxRAMMB)
-	}
-	if total := m.totalRAM; total > 0 && all > total*memberShare/100 {
-		return nil, conflict("ahora mismo no queda memoria en este equipo para encenderlo; prueba más tarde")
-	}
-	m.loads[i.id] = load{i.owner, ram}
-	return func() {
-		m.loadMu.Lock()
-		defer m.loadMu.Unlock()
-		delete(m.loads, i.id)
-	}, nil
 }
 
 // OwnedBy devuelve las instancias de una cuenta, por orden de creación.

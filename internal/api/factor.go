@@ -31,14 +31,14 @@ func (s *Server) recordAuth(r *http.Request, action string, err error) {
 	s.record(r, name, action, name, detail, err)
 }
 
-// adminProof es la prueba de identidad que piden las acciones delicadas sobre otras cuentas:
+// adminProof es la prueba de identidad de quien actúa, que piden las acciones delicadas:
 // la contraseña actual de quien actúa y, si tiene verificación en dos pasos, un código.
 type adminProof struct {
 	AdminPassword string `json:"admin_password"`
 	AdminCode     string `json:"admin_code"`
 }
 
-// confirmActor comprueba la prueba del administrador que actúa. Un fallo de contraseña o de
+// confirmActor comprueba la prueba de quien actúa. Un fallo de contraseña o de
 // código es un 400 con field admin_password o admin_code (nunca un 401: no es la sesión).
 // Lo que falla por esos motivos queda en la auditoría con la acción y la cuenta afectada.
 func (s *Server) confirmActor(r *http.Request, p adminProof, action, target string) error {
@@ -149,31 +149,6 @@ func (s *Server) renewCodes(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
-	return nil
-}
-
-func (s *Server) resetTOTP(w http.ResponseWriter, r *http.Request) error {
-	var in adminProof
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	if r.PathValue("id") == currentUser(r).ID {
-		return errOwnAccount
-	}
-	target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
-	if err != nil {
-		return err
-	}
-	if err := s.confirmActor(r, in, "totp.reset", target.Username); err != nil {
-		return err
-	}
-	u, err := s.Auth.ResetTOTP(r.Context(), r.PathValue("id"))
-	if err != nil {
-		return err
-	}
-	s.audited(r, "totp.reset", u.Username, "", nil)
-	s.recheckAccounts()
-	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

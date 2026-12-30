@@ -125,7 +125,7 @@ func (s *Server) clientIP(r *http.Request) string {
 }
 
 // noticeProxy detecta un proxy de este equipo cuando falta --trust-proxy. Lo anota una vez; el aviso
-// queda para los administradores hasta que se reinicie Colmena.
+// queda para la dueña del equipo hasta que se reinicie Colmena.
 func (s *Server) noticeProxy(r *http.Request) {
 	if s.TrustProxy || r.Header.Get("X-Forwarded-For") == "" || s.untrustedProxy.Load() {
 		return
@@ -142,7 +142,7 @@ func (s *Server) warnProxy() {
 	}
 }
 
-// warnings son los problemas del equipo que se enseñan a un administrador, en un solo texto.
+// warnings son los problemas del equipo que se enseñan a la dueña del equipo, en un solo texto.
 func (s *Server) warnings() string {
 	switch {
 	case !s.untrustedProxy.Load():

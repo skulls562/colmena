@@ -33,7 +33,7 @@ func TestToAPIErrorCarriesMessageCodes(t *testing.T) {
 		{"throttled", &auth.ThrottledError{RetryAfter: 90 * time.Second}, http.StatusTooManyRequests, "too_many_requests", "auth.throttled", "2"},
 		{"not found", store.ErrNotFound, http.StatusNotFound, "not_found", "store.not_found", ""},
 		{"duplicate", store.ErrDuplicate, http.StatusConflict, "conflict", "store.duplicate_user", ""},
-		{"last admin", store.ErrLastAdmin, http.StatusConflict, "conflict", "store.last_admin", ""},
+		{"last admin", store.ErrMachineOwner, http.StatusConflict, "conflict", "store.machine_owner", ""},
 		{"already setup", store.ErrAlreadySetup, http.StatusConflict, "conflict", "store.already_setup", ""},
 		{"internal", errors.New("secreto"), http.StatusInternalServerError, "internal", "api.internal", ""},
 	}

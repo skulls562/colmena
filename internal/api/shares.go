@@ -91,7 +91,7 @@ func (s *Server) putShare(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	target, err := s.Store.UserByName(r.Context(), name)
-	if err == nil && target.Suspended {
+	if err == nil && target.Removing {
 		err = store.ErrNotFound
 	}
 	if err == nil {

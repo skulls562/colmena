@@ -62,7 +62,7 @@ func TestHashAndVerify(t *testing.T) {
 func TestSetupOnlyOnce(t *testing.T) {
 	s, _ := service(t)
 	u, err := s.Setup(ctx, " Admin ", password)
-	if err != nil || u.Username != "admin" || u.Role != store.RoleAdmin {
+	if err != nil || u.Username != "admin" || u.Role != store.RoleOwner {
 		t.Fatalf("%+v, %v", u, err)
 	}
 	if _, err := s.Setup(ctx, "otro", password); !errors.Is(err, store.ErrAlreadySetup) {
@@ -236,7 +236,7 @@ func (s *Service) create(username, password string, role store.Role) (store.User
 
 func TestUpdateUser(t *testing.T) {
 	s, _ := service(t)
-	admin, _ := s.Setup(ctx, "admin", password)
+	_, _ = s.Setup(ctx, "admin", password)
 	u, err := s.create("ana", password, store.RoleMember)
 	if err != nil {
 		t.Fatal(err)
@@ -245,8 +245,8 @@ func TestUpdateUser(t *testing.T) {
 		t.Errorf("duplicado: %v", err)
 	}
 	cookie, _ := s.OpenSession(ctx, u)
-	role, pass, bad := store.RoleAdmin, "otra clave larga", store.Role("x")
-	if got, err := s.UpdateUser(ctx, u.ID, Change{Role: &role, Password: &pass}); err != nil || got.Role != role {
+	pass := "otra clave larga"
+	if got, err := s.SetPassword(ctx, u.ID, pass); err != nil || got.Role != store.RoleMember {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	if _, err := s.Authenticate(ctx, cookie); !errors.Is(err, ErrNoSession) {
@@ -255,50 +255,15 @@ func TestUpdateUser(t *testing.T) {
 	if _, err := s.Login(ctx, "1", "ana", pass, ""); err != nil {
 		t.Error(err)
 	}
-	member, short := store.RoleMember, "x"
-	if err := second(s.UpdateUser(ctx, u.ID, Change{Role: &member})); err != nil {
-		t.Fatal(err)
-	}
-	for _, err := range []error{
-		second(s.UpdateUser(ctx, u.ID, Change{Role: &bad})), second(s.UpdateUser(ctx, u.ID, Change{Password: &short})), second(s.UpdateUser(ctx, "nadie", Change{})),
-		second(s.UpdateUser(ctx, admin.ID, Change{Role: &member})),
-	} {
+	for _, err := range []error{second(s.SetPassword(ctx, u.ID, "x")), second(s.SetPassword(ctx, "nadie", pass))} {
 		if err == nil {
 			t.Error("debía fallar")
 		}
 	}
 }
 
-func TestAccountLimits(t *testing.T) {
-	s, _ := service(t)
-	if _, err := s.Setup(ctx, "admin", password); err != nil {
-		t.Fatal(err)
-	}
-	u, err := s.create("ana", password, store.RoleMember)
-	if err != nil || !u.Creates() || u.MaxServers != store.DefaultMaxServers || u.MaxRAMMB != store.DefaultMaxRAMMB {
-		t.Fatalf("una cuenta nueva puede crear, con límites: %+v %v", u, err)
-	}
-	no, servers, ram := false, 5, 8192
-	got, err := s.UpdateUser(ctx, u.ID, Change{CanCreate: &no, MaxServers: &servers, MaxRAMMB: &ram})
-	if err != nil || got.Creates() || got.MaxServers != 5 || got.MaxRAMMB != 8192 {
-		t.Errorf("%+v %v", got, err)
-	}
-	for field, n := range map[string]int{"max_servers": maxServersLimit + 1, "max_ram_mb": maxRAMLimitMB + 1} {
-		for _, bad := range []int{-1, n} {
-			c := Change{MaxServers: &bad}
-			if field == "max_ram_mb" {
-				c = Change{MaxRAMMB: &bad}
-			}
-			var ie *InputError
-			if _, err := s.UpdateUser(ctx, u.ID, c); !errors.As(err, &ie) || ie.Field != field {
-				t.Errorf("%s = %d: %v", field, bad, err)
-			}
-		}
-	}
-}
-
-// Una cuenta suspendida no entra, y solo se le dice por qué a quien acierta la contraseña.
-func TestSuspendedAccountsCannotEnter(t *testing.T) {
+// Una cuenta que se está quitando no entra ni conserva la sesión.
+func TestAccountsBeingRemovedCannotEnter(t *testing.T) {
 	s, _ := service(t)
 	if _, err := s.Setup(ctx, "admin", password); err != nil {
 		t.Fatal(err)
@@ -311,24 +276,14 @@ func TestSuspendedAccountsCannotEnter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	yes, no := true, false
-	if _, err := s.UpdateUser(ctx, u.ID, Change{Suspended: &yes}); err != nil {
+	if err := s.store.SetRemoving(ctx, u.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Authenticate(ctx, cookie); !errors.Is(err, ErrNoSession) {
 		t.Errorf("su sesión sigue: %v", err)
 	}
-	if e, err := s.Login(ctx, "1", "ana", password, ""); !errors.Is(err, ErrSuspended) || e.Cookie != "" {
+	if e, err := s.Login(ctx, "1", "ana", password, ""); !errors.Is(err, ErrCredentials) || e.Cookie != "" {
 		t.Errorf("%+v %v", e, err)
-	}
-	if _, err := s.Login(ctx, "1", "ana", "no es la clave", ""); !errors.Is(err, ErrCredentials) {
-		t.Errorf("no debe contarse a cualquiera: %v", err)
-	}
-	if _, err := s.UpdateUser(ctx, u.ID, Change{Suspended: &no}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Login(ctx, "1", "ana", password, ""); err != nil {
-		t.Errorf("al levantarla vuelve a entrar: %v", err)
 	}
 }
 

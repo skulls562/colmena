@@ -29,7 +29,7 @@ type variableView struct {
 	Options     []string `json:"options,omitempty"`
 	// Accept marca unas condiciones que hay que aceptar.
 	Accept bool `json:"accept,omitempty"`
-	// Trusted solo lo cambia quien administra el equipo.
+	// Trusted solo lo cambia la cuenta dueña del equipo.
 	Trusted bool `json:"trusted,omitempty"`
 }
 
@@ -130,7 +130,7 @@ func created(r *http.Request, v instance.View) instance.View {
 }
 
 func visibleTo(user store.User, v instance.View) instance.View {
-	if user.Role != store.RoleAdmin || !user.Owns(v.ID) {
+	if user.Role != store.RoleOwner || !user.Owns(v.ID) {
 		v.Dir = ""
 	}
 	caps := user.CapsOn(v.ID)

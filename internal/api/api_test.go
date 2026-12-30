@@ -272,7 +272,7 @@ func creds(user, pass string) string {
 	return string(b)
 }
 
-// admin crea el primer administrador y devuelve su sesión.
+// admin crea la primera cuenta, la dueña del equipo, y devuelve su sesión.
 func (h *harness) admin() *client {
 	h.t.Helper()
 	c := &client{h: h}
@@ -300,16 +300,10 @@ func (h *harness) signup(u store.User) *client {
 	return c
 }
 
-// owner es una cuenta cualquiera que puede crear servidores, con los límites de las nuevas.
+// owner es una cuenta cualquiera, que tendrá sus propios servidores.
 func (h *harness) owner(name string) *client {
 	h.t.Helper()
-	return h.signup(store.User{Username: name, Role: store.RoleMember, CanCreate: true, MaxServers: store.DefaultMaxServers, MaxRAMMB: store.DefaultMaxRAMMB})
-}
-
-// otherAdmin es alguien más que administra el equipo.
-func (h *harness) otherAdmin(name string) *client {
-	h.t.Helper()
-	return h.signup(store.User{Username: name, Role: store.RoleAdmin})
+	return h.signup(store.User{Username: name, Role: store.RoleMember})
 }
 
 func (h *harness) shareWith(name string, g store.Grant) *client {
@@ -321,7 +315,7 @@ func (h *harness) shareWith(name string, g store.Grant) *client {
 	return c
 }
 
-// member es una cuenta que no puede crear servidores y con la que se comparten todos con ese nivel. No administra.
+// member es una cuenta con la que se comparten todos los servidores con ese nivel.
 func (h *harness) member(_ *client, name string, level store.Level) *client {
 	h.t.Helper()
 	return h.shareWith(name, store.Grant{Caps: store.CapsAll, Level: level})
@@ -441,7 +435,7 @@ func TestDocumentacionCubreTodasLasRutas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := map[access]string{public: "público", anySession: "sesión", viewer: "viewer", operator: "operator", editor: "operator con permiso", owner: "dueño", ownerAdmin: "dueño y admin", creator: "con servidores", admin: "admin"}
+	names := map[access]string{public: "público", anySession: "sesión", viewer: "viewer", operator: "operator", editor: "operator con permiso", owner: "dueño", ownerMachine: "dueño y dueña del equipo", machine: "dueña del equipo"}
 	for _, r := range routes {
 		found := false
 		for line := range strings.Lines(string(doc)) {
@@ -477,30 +471,25 @@ func TestEveryRouteEnforcesItsAccess(t *testing.T) {
 	owned := map[string]bool{id: true}
 	people := map[string]struct {
 		user store.User
-		// may son las clases de ruta que se le abren.
+		// may son las clases de ruta que se le abren. En lo general, «viewer» es cualquier cuenta.
 		may []access
 	}{
-		"recién registrada":   {store.User{Role: store.RoleMember, CanCreate: true}, []access{creator}},
-		"sin nada":            {store.User{Role: store.RoleMember}, nil},
-		"mira":                {shared(store.LevelViewer, false), []access{viewer}},
-		"mira, con modify":    {shared(store.LevelViewer, true), []access{viewer}},
-		"usa":                 {shared(store.LevelOperator, false), []access{viewer, operator}},
-		"edita":               {shared(store.LevelOperator, true), []access{viewer, operator, editor}},
-		"dueña":               {store.User{Role: store.RoleMember, Owned: owned}, []access{viewer, operator, editor, owner, creator}},
-		"administra":          {store.User{Role: store.RoleAdmin}, []access{creator, admin}},
-		"dueña y administra":  {store.User{Role: store.RoleAdmin, Owned: owned}, []access{viewer, operator, editor, owner, ownerAdmin, creator, admin}},
-		"administra, y mira":  {store.User{Role: store.RoleAdmin, Grants: shared(store.LevelViewer, false).Grants}, []access{viewer, creator, admin}},
-		"suspendida con todo": {store.User{Role: store.RoleMember, CanCreate: true, Suspended: true}, nil},
+		"sin nada":             {store.User{Role: store.RoleMember}, nil},
+		"mira":                 {shared(store.LevelViewer, false), []access{viewer}},
+		"mira, con modify":     {shared(store.LevelViewer, true), []access{viewer}},
+		"usa":                  {shared(store.LevelOperator, false), []access{viewer, operator}},
+		"edita":                {shared(store.LevelOperator, true), []access{viewer, operator, editor}},
+		"dueña":                {store.User{Role: store.RoleMember, Owned: owned}, []access{viewer, operator, editor, owner}},
+		"del equipo":           {store.User{Role: store.RoleOwner}, []access{machine}},
+		"dueña y del equipo":   {store.User{Role: store.RoleOwner, Owned: owned}, []access{viewer, operator, editor, owner, ownerMachine, machine}},
+		"del equipo, que mira": {store.User{Role: store.RoleOwner, Grants: shared(store.LevelViewer, false).Grants}, []access{viewer, machine}},
 	}
 	for name, who := range people {
 		for _, rt := range routes {
 			if rt.access == public || rt.access == anySession {
 				continue
 			}
-			may := slices.Contains(who.may, rt.access)
-			if !isInstanceRoute(rt.path) && rt.access == viewer {
-				may = rt.path == instancesPath || len(who.may) > 0
-			}
+			may := slices.Contains(who.may, rt.access) || (!isInstanceRoute(rt.path) && rt.access == viewer)
 			err := permit(ctx, h.api.Auth, who.user, rt, id)
 			if (err == nil) != may {
 				t.Errorf("%s en %s %s: %v", name, rt.method, rt.path, err)
@@ -521,7 +510,7 @@ func TestEveryRouteEnforcesItsAccess(t *testing.T) {
 	}
 }
 
-// El servidor de otra persona no existe: ni para quien administra el equipo ni para otra cuenta con los suyos, en
+// El servidor de otra persona no existe: ni para la dueña del equipo ni para otra cuenta con los suyos, en
 // ninguna ruta de la tabla. Lo que contestan las generales tampoco lo nombra.
 func TestNobodyReachesAnothersServer(t *testing.T) {
 	h := setup(t, "")
@@ -600,7 +589,7 @@ var operatorWrites = []string{
 func TestOperatorsWithoutThePermissionCannotChangeCode(t *testing.T) {
 	var got []string
 	for _, rt := range routes {
-		if (rt.access == viewer || rt.access == operator) && rt.method != "GET" {
+		if isInstanceRoute(rt.path) && (rt.access == viewer || rt.access == operator) && rt.method != "GET" {
 			got = append(got, rt.method+" "+rt.path)
 		}
 	}
@@ -636,7 +625,7 @@ func TestSetupLoginLogout(t *testing.T) {
 	if r := (&client{h: h}).want(409, "POST", "/api/setup", creds("otro", password)); r.code() != "conflict" {
 		t.Error(r.body)
 	}
-	if r := c.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"role":"admin"`) || r.header.Get("Cache-Control") != "no-store" {
+	if r := c.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"role":"owner"`) || r.header.Get("Cache-Control") != "no-store" {
 		t.Error(r.body)
 	}
 	old := c.cookie
@@ -1048,6 +1037,7 @@ func TestInstanceFlow(t *testing.T) {
 	}
 }
 
+// La dueña del equipo ve las cuentas y cuánto ocupan, nunca qué hay en ellas, y lo único que puede es quitarlas.
 func TestUsersFlow(t *testing.T) {
 	h := setup(t, "")
 	c := h.admin()
@@ -1056,72 +1046,29 @@ func TestUsersFlow(t *testing.T) {
 	var users []userView
 	r := c.want(200, "GET", "/api/users", "")
 	r.into(t, &users)
-	if len(users) != 2 || users[1].Username != "ana" || users[1].Role != store.RoleMember || !users[1].CanCreate || users[1].Suspended ||
+	if len(users) != 2 || users[0].Role != store.RoleOwner || users[1].Username != "ana" || users[1].Role != store.RoleMember ||
 		users[1].Usage != (usageView{Servers: 1, RAMMB: 512}) || strings.Contains(r.body, id) || strings.Contains(r.body, "Mundo") {
 		t.Fatalf("%s", r.body)
 	}
-	me, other := "/api/users/"+users[0].ID, "/api/users/"+users[1].ID
-	const proof = `"admin_password":"` + password + `"`
+	ana.want(403, "GET", "/api/users", "")
 	c.want(404, "POST", "/api/users", `{}`) // nadie crea una cuenta con una contraseña que sabe
-	for _, bad := range []string{`{"password":"otra clave larga",` + proof + `}`, `{"role":"dios",` + proof + `}`, `{"max_servers":-1,` + proof + `}`,
-		`{"max_ram_mb":-1,` + proof + `}`} {
-		c.want(400, "PATCH", other, bad)
-	}
-	c.want(200, "PATCH", other, `{"can_create":false,"max_servers":5,"max_ram_mb":8192,`+proof+`}`).into(t, &users[1])
-	if users[1].CanCreate || users[1].MaxServers != 5 || users[1].MaxRAMMB != 8192 {
-		t.Errorf("%+v", users[1])
-	}
-	ana.want(403, "POST", "/api/instances", `{"name":"Otro","template":"testgame","limits":{"ram_mb":512}}`) // con la misma sesión
-	c.want(200, "PATCH", other, `{"role":"admin",`+proof+`}`)
-	ana.want(401, "GET", "/api/me", "") // sus sesiones se cierran
-	c.want(200, "PATCH", other, `{"role":"member",`+proof+`}`)
-	c.want(409, "PATCH", me, `{"role":"member",`+proof+`}`)
-	c.want(409, "PATCH", me, `{"suspended":true,`+proof+`}`)
-	c.want(409, "DELETE", me+"/totp", "{}")
-	c.want(409, "DELETE", me, "{"+proof+"}")
-	if audit := c.want(200, "GET", "/api/audit", "").body; !strings.Contains(audit, "no puede crear servidores, hasta 5 servidores, hasta 8192 MB") {
-		t.Error(audit)
-	}
-}
-
-// Suspender cierra sus sesiones, apaga sus servidores y no deja entrar ni encender.
-func TestSuspendedAccounts(t *testing.T) {
-	h := setup(t, "")
-	c, ana := h.admin(), h.owner("ana")
-	id := ana.instance()
-	ana.want(202, "POST", "/api/instances/"+id+"/start", "")
-	ana.state(id, instance.StateRunning)
-	path := "/api/users/" + h.account("ana").ID
-	c.want(400, "PATCH", path, `{"suspended":true}`)
-	c.want(200, "PATCH", path, body(m{"suspended": true, "admin_password": password}))
-	ana.want(401, "GET", "/api/me", "")
-	if r := ana.want(403, "POST", "/api/login", creds("ana", password)); !strings.Contains(r.body, "auth.suspended") {
-		t.Error(r.body)
-	}
-	ana.want(401, "POST", "/api/login", creds("ana", "no es la suya")) // sin la contraseña no se dice nada
-	inst, err := h.api.Manager.Get(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for deadline := time.Now().Add(patience); inst.View().State != instance.StateStopped; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("no se apagó: %+v", inst.View())
+	me := "/api/users/" + users[0].ID
+	// Ella misma no se puede quitar, ni diciendo cuántos servidores tiene.
+	mine := c.instance()
+	for _, n := range []int{1, 0} {
+		if r := c.want(409, "DELETE", me, body(m{"admin_password": password, "servers": n})); n == 1 && !strings.Contains(r.body, "store.machine_owner") {
+			t.Error(r.body)
 		}
 	}
-	if _, err := h.api.Manager.Start(id); err == nil {
-		t.Error("se encendió un servidor de una cuenta suspendida")
-	}
-	c.want(200, "PATCH", path, body(m{"suspended": false, "admin_password": password}))
-	ana.want(200, "POST", "/api/login", creds("ana", password))
-	ana.want(202, "POST", "/api/instances/"+id+"/start", "")
+	c.want(200, "GET", "/api/instances/"+mine, "")
+	c.want(200, "GET", "/api/me", "")
 }
 
-// Borrar una cuenta con servidores pide decir cuántos son; se apagan y se van con ella.
+// Quitar una cuenta con servidores pide decir cuántos son; se apagan y se van con ella.
 func TestDeletingAnAccountWithServers(t *testing.T) {
 	h := setup(t, "")
 	c, ana := h.admin(), h.owner("ana")
 	id := ana.instance()
-	mine := c.instance()
 	ana.want(202, "POST", "/api/instances/"+id+"/start", "")
 	ana.state(id, instance.StateRunning)
 	path := "/api/users/" + h.account("ana").ID
@@ -1136,52 +1083,27 @@ func TestDeletingAnAccountWithServers(t *testing.T) {
 	}
 	ana.want(401, "GET", "/api/me", "")
 	c.want(404, "DELETE", path, body(m{"admin_password": password}))
-	// Al único administrador no se le borra nada.
-	c.want(409, "DELETE", "/api/users/"+h.account("admin").ID, body(m{"admin_password": password, "servers": 1}))
-	c.want(200, "GET", "/api/instances/"+mine, "")
 }
 
-// Cambiar una cuenta y borrarla piden la contraseña de quien actúa: una sesión robada no basta para dejarse una
-// puerta abierta. Los intentos comparten el límite del inicio de sesión.
-func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
+// Quitar una cuenta pide la contraseña de quien actúa: una sesión robada no basta. Los intentos comparten el límite
+// del inicio de sesión.
+func TestRemovingAccountsNeedsTheActorsPassword(t *testing.T) {
 	h := setup(t, "")
 	c, ana := h.admin(), h.owner("ana")
 	other := "/api/users/" + h.account("ana").ID
-	good := m{"role": "admin", "admin_password": password}
-	for _, change := range []m{{"role": "admin"}, {"can_create": false}, {"max_servers": 9}, {"suspended": true}} {
-		for _, wrong := range []any{nil, "", "mala mala mala"} {
-			in := m{}
-			for k, v := range change {
-				in[k] = v
-			}
-			if wrong != nil {
-				in["admin_password"] = wrong
-			}
-			if r := c.want(400, "PATCH", other, body(in)); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
-				t.Errorf("%v: %s", in, r.body)
-			}
-		}
-		c.want(200, "PATCH", other, body(m{"can_create": true, "admin_password": password})) // el límite de intentos se mira abajo
-	}
-	for _, in := range []string{"{}", `{"admin_password":""}`} {
-		if r := c.want(400, "DELETE", other, in); !strings.Contains(r.body, `"field":"admin_password"`) {
+	for _, in := range []string{"{}", `{"admin_password":""}`, `{"admin_password":"mala mala mala"}`} {
+		if r := c.want(400, "DELETE", other, in); r.code() != "invalid_request" || !strings.Contains(r.body, `"field":"admin_password"`) {
 			t.Errorf("%s: %s", in, r.body)
 		}
 	}
-	c.want(400, "DELETE", other+"/totp", "{}")
 	ana.want(200, "GET", "/api/me", "") // nada cambió, ni se cerró su sesión
-	if u := h.account("ana"); u.Role != store.RoleMember || !u.CanCreate || u.MaxServers != store.DefaultMaxServers || u.Suspended {
-		t.Errorf("una petición sin prueba cambió algo: %+v", u)
-	}
-	ana.want(403, "PATCH", other, body(good))
-	c.want(404, "PATCH", "/api/users/nadie", body(good))
+	ana.want(403, "DELETE", other, body(m{"admin_password": password}))
 	c.want(404, "DELETE", "/api/users/nadie", "{}")
-	c.want(200, "PATCH", other, body(good))
 	c.want(204, "DELETE", other, body(m{"admin_password": password}))
 	ana.want(401, "GET", "/api/me", "")
 
 	audit := c.want(200, "GET", "/api/audit", "").body
-	for _, want := range []string{"user.update", "user.delete", "falta la contraseña o el código de quien actúa"} {
+	for _, want := range []string{"user.delete", "falta la contraseña o el código de quien actúa"} {
 		if !strings.Contains(audit, want) {
 			t.Errorf("la auditoría no tiene %q: %s", want, audit)
 		}
@@ -1192,14 +1114,14 @@ func TestAdminActionsNeedTheActorsPassword(t *testing.T) {
 	h.owner("beto")
 	path := "/api/users/" + h.account("beto").ID
 	for range 5 {
-		c.want(400, "PATCH", path, body(m{"role": "admin", "admin_password": "mala mala mala"}))
+		c.want(400, "DELETE", path, body(m{"admin_password": "mala mala mala"}))
 	}
-	if r := c.want(429, "PATCH", path, body(good)); r.header.Get("Retry-After") == "" || r.code() != "too_many_requests" {
+	if r := c.want(429, "DELETE", path, body(m{"admin_password": password})); r.header.Get("Retry-After") == "" || r.code() != "too_many_requests" {
 		t.Errorf("%v %s", r.header, r.body)
 	}
 }
 
-// Quien administra ve en la auditoría las cuentas y los ajustes, no lo que pasa en los servidores: eso lo ve su dueño.
+// La dueña del equipo ve en la auditoría las cuentas y los ajustes, no lo que pasa en los servidores: eso lo ve su dueño.
 func TestAuditIsSplit(t *testing.T) {
 	h := setup(t, "")
 	adm, ana := h.admin(), h.owner("ana")

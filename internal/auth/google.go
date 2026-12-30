@@ -28,7 +28,7 @@ const (
 	// googleConfirmLife es lo que queda para terminar una vez aprobado el código en Google.
 	googleConfirmLife = 5 * time.Minute
 	googleSlowDown    = 5 * time.Second
-	// Cupos separados: el registro o cuentas recién creadas no deben expulsar entradas ni bloquear a un administrador.
+	// Cupos separados: el registro o cuentas recién creadas no deben expulsar entradas ni bloquear a la dueña del equipo.
 	maxGoogleLogins  = 40
 	maxGoogleSignups = 20
 	maxGoogleLinks   = 10
@@ -150,10 +150,10 @@ func (s *Service) knownMAC(u store.User, issued int64) string {
 }
 
 type googleAttempt struct {
-	// link, signup, admin, drive, userID y session no cambian: se leen sin el candado.
+	// link, signup, owner, drive, userID y session no cambian: se leen sin el candado.
 	link    bool
 	signup  bool
-	admin   bool
+	owner   bool
 	drive   bool
 	userID  string // de quién se vincula
 	session string // huella de la sesión que vincula
@@ -207,11 +207,8 @@ func (s *Service) StartGoogleLogin(ctx context.Context, ip, old string) (GoogleS
 }
 
 // StartGoogleLink pide un código para vincular la cuenta de quien tiene la sesión; drive pide además las
-// copias y solo vale para un administrador. Vuelve a exigir su contraseña y su segundo factor.
+// copias, que son de quien las conecta primero. Vuelve a exigir su contraseña y su segundo factor.
 func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.User, cookie, password, code string, drive bool) (GoogleStart, error) {
-	if drive && u.Role != store.RoleAdmin {
-		return GoogleStart{}, &InputError{"drive", "las copias en Drive son cosa de administradores"}
-	}
 	if drive {
 		if err := s.Enforce(ctx, u); err != nil {
 			return GoogleStart{}, err
@@ -225,7 +222,7 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
-	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, admin: u.Role == store.RoleAdmin, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
+	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, owner: u.Role == store.RoleOwner, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, drive)
 }
 
 func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAttempt, drive bool) (GoogleStart, error) {
@@ -237,7 +234,7 @@ func (s *Service) startGoogle(ctx context.Context, ip, old string, a *googleAtte
 		return GoogleStart{}, ErrGoogleOff
 	}
 	keys := []limitKey{{key: "gs|" + addressKey(ip), max: maxPerGoogleStart}}
-	if !a.admin {
+	if !a.owner {
 		keys = append(keys, limitKey{key: "gs", max: maxGoogleStartGlobal, protected: true})
 	}
 	if wait := s.limiter.takeKeys(keys, s.now()); wait > 0 {
@@ -262,13 +259,13 @@ const (
 	poolLogin googlePool = iota
 	poolSignup
 	poolLink
-	poolAdminLink
+	poolOwnerLink
 )
 
 func (a *googleAttempt) pool() googlePool {
 	switch {
-	case a.link && a.admin:
-		return poolAdminLink
+	case a.link && a.owner:
+		return poolOwnerLink
 	case a.link:
 		return poolLink
 	case a.signup:
@@ -280,7 +277,7 @@ func (a *googleAttempt) pool() googlePool {
 
 func (p googlePool) limit() int {
 	switch p {
-	case poolAdminLink, poolLink:
+	case poolOwnerLink, poolLink:
 		return maxGoogleLinks
 	case poolSignup:
 		return maxGoogleSignups
@@ -290,7 +287,7 @@ func (p googlePool) limit() int {
 }
 
 // add guarda un intento en lugar del que hubiera en ese navegador (old). Con el cupo lleno se expulsa el más viejo,
-// salvo en el de vincular de administradores, que se rechaza para no cortar un enlace a Drive en marcha.
+// salvo en el de vincular de la dueña del equipo, que se rechaza para no cortar un enlace a Drive en marcha.
 func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -315,7 +312,7 @@ func (p *googleAttempts) add(id, old string, a *googleAttempt, now time.Time) er
 		}
 	}
 	if count >= pool.limit() {
-		if pool == poolAdminLink {
+		if pool == poolOwnerLink {
 			return ErrGoogleBusy
 		}
 		p.removeLocked(oldest)
@@ -561,7 +558,7 @@ func (s *Service) ConfirmGoogleLink(ctx context.Context, id string, u store.User
 		}
 	}
 	g := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	if a.drive && a.refresh != "" && u.Role == store.RoleAdmin {
+	if a.drive && a.refresh != "" {
 		g.SealedRefresh, g.DriveState = s.SealSecret("google.refresh."+u.ID, a.refresh), store.DriveOK
 	}
 	// Se quita del mapa al terminar LinkGoogle (aún bajo a.mu): así DisconnectDrive y SetGoogleCredential

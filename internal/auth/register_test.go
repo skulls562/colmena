@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/skulls562/colmena/internal/google"
 	"github.com/skulls562/colmena/internal/store"
@@ -19,8 +20,9 @@ func TestRegisterHasAGlobalLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	address := func(i int) string { return fmt.Sprintf("10.9.%d.%d", i/250, i%250+1) }
+	// Con el nombre repetido desde la segunda: cuentan como alta aunque no creen nada, y no llegan al tope del día.
 	for i := range maxSignupGlobal {
-		if _, err := s.Register(ctx, address(i), fmt.Sprintf("persona%d", i), password); err != nil {
+		if _, err := s.Register(ctx, address(i), "repetida", password); err != nil && !errors.Is(err, ErrNameTaken) {
 			t.Fatal(i, err)
 		}
 	}
@@ -47,7 +49,7 @@ func TestRegisterRules(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	e, err := s.Register(ctx, "1", " Nueva ", password)
-	if err != nil || e.User.Username != "nueva" || e.User.Role != store.RoleMember || e.User.SeesSomething() || !e.User.Creates() || e.Cookie == "" {
+	if err != nil || e.User.Username != "nueva" || e.User.Role != store.RoleMember || e.User.SeesSomething() || e.Cookie == "" {
 		t.Fatalf("%+v %v", e, err)
 	}
 	if u, err := s.Authenticate(ctx, e.Cookie); err != nil || u.ID != e.User.ID {
@@ -55,37 +57,24 @@ func TestRegisterRules(t *testing.T) {
 	}
 }
 
-// Acumular cuentas nuevas tiene un tope; al revisar una vuelve a quedar sitio.
-func TestRegisterCapsWaitingAccounts(t *testing.T) {
+// Las altas tienen un tope al día que se abre solo, sin que nadie revise nada.
+func TestRegisterIsCappedPerDay(t *testing.T) {
 	s, now := service(t)
 	if _, err := s.Setup(ctx, "admin", password); err != nil {
 		t.Fatal(err)
 	}
-	var first store.User
-	for i := range maxPendingAccounts {
-		if i > 0 && i%maxSignupGlobal == 0 {
-			*now = now.Add(attemptWindow)
-		}
-		e, err := s.Register(ctx, fmt.Sprintf("10.8.%d.%d", i/250, i%250+1), fmt.Sprintf("espera%d", i), password)
-		if err != nil {
+	for i := range maxDailyAccounts {
+		if _, err := s.Register(ctx, fmt.Sprintf("10.8.0.%d", i+1), fmt.Sprintf("persona%d", i), password); err != nil {
 			t.Fatal(i, err)
-		}
-		if i == 0 {
-			first = e.User
 		}
 	}
 	*now = now.Add(attemptWindow)
 	if _, err := s.Register(ctx, "10.8.9.1", "sobrante", password); !errors.Is(err, store.ErrTooManyUsers) {
-		t.Fatalf("sin tope de cuentas sin revisar: %v", err)
+		t.Fatalf("sin tope de altas: %v", err)
 	}
-	if _, err := s.UpdateUser(ctx, first.ID, Change{Reviewed: true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Register(ctx, "10.8.9.2", "cabe-una", password); err != nil {
-		t.Fatalf("al revisar una debía dejar entrar otra: %v", err)
-	}
-	if _, err := s.Register(ctx, "10.8.9.3", "ya-no-cabe", password); !errors.Is(err, store.ErrTooManyUsers) {
-		t.Fatalf("volvió a llenarse: %v", err)
+	*now = now.Add(24 * time.Hour)
+	if _, err := s.Register(ctx, "10.8.9.2", "manana", password); err != nil {
+		t.Fatalf("al día siguiente debía dejar entrar: %v", err)
 	}
 }
 

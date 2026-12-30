@@ -34,13 +34,6 @@ type userView struct {
 	CreatedAt time.Time   `json:"created_at"`
 	TOTP      auth.Factor `json:"totp"`
 	Profile   profileView `json:"profile"`
-	// CanCreate, MaxServers y MaxRAMMB son sus límites; a quien administra el equipo no le cuentan.
-	CanCreate  bool `json:"can_create"`
-	MaxServers int  `json:"max_servers"`
-	MaxRAMMB   int  `json:"max_ram_mb"`
-	Suspended  bool `json:"suspended"`
-	// Unreviewed se registró sola y ningún administrador la ha mirado.
-	Unreviewed bool `json:"unreviewed"`
 	// Usage dice cuántos servidores tiene y cuánto ocupan, nunca cuáles son.
 	Usage usageView `json:"usage"`
 }
@@ -58,18 +51,17 @@ func (s *Server) viewUser(ctx context.Context, u store.User) (userView, error) {
 	}
 	p, err := s.profile(ctx, u.ID)
 	used := s.Manager.UsageOf(u.ID)
-	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, p, u.CanCreate, u.MaxServers, u.MaxRAMMB, u.Suspended, u.Unreviewed,
-		usageView{used.Servers, used.Running, used.RAMMB}}, err
+	return userView{u.ID, u.Username, u.Role, u.CreatedAt, f, p, usageView{used.Servers, used.Running, used.RAMMB}}, err
 }
 
-// viewAccount es viewUser para quien administra las cuentas: su pantalla de inicio nombraría un servidor.
+// viewAccount es viewUser para la lista de cuentas de la dueña del equipo: su pantalla de inicio nombraría un servidor.
 func (s *Server) viewAccount(ctx context.Context, u store.User) (userView, error) {
 	v, err := s.viewUser(ctx, u)
 	v.Profile.Home = ""
 	return v, err
 }
 
-// writeSelf responde con la cuenta de quien pregunta; a un administrador le añade el aviso del equipo.
+// writeSelf responde con la cuenta de quien pregunta; a la dueña del equipo le añade su aviso.
 func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u store.User) error {
 	self, err := s.selfView(r.Context(), u)
 	if err != nil {
@@ -83,8 +75,6 @@ func (s *Server) writeSelf(w http.ResponseWriter, r *http.Request, status int, u
 type selfBody struct {
 	userView
 	Warning string `json:"warning,omitempty"`
-	// Creates indica si puede crear servidores, con lo que diga su rol.
-	Creates bool `json:"creates"`
 	// ReviewShares: al pasar a servidores con dueño quedó gente con acceso a los suyos y no lo ha mirado todavía.
 	ReviewShares bool `json:"review_shares,omitempty"`
 }
@@ -94,12 +84,12 @@ func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
 	if err != nil {
 		return selfBody{}, err
 	}
-	self := selfBody{userView: v, Creates: u.Creates()}
+	self := selfBody{userView: v}
 	// Un servidor que dejó de ver, o que ya no existe, no sigue siendo su inicio.
 	if !s.validHome(ctx, u, self.Profile.Home) {
 		self.Profile.Home = ""
 	}
-	if u.Role == store.RoleAdmin {
+	if u.Role == store.RoleOwner {
 		self.Warning = s.warnings()
 	}
 	review, err := s.Store.Setting(ctx, settingReviewShares)
@@ -153,7 +143,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	} else if has {
 		return store.ErrAlreadySetup
 	}
-	// Sin usuarios, quien llegue primero crea el administrador. Lo que protege la ruta es el Host y el Origin
+	// Sin usuarios, quien llegue primero crea la cuenta dueña del equipo. Lo que protege la ruta es el Host y el Origin
 	// (secure): otra web abierta en el navegador no puede hacerlo por nadie.
 	var in credentials
 	if err := readJSON(w, r, &in); err != nil {
@@ -250,62 +240,6 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Role       *store.Role `json:"role"`
-		CanCreate  *bool       `json:"can_create"`
-		MaxServers *int        `json:"max_servers"`
-		MaxRAMMB   *int        `json:"max_ram_mb"`
-		Suspended  *bool       `json:"suspended"`
-		adminProof
-	}
-	if err := readJSON(w, r, &in); err != nil {
-		return err
-	}
-	target, err := s.Store.UserByID(r.Context(), r.PathValue("id"))
-	if err != nil {
-		return err
-	}
-	if in.Suspended != nil && target.ID == currentUser(r).ID {
-		return errOwnAccount
-	}
-	if err := s.confirmActor(r, in.adminProof, "user.update", target.Username); err != nil {
-		return err
-	}
-	u, err := s.Auth.UpdateUser(r.Context(), target.ID, auth.Change{Role: in.Role, CanCreate: in.CanCreate, MaxServers: in.MaxServers,
-		MaxRAMMB: in.MaxRAMMB, Suspended: in.Suspended, Reviewed: true})
-	if err != nil {
-		return err
-	}
-	if u.Suspended { // ya no se pueden encender: solo falta apagar los que lo estén
-		s.Manager.StopOwned(u.ID)
-	}
-	changes := []string{}
-	if in.Role != nil {
-		changes = append(changes, "rol "+string(*in.Role))
-	}
-	if in.CanCreate != nil {
-		changes = append(changes, map[bool]string{true: "puede crear servidores", false: "no puede crear servidores"}[*in.CanCreate])
-	}
-	if in.MaxServers != nil {
-		changes = append(changes, fmt.Sprintf("hasta %d servidores", *in.MaxServers))
-	}
-	if in.MaxRAMMB != nil {
-		changes = append(changes, fmt.Sprintf("hasta %d MB de memoria", *in.MaxRAMMB))
-	}
-	if in.Suspended != nil {
-		changes = append(changes, map[bool]string{true: "suspendida", false: "sin suspender"}[*in.Suspended])
-	}
-	s.recheckAccounts()
-	s.audited(r, "user.update", u.Username, shorten(strings.Join(changes, ", ")), nil)
-	v, err := s.viewAccount(r.Context(), u)
-	if err != nil {
-		return err
-	}
-	s.writeJSON(w, http.StatusOK, v)
-	return nil
-}
-
 // deleteAccountTimeout da tiempo a que se apaguen en orden los servidores de la cuenta.
 const deleteAccountTimeout = 5 * time.Minute
 
@@ -315,7 +249,7 @@ func userServersConflict(n int) error {
 		Message: "esa cuenta tiene " + count + " servidores, que se borran con ella: confírmalo", MessageParams: map[string]string{"count": count}}
 }
 
-// deleteUser borra una cuenta. Si tiene servidores hay que decir cuántos: se apagan y van a la papelera del equipo.
+// deleteUser quita una cuenta. Si tiene servidores hay que decir cuántos: se apagan y van a la papelera del equipo.
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		// Servers es cuántos servidores suyos se borran con ella.
@@ -340,10 +274,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	if n := len(u.Owned); n != in.Servers {
 		return userServersConflict(n)
 	}
-	if err := s.deleteServersOf(w, r, u, in.Servers); err != nil {
-		return err
-	}
-	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
+	if err := s.removeAccount(w, r, u, in.Servers); err != nil {
 		return err
 	}
 	if err := s.removeAvatar(u.ID); err != nil {
@@ -359,36 +290,32 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// deleteServersOf apaga y borra los servidores de una cuenta que se va a borrar.
+// removeAccount borra los servidores de una cuenta y después la cuenta. Antes la marca: sin sesiones y sin poder crear
+// ni encender mientras tanto. Si algo falla, la desmarca.
+func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, u store.User, servers int) (err error) {
+	if err := s.Store.SetRemoving(r.Context(), u.ID, true); err != nil {
+		return err // a la dueña del equipo no se la quita: no se toca nada suyo
+	}
+	s.recheckAccounts()
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, s.Store.SetRemoving(context.WithoutCancel(r.Context()), u.ID, false))
+			s.recheckAccounts()
+		}
+	}()
+	if err := s.deleteServersOf(w, r, u, servers); err != nil {
+		return err
+	}
+	return s.Store.DeleteUser(r.Context(), u.ID)
+}
+
+// deleteServersOf apaga y borra los servidores de una cuenta que se va a quitar.
 func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store.User, expected int) error {
 	if expected == 0 {
 		return nil
 	}
-	wasSuspended := u.Suspended
-	if u.Role == store.RoleAdmin {
-		// Antes de borrar nada: al único administrador no se le puede quitar la cuenta.
-		users, err := s.Store.Users(r.Context())
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(users, func(x store.User) bool { return x.Role == store.RoleAdmin && x.ID != u.ID }) {
-			return store.ErrLastAdmin
-		}
-	} else if !wasSuspended {
-		// Suspendida no puede encender ni crear otro mientras tanto.
-		yes := true
-		if _, err := s.Auth.UpdateUser(r.Context(), u.ID, auth.Change{Suspended: &yes}); err != nil {
-			return err
-		}
-		s.recheckAccounts()
-	}
 	owned := s.Manager.OwnedBy(u.ID)
 	if len(owned) != expected {
-		if u.Role != store.RoleAdmin && !wasSuspended {
-			no := false
-			_, _ = s.Auth.UpdateUser(r.Context(), u.ID, auth.Change{Suspended: &no})
-			s.recheckAccounts()
-		}
 		return userServersConflict(len(owned))
 	}
 	patient(w, deleteAccountTimeout+time.Minute)
@@ -404,8 +331,9 @@ func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store
 	return err
 }
 
-// machineActions es lo que ve en la auditoría quien administra el equipo: cuentas, ajustes y accesos. Lo que pasa en
-// un servidor lo ve su dueño. Es una lista cerrada: una acción nueva no se enseña hasta añadirla aquí.
+// machineActions es lo que ve en la auditoría la dueña del equipo: cuentas, ajustes y accesos. Lo que pasa en un
+// servidor lo ve su dueño. Es una lista cerrada: una acción nueva no se enseña hasta añadirla aquí. Las que ya no se
+// hacen (cambiar o invitar cuentas) siguen para que se vea lo que quedó anotado.
 var machineActions = []string{
 	"setup", "register", "login", "logout", "password.change", "totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset",
 	"google.link", "google.link.begin", "google.unlink", "user.create", "user.update", "user.delete", "invite.create", "invite.revoke",

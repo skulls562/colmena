@@ -329,10 +329,8 @@ func TestCloudIsForTheRightPeople(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	op := h.member(adm, "opera", store.LevelOperator)
-	for _, path := range []string{"/api/cloud", "/api/cloud/backups"} {
-		op.want(403, "GET", path, "")
-	}
-	op.want(403, "POST", "/api/cloud/key", proof)
+	// La nube del equipo la toma cualquier cuenta; las copias de un servidor, solo su dueña.
+	op.want(200, "GET", "/api/cloud", "")
 	op.want(403, "POST", "/api/instances/"+id+"/cloud/abc/fetch", "")
 	h.areas("opera", store.CapView, nil)
 	op.want(403, "GET", "/api/instances/"+id+"/cloud", "")

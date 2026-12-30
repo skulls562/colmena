@@ -123,7 +123,7 @@ func TestSettings(t *testing.T) {
 
 func TestTOTPRecords(t *testing.T) {
 	s := open(t)
-	u := user("1", RoleAdmin)
+	u := user("1", RoleOwner)
 	if err := s.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)
 	}

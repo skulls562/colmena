@@ -121,10 +121,10 @@ func TestDriveLinkEnforcesRequiredTOTP(t *testing.T) {
 	if _, err := s.ConfirmTOTP(ctx, admin1, c1, hotp(raw, uint64(now.Unix()/totpPeriod))); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetRequiredRoles(ctx, admin1, []store.Role{store.RoleAdmin}); err != nil {
+	if err := s.SetRequiredRoles(ctx, admin1, []store.Role{store.RoleOwner, store.RoleMember}); err != nil {
 		t.Fatal(err)
 	}
-	admin2, err := s.create("admin2", password, store.RoleAdmin)
+	admin2, err := s.create("admin2", password, store.RoleMember)
 	if err != nil {
 		t.Fatal(err)
 	}

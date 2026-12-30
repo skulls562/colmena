@@ -33,7 +33,6 @@ func (s *Server) createPlan(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	d.RAMMB = affordable(currentUser(r), d.RAMMB)
 	s.writeJSON(w, http.StatusCreated, d)
 	return nil
 }
@@ -43,7 +42,6 @@ func (s *Server) getPlan(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	d.RAMMB = affordable(currentUser(r), d.RAMMB)
 	s.writeJSON(w, http.StatusOK, d)
 	return nil
 }
@@ -94,7 +92,7 @@ func (s *Server) startPlan(r *http.Request, user string, d planner.Draft, name s
 		return instance.View{}, nil, err
 	}
 	vars := map[string]any{
-		"eula_accepted": true, "software": d.Software, "mc_version": d.MCVersion, "ram_mb": float64(affordable(currentUser(r), d.RAMMB)),
+		"eula_accepted": true, "software": d.Software, "mc_version": d.MCVersion, "ram_mb": float64(d.RAMMB),
 		"max_players": float64(d.MaxPlayers), "difficulty": d.Difficulty, "gamemode": d.Gamemode,
 	}
 	if ram != nil {

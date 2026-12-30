@@ -154,7 +154,7 @@ type accessView struct {
 	Invites         []inviteView  `json:"invites"`
 	Tunnel          publishedView `json:"tunnel"`
 	// Tailscale es la dirección para quien comparta el equipo por Tailscale, y Playit, la que dio Playit.gg
-	// y el administrador pegó aquí. Vacías si no hay.
+	// y la dueña del equipo pegó aquí. Vacías si no hay.
 	Tailscale string `json:"tailscale"`
 	Playit    string `json:"playit"`
 	// Wake es «encender cuando alguien intenta entrar».

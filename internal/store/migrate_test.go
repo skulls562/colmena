@@ -86,9 +86,9 @@ func TestServersPassToTheOldestAdminAndNobodyLosesAccess(t *testing.T) {
 		role   Role
 		grants map[string]Grant
 	}{
-		"primero":   {RoleAdmin, nil},
-		"segundo":   {RoleAdmin, map[string]Grant{"a": all, "b": all}},
-		"ascendida": {RoleAdmin, map[string]Grant{"a": all, "b": all}}, // sus filas de antes de ascender no contaban
+		"primero":   {RoleOwner, nil},
+		"segundo":   {RoleMember, map[string]Grant{"a": all, "b": all}}, // ya no administra, pero sigue entrando
+		"ascendida": {RoleMember, map[string]Grant{"a": all, "b": all}}, // sus filas de antes de ascender no contaban
 		"todo":      {RoleMember, map[string]Grant{"a": all, "b": all}},
 		"mira":      {RoleMember, map[string]Grant{"a": {Caps: CapsAll, Level: LevelViewer}, "b": {Caps: CapsAll, Level: LevelViewer}}},
 		"una":       {RoleMember, map[string]Grant{"b": {Caps: CapView | CapFiles, Level: LevelOperator}}},
@@ -109,19 +109,13 @@ func TestServersPassToTheOldestAdminAndNobodyLosesAccess(t *testing.T) {
 				t.Errorf("%s en %s: %+v, quería %+v", u.ID, id, u.Grants[id], g)
 			}
 		}
-		if !u.CanCreate || u.MaxServers != DefaultMaxServers || u.MaxRAMMB != DefaultMaxRAMMB || u.Suspended {
-			t.Errorf("límites: %+v", u)
-		}
-		if u.Unreviewed != (u.ID == "nueva") {
-			t.Errorf("%s sin revisar: %v", u.ID, u.Unreviewed)
+		if u.Removing {
+			t.Errorf("%+v", u)
 		}
 	}
 	list, err := s.Instances(ctx)
 	if err != nil || len(list) != 2 || string(list[0].Config) != `{"n":1}` || list[1].Owner != "primero" {
 		t.Errorf("%+v %v", list, err)
-	}
-	if pending, err := s.PendingInvites(ctx, toTime(2)); err != nil || len(pending) != 0 {
-		t.Errorf("las invitaciones prometían servidores: %+v %v", pending, err)
 	}
 	if entries, err := s.AuditOf(ctx, "b", 10); err != nil || len(entries) != 1 || entries[0].User != "una" {
 		t.Errorf("%+v %v", entries, err)
@@ -177,7 +171,7 @@ func TestTheFirstAccountAdoptsServersOfNobody(t *testing.T) {
 	if n, err := s.Ownerless(ctx); err != nil || n != 1 {
 		t.Fatalf("%d %v", n, err)
 	}
-	if err := s.CreateFirstUser(ctx, user("1", RoleAdmin)); err != nil {
+	if err := s.CreateFirstUser(ctx, user("1", RoleOwner)); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.Ownerless(ctx); err != nil || n != 0 || !byID(t, s, "1").Owns("a") {

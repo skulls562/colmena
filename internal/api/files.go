@@ -442,8 +442,8 @@ func (s *Server) fetchFile(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.AllowPrivate { // lo demás de esa red no es de quien tiene un servidor aquí
-		if err := errors.Join(reach(r, store.ReachOwner), needAdmin(r)); err != nil {
-			return fault.Forbidden("descargar desde este equipo o la red local solo lo puede hacer el dueño del servidor, si además administra este equipo")
+		if err := errors.Join(reach(r, store.ReachOwner), needMachineOwner(r)); err != nil {
+			return fault.Forbidden("descargar desde este equipo o la red local solo lo puede hacer la cuenta dueña de este equipo en sus propios servidores")
 		}
 	}
 	if in.SHA256 != "" && !sha256Pattern.MatchString(in.SHA256) {

@@ -195,8 +195,11 @@ func (s *Service) loadRequiredRoles(ctx context.Context) error {
 	roles := []store.Role{}
 	for name := range strings.SplitSeq(text, ",") {
 		role := store.Role(name)
-		if name == "operator" || name == "viewer" { // de antes de que los servidores tuvieran dueño
+		switch name { // los nombres de antes
+		case "operator", "viewer":
 			role = store.RoleMember
+		case "admin":
+			role = store.RoleOwner
 		}
 		if role.Valid() && !slices.Contains(roles, role) {
 			roles = append(roles, role)
@@ -212,7 +215,7 @@ func (s *Service) SetRequiredRoles(ctx context.Context, actor store.User, roles 
 	names := []string{}
 	for _, r := range roles {
 		if !r.Valid() {
-			return &InputError{"totp_required_roles", "los roles son admin y member"}
+			return &InputError{"totp_required_roles", "los roles son owner y member"}
 		}
 		if !slices.Contains(names, string(r)) {
 			names = append(names, string(r))
@@ -429,7 +432,7 @@ func (s *Service) ChangePassword(ctx context.Context, ip string, u store.User, c
 	if err := s.reauth(ctx, ip, u, current, code); err != nil {
 		return "", err
 	}
-	if u, err = s.UpdateUser(ctx, u.ID, Change{Password: &next}); err != nil {
+	if u, err = s.SetPassword(ctx, u.ID, next); err != nil {
 		return "", err
 	}
 	return s.OpenSession(ctx, u)

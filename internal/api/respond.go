@@ -36,9 +36,6 @@ var (
 	errForbidden = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu rol no permite hacer esto", MessageCode: "api.forbidden"}
 	// errNoModify mantiene el código forbidden: es otro permiso que falta, no otro tipo de fallo.
 	errNoModify = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para instalar contenido ni cambiar archivos en este servidor; su dueño puede dártelo", MessageCode: "api.no_modify"}
-	// errNoAccess es la respuesta de las páginas generales a una cuenta que ni tiene servidores ni puede crearlos.
-	errNoAccess = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene ningún servidor ni puede crearlos; pide permiso a quien administra este equipo", MessageCode: "api.no_access"}
-	errNoCreate = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no puede crear servidores; pide permiso a quien administra este equipo", MessageCode: "api.no_create"}
 	errInternal = &apiError{Status: http.StatusInternalServerError, Code: "internal", Message: "algo falló en el servidor; revisa su registro", MessageCode: "api.internal"}
 )
 
@@ -92,10 +89,6 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusUnauthorized, Code: "totp_invalid", Message: auth.ErrBadCode.Error(), Field: "code", MessageCode: "auth.bad_code"}
 	case errors.Is(err, auth.ErrFactorSetup):
 		return &apiError{Status: http.StatusForbidden, Code: "totp_setup_required", Message: auth.ErrFactorSetup.Error(), MessageCode: "auth.factor_setup"}
-	case errors.Is(err, auth.ErrInvite):
-		return &apiError{Status: http.StatusNotFound, Code: "invite_invalid", Message: auth.ErrInvite.Error(), MessageCode: "auth.invite_invalid"}
-	case errors.Is(err, store.ErrTooManyInvites):
-		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.too_many_invites"}
 	case errors.Is(err, auth.ErrGoogleOff):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: auth.ErrGoogleOff.Error(), MessageCode: "google.off"}
 	case errors.Is(err, auth.ErrGoogleAttempt):
@@ -122,16 +115,12 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.too_many_users"}
 	case errors.Is(err, store.ErrDuplicate):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: "ya existe un usuario con ese nombre", Field: "username", MessageCode: "store.duplicate_user"}
-	case errors.Is(err, store.ErrLastAdmin):
-		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.last_admin"}
+	case errors.Is(err, store.ErrMachineOwner):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.machine_owner"}
 	case errors.Is(err, store.ErrOwnsServers):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.owns_servers"}
-	case errors.Is(err, store.ErrSuspendedAdmin):
-		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.suspended_admin"}
 	case errors.Is(err, store.ErrDriveTaken):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "cloud.taken"}
-	case errors.Is(err, auth.ErrSuspended):
-		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: err.Error(), MessageCode: "auth.suspended"}
 	case errors.Is(err, store.ErrAlreadySetup):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.already_setup"}
 	}

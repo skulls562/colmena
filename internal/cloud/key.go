@@ -119,7 +119,7 @@ func (s *Service) RevealKey(ctx context.Context) (Key, error) {
 	return k, nil
 }
 
-// ImportKey guarda la clave que trae el administrador, por ejemplo al restaurar en otro equipo.
+// ImportKey guarda la clave que trae la persona, por ejemplo al restaurar en otro equipo.
 func (s *Service) ImportKey(ctx context.Context, text string) error {
 	k, err := ParseKey(text)
 	if err != nil {

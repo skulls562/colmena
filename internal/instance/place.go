@@ -23,7 +23,7 @@ const (
 	markerFile = files.Private + "/instancia.txt"
 )
 
-// Places son las reglas del sistema para una carpeta que elige un administrador.
+// Places son las reglas del sistema para una carpeta que elige la dueña del equipo.
 type Places interface {
 	// Check rechaza las carpetas peligrosas y devuelve la ruta completa, sin enlaces. No crea nada.
 	Check(dir string) (string, error)
@@ -40,7 +40,7 @@ func (m *Manager) loadServersDir(ctx context.Context) (err error) {
 	return err
 }
 
-// ServersDir es la carpeta de los servidores nuevos; custom indica que la eligió un administrador.
+// ServersDir es la carpeta de los servidores nuevos; custom indica que la eligió la dueña del equipo.
 func (m *Manager) ServersDir() (dir string, custom bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

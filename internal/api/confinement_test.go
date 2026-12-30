@@ -35,7 +35,7 @@ func TestRequireConfinement(t *testing.T) {
 	}
 
 	// Un intento de cambiar los roles que falla no cambia tampoco esto.
-	adm.want(409, "PUT", path, `{"totp_required_roles":["admin"],"require_confinement":true}`)
+	adm.want(409, "PUT", path, `{"totp_required_roles":["owner"],"require_confinement":true}`)
 
 	// Aunque el equipo deje de poder, guardar otra cosa no obliga a quitarlo. Quitarlo pide la contraseña.
 	h.api.Confinement = isolate.Confinement{Level: isolate.LevelMissing}

@@ -25,7 +25,7 @@ const (
 	maxFolders = 1000
 )
 
-// places son las carpetas de este Windows que un administrador puede elegir para los servidores.
+// places son las carpetas de este Windows que la dueña del equipo puede elegir para los servidores.
 type places struct{}
 
 func newPlaces() instance.Places { return places{} }

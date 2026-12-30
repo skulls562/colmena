@@ -75,7 +75,7 @@ func TestInit(t *testing.T) {
 		t.Error("sin respuesta debe fallar")
 	}
 	out, err := cli("Admin\n"+password+"\n", "init", "--data", dir)
-	if err != nil || !strings.Contains(out, "«admin» creado") || strings.Contains(out, password) {
+	if err != nil || !strings.Contains(out, "«admin» creada") || strings.Contains(out, password) {
 		t.Errorf("%s, %v", out, err)
 	}
 	if _, err := cli(password, "init", "--data", dir, "--username", "otro"); err == nil || !strings.Contains(err.Error(), "ya hay usuarios") {

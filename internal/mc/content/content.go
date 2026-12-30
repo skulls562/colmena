@@ -294,7 +294,7 @@ func (p *Problem) Unwrap() error { return p.error }
 
 // KeyMissing es el error de una tienda que pide una clave que no se ha puesto.
 func KeyMissing(source string) error {
-	return problem(CodeKeyMissing, "%s pide una clave propia y todavía no la has puesto; un administrador puede guardarla en Ajustes", source)
+	return problem(CodeKeyMissing, "%s pide una clave propia y todavía no la has puesto; la cuenta dueña del equipo puede guardarla en Ajustes", source)
 }
 
 // LoadersFor amplía un cargador a los que también le sirven, para buscar.

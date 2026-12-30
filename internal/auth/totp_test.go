@@ -227,7 +227,7 @@ func TestResetAndRequiredRoles(t *testing.T) {
 		t.Errorf("se dejó fuera a sí misma: %v", err)
 	}
 	wantField(t, "rol inventado", s.SetRequiredRoles(ctx, admin, []store.Role{"dios"}), "totp_required_roles")
-	if err := s.SetRequiredRoles(ctx, admin, []store.Role{store.RoleAdmin, store.RoleMember, store.RoleAdmin}); err != nil {
+	if err := s.SetRequiredRoles(ctx, admin, []store.Role{store.RoleOwner, store.RoleMember, store.RoleOwner}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Enforce(ctx, ana); !errors.Is(err, ErrFactorSetup) {

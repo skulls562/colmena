@@ -240,10 +240,6 @@ func TestModpackCreatesInstance(t *testing.T) {
 	h.publishModrinth()
 	h.plantJava(25)
 	adm := h.admin()
-	op := h.editor(adm, "opera")
-	if r := op.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil)); r.status != 403 {
-		t.Errorf("crear instancias es de administradores: %d", r.status)
-	}
 	var pack packView
 	r := adm.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(map[string]string{
 		"overrides/mods/freecam.jar": string(zipped(t, map[string]string{"fabric.mod.json": `{"id":"freecam","name":"Freecam","version":"1","environment":"client"}`})),

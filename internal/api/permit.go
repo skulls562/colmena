@@ -22,7 +22,7 @@ import (
 )
 
 // Aquí se decide quién entra a cada ruta, y nadie más lo decide. Un servidor lo ve su dueño y con quien lo comparta;
-// para los demás no existe, tampoco para quien administra el equipo.
+// para los demás no existe, tampoco para la cuenta dueña del equipo.
 
 // area es lo que toca una ruta. El valor cero es no haberlo dicho, y eso se niega.
 type area uint8
@@ -80,8 +80,8 @@ func permit(ctx context.Context, accounts *auth.Service, user store.User, rt rou
 		if err := checkReach(user, instanceID, minReach[rt.access]); err != nil {
 			return err
 		}
-		if rt.access == ownerAdmin && user.Role != store.RoleAdmin {
-			return errOwnerAdmin
+		if rt.access == ownerMachine && user.Role != store.RoleOwner {
+			return errMachineOwner
 		}
 		return checkArea(user, instanceID, store.Caps(rt.area))
 	}
@@ -89,36 +89,21 @@ func permit(ctx context.Context, accounts *auth.Service, user store.User, rt rou
 		return errForbidden
 	}
 	switch rt.access {
-	case anySession:
+	case anySession, viewer:
 		return nil
-	case creator:
-		if !user.Creates() && len(user.Owned) == 0 {
-			return errNoCreate
-		}
-		return nil
-	case viewer:
-		// Lo general (versiones, tiendas, el equipo) es para quien tiene o puede tener un servidor. Quien no, solo llega
-		// a lo suyo y a una lista de servidores vacía.
-		if rt.path != instancesPath && !usesPanel(user) {
-			return errNoAccess
-		}
-		return nil
-	case admin:
-		if user.Role == store.RoleAdmin {
+	case machine:
+		if user.Role == store.RoleOwner {
 			return nil
 		}
 	}
 	return errForbidden
 }
 
-// usesPanel indica si la cuenta tiene algún servidor que manejar o puede crearlo.
-func usesPanel(user store.User) bool { return user.Creates() || user.SeesSomething() }
-
 var (
-	errNoArea     = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para esto en este servidor; su dueño puede dártelo", MessageCode: "api.no_area"}
-	errViewOnly   = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "el dueño de este servidor solo te deja mirarlo", MessageCode: "api.view_only"}
-	errOwnerOnly  = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer el dueño de este servidor", MessageCode: "api.owner_only"}
-	errOwnerAdmin = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer quien administra este equipo", MessageCode: "api.owner_admin"}
+	errNoArea       = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "tu cuenta no tiene permiso para esto en este servidor; su dueño puede dártelo", MessageCode: "api.no_area"}
+	errViewOnly     = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "el dueño de este servidor solo te deja mirarlo", MessageCode: "api.view_only"}
+	errOwnerOnly    = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer el dueño de este servidor", MessageCode: "api.owner_only"}
+	errMachineOwner = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "esto solo lo puede hacer la cuenta dueña de este equipo", MessageCode: "api.owner_admin"}
 )
 
 // checkReach dice si la cuenta llega hasta ahí en ese servidor. Sin verlo, no existe para ella.
@@ -157,10 +142,10 @@ func reach(r *http.Request, need store.Reach) error {
 // uses indica si quien pide puede usar esa instancia y no solo mirarla.
 func uses(r *http.Request) bool { return reach(r, store.ReachOperate) == nil }
 
-// needAdmin deja pasar solo a quien administra el equipo.
-func needAdmin(r *http.Request) error {
-	if currentUser(r).Role != store.RoleAdmin {
-		return errOwnerAdmin
+// needMachineOwner deja pasar solo a la cuenta dueña del equipo.
+func needMachineOwner(r *http.Request) error {
+	if currentUser(r).Role != store.RoleOwner {
+		return errMachineOwner
 	}
 	return nil
 }
@@ -349,7 +334,7 @@ func (s *Server) taskFor(user store.User, instanceID string, t task.Task) task.T
 		strings.Contains(t.Error, "no arrancó bien") {
 		t.Error, t.ErrorParams = "el servidor no arrancó bien después del cambio; los detalles están en la consola", nil
 	}
-	if t.Kind == taskMove && user.Role != store.RoleAdmin &&
+	if t.Kind == taskMove && user.Role != store.RoleOwner &&
 		(t.MessageCode == "instance.move.msg.leftover" || t.MessageParams["dir"] != "") {
 		t.Message, t.MessageCode, t.MessageParams = "El servidor ya está en su carpeta nueva, pero la de antes no se pudo borrar del todo.", "", nil
 	}

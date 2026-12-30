@@ -6,7 +6,6 @@ import (
 	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/java"
 	"github.com/skulls562/colmena/internal/mc/modpack"
-	"github.com/skulls562/colmena/internal/store"
 )
 
 // Veredictos de cómo correrá un modpack en este equipo.
@@ -72,16 +71,8 @@ func judgeFit(f packFit, diskKnown bool) packFit {
 	return f
 }
 
-// affordable baja una memoria propuesta para el juego a la que cabe en la cuenta de quien crea el servidor.
-func affordable(u store.User, heapMB int) int {
-	if u.Role == store.RoleAdmin {
-		return heapMB
-	}
-	return min(heapMB, max(1024, java.HeapFor(u.MaxRAMMB)/256*256))
-}
-
-// packView es la vista previa con el veredicto para este equipo y la memoria que cabe en la cuenta.
-func (s *Server) packView(u store.User, p modpack.Preview) packView {
+// packView es la vista previa con el veredicto para este equipo.
+func (s *Server) packView(p modpack.Preview) packView {
 	v := viewPack(p)
 	free, err := disk.Free(s.Library.Modpacks.Dir)
 	freeDisk := 0
@@ -94,6 +85,5 @@ func (s *Server) packView(u store.User, p modpack.Preview) packView {
 	if total > 0 {
 		v.RecommendedRAM = max(1024, min(v.Fit.NeedRAM, java.HeapFor(total*3/5)/512*512))
 	}
-	v.RecommendedRAM = affordable(u, v.RecommendedRAM)
 	return v
 }

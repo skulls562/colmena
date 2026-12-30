@@ -8,7 +8,7 @@ import (
 	"github.com/skulls562/colmena/internal/fault"
 )
 
-// Copias en la nube (docs/API.md). La clave de recuperación solo sale a un administrador que acaba de
+// Copias en la nube (docs/API.md). La clave de recuperación solo sale a la cuenta de la nube cuando acaba de
 // confirmar quién es, y no se anota en ninguna parte.
 
 type cloudView struct {

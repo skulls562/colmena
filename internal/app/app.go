@@ -144,7 +144,7 @@ func open(dataDir string, log *slog.Logger) (*core, error) {
 	return &core{dir, db, accounts, warning}, nil
 }
 
-// CreateAdmin crea el primer administrador («colmena init»).
+// CreateAdmin crea la primera cuenta, la dueña del equipo («colmena init»).
 func CreateAdmin(ctx context.Context, dataDir, username, password string) (string, error) {
 	c, err := open(dataDir, slog.Default())
 	if err != nil {
@@ -171,7 +171,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if err != nil {
 		return "", err
 	}
-	if u, err = c.auth.UpdateUser(ctx, u.ID, auth.Change{Password: &password}); err != nil {
+	if u, err = c.auth.SetPassword(ctx, u.ID, password); err != nil {
 		return "", err
 	}
 	if dropFactor {
@@ -446,7 +446,7 @@ func newGames(ctx context.Context, c *core, cfg Config, port int) (*games, error
 	if err != nil {
 		log.Warn("tiendas de Minecraft", "error", err)
 	}
-	// Texturas originales de Minecraft: no se baja nada hasta que un administrador lo pide.
+	// Texturas originales de Minecraft: no se baja nada hasta que la dueña del equipo lo pide.
 	mojang := versions.New(feed.New(feed.Options{CacheDir: filepath.Join(c.dir, "cache", "mojang"), UserAgent: agent,
 		HTTP: netguard.Policy{HTTPSOnly: true}.Client(time.Minute), MaxFiles: 50}))
 	originals := textures.New(textures.Options{Dir: filepath.Join(c.dir, "textures"), Client: mojang.Client, Fetch: installer.Fetch, Log: log})
@@ -497,8 +497,7 @@ func clean(ctx context.Context, db *store.Store, log *slog.Logger) {
 	for {
 		now := time.Now()
 		err := db.Purge(ctx, now.Add(-api.MetricsRetention), now.Add(-auditRetention), now.Add(-auth.SessionIdle), now.Add(-auth.SessionLifetime))
-		err = errors.Join(err, db.PurgeAccess(ctx, now.Add(-gate.Retention), now),
-			db.PurgeInvites(ctx, now.Add(-auth.InviteRetention)))
+		err = errors.Join(err, db.PurgeAccess(ctx, now.Add(-gate.Retention), now))
 		if err != nil && ctx.Err() == nil {
 			log.Error("limpiar datos vencidos", "error", err)
 		}

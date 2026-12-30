@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/skulls562/colmena/internal/store"
 )
@@ -14,9 +15,9 @@ import (
 
 const (
 	maxEmail = 254
-	// maxPendingAccounts acota cuántas cuentas nuevas se acumulan sin que un administrador las mire. Cuentan aunque ya
-	// tengan servidores: cada una puede ocupar memoria y disco.
-	maxPendingAccounts = 50
+	// maxDailyAccounts frena el alta masiva sin que nadie tenga que revisar: cuántas cuentas nuevas caben en un día.
+	// Se cuenta en la base, así que reiniciar Colmena no lo borra.
+	maxDailyAccounts = 20
 	// suffixLength y maxSuggested arman un nombre libre para quien entra con Google y ya tiene su correo cogido.
 	suffixLength = 6
 	maxSuggested = 23
@@ -25,7 +26,7 @@ const (
 // ErrNameTaken no dice de quién es el nombre ni qué cuenta hay detrás.
 var ErrNameTaken = errors.New("ese nombre no está disponible; elige otro")
 
-// Register crea una cuenta y abre su sesión. Solo funciona cuando ya hay un administrador.
+// Register crea una cuenta y abre su sesión. Solo funciona cuando ya existe la primera.
 func (s *Service) Register(ctx context.Context, ip, username, password string) (Entry, error) {
 	if err := s.canRegister(ctx); err != nil {
 		return Entry{}, err
@@ -42,7 +43,7 @@ func (s *Service) Register(ctx context.Context, ip, username, password string) (
 	if err != nil {
 		return Entry{}, err
 	}
-	if err := s.store.CreateRegisteredUser(ctx, u, nil, maxPendingAccounts); errors.Is(err, store.ErrDuplicate) {
+	if err := s.store.CreateRegisteredUser(ctx, u, nil, maxDailyAccounts); errors.Is(err, store.ErrDuplicate) {
 		return Entry{}, ErrNameTaken
 	} else if err != nil {
 		return Entry{}, err
@@ -59,8 +60,8 @@ func (s *Service) canRegister(ctx context.Context) error {
 	if !has {
 		return store.ErrNotSetUp
 	}
-	unreviewed, err := s.store.UnreviewedUsers(ctx)
-	if err == nil && unreviewed >= maxPendingAccounts {
+	recent, err := s.store.RecentAccounts(ctx, s.now().Add(-24*time.Hour))
+	if err == nil && recent >= maxDailyAccounts {
 		return store.ErrTooManyUsers
 	}
 	return err
@@ -147,11 +148,11 @@ func (s *Service) FinishGoogleSignup(ctx context.Context, ip, id, password strin
 		return GoogleStep{}, err
 	}
 	link := store.GoogleAccount{UserID: u.ID, Subject: a.identity.Subject, Email: a.identity.Email, DriveState: store.DriveOff, LinkedAt: s.now()}
-	err = s.store.CreateRegisteredUser(ctx, u, &link, maxPendingAccounts)
+	err = s.store.CreateRegisteredUser(ctx, u, &link, maxDailyAccounts)
 	if errors.Is(err, store.ErrDuplicate) {
 		// Alguien registró ese correo como nombre. Nunca se vincula a su cuenta: nace otra.
 		u.Username = suggestName(username)
-		err = s.store.CreateRegisteredUser(ctx, u, &link, maxPendingAccounts)
+		err = s.store.CreateRegisteredUser(ctx, u, &link, maxDailyAccounts)
 	}
 	if errors.Is(err, store.ErrGoogleLinked) {
 		s.pending.drop(id, a)

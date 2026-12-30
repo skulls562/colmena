@@ -8,7 +8,6 @@ import (
 
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/planner"
-	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 )
 
@@ -20,8 +19,6 @@ func TestPlanCreatesTheServer(t *testing.T) {
 	h.plantJava(25)
 	h.publishPaper()
 	adm := h.admin()
-	oper := h.member(adm, "opera", store.LevelOperator)
-	oper.want(403, "POST", "/api/minecraft/plans", `{}`)
 	adm.want(400, "POST", "/api/minecraft/plans", `{"players":-1}`)
 
 	var d planner.Draft

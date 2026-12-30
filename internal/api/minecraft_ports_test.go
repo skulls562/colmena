@@ -4,8 +4,6 @@ import (
 	"net"
 	"strconv"
 	"testing"
-
-	"github.com/skulls562/colmena/internal/store"
 )
 
 func TestSuggestMinecraftPort(t *testing.T) {
@@ -39,5 +37,4 @@ func TestSuggestMinecraftPort(t *testing.T) {
 	if got := suggest("/api/minecraft/ports/suggest"); got <= second {
 		t.Errorf("sugirió %d, que es de otra instancia", got)
 	}
-	h.member(admin, "operador", store.LevelOperator).want(403, "GET", "/api/minecraft/ports/suggest", "")
 }
