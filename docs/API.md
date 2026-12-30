@@ -357,7 +357,8 @@ Ninguna cuenta tiene topes. Solo la dueña del equipo elige carpetas del equipo 
 
 En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), la dueña del equipo recibe además `warning` si
 Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
-texto listo para mostrar. Sin problemas, no está. `review_shares` (solo tras actualizar una instalación con varias cuentas)
+texto listo para mostrar. Sin problemas, no está. `email_verified` (solo en la cuenta propia y solo si es `true`): el usuario es un correo comprobado con un código, así que puede
+recuperar la contraseña si hay envío de correos. `review_shares` (solo tras actualizar una instalación con varias cuentas)
 avisa de que se quedó con los servidores que ya había y conviene mirar con quién se comparten.
 
 `DELETE /api/users/{id}` quita la cuenta y también sus servidores (sus carpetas van a la papelera). Si tiene alguno, hay que decir

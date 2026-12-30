@@ -77,6 +77,8 @@ type selfBody struct {
 	Warning string `json:"warning,omitempty"`
 	// ReviewShares: al pasar a servidores con dueño quedó gente con acceso a los suyos y no lo ha mirado todavía.
 	ReviewShares bool `json:"review_shares,omitempty"`
+	// EmailVerified: el nombre es un correo comprobado con un código, y sirve para recuperar la contraseña.
+	EmailVerified bool `json:"email_verified,omitempty"`
 }
 
 func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
@@ -91,6 +93,9 @@ func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
 	}
 	if u.Role == store.RoleOwner {
 		self.Warning = s.warnings()
+	}
+	if self.EmailVerified, err = s.Store.EmailVerified(ctx, u.ID); err != nil {
+		return selfBody{}, err
 	}
 	review, err := s.Store.Setting(ctx, settingReviewShares)
 	self.ReviewShares = review == u.ID

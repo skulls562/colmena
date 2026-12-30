@@ -114,6 +114,13 @@ func TestEmailSignupNeedsTheCode(t *testing.T) {
 	code = lastCode(t, s, "ana@ejemplo.com")
 	try(400, "/api/register", emailBody("otra@ejemplo.com", password, code), "10.0.1.1") // el código es de un correo
 	try(201, "/api/register", emailBody("ana@ejemplo.com", password, code), "10.0.1.1")
+	// La cuenta propia dice que su correo está comprobado; una sin correo no dice nada.
+	if r := c.want(200, "GET", "/api/me", ""); !strings.Contains(r.body, `"email_verified":true`) {
+		t.Error(r.body)
+	}
+	if r := admin.want(200, "GET", "/api/me", ""); strings.Contains(r.body, "email_verified") {
+		t.Error(r.body)
+	}
 	try(409, "/api/register/code", emailBody("ana@ejemplo.com", password, ""), "10.0.1.2")
 	// Tres correos por dirección de correo y cuarto de hora, venga de donde venga.
 	for i, status := range []int{202, 202, 202, 429} {
