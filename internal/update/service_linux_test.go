@@ -39,3 +39,55 @@ func TestRunServiceOnlyAsRoot(t *testing.T) {
 		t.Error("corrió sin ser root")
 	}
 }
+
+func TestLockUpdateRefusesSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "objetivo")
+	if err := os.WriteFile(target, []byte("intacto"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, ".lock")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if unlock, err := lockUpdate(link); err == nil {
+		unlock()
+		t.Fatal("lockUpdate siguió un enlace simbólico")
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "intacto" {
+		t.Errorf("tocó el destino del enlace: %q %v", data, err)
+	}
+}
+
+func TestSystemBinIgnoresPATH(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "sh")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	got, err := systemBin("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == fake {
+		t.Errorf("systemBin usó PATH (%s)", got)
+	}
+}
+
+func TestCheckRootOwnedRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "enlace")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	account := &syscall.Credential{Uid: 1000, Gid: 1000}
+	if err := checkRootOwned(link, account, true); err == nil {
+		t.Error("aceptó un enlace simbólico")
+	}
+	if os.Geteuid() != 0 {
+		if err := checkRootOwned(dir, account, true); err == nil {
+			t.Error("aceptó una carpeta que no es de root")
+		}
+	}
+}

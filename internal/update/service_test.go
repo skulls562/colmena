@@ -425,3 +425,92 @@ func TestMarkReady(t *testing.T) {
 		t.Errorf("%q %v", data, err)
 	}
 }
+
+// TestHelperRefusesDirectoryRequest: root nunca borra recursivamente dentro de la carpeta del servicio.
+func TestHelperRefusesDirectoryRequest(t *testing.T) {
+	u, _, exe := installed(t, github{}, "0.1.0", "0.2.0")
+	f := new(fakePlatform)
+	h := newHelper(t, u, f)
+	if err := os.Remove(h.request); err != nil {
+		t.Fatal(err)
+	}
+	canary := filepath.Join(h.request, "intacto")
+	if err := os.Mkdir(h.request, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(canary, []byte("no borrar"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.run(t.Context()); err == nil {
+		t.Fatal("aceptó una carpeta como petición")
+	}
+	if data, err := os.ReadFile(canary); err != nil || string(data) != "no borrar" {
+		t.Errorf("entró a borrar dentro de la carpeta: %q %v", data, err)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("tocó el servicio: %q", f.calls)
+	}
+	untouched(t, exe)
+}
+
+func TestRemoveRequestRejectsSymlinkParent(t *testing.T) {
+	realDir := t.TempDir()
+	target := filepath.Join(realDir, requestName)
+	if err := os.WriteFile(target, []byte("no borrar"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(t.TempDir(), "run")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skipf("sin permiso para enlaces simbólicos: %v", err)
+	}
+	if err := removeRequest(filepath.Join(linkDir, requestName)); err == nil {
+		t.Fatal("siguió un enlace simbólico en la carpeta padre")
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Errorf("borró a través del enlace: %v", err)
+	}
+}
+
+func TestHelperUndoIgnoresStalePrevious(t *testing.T) {
+	u, _, exe := installed(t, github{}, "0.1.0", "0.2.0")
+	// Simula un -anterior viejo que impide apartar el programa (es una carpeta) y un fallo en swap.
+	stale := previousPath(exe)
+	if err := os.Mkdir(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := new(fakePlatform)
+	h := newHelper(t, u, f)
+	sums, err := h.verified(t.Context(), "0.2.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := h.prepareProgram(t.Context(), "0.2.0", sums)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.release()
+	if err := c.install(t.Context()); err == nil {
+		t.Fatal("install debía fallar al no poder apartar el programa")
+	}
+	// Aunque la comprobación de arranque fallara en ese instante, undo no puede restaurar un -anterior ajeno.
+	t.Setenv(fakeVersionEnv, "")
+	if err := c.undo(t.Context()); err != nil {
+		t.Errorf("undo falló sin haber cambiado el programa: %v", err)
+	}
+	if !isOld(t, exe) {
+		t.Error("se perdió el programa original")
+	}
+}
+
+func TestCappedWriter(t *testing.T) {
+	w := &cappedWriter{max: 16}
+	if n, err := w.Write([]byte("0123456789")); err != nil || n != 10 || w.overflow {
+		t.Fatalf("%d %v %v", n, err, w.overflow)
+	}
+	if n, err := w.Write([]byte("abcdefghij")); err != nil || n != 10 || !w.overflow {
+		t.Fatalf("%d %v %v", n, err, w.overflow)
+	}
+	if string(w.buf) != "0123456789abcdef" {
+		t.Errorf("buf = %q", w.buf)
+	}
+}

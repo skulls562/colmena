@@ -25,7 +25,7 @@ if [ -d /run/systemd/system ]; then
 	# (try-restart de un servicio parado termina bien sin arrancarlo: no sirve para distinguirlo.)
 	if [ "${1:-}" = "1" ] || { [ "${1:-}" = "configure" ] && [ -z "${2:-}" ]; }; then
 		systemctl start colmena || true
-	else
+	elif [ "${1:-}" = "2" ] || [ "${1:-}" = "configure" ]; then
 		systemctl try-restart colmena >/dev/null 2>&1 || true
 	fi
 fi

@@ -281,14 +281,37 @@ func (u *Updater) starts(ctx context.Context, exe, version string) error {
 	if u.as != nil {
 		u.as(cmd)
 	}
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return fmt.Errorf("%w %s", err, strings.TrimSpace(stderr.String()))
+	stdout, stderr := &cappedWriter{max: 8 << 10}, &cappedWriter{max: 8 << 10}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%w %s", err, strings.TrimSpace(string(stderr.buf)))
 	}
-	if got := strings.TrimSpace(string(out)); got != VersionLine(version) {
+	if stdout.overflow {
+		return errors.New("la salida de comprobación es demasiado larga")
+	}
+	if got := strings.TrimSpace(string(stdout.buf)); got != VersionLine(version) {
 		return fmt.Errorf("dice ser %q y se esperaba %q", got, VersionLine(version))
 	}
 	return nil
+}
+
+// cappedWriter guarda como mucho max bytes y descarta el resto, sin cortar al proceso hijo.
+type cappedWriter struct {
+	buf      []byte
+	max      int
+	overflow bool
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	if rem := w.max - len(w.buf); rem > 0 {
+		if len(p) > rem {
+			w.buf = append(w.buf, p[:rem]...)
+			w.overflow = true
+		} else {
+			w.buf = append(w.buf, p...)
+		}
+	} else if len(p) > 0 {
+		w.overflow = true
+	}
+	return len(p), nil
 }
