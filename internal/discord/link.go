@@ -1,0 +1,208 @@
+package discord
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Vínculos entre personas de Discord y cuentas de Colmena. La persona ya está dentro de Colmena, pide un código y lo
+// escribe en Discord: así demuestra las dos cosas a la vez, sin que el bot vea nunca su contraseña.
+
+const (
+	settingLinks = "discord.links"
+	codeTTL      = 10 * time.Minute
+	codeLength   = 10 // en base32 son 50 bits
+	tryWindow    = 10 * time.Minute
+	maxTries     = 5
+	// maxAllTries frena a quien pruebe códigos desde muchas cuentas de Discord.
+	maxAllTries = 200
+)
+
+// Errores de Redeem, que se pueden enseñar tal cual.
+var (
+	ErrCode  = errors.New("ese código no vale o ya caducó; pide otro en Colmena")
+	ErrTries = errors.New("demasiados intentos; espera unos minutos")
+)
+
+// Settings es donde se guardan los vínculos. Lo cumple *store.Store.
+type Settings interface {
+	Setting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
+// Link es la persona de Discord unida a una cuenta.
+type Link struct {
+	DiscordID   string    `json:"-"`
+	AccountID   string    `json:"account_id"`
+	DiscordName string    `json:"discord_name"`
+	LinkedAt    time.Time `json:"linked_at"`
+}
+
+type pending struct {
+	account string
+	expires time.Time
+}
+
+// Links une cada persona de Discord con una sola cuenta y al revés. Los códigos viven solo en memoria.
+type Links struct {
+	store Settings
+	now   func() time.Time
+
+	mu    sync.Mutex
+	codes map[[sha256.Size]byte]pending
+	tries map[string][]time.Time
+}
+
+// NewLinks usa store para recordar los vínculos.
+func NewLinks(store Settings) *Links {
+	return &Links{store: store, now: time.Now, codes: map[[sha256.Size]byte]pending{}, tries: map[string][]time.Time{}}
+}
+
+func normalize(code string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(code))))
+}
+
+// NewCode da el código de un solo uso de una cuenta y anula el anterior. Quien lo llame ya comprobó la sesión.
+func (l *Links) NewCode(accountID string) (string, time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropCodes(accountID)
+	code := rand.Text()[:codeLength]
+	expires := l.now().Add(codeTTL)
+	l.codes[normalize(code)] = pending{accountID, expires}
+	return code[:codeLength/2] + "-" + code[codeLength/2:], expires
+}
+
+// dropCodes quita los códigos de una cuenta y los caducados.
+func (l *Links) dropCodes(accountID string) {
+	now := l.now()
+	maps.DeleteFunc(l.codes, func(_ [sha256.Size]byte, p pending) bool { return p.account == accountID || !now.Before(p.expires) })
+}
+
+// allowTry cuenta un intento. Acertar no lo devuelve: nadie necesita tantos.
+func (l *Links) allowTry(discordID string) bool {
+	now, all := l.now(), 0
+	for id, list := range l.tries {
+		for len(list) > 0 && now.Sub(list[0]) > tryWindow {
+			list = list[1:]
+		}
+		if len(list) == 0 {
+			delete(l.tries, id)
+			continue
+		}
+		l.tries[id], all = list, all+len(list)
+	}
+	if len(l.tries[discordID]) >= maxTries || all >= maxAllTries {
+		return false
+	}
+	l.tries[discordID] = append(l.tries[discordID], now)
+	return true
+}
+
+// Redeem gasta un código y une a esa persona de Discord con la cuenta que lo pidió.
+func (l *Links) Redeem(ctx context.Context, code, discordID, discordName string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.allowTry(discordID) {
+		return "", ErrTries
+	}
+	key := normalize(code)
+	p, ok := l.codes[key]
+	if !ok || !l.now().Before(p.expires) {
+		return "", ErrCode
+	}
+	all, err := l.load(ctx)
+	if err != nil {
+		return "", err
+	}
+	maps.DeleteFunc(all, func(_ string, x Link) bool { return x.AccountID == p.account })
+	all[discordID] = Link{AccountID: p.account, DiscordName: discordName, LinkedAt: l.now().UTC()}
+	if err := l.save(ctx, all); err != nil {
+		return "", err
+	}
+	delete(l.codes, key)
+	return p.account, nil
+}
+
+func (l *Links) load(ctx context.Context) (map[string]Link, error) {
+	text, err := l.store.Setting(ctx, settingLinks)
+	if err != nil {
+		return nil, fmt.Errorf("leer los vínculos de Discord: %w", err)
+	}
+	all := map[string]Link{}
+	if text != "" {
+		if err := json.Unmarshal([]byte(text), &all); err != nil {
+			return nil, fmt.Errorf("los vínculos de Discord están dañados: %w", err)
+		}
+	}
+	return all, nil
+}
+
+func (l *Links) save(ctx context.Context, all map[string]Link) error {
+	data, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	if err := l.store.SetSetting(ctx, settingLinks, string(data)); err != nil {
+		return fmt.Errorf("guardar los vínculos de Discord: %w", err)
+	}
+	return nil
+}
+
+// Account devuelve la cuenta unida a una persona de Discord; vacía si no tiene.
+func (l *Links) Account(ctx context.Context, discordID string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	return all[discordID].AccountID, err
+}
+
+// Of devuelve con quién está unida una cuenta, para enseñarlo en la web.
+func (l *Links) Of(ctx context.Context, accountID string) (Link, bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	for id, x := range all {
+		if x.AccountID == accountID {
+			x.DiscordID = id
+			return x, true, nil
+		}
+	}
+	return Link{}, false, err
+}
+
+// Unlink separa una cuenta y anula su código pendiente. Hay que llamarlo al quitarla y al cambiar su contraseña.
+func (l *Links) Unlink(ctx context.Context, accountID string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropCodes(accountID)
+	return l.remove(ctx, func(_ string, x Link) bool { return x.AccountID == accountID })
+}
+
+// UnlinkDiscord separa a una persona de Discord.
+func (l *Links) UnlinkDiscord(ctx context.Context, discordID string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.remove(ctx, func(id string, _ Link) bool { return id == discordID })
+}
+
+func (l *Links) remove(ctx context.Context, match func(string, Link) bool) error {
+	all, err := l.load(ctx)
+	if err != nil {
+		return err
+	}
+	before := len(all)
+	maps.DeleteFunc(all, match)
+	if len(all) == before {
+		return nil
+	}
+	return l.save(ctx, all)
+}
