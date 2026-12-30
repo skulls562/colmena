@@ -30,9 +30,9 @@ type serverCloudView struct {
 
 var errCloudTaken = fault.WithCode(fault.Conflict("la nube de este equipo es de otra cuenta; todavía solo se puede conectar una"), "cloud.taken", nil)
 
-// needCloud deja usar la nube a quien la conectó, o a cualquiera si no hay ninguna.
+// needCloud deja usar la nube a quien la conectó o creó su clave, o a cualquiera si está libre.
 func (s *Server) needCloud(r *http.Request) error {
-	id, err := s.Auth.DriveOwner(r.Context())
+	id, err := s.Store.CloudOwner(r.Context())
 	if err == nil && id != "" && id != currentUser(r).ID {
 		return errCloudTaken
 	}
@@ -100,11 +100,26 @@ func (s *Server) cloudKey(w http.ResponseWriter, r *http.Request, action string,
 }
 
 func (s *Server) createCloudKey(w http.ResponseWriter, r *http.Request) error {
-	return s.cloudKey(w, r, "cloud.key.create", func() (cloud.Key, error) { return s.Cloud.CreateKey(r.Context()) })
+	return s.cloudKey(w, r, "cloud.key.create", func() (cloud.Key, error) {
+		uid := currentUser(r).ID
+		if err := s.Store.ClaimCloud(r.Context(), uid); err != nil {
+			return "", err
+		}
+		k, err := s.Cloud.CreateKey(r.Context())
+		if err != nil {
+			_ = s.Store.ReleaseCloud(r.Context(), uid)
+		}
+		return k, err
+	})
 }
 
 func (s *Server) showCloudKey(w http.ResponseWriter, r *http.Request) error {
-	return s.cloudKey(w, r, "cloud.key.show", func() (cloud.Key, error) { return s.Cloud.RevealKey(r.Context()) })
+	return s.cloudKey(w, r, "cloud.key.show", func() (cloud.Key, error) {
+		if err := s.needCloud(r); err != nil {
+			return "", err
+		}
+		return s.Cloud.RevealKey(r.Context())
+	})
 }
 
 func (s *Server) importCloudKey(w http.ResponseWriter, r *http.Request) error {
@@ -121,7 +136,12 @@ func (s *Server) importCloudKey(w http.ResponseWriter, r *http.Request) error {
 	if err := s.confirmActor(r, in.adminProof, "cloud.key.import", ""); err != nil {
 		return err
 	}
+	uid := currentUser(r).ID
+	if err := s.Store.ClaimCloud(r.Context(), uid); err != nil {
+		return err
+	}
 	if err := s.Cloud.ImportKey(r.Context(), in.Key); err != nil {
+		_ = s.Store.ReleaseCloud(r.Context(), uid)
 		return err
 	}
 	s.audited(r, "cloud.key.import", "", "", nil)
@@ -132,7 +152,15 @@ func (s *Server) disconnectDrive(w http.ResponseWriter, r *http.Request) error {
 	if err := s.needCloud(r); err != nil {
 		return err
 	}
+	uid := currentUser(r).ID
+	if err := s.Store.ClaimCloud(r.Context(), uid); err != nil {
+		return err
+	}
 	if err := s.Cloud.Disconnect(r.Context()); err != nil {
+		_ = s.Store.ReleaseCloud(r.Context(), uid)
+		return err
+	}
+	if err := s.Store.ReleaseCloud(r.Context(), uid); err != nil {
 		return err
 	}
 	s.audited(r, "cloud.disconnect", "", "", nil)

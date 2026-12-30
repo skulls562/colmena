@@ -34,6 +34,8 @@ var (
 	ErrSuspendedAdmin = errors.New("una cuenta suspendida no puede administrar: quítale antes el rol o levanta la suspensión")
 	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
 	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
+	// ErrDriveTaken indica que otra cuenta ya usa la nube de este equipo.
+	ErrDriveTaken = errors.New("la nube de este equipo es de otra cuenta; todavía solo se puede conectar una")
 	// ErrAlreadySetup indica que ya hay usuarios.
 	ErrAlreadySetup = errors.New("ya hay usuarios")
 )
@@ -309,7 +311,12 @@ UPDATE users SET default_caps = 0, can_modify = 0, modify_inherited = 0;
 DELETE FROM account_invites WHERE used_at IS NULL;
 
 ALTER TABLE audit ADD COLUMN instance_id TEXT;
-UPDATE audit SET instance_id = target WHERE target IN (SELECT id FROM instances);
+UPDATE audit SET instance_id = target WHERE target IN (SELECT id FROM instances)
+	AND action NOT IN ('setup','register','login','logout','password.change','totp.begin','totp.enable','totp.disable','totp.codes','totp.reset',
+		'google.link','google.link.begin','google.unlink','user.create','user.update','user.delete','invite.create','invite.revoke','invite.use',
+		'settings.curseforge','settings.folders','settings.google','settings.security','settings.textures','settings.updates','update.apply',
+		'firewall.allow','tunnel.pair','tunnel.pause','tunnel.unpair','cloud.disconnect','cloud.key.create','cloud.key.import','cloud.key.show',
+		'push.enable','push.disable');
 CREATE INDEX audit_instance ON audit(instance_id, id);
 
 UPDATE webhooks SET data = json_set(data, '$.owner',

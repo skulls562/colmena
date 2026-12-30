@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -165,6 +166,7 @@ func (s *Server) instanceAudit(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	entries = slices.DeleteFunc(entries, func(e store.AuditEntry) bool { return slices.Contains(machineActions, e.Action) })
 	me := currentUser(r).Username
 	for i := range entries {
 		if entries[i].User != me {

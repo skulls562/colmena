@@ -217,12 +217,12 @@ func index(files ...packFile) string {
 
 func (f *fixture) receive(items ...entry) (Preview, error) {
 	f.t.Helper()
-	return f.Receive(ctx, bytes.NewReader(zipOf(f.t, items...)))
+	return f.Receive(ctx, "ana", bytes.NewReader(zipOf(f.t, items...)))
 }
 
 func (f *fixture) install(token string, c Choice) (Outcome, error) {
 	f.t.Helper()
-	plan, err := f.Prepare(token, c)
+	plan, err := f.Prepare("ana", token, c)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -268,7 +268,7 @@ func TestModrinthPack(t *testing.T) {
 	if len(p.Ignored) != 7 {
 		t.Errorf("no se instalan: %q", p.Ignored)
 	}
-	if _, err := f.Prepare(p.Token, Choice{KeepScripts: []string{"otro.sh"}}); !fault.Is(err, fault.KindInvalid) {
+	if _, err := f.Prepare("ana", p.Token, Choice{KeepScripts: []string{"otro.sh"}}); !fault.Is(err, fault.KindInvalid) {
 		t.Errorf("solo se confirman los que trae: %v", err)
 	}
 	out, err := f.install(p.Token, Choice{KeepScripts: []string{"arranca"}})
@@ -307,7 +307,7 @@ func TestModrinthPack(t *testing.T) {
 	if items, _, _, err := f.Content.List(ctx, f.dir, false); err != nil || len(items) != 2 || items[0].Source != content.Bundled {
 		t.Errorf("%+v, %v", items, err)
 	}
-	if _, err := f.Prepare(p.Token, Choice{}); !fault.Is(err, fault.KindNotFound) {
+	if _, err := f.Prepare("ana", p.Token, Choice{}); !fault.Is(err, fault.KindNotFound) {
 		t.Errorf("instalado, ya no se guarda: %v", err)
 	}
 	if left, _ := os.ReadDir(f.Dir); len(left) != 0 {
@@ -418,10 +418,10 @@ func TestPacksWithTraps(t *testing.T) {
 			t.Errorf("%s: debía rechazarse", name)
 		}
 	}
-	if _, err := f.Receive(ctx, strings.NewReader("no es un zip")); !fault.Is(err, fault.KindInvalid) {
+	if _, err := f.Receive(ctx, "ana", strings.NewReader("no es un zip")); !fault.Is(err, fault.KindInvalid) {
 		t.Errorf("%v", err)
 	}
-	if _, err := f.Receive(ctx, bytes.NewReader(zipOf(t, e(modrinthIndex, index(good)), e("overrides/a", strings.Repeat("\x00", 1<<20))))); err != nil {
+	if _, err := f.Receive(ctx, "ana", bytes.NewReader(zipOf(t, e(modrinthIndex, index(good)), e("overrides/a", strings.Repeat("\x00", 1<<20))))); err != nil {
 		t.Errorf("algo que comprime bien no es una bomba: %v", err)
 	}
 	f.expire()
@@ -552,10 +552,10 @@ func TestFetchFromStore(t *testing.T) {
 	for _, id := range []string{"vieja", "nueva", "beta"} {
 		f.web.files[cdn+id] = pack
 	}
-	if p, err := f.Fetch(ctx, "tienda", "p", ""); err != nil || p.Name != "Mi pack" || f.web.asked[0] != cdn+"nueva" {
+	if p, err := f.Fetch(ctx, "ana", "tienda", "p", ""); err != nil || p.Name != "Mi pack" || f.web.asked[0] != cdn+"nueva" {
 		t.Errorf("%+v, %v, %q", p, err, f.web.asked)
 	}
-	if _, err := f.Fetch(ctx, "tienda", "p", "beta"); err != nil {
+	if _, err := f.Fetch(ctx, "ana", "tienda", "p", "beta"); err != nil {
 		t.Error(err)
 	}
 	f.store.versions = append(f.store.versions, content.Version{ID: "mano", ProjectID: "p", Manual: "https://autor.example"})
@@ -563,12 +563,12 @@ func TestFetchFromStore(t *testing.T) {
 		"tienda": {"otra", "p", ""}, "id": {"tienda", "../x", ""}, "de otro": {"tienda", "q", "beta"}, "no está": {"tienda", "p", "nada"}, "a mano": {"tienda", "p", "mano"},
 		"sin clave": {"curseforge", "1", ""},
 	} {
-		if _, err := f.Fetch(ctx, c[0], c[1], c[2]); err == nil {
+		if _, err := f.Fetch(ctx, "ana", c[0], c[1], c[2]); err == nil {
 			t.Errorf("%s: debía fallar", name)
 		}
 	}
 	f.store.versions = nil
-	if _, err := f.Fetch(ctx, "tienda", "p", ""); !fault.Is(err, fault.KindConflict) {
+	if _, err := f.Fetch(ctx, "ana", "tienda", "p", ""); !fault.Is(err, fault.KindConflict) {
 		t.Errorf("%v", err)
 	}
 }
@@ -581,7 +581,7 @@ func TestPacksExpire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := f.Prepare(first.Token, Choice{})
+	plan, err := f.Prepare("ana", first.Token, Choice{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ func TestPacksExpire(t *testing.T) {
 	}
 	plan.Close()
 	clock = clock.Add(keepFor)
-	if _, err := f.Prepare(last.Token, Choice{}); !fault.Is(err, fault.KindNotFound) {
+	if _, err := f.Prepare("ana", last.Token, Choice{}); !fault.Is(err, fault.KindNotFound) {
 		t.Errorf("%v", err)
 	}
 	if left, _ := os.ReadDir(f.Dir); len(left) != 0 {
@@ -633,7 +633,7 @@ func TestOnlyShownScriptsCanBeKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range p.Scripts {
-		_, err := f.Prepare(p.Token, Choice{KeepScripts: []string{s.Path}})
+		_, err := f.Prepare("ana", p.Token, Choice{KeepScripts: []string{s.Path}})
 		if s.Keepable != (s.Path == "bueno.sh") || (err == nil) != s.Keepable {
 			t.Errorf("%+v: %v", s, err)
 		}
@@ -679,14 +679,24 @@ func TestSealFollowsThePack(t *testing.T) {
 	if a.Seal == "" || a.Seal != b.Seal || a.Token == b.Token || a.Seal == other.Seal {
 		t.Errorf("sellos: %q %q %q", a.Seal, b.Seal, other.Seal)
 	}
-	if err := f.Verify(a.Token, a.Seal); err != nil {
+	if err := f.Verify("ana", a.Token, a.Seal); err != nil {
 		t.Errorf("el sello propio debe valer: %v", err)
 	}
-	if err := f.Verify(a.Token, other.Seal); !errors.Is(err, ErrChanged) {
+	if err := f.Verify("ana", a.Token, other.Seal); !errors.Is(err, ErrChanged) {
 		t.Errorf("un sello ajeno debe dar ErrChanged: %v", err)
 	}
-	f.Discard(b.Token)
-	if _, err := f.Look(b.Token); err == nil {
+	f.Discard("beto", b.Token)
+	if _, err := f.Look("ana", b.Token); err != nil {
+		t.Errorf("otra cuenta no debe poder descartar un pack ajeno: %v", err)
+	}
+	if _, err := f.Look("beto", a.Token); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("otra cuenta no debe ver un pack ajeno: %v", err)
+	}
+	if _, err := f.Prepare("beto", a.Token, Choice{}); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("otra cuenta no debe preparar un pack ajeno: %v", err)
+	}
+	f.Discard("ana", b.Token)
+	if _, err := f.Look("ana", b.Token); err == nil {
 		t.Error("Discard debía olvidar el pack")
 	}
 	f.expireAll()

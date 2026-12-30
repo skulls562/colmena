@@ -128,7 +128,7 @@ func TestCursePackLeavesClientModsOut(t *testing.T) {
 			curseFile{id: 5, mod: 105, name: "motor.jar", manual: true},
 		)
 		f.clientOnly("Freecam", sha1Of(3))
-		p, err := f.Receive(ctx, strings.NewReader(zip))
+		p, err := f.Receive(ctx, "ana", strings.NewReader(zip))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -245,7 +245,7 @@ func TestServerPackOfTheAuthor(t *testing.T) {
 	f.serve("forge", "1.20.1")
 	pack.body, server.body = mods(f), body(t)
 	publish(f, pack, server)
-	p, err := f.Fetch(ctx, "curseforge", "900", "11")
+	p, err := f.Fetch(ctx, "ana", "curseforge", "900", "11")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func TestServerPackOfTheAuthor(t *testing.T) {
 		c.change(&bad)
 		pack.body = mods(f)
 		publish(f, pack, bad)
-		p, err := f.Fetch(ctx, "curseforge", "900", "11")
+		p, err := f.Fetch(ctx, "ana", "curseforge", "900", "11")
 		if err != nil {
 			t.Errorf("%s: debía seguir con el normal: %v", name, err)
 			continue

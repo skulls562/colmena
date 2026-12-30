@@ -306,6 +306,20 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM webhooks WHERE json_extract(data, '$.owner') = ?", id); err != nil {
 			return err
 		}
+		var ownsCloud int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM settings WHERE key = ? AND value = ?", SettingCloudOwner, id).Scan(&ownsCloud); err != nil {
+			return err
+		}
+		if ownsCloud == 0 {
+			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE user_id = ? AND drive_state != ?", id, DriveOff).Scan(&ownsCloud); err != nil {
+				return err
+			}
+		}
+		if ownsCloud > 0 {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key IN ('cloud.key', ?)", SettingCloudOwner); err != nil {
+				return err
+			}
+		}
 		return needRow(tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id))
 	})
 }

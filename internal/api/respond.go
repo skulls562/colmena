@@ -128,6 +128,8 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.owns_servers"}
 	case errors.Is(err, store.ErrSuspendedAdmin):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.suspended_admin"}
+	case errors.Is(err, store.ErrDriveTaken):
+		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "cloud.taken"}
 	case errors.Is(err, auth.ErrSuspended):
 		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: err.Error(), MessageCode: "auth.suspended"}
 	case errors.Is(err, store.ErrAlreadySetup):

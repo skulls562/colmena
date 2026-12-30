@@ -59,7 +59,8 @@ type Service struct {
 
 type stored struct {
 	parsed
-	at time.Time
+	owner string
+	at    time.Time
 	// busy cuenta las instalaciones que lo están usando.
 	busy int
 }
@@ -145,9 +146,9 @@ func (s *stored) seal() string {
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 
-// Verify comprueba que el pack preparado con ese token es el que se vio, el del sello confirm.
-func (s *Service) Verify(token, confirm string) error {
-	p, err := s.Look(token)
+// Verify comprueba que el pack preparado con ese token es de owner y es el que se vio, el del sello confirm.
+func (s *Service) Verify(owner, token, confirm string) error {
+	p, err := s.Look(owner, token)
 	if err != nil {
 		return err
 	}
@@ -157,11 +158,11 @@ func (s *Service) Verify(token, confirm string) error {
 	return nil
 }
 
-// Discard olvida un pack que nadie va a instalar. Si está en uso, lo deja.
-func (s *Service) Discard(token string) {
+// Discard olvida un pack de owner que nadie va a instalar. Si está en uso o es de otra cuenta, lo deja.
+func (s *Service) Discard(owner, token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if x, ok := s.packs[token]; ok && x.busy == 0 {
+	if x, ok := s.packs[token]; ok && x.owner == owner && x.busy == 0 {
 		s.drop(token)
 	}
 }
@@ -173,8 +174,8 @@ var ErrChanged = fault.Conflict("el modpack cambió desde que lo viste: vuelve a
 func (s *Service) open() (*os.Root, error) { return os.OpenRoot(s.Dir) }
 
 // Receive guarda y lee un pack que sube el usuario. Los errores de r llegan tal cual.
-func (s *Service) Receive(ctx context.Context, r io.Reader) (Preview, error) {
-	return s.store(ctx, func(root *os.Root, name string) (parsed, error) {
+func (s *Service) Receive(ctx context.Context, owner string, r io.Reader) (Preview, error) {
+	return s.store(ctx, owner, func(root *os.Root, name string) (parsed, error) {
 		out, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm)
 		if err != nil {
 			return parsed{}, files.Explain(err)
@@ -193,7 +194,7 @@ func (s *Service) Receive(ctx context.Context, r io.Reader) (Preview, error) {
 }
 
 // Fetch descarga y lee un pack de una tienda. version vacía elige la más nueva y estable.
-func (s *Service) Fetch(ctx context.Context, source, id, version string) (Preview, error) {
+func (s *Service) Fetch(ctx context.Context, owner, source, id, version string) (Preview, error) {
 	src, err := s.Content.Source(source)
 	if err != nil {
 		return Preview{}, err
@@ -214,7 +215,7 @@ func (s *Service) Fetch(ctx context.Context, source, id, version string) (Previe
 	if v.Manual != "" {
 		return Preview{}, content.ManualNeeded("el modpack", v.Manual)
 	}
-	return s.store(ctx, func(root *os.Root, name string) (parsed, error) {
+	return s.store(ctx, owner, func(root *os.Root, name string) (parsed, error) {
 		p, err := s.download(ctx, root, src, v, name, false)
 		if err == nil && v.ServerPack != "" {
 			err = s.preferServerPack(ctx, root, src, v, name, &p)
@@ -244,7 +245,7 @@ func pickVersion(ctx context.Context, src content.Source, id, version string) (c
 }
 
 // store guarda y lee un pack con save, separa sus mods y lo deja listo para instalarse.
-func (s *Service) store(ctx context.Context, save func(root *os.Root, name string) (parsed, error)) (Preview, error) {
+func (s *Service) store(ctx context.Context, owner string, save func(root *os.Root, name string) (parsed, error)) (Preview, error) {
 	s.expire()
 	if err := files.Room(s.Dir, 1, files.MinFree); err != nil {
 		return Preview{}, err
@@ -266,7 +267,7 @@ func (s *Service) store(ctx context.Context, save func(root *os.Root, name strin
 	if p.name == "" {
 		p.name = "Modpack"
 	}
-	x := &stored{parsed: p, at: s.now()}
+	x := &stored{parsed: p, owner: owner, at: s.now()}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.packs[token] = x
@@ -370,13 +371,13 @@ type Plan struct {
 	got map[string]bool
 }
 
-// Prepare reserva un pack para instalarlo.
-func (s *Service) Prepare(token string, c Choice) (*Plan, error) {
+// Prepare reserva un pack de owner para instalarlo.
+func (s *Service) Prepare(owner, token string, c Choice) (*Plan, error) {
 	s.expire()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	x, ok := s.packs[token]
-	if !ok {
+	if !ok || x.owner != owner {
 		return nil, fault.NotFound("ese modpack ya no está preparado; vuelve a elegirlo")
 	}
 	p := &Plan{Software: x.software, MCVersion: x.mc, Loader: x.loader, Name: x.name, s: s, token: token, pack: x.parsed, got: map[string]bool{}}

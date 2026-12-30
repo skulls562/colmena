@@ -30,7 +30,7 @@ func TestModpackOnTop(t *testing.T) {
 
 	receive := func(body []byte) string {
 		t.Helper()
-		p, err := b.Modpacks.Receive(b.Ctx, bytes.NewReader(body))
+		p, err := b.Modpacks.Receive(b.Ctx, "ana", bytes.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +39,7 @@ func TestModpackOnTop(t *testing.T) {
 	uno := string(lab.Jar(t, "fabric", "uno", "1", ""))
 	token := receive(pack(t, "2.0", "fabric-loader", map[string]string{"overrides/mods/uno.jar": uno, "overrides/config/uno.txt": "del pack", "overrides/start.sh": "#!/bin/sh\n",
 		"overrides/mods/cliente.jar": string(lab.Zip(t, map[string]string{"fabric.mod.json": `{"id":"cliente","version":"1","environment":"client"}`}))}))
-	r := Request{Kind: Modpack, Token: token}
+	r := Request{Kind: Modpack, Owner: "ana", Token: token}
 	p := b.preview(r)
 	if p.Token != token || !strings.Contains(risks(p), "mods_replaced:confirm") || !strings.Contains(risks(p), "client_left_out:info") || p.Title != "Instalar Mi pack 2.0" || len(p.Notes) == 0 {
 		t.Fatalf("%+v", p)
@@ -56,12 +56,12 @@ func TestModpackOnTop(t *testing.T) {
 		t.Fatalf("%+v %v %s", u, err, b.Jars(b.inst))
 	}
 
-	if _, err := b.Plan(b.Ctx, b.inst, Request{Kind: Modpack, Token: receive(pack(t, "1", "neoforge", nil))}); !fault.Is(err, fault.KindConflict) || !strings.Contains(err.Error(), "servidor nuevo") {
+	if _, err := b.Plan(b.Ctx, b.inst, Request{Kind: Modpack, Owner: "ana", Token: receive(pack(t, "1", "neoforge", nil))}); !fault.Is(err, fault.KindConflict) || !strings.Contains(err.Error(), "servidor nuevo") {
 		t.Errorf("de otro cargador no: %v", err)
 	}
 	// Uno que no arranca se queda apagado hasta que la persona decide.
 	bad := receive(pack(t, "3.0", "fabric-loader", map[string]string{"overrides/mods/uno.jar": string(lab.Jar(t, "fabric", "uno", "1", lab.Kills))}))
-	u, err = b.do(Request{Kind: Modpack, Token: bad}, accept)
+	u, err = b.do(Request{Kind: Modpack, Owner: "ana", Token: bad}, accept)
 	if err == nil || u.Status != Failed || b.Jars(b.inst) != "uno.jar" {
 		t.Fatalf("%+v %v", u, err)
 	}
