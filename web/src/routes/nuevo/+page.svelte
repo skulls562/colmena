@@ -302,7 +302,7 @@
 								</div>
 							</details>
 						{/if}
-						<details class="more">
+						<details class="more" open>
 							<summary>{t('wizard.advancedOpts')}</summary>
 							<div class="morebody">
 								<div class="field">

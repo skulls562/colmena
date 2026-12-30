@@ -54,7 +54,7 @@
 
 	let step = $state<CreateStep>('kind');
 	/** El modo fácil pregunta lo justo y decide lo demás; las opciones avanzadas enseñan todos los pasos y campos. */
-	let advanced = $state(false);
+	let advanced = $state(true);
 	let d = $state<CreateDraft>(emptyDraft());
 	let software = $state<McSoftware[]>([]);
 	let versions = $state<McVersion[]>([]);
@@ -180,7 +180,7 @@
 		planPicked = [];
 		d = { ...d, kind: null, software: '', version: '', modpack: '' };
 		ramTouched = false;
-		advanced = false;
+		advanced = true;
 		step = 'kind';
 	}
 	let versionsSeq = 0;
