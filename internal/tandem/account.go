@@ -13,6 +13,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/cloud"
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/task"
 )
 
@@ -80,8 +81,6 @@ const (
 	maxBusy = 5 * time.Minute
 )
 
-func identityKey(user string) string { return "sync.device." + user }
-
 func (s *Service) account(user string) *account {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,7 +100,7 @@ func (s *Service) load(ctx context.Context, a *account) error {
 	if loaded {
 		return nil
 	}
-	text, err := s.Store.Setting(ctx, identityKey(a.user))
+	text, err := s.Store.Setting(ctx, store.SyncDeviceSetting(a.user))
 	if err != nil {
 		return err
 	}
@@ -123,7 +122,7 @@ func (s *Service) keep(ctx context.Context, a *account, me identity) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Store.SetSetting(ctx, identityKey(a.user), string(data)); err != nil {
+	if err := s.Store.SetSetting(ctx, store.SyncDeviceSetting(a.user), string(data)); err != nil {
 		return err
 	}
 	s.mu.Lock()

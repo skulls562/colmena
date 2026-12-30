@@ -1,6 +1,10 @@
 package tandem
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +19,7 @@ func TestThisDeviceIsNeverTheOther(t *testing.T) {
 	a := sala.create()
 	ajeno := func(when string) {
 		t.Helper()
-		if st := sala.Status(a); st.Device != "" || st.Where == WhereStale || st.Where == WhereElsewhere {
+		if st := sala.Status(a, true); st.Device != "" || st.Where == WhereStale || st.Where == WhereElsewhere {
 			t.Errorf("%s: se enseña como si fuera otro equipo: %+v", when, st)
 		}
 	}
@@ -46,7 +50,7 @@ func TestThisDeviceIsNeverTheOther(t *testing.T) {
 	if l := sala.Service.read(sala.get(a)); l.Held != nil || l.SavedAt == nil {
 		t.Fatalf("no se subió: %+v", l)
 	}
-	if st := sala.Status(a); st.Where != WhereNone {
+	if st := sala.Status(a, true); st.Where != WhereNone {
 		t.Errorf("tras subirlo: %+v", st)
 	}
 	must(t, sala.enciende(a, ""))
@@ -79,5 +83,56 @@ func TestOwnForgottenTurnNeedsNoTakeover(t *testing.T) {
 	must(t, sala.enciende(b, ""))
 	if got := sala.read(b, "mundo/region/r.0.0.mca"); got != "v1" {
 		t.Errorf("mundo: %q", got)
+	}
+}
+
+// Mirar sin ser la dueña no escribe nada en su Drive, por mucho que se mire.
+func TestLookingWithoutRefreshTouchesNothing(t *testing.T) {
+	d, sala, _, a, _ := dos(t, 0)
+	d.Advance(time.Hour)
+	before := strings.Join(d.Names(""), "\n")
+	if st := sala.Status(a, false); !st.On {
+		t.Errorf("%+v", st)
+	}
+	sala.wg.Wait()
+	if after := strings.Join(d.Names(""), "\n"); after != before {
+		t.Errorf("cambió la nube:\n%s\n---\n%s", before, after)
+	}
+	sala.Status(a, true)
+	sala.wg.Wait()
+	if after := strings.Join(d.Names(""), "\n"); after == before {
+		t.Error("la dueña sí debía mirar")
+	}
+}
+
+// Lo que quedó de servidores que ya no existen se borra al abrir; lo de los demás se queda.
+func TestOpenSweepsForgottenWork(t *testing.T) {
+	_, sala, _, a, _ := dos(t, 0)
+	sala.close()
+	old := filepath.Join(sala.Dir, "borradohacetiempo")
+	must(t, os.MkdirAll(old, dirPerm))
+	must(t, os.WriteFile(filepath.Join(old, tableFile), []byte("{}"), filePerm))
+	sala.open()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Error("quedó la carpeta de un servidor que no existe")
+	}
+	if readTable(sala.Sealer, sala.work(a)).Point.none() {
+		t.Error("borró la de uno que sí")
+	}
+}
+
+// Un servidor borrado justo antes de cerrar suelta el turno al cerrar.
+func TestFinishReleasesDeletedServers(t *testing.T) {
+	d, sala, _, a, _ := dos(t, 0)
+	must(t, sala.enciende(a, ""))
+	sala.apaga(a)
+	nonce := sala.Service.read(sala.get(a)).Held.Nonce
+	must(t, sala.Manager.Delete(ctx, a))
+	sala.Finish(ctx)
+	if !slices.ContainsFunc(d.Names(""), func(n string) bool { return contains(n, "free.") && contains(n, nonce) }) {
+		t.Error("el turno quedó cogido")
+	}
+	if _, err := os.Stat(sala.work(a)); !os.IsNotExist(err) {
+		t.Error("quedó la carpeta de trabajo")
 	}
 }

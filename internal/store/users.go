@@ -276,7 +276,8 @@ func (s *Store) SetRemoving(ctx context.Context, id string, removing bool) error
 	})
 }
 
-// DeleteUser borra una cuenta, sus sesiones, sus avisos, su permiso de Drive y su clave de la nube. Da ErrOwnsServers si le queda algún servidor.
+// DeleteUser borra una cuenta, sus sesiones, sus avisos, su permiso de Drive, su clave de la nube y la identidad de este
+// equipo en ella. Da ErrOwnsServers si le queda algún servidor.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := keepTheOwner(ctx, tx, id); err != nil {
@@ -292,7 +293,7 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM webhooks WHERE json_extract(data, '$.owner') = ?", id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", CloudKeySetting(id)); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key IN (?, ?)", CloudKeySetting(id), SyncDeviceSetting(id)); err != nil {
 			return err
 		}
 		return needRow(tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id))

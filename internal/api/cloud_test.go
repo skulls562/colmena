@@ -464,3 +464,30 @@ func TestCloudOpenRechecksAfterEmptyOrDriveChange(t *testing.T) {
 		t.Fatalf("al cambiar a otro Drive con otra clave debía fallar: %v", err)
 	}
 }
+
+// Desvincular Google anula también lo que estuviera a medias y no deja el permiso en memoria.
+func TestUnlinkGoogleForgetsEverything(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	connectDrive(t, h, f, adm)
+	id := h.account("admin").ID
+	if _, err := h.api.Auth.DriveToken(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	b := h.browser()
+	b.jar[cookieName] = adm.cookie
+	if r := b.do("POST", "/api/me/google", body(m{"password": password, "drive": true})); r.status != 200 {
+		t.Fatal(r.body)
+	}
+	f.approve("sub-admin")
+	f.wait()
+	b.step(200, "/api/me/google/poll", "")
+	adm.want(204, "DELETE", "/api/me/google", "")
+	if r := b.do("POST", "/api/me/google/confirm", ""); r.status != 409 {
+		t.Fatalf("se volvió a vincular: %d %s", r.status, r.body)
+	}
+	if _, err := h.api.Auth.DriveToken(ctx, id); err == nil {
+		t.Error("desvinculada y sigue dando acceso")
+	}
+}

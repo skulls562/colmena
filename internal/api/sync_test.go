@@ -1,6 +1,8 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -102,5 +104,60 @@ func TestSeparateCopyIsNotSharedWithGuests(t *testing.T) {
 	guest.want(404, "GET", "/api/instances/"+copied.ID(), "")
 	if r := guest.want(200, "GET", "/api/instances", ""); strings.Contains(r.body, copied.ID()) || strings.Contains(r.body, "PC secreto") {
 		t.Errorf("la invitada vio la copia aparte: %s", r.body)
+	}
+}
+
+// Quien mira un servidor compartido no hace que se escriba en el Drive de su dueña.
+func TestGuestsDoNotTouchTheOwnersDrive(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	id := adm.instance()
+	connectDrive(t, h, f, adm)
+	adm.want(200, "POST", "/api/cloud/key", proof)
+	guest := h.shareWith("amiga", store.Grant{Caps: store.CapView, Level: store.LevelViewer})
+	if err := h.api.Sync.Enable(ctx, id); err != nil { // sin nadie que la mire después
+		t.Fatal(err)
+	}
+	before := uploaded(h)
+	guest.want(200, "GET", "/api/instances/"+id+"/sync", "")
+	guest.want(200, "GET", "/api/sync", "")
+	h.api.Sync.Shutdown() // espera a lo que estuviera en marcha
+	if uploaded(h) != before {
+		t.Error("la visita de una invitada escribió en la nube")
+	}
+}
+
+// Borrar un servidor, o la cuenta entera, suelta el turno en la nube y no deja nada suyo aquí.
+func TestDeletingLetsGoOfTheTurn(t *testing.T) {
+	for _, whole := range []bool{false, true} {
+		h := setup(t, "")
+		adm := h.admin()
+		f := newFakeGoogle(t, h, adm)
+		ana := h.owner("ana")
+		id := ana.instance()
+		connectDriveAs(t, h, f, ana, "sub-ana")
+		ana.want(200, "POST", "/api/cloud/key", proof)
+		ana.want(200, "PUT", "/api/instances/"+id+"/sync", "")
+		h.api.Sync.Run()
+		ana.want(202, "POST", "/api/instances/"+id+"/start", "")
+		ana.state(id, instance.StateRunning)
+		user := h.account("ana").ID
+		if whole {
+			adm.want(204, "DELETE", "/api/users/"+user, body(m{"servers": 1, "admin_password": password}))
+		} else {
+			ana.want(202, "POST", "/api/instances/"+id+"/stop", "")
+			ana.state(id, instance.StateStopped)
+			ana.want(204, "DELETE", "/api/instances/"+id, "")
+		}
+		if !strings.Contains(uploaded(h), "sync/state/free.") {
+			t.Errorf("cuenta %v: el turno quedó cogido", whole)
+		}
+		if _, err := os.Stat(filepath.Join(h.api.Sync.Dir, id)); !os.IsNotExist(err) {
+			t.Errorf("cuenta %v: quedó su carpeta de trabajo", whole)
+		}
+		if v, err := h.api.Store.Setting(ctx, store.SyncDeviceSetting(user)); err != nil || (v == "") != whole {
+			t.Errorf("cuenta %v: identidad %q, %v", whole, v, err)
+		}
 	}
 }

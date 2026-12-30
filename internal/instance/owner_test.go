@@ -145,3 +145,32 @@ func TestPortErrorsNameOnlyYourServers(t *testing.T) {
 		}
 	}
 }
+
+// Una copia hecha por la dueña de un equipo se puede recuperar en otro donde la misma persona no lo es: sin esas opciones.
+func TestRecreateDropsTrustedOptionsForOthers(t *testing.T) {
+	f := setup(t)
+	f.account("jefa", store.RoleOwner)
+	f.account("ana", store.RoleMember)
+	tpl, ok := f.opts.Catalog.Get("minecraft-java")
+	if !ok {
+		t.Fatal("falta la plantilla")
+	}
+	vars := map[string]any{"eula_accepted": true, "jvm_profile": "advanced", "jvm_args": "-XX:+UseZGC", "ram_mb": 3072}
+	p := Portable{Template: tpl.ID, Variables: vars, Limits: tpl.Limits, Restart: tpl.Restart, Tags: []string{}}
+	for owner, args := range map[string]any{"jefa": "-XX:+UseZGC", "ana": ""} {
+		i, release, err := f.Recreate(ctx, owner, "De "+owner, p)
+		if err != nil {
+			t.Fatalf("%s: %v", owner, err)
+		}
+		release()
+		if got := i.cfg.Variables["jvm_args"]; got != args && !(args == "" && got == nil) {
+			t.Errorf("%s: jvm_args = %v", owner, got)
+		}
+		if i.cfg.Variables["ram_mb"] == nil {
+			t.Errorf("%s: perdió la memoria", owner)
+		}
+	}
+	if len(vars) != 4 {
+		t.Error("cambió lo que le pasaron")
+	}
+}

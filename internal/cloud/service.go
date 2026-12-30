@@ -174,10 +174,15 @@ func (s *Service) Status(ctx context.Context, user string) (Status, error) {
 
 // Disconnect olvida el permiso de Drive de una cuenta. La clave se conserva.
 func (s *Service) Disconnect(ctx context.Context, user string) error {
-	s.checkedMu.Lock()
-	delete(s.checked, user)
-	s.checkedMu.Unlock()
+	s.Forget(user)
 	return s.Accounts.DisconnectDrive(ctx, user)
+}
+
+// Forget olvida lo que hay en memoria de la nube de una cuenta que ya no está conectada.
+func (s *Service) Forget(user string) {
+	s.checkedMu.Lock()
+	defer s.checkedMu.Unlock()
+	delete(s.checked, user)
 }
 
 func (s *Service) connect(ctx context.Context, user string) (Remote, error) {

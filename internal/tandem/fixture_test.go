@@ -275,7 +275,7 @@ func (p *pc) aparte(id string) []string {
 
 func (p *pc) where(id string) Where {
 	must(p.t, p.pass(ctx, p.account(user)))
-	return p.Status(id).Where
+	return p.Status(id, true).Where
 }
 
 func has(list []string, part string) bool {

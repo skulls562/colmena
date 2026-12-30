@@ -177,6 +177,9 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.sweep(docs); err != nil {
+		o.Log.Warn("borrar lo que quedaba de servidores que ya no se sincronizan", "error", err)
+	}
 	for _, d := range docs {
 		inst, err := o.Manager.Get(d.InstanceID)
 		if err != nil {
@@ -192,6 +195,21 @@ func New(ctx context.Context, o Options) (*Service, error) {
 		}
 	}
 	return s, nil
+}
+
+// sweep borra las carpetas de trabajo de servidores que ya no se sincronizan aquí: llevan su lista de archivos y sus claves.
+func (s *Service) sweep(docs []store.Doc) error {
+	list, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range list {
+		if e.Name() == filepath.Base(s.tmp()) || slices.ContainsFunc(docs, func(d store.Doc) bool { return d.ID == e.Name() }) {
+			continue
+		}
+		err = errors.Join(err, os.RemoveAll(s.work(e.Name())))
+	}
+	return err
 }
 
 func newServer(id, owner string) *server {
@@ -688,6 +706,11 @@ func (s *Service) abandon(ctx context.Context, sv *server) {
 		return
 	}
 	defer sv.unlock()
+	s.bury(ctx, sv)
+}
+
+// bury es abandon para quien ya tiene el turno de trabajo.
+func (s *Service) bury(ctx context.Context, sv *server) {
 	s.mu.Lock()
 	gone, l := sv.gone, sv.link
 	s.mu.Unlock()
@@ -729,6 +752,7 @@ func (s *Service) Finish(ctx context.Context) {
 			defer sv.unlock()
 			inst, err := s.Manager.Get(sv.id)
 			if err != nil {
+				s.bury(ctx, sv) // se borró hace nada
 				return
 			}
 			if err := (&job{s: s, sv: sv, inst: inst}).wrapUp(ctx); err != nil {
@@ -737,6 +761,13 @@ func (s *Service) Finish(ctx context.Context) {
 		})
 	}
 	wg.Wait()
+}
+
+// ForgetAccount olvida lo que había en memoria de una cuenta que se quitó.
+func (s *Service) ForgetAccount(user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.accounts, user)
 }
 
 // IDs son las instancias de este equipo que se sincronizan.

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/skulls562/colmena/internal/store"
 	"github.com/skulls562/colmena/internal/template"
 )
 
@@ -41,8 +42,20 @@ const fromCloud = "no se terminó de traer de la nube; bórralo y vuelve a inten
 
 // Recreate da de alta, reservado y sin instalar, un servidor con lo que dice una copia. Quien llama pone sus
 // archivos, lo instala (InstallHeld) y llama a release. Los datos vienen de fuera: se validan como los de una
-// creación, los secretos nunca se toman de ahí (se inventan) y queda sin arranque ni reinicio automáticos. Es de owner.
+// creación, los secretos nunca se toman de ahí (se inventan) y queda sin arranque ni reinicio automáticos. Es de owner; si
+// no es la dueña de este equipo, las opciones que solo cambia ella vuelven a su valor de fábrica.
 func (m *Manager) Recreate(ctx context.Context, owner, name string, p Portable) (created *Instance, release func(), err error) {
+	u, err := m.account(ctx, owner)
+	if err != nil {
+		return nil, nil, err
+	}
+	if t, ok := m.opts.Catalog.Get(p.Template); ok && u != nil && u.Role != store.RoleOwner {
+		p.Variables = maps.Clone(p.Variables)
+		maps.DeleteFunc(p.Variables, func(key string, _ any) bool {
+			x, ok := t.Variable(key)
+			return ok && x.Trusted
+		})
+	}
 	return m.recreate(ctx, owner, name, p, nil)
 }
 

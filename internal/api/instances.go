@@ -241,8 +241,17 @@ func (s *Server) deleteInstance(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// forgetSyncTimeout es lo que se espera a la nube al borrar un servidor; si no contesta, otro equipo podrá tomar el turno.
+const forgetSyncTimeout = 15 * time.Second
+
 // forgetInstance quita lo que quedaba de una instancia borrada fuera de su carpeta.
 func (s *Server) forgetInstance(ctx context.Context, id string) {
+	// Suelta el turno en la nube mientras la cuenta aún tiene su permiso, y borra lo suyo de este disco.
+	limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgetSyncTimeout)
+	defer cancel()
+	if err := s.Sync.Disable(limited, id); err != nil {
+		s.Log.Warn("dejar de sincronizar al borrar", "instance", id, "error", err)
+	}
 	s.Tasks.Forget(id)
 	s.Restarts.Forget(id)
 	if s.DataDir != "" { // su portada propia se va con ella; puede no tener

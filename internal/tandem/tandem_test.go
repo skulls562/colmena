@@ -3,6 +3,8 @@ package tandem
 import (
 	"testing"
 	"time"
+
+	"github.com/skulls562/colmena/internal/store"
 )
 
 func TestSameServerOnTwoComputers(t *testing.T) {
@@ -19,7 +21,7 @@ func TestSameServerOnTwoComputers(t *testing.T) {
 			if w := sala.where(a); w != WhereElsewhere {
 				t.Errorf("la sala lo ve %s", w)
 			}
-			if st := sala.Status(a); st.Device != "Portátil" {
+			if st := sala.Status(a, true); st.Device != "Portátil" {
 				t.Errorf("%+v", st)
 			}
 			if err := sala.enciende(a, ""); code(err) != "sync.elsewhere" {
@@ -104,7 +106,7 @@ func TestTakeOverAndComeBack(t *testing.T) {
 				pasa(2*time.Minute, sala)
 				portatil.where(b)
 			}
-			if !sala.inst(a).Online() || sala.Status(a).OfflineSince == nil {
+			if !sala.inst(a).Online() || sala.Status(a, true).OfflineSince == nil {
 				t.Error("sin conexión se sigue jugando, y se dice")
 			}
 			if err := portatil.enciende(b, ""); code(err) != "sync.stale" {
@@ -162,7 +164,7 @@ func TestInterruptedUpload(t *testing.T) {
 				})
 				sala.apaga(a)
 				pasa(2*time.Minute, sala)
-				if sala.Status(a).Problem == nil {
+				if sala.Status(a, true).Problem == nil {
 					t.Error("hay que decir que no se pudo subir")
 				}
 				// A medias, el otro equipo no ve nada raro: o espera, o tiene lo de antes entero.
@@ -201,7 +203,7 @@ func TestStartWithoutInternet(t *testing.T) {
 	must(t, sala.enciende(a, "offline"))
 	sala.write(a, "mundo/region/r.0.0.mca", "en el bus")
 	pasa(3*time.Minute, sala)
-	if !sala.Status(a).Loose {
+	if !sala.Status(a, true).Loose {
 		t.Error("hay que decir que no se comprobó")
 	}
 	// Nadie lo usó mientras: al volver sigue siendo lo último.
@@ -265,7 +267,7 @@ func TestFullCloudKeepsPlaying(t *testing.T) {
 	sala.write(a, "mundo/region/r.0.0.mca", "no cabe")
 	d.Set(func(d *cloudDrive) { d.Limit = 1 << 20 })
 	pasa(8*time.Minute, sala)
-	if p := sala.Status(a).Problem; p == nil || p.Code != "cloud.full" {
+	if p := sala.Status(a, true).Problem; p == nil || p.Code != "cloud.full" {
 		t.Errorf("%+v", p)
 	}
 	if !sala.inst(a).Online() {
@@ -273,7 +275,7 @@ func TestFullCloudKeepsPlaying(t *testing.T) {
 	}
 	d.Set(func(d *cloudDrive) { d.Limit = 0 })
 	pasa(20*time.Minute, sala)
-	if p := sala.Status(a).Problem; p != nil {
+	if p := sala.Status(a, true).Problem; p != nil {
 		t.Errorf("%+v", p)
 	}
 }
@@ -361,12 +363,12 @@ func TestCloseFinishesUploading(t *testing.T) {
 // Alguien copió la carpeta de datos de un equipo a otro: no pueden creer los dos que el turno es suyo.
 func TestCopiedDataFolder(t *testing.T) {
 	_, sala, portatil, a, _ := dos(t, 0)
-	me, err := sala.Store.Setting(ctx, identityKey(user))
+	me, err := sala.Store.Setting(ctx, store.SyncDeviceSetting(user))
 	must(t, err)
 	must(t, sala.enciende(a, ""))
 	before := sala.account(user).me.ID
 	portatil.accounts = map[string]*account{}
-	must(t, portatil.Store.SetSetting(ctx, identityKey(user), me))
+	must(t, portatil.Store.SetSetting(ctx, store.SyncDeviceSetting(user), me))
 	_ = portatil.pass(ctx, portatil.account(user))
 	_ = portatil.pass(ctx, portatil.account(user))
 	pasa(4*time.Minute, sala, portatil)
@@ -379,7 +381,7 @@ func TestDisable(t *testing.T) {
 	d, sala, portatil, a, b := dos(t, 0)
 	must(t, sala.enciende(a, ""))
 	must(t, sala.Disable(ctx, a))
-	if !sala.inst(a).Online() || sala.Status(a).On {
+	if !sala.inst(a).Online() || sala.Status(a, true).On {
 		t.Error("dejar de sincronizar no apaga nada")
 	}
 	must(t, portatil.enciende(b, ""))

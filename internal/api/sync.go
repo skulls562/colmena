@@ -20,8 +20,8 @@ func syncView(user store.User, id string, st tandem.Status) tandem.Status {
 }
 
 func (s *Server) getSync(w http.ResponseWriter, r *http.Request) error {
-	id := r.PathValue("id")
-	s.writeJSON(w, http.StatusOK, syncView(currentUser(r), id, s.Sync.Status(id)))
+	id, user := r.PathValue("id"), currentUser(r)
+	s.writeJSON(w, http.StatusOK, syncView(user, id, s.Sync.Status(id, user.Owns(id))))
 	return nil
 }
 
@@ -61,7 +61,7 @@ func (s *Server) listSync(w http.ResponseWriter, r *http.Request) error {
 	out := map[string]tandem.Status{}
 	for _, id := range s.Sync.IDs() {
 		if s.sees(user, id, store.CapView) {
-			out[id] = syncView(user, id, s.Sync.Status(id))
+			out[id] = syncView(user, id, s.Sync.Status(id, user.Owns(id)))
 		}
 	}
 	s.writeJSON(w, http.StatusOK, out)

@@ -329,7 +329,16 @@ func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, u store.U
 	if err := s.deleteServersOf(w, r, u, servers); err != nil {
 		return err
 	}
-	return s.Store.DeleteUser(r.Context(), u.ID)
+	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
+		return err
+	}
+	// Lo guardado ya se borró con ella; falta lo que hay en memoria: intentos de vincular, permiso de Drive y sincronización.
+	if _, err := s.Auth.UnlinkGoogle(context.WithoutCancel(r.Context()), u.ID); err != nil {
+		s.Log.Warn("olvidar el Google de una cuenta quitada", "user", u.ID, "error", err)
+	}
+	s.Cloud.Forget(u.ID)
+	s.Sync.ForgetAccount(u.ID)
+	return nil
 }
 
 // deleteServersOf apaga y borra los servidores de una cuenta que se va a quitar.

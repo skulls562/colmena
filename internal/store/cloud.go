@@ -16,6 +16,9 @@ const (
 // CloudKeySetting es el ajuste con la clave de la nube de una cuenta; con ese nombre va cifrada.
 func CloudKeySetting(userID string) string { return legacyCloudKey + "." + userID }
 
+// SyncDeviceSetting es el ajuste con quién es este equipo en la nube de una cuenta.
+func SyncDeviceSetting(userID string) string { return "sync.device." + userID }
+
 // SaveCloudKey guarda la clave de una cuenta. Da ErrNotFound si ya no existe o se está quitando.
 func (s *Store) SaveCloudKey(ctx context.Context, userID, sealed string) error {
 	return needRow(s.db.ExecContext(ctx, `INSERT INTO settings (key, value) SELECT ?, ? WHERE EXISTS

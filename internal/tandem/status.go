@@ -64,8 +64,9 @@ type Status struct {
 
 const lookEvery = 30 * time.Second
 
-// Status dice cómo va un servidor con lo que ya se sabe y, si hace rato que no se mira, manda mirar la nube.
-func (s *Service) Status(id string) Status {
+// Status dice cómo va un servidor con lo que ya se sabe. Con refresh, si hace rato que no se mira, manda mirar la nube: eso
+// escribe un latido en el Drive de su dueña, así que solo se pide para ella.
+func (s *Service) Status(id string, refresh bool) Status {
 	sv := s.get(id)
 	if sv == nil {
 		return Status{Where: WhereNone}
@@ -76,7 +77,7 @@ func (s *Service) Status(id string) Status {
 	now := s.Now()
 	staleAt := now.Sub(a.at) >= lookEvery || now.Before(a.at)
 	staleTry := now.Sub(a.tried) >= lookEvery || now.Before(a.tried)
-	if staleAt && staleTry && !a.looking && !s.closed {
+	if refresh && staleAt && staleTry && !a.looking && !s.closed {
 		a.looking = true
 		s.wg.Go(func() { s.glance(a) })
 	}

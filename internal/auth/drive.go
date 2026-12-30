@@ -114,10 +114,23 @@ func (s *Service) DriveToken(ctx context.Context, userID string) (DriveAccess, e
 // ninguno lo vuelva a conectar después.
 func (s *Service) DisconnectDrive(ctx context.Context, userID string) error {
 	s.pending.cancelDrive(userID)
-	s.driveMu.Lock()
-	delete(s.drive, userID)
-	s.driveMu.Unlock()
+	s.forgetDrive(userID)
 	return s.store.DisconnectDrive(ctx, userID)
+}
+
+func (s *Service) forgetDrive(userID string) {
+	s.driveMu.Lock()
+	defer s.driveMu.Unlock()
+	delete(s.drive, userID)
+}
+
+// UnlinkGoogle olvida el vínculo de una cuenta con Google e indica si existía. Anula antes sus intentos a medias, para que
+// ninguno lo vuelva a guardar, y no deja su permiso de Drive en memoria.
+func (s *Service) UnlinkGoogle(ctx context.Context, userID string) (bool, error) {
+	s.pending.cancelWhere(func(a *googleAttempt) bool { return a.userID == userID })
+	removed, err := s.store.UnlinkGoogle(ctx, userID)
+	s.forgetDrive(userID)
+	return removed, err
 }
 
 // cancelDrive anula los intentos de una cuenta que piden Drive, esperando al que esté confirmándose.
