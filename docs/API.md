@@ -214,6 +214,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/instances/{id}/schedules/{schedule}/runs` | viewer | power | `200` Run[] (las últimas 50) |
 | `GET /api/minecraft/software` | viewer | global | `200` Software[] |
 | `GET /api/minecraft/versions?software=paper` | viewer | global | `200` Versions |
+| `GET /api/minecraft/heads/{name}` | viewer | global | `200` PNG de 64×64 con la cabeza del jugador sacada de su skin; `204` si no hay (ver *Cabezas de jugadores*) |
 | `GET /api/instances/{id}/minecraft/overview` | viewer | view | `200` Overview |
 | `GET /api/instances/{id}/minecraft/properties` | viewer | files | `200` Properties |
 | `PUT /api/instances/{id}/minecraft/properties` | operator | files | `200` Properties |
@@ -229,6 +230,8 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/updates` | dueña del equipo | global | `200` Updates |
 | `PUT /api/settings/updates` | dueña del equipo | global | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
 | `POST /api/settings/updates/apply` | dueña del equipo | global | `200` Updates con `installed`. Solo Windows; pide la prueba de identidad (ver *User*). Misma comprobación que `colmena update`; después hay que reiniciar Colmena |
+| `GET /api/settings/heads` | dueña del equipo | global | `200` `{"enabled": true}`: si las cabezas de los jugadores usan su skin |
+| `PUT /api/settings/heads` | dueña del equipo | global | `200` igual. Cuerpo `{"enabled": false}`; apagado, ningún nombre sale hacia Mojang |
 | `GET /api/settings/google` | dueña del equipo | global | `200` `{source, client_id, secret_set}` |
 | `PUT /api/settings/google` | dueña del equipo | global | `200` igual. Cuerpo `{client_id, client_secret}` y la prueba de identidad |
 | `DELETE /api/settings/google` | dueña del equipo | global | `200` igual: vuelve a la credencial incluida. Pide la prueba de identidad en el cuerpo |
@@ -324,6 +327,9 @@ no se puede da `409`. En el `PUT` es opcional; sin él, se queda como está.
 Para quitar roles de la lista: `{"totp_required_roles": [], "admin_password": "...", "admin_code": "123456"}`.
 Los usuarios de esos roles sin verificación en dos pasos solo pueden usar las rutas `sesión` hasta activarla
 (`403 totp_setup_required` en las demás). Quien lo cambia debe tenerla ya activa si incluye su propio rol (`409`).
+
+### Cabezas de jugadores
+`{name}` es un nombre de Minecraft Java (`^[A-Za-z0-9_]{3,16}$`; otro da `400`). La cabeza es la cara más la capa del sombrero. Colmena pregunta a Mojang (`api.mojang.com`, `sessionserver.mojang.com` y `textures.minecraft.net`) y guarda la respuesta en la carpeta de datos: una cabeza 24 horas, un «no tiene» 6 horas y un fallo 5 minutos. Como mucho 40 jugadores nuevos por minuto. `204` (sin cuerpo) es que no hay cabeza que enseñar: el jugador no existe o no tiene skin, no hay red, Mojang limita o el ajuste está apagado. Se apaga con `PUT /api/settings/heads`.
 
 ### Updates
 ```json

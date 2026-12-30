@@ -19,6 +19,7 @@ import (
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
 	"github.com/skulls562/colmena/internal/mc/doctor"
+	"github.com/skulls562/colmena/internal/mc/heads"
 	"github.com/skulls562/colmena/internal/mc/items"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/planner"
@@ -92,6 +93,8 @@ type Options struct {
 	RequireConfined *atomic.Bool
 	// Textures son las texturas originales de Minecraft. Puede ser nil.
 	Textures *textures.Service
+	// Heads saca las cabezas de los jugadores de sus skins. Puede ser nil.
+	Heads *heads.Service
 	// DataDir es la carpeta de datos, para medir su disco.
 	DataDir string
 	// Items son las listas de objetos de Minecraft. Puede ser nil.
@@ -310,6 +313,7 @@ var routes = []route{
 	{"GET", "/api/instances/{id}/schedules/{schedule}/runs", viewer, inPower, (*Server).scheduleRuns},
 	{"GET", "/api/minecraft/software", viewer, global, (*Server).minecraftSoftware},
 	{"GET", "/api/minecraft/versions", viewer, global, (*Server).minecraftVersions},
+	{"GET", "/api/minecraft/heads/{name}", viewer, global, (*Server).playerHead},
 	{"GET", "/api/instances/{id}/minecraft/overview", viewer, inView, (*Server).minecraftOverview},
 	{"GET", "/api/instances/{id}/minecraft/properties", viewer, inFiles, (*Server).getProperties},
 	{"PUT", "/api/instances/{id}/minecraft/properties", operator, inFiles, (*Server).putProperties},
@@ -406,6 +410,8 @@ var routes = []route{
 	{"GET", "/api/textures", viewer, global, (*Server).texturesStatus},
 	{"GET", "/api/textures/{name}", viewer, global, (*Server).textureFile},
 	{"PUT", "/api/settings/textures", machine, global, (*Server).putTextures},
+	{"GET", "/api/settings/heads", machine, global, (*Server).getHeads},
+	{"PUT", "/api/settings/heads", machine, global, (*Server).putHeads},
 	{"GET", "/api/settings/google", machine, global, (*Server).getGoogleSettings},
 	{"PUT", "/api/settings/google", machine, global, (*Server).putGoogleSettings},
 	{"DELETE", "/api/settings/google", machine, global, (*Server).deleteGoogleSettings},

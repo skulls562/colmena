@@ -204,6 +204,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así':
 		'This instance’s files may contain secrets; only an operator can open them this way',
 	'es obligatorio': 'Required',
+	'no es un nombre de jugador': 'That is not a player name',
 	'envía los archivos como multipart/form-data': 'Send files as multipart/form-data',
 	'cada parte debe ser un archivo en el campo «file»': 'Each part must be a file in the “file” field',
 	'no llegó ningún archivo': 'No file was received',

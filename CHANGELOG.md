@@ -9,6 +9,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- **Cabezas con la skin de cada jugador** de Minecraft en la sección Jugadores. Para sacarlas, Colmena pregunta a Mojang por cada nombre; viene encendido y la dueña del equipo lo apaga en Administración › Conexiones. Sin skin, sin red o apagado, se ve la cabeza dibujada de siempre.
 - **Cada cuenta con sus servidores:** quien crea un servidor es su dueño y nadie más lo ve en Colmena, tampoco la dueña del equipo.
 - **Compartir un servidor** con otra cuenta del equipo: qué partes ve, si solo mira o lo usa, y si puede instalar y cambiar archivos. Se quita cuando quieras, y quien lo recibe puede salirse.
 - **Todas las cuentas son iguales:** cada una crea los servidores que quiera, sin topes, y los comparte con quien quiera. La primera es la **dueña del equipo**: además maneja lo que vale para toda la máquina (actualizar, red, correo, Google, carpeta de datos) y puede quitar cuentas, diciendo cuántos servidores se van con ellas. No ve ni toca los servidores de nadie.

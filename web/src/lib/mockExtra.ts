@@ -58,6 +58,7 @@ export function findUser(name: string) {
 let securityRoles: string[] = [];
 let requireConfinement = false;
 let updateCheck = true;
+let playerHeads = true;
 let serversDir = '';
 const FOLDERS: Record<string, string[]> = { '': ['C:\\', 'D:\\'], 'C:': ['Juegos', 'Users', 'Windows'], 'D:': ['Fotos', 'Servidores'], 'D:\\Servidores': ['creativo'] };
 function badFolder(dir: string): string {
@@ -483,6 +484,15 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { path: full, parent: at.includes('\\') ? `${at.slice(0, at.indexOf('\\'))}\\` : '', folders: names.map((name) => ({ name, path: join(name) })) });
 	}
 	if (path === '/api/textures' || path === '/api/settings/textures') return c.json(200, { state: 'off' });
+	if (path === '/api/settings/heads') {
+		const f = machine('cambiar las cabezas de los jugadores');
+		if (f) return f;
+		if (method === 'PUT') {
+			playerHeads = !!body.enabled;
+			audit(user.username, 'settings.player_heads', '', `cabezas con la skin del jugador: ${playerHeads ? 'sí' : 'no'}`);
+		}
+		return c.json(200, { enabled: playerHeads });
+	}
 	if (path === '/api/settings/updates/apply') {
 		const f = machine('actualizar Colmena');
 		if (f) return f;

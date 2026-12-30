@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headPixels, playerRows, serversFor } from '../src/lib/sections';
+import { headPixels, headSrc, playerRows, serversFor } from '../src/lib/sections';
 import type { McPlayers } from '../src/lib/minecraft/types';
 import type { Instance } from '../src/lib/types';
 
@@ -39,5 +39,16 @@ describe('secciones generales', () => {
 		expect(headPixels('Marina_77')).not.toEqual(headPixels('Griefer99'));
 		expect(headPixels('x')).toHaveLength(64);
 		expect(headPixels('').every((c) => /^#[0-9a-f]{6}$/i.test(c))).toBe(true);
+	});
+});
+
+describe('cabeza con la skin', () => {
+	it('se pide a Colmena, nunca a Mojang', () => {
+		expect(headSrc('Jeb_', false)).toBe('/api/minecraft/heads/Jeb_');
+	});
+
+	it('no se pide lo que no puede ser una cuenta, ni en la maqueta', () => {
+		for (const name of ['', 'ab', '.bedrock', 'con espacio', 'diecisiete_letras', 'a/../b']) expect(headSrc(name, false)).toBe('');
+		expect(headSrc('Jeb_', true)).toBe('');
 	});
 });

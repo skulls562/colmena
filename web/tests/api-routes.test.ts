@@ -17,6 +17,15 @@ describe('rutas nuevas del cliente', () => {
 		await h.api.setup({ username: 'admin', password: 'x'.repeat(10) });
 		expect(JSON.parse(h.calls()[0][1].body as string)).toEqual({ username: 'admin', password: 'xxxxxxxxxx' });
 	});
+	it('cabezas de jugadores: leer y cambiar el ajuste', async () => {
+		const h = harness(res(200, { enabled: true }));
+		await h.api.getHeads();
+		await h.api.putHeads(false);
+		expect(h.calls().map(([u, i]) => [i.method, u, i.body])).toEqual([
+			['GET', '/api/settings/heads', undefined],
+			['PUT', '/api/settings/heads', '{"enabled":false}']
+		]);
+	});
 	it('el acceso en dos pasos: totp_required y luego el código', async () => {
 		const h = harness(res(401, { error: { code: 'totp_required', message: 'escribe el código', field: 'code' } }));
 		await expect(h.api.login({ username: 'ana', password: 'x' })).rejects.toMatchObject({ code: 'totp_required' });

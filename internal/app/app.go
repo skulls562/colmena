@@ -32,6 +32,7 @@ import (
 	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/feed"
+	"github.com/skulls562/colmena/internal/mc/heads"
 	"github.com/skulls562/colmena/internal/mc/items"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/players"
@@ -297,6 +298,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  updates,
 		Textures: games.textures,
+		Heads:    heads.New(heads.Options{Dir: filepath.Join(c.dir, "cache", "cabezas"), UserAgent: "Colmena/" + cfg.Version + " (+https://github.com/skulls562/colmena)", Context: live, Log: cfg.Log}),
 		Items:    games.items, Folders: newFolders(), DataDir: c.dir, Playit: games.playit,
 	})
 	if err != nil {

@@ -311,6 +311,8 @@ export function createHttpBackend(
 		putSecurity: async (b, proof) => fromApiSecurity(await request('PUT', '/api/settings/security', { ...b, ...proof })),
 		textures: async () => request('GET', '/api/textures'),
 		setTextures: async (enabled) => request('PUT', '/api/settings/textures', enabled ? { enabled, accept_eula: true } : { enabled }),
+		getHeads: () => request('GET', '/api/settings/heads'),
+		putHeads: (enabled) => request('PUT', '/api/settings/heads', { enabled }),
 		folderSettings: () => request('GET', '/api/settings/folders'),
 		setServersFolder: (dir) => request('PUT', '/api/settings/folders', { dir }),
 		browseFolders: (path) => request('GET', `/api/folders?path=${enc(path)}`),

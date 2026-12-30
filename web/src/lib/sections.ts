@@ -30,8 +30,14 @@ const HAIRS = ['#2b1b12', '#6b3f1d', '#c98d12', '#8a8f99', '#a82a24', '#1f9e93',
 const EYES = ['#2f4fa8', '#2f6b1b', '#23150c', '#155f86'];
 
 /**
- * Cara de 8×8 (64 colores, fila a fila) sacada del nombre. No es la skin del jugador: Colmena no la pide a nadie,
- * así que funciona sin Internet.
+ * De dónde sale la cabeza con la skin: de la propia Colmena, que es quien pregunta a Mojang. Vacío si el nombre no
+ * puede ser de una cuenta (los de Bedrock llevan un punto) o en la maqueta, que no tiene quién conteste una imagen.
+ */
+export const headSrc = (name: string, mock: boolean): string => (!mock && /^[A-Za-z0-9_]{3,16}$/.test(name) ? `/api/minecraft/heads/${name}` : '');
+
+/**
+ * Cara de 8×8 (64 colores, fila a fila) sacada del nombre. Es lo que se ve mientras no haya skin: no se pide
+ * a nadie, así que funciona sin Internet.
  */
 export function headPixels(name: string): string[] {
 	const h = hashString(name) >>> 0;

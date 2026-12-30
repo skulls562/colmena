@@ -328,6 +328,11 @@ export interface TexturesStatus {
 	error?: string;
 }
 
+/** Si las cabezas de los jugadores usan su skin, que se pide a Mojang. */
+export interface HeadsSettings {
+	enabled: boolean;
+}
+
 export interface Updates {
 	check: boolean;
 	current: string;
@@ -709,6 +714,8 @@ export interface Backend extends MinecraftBackend {
 	putSecurity(b: SecurityInput, proof?: AdminProof): Promise<Security>;
 	textures(): Promise<TexturesStatus>;
 	setTextures(enabled: boolean): Promise<TexturesStatus>;
+	getHeads(): Promise<HeadsSettings>;
+	putHeads(enabled: boolean): Promise<HeadsSettings>;
 	/* carpetas de los servidores */
 	folderSettings(): Promise<FolderSettings>;
 	setServersFolder(dir: string): Promise<FolderSettings>;
