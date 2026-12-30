@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="es">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="referrer" content="no-referrer">
+	<meta name="description" content="Política de privacidad de Colmena: qué datos pide a Google, dónde se guardan en tu equipo, qué sale a Internet, cumplimiento de Uso Limitado y cómo borrar o revocar todo.">
+	<link rel="alternate" hreflang="es" href="privacidad.html">
+	<link rel="alternate" hreflang="en" href="en/privacy.html">
+	<link rel="stylesheet" href="style.css">
+	<title>Política de privacidad — Colmena</title>
+</head>
+<body>
+	<a class="skip" href="#contenido">Saltar al contenido</a>
+
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges">
+					<rect x="6" y="1" width="20" height="1" fill="#3B230F"/><rect x="6" y="2" width="1" height="1" fill="#3B230F"/><rect x="7" y="2" width="18" height="1" fill="#F2C66B"/><rect x="25" y="2" width="1" height="1" fill="#3B230F"/><rect x="6" y="3" width="1" height="1" fill="#3B230F"/><rect x="7" y="3" width="18" height="1" fill="#D89B3F"/><rect x="25" y="3" width="1" height="1" fill="#3B230F"/><rect x="1" y="4" width="30" height="1" fill="#3B230F"/><rect x="1" y="5" width="1" height="1" fill="#3B230F"/><rect x="2" y="5" width="28" height="1" fill="#F2C66B"/><rect x="30" y="5" width="1" height="1" fill="#3B230F"/><rect x="1" y="6" width="1" height="1" fill="#3B230F"/><rect x="2" y="6" width="28" height="1" fill="#F2C66B"/><rect x="30" y="6" width="1" height="1" fill="#3B230F"/><rect x="1" y="7" width="1" height="1" fill="#3B230F"/><rect x="2" y="7" width="28" height="1" fill="#D89B3F"/><rect x="30" y="7" width="1" height="1" fill="#3B230F"/><rect x="1" y="8" width="1" height="1" fill="#3B230F"/><rect x="2" y="8" width="28" height="1" fill="#D89B3F"/><rect x="30" y="8" width="1" height="1" fill="#3B230F"/><rect x="1" y="9" width="1" height="1" fill="#3B230F"/><rect x="2" y="9" width="28" height="1" fill="#7E4A19"/><rect x="30" y="9" width="1" height="1" fill="#3B230F"/><rect x="1" y="10" width="4" height="1" fill="#3B230F"/><rect x="5" y="10" width="9" height="1" fill="#FFC21E"/><rect x="14" y="10" width="17" height="1" fill="#3B230F"/><rect x="3" y="11" width="1" height="1" fill="#3B230F"/><rect x="4" y="11" width="24" height="10" fill="#E0A948"/><rect x="28" y="11" width="1" height="1" fill="#3B230F"/><rect x="5" y="11" width="9" height="2" fill="#FFC21E"/><rect x="5" y="13" width="3" height="5" fill="#FFC21E"/><rect x="10" y="13" width="2" height="3" fill="#FFC21E"/><rect x="3" y="12" width="1" height="19" fill="#3B230F"/><rect x="28" y="12" width="1" height="19" fill="#3B230F"/><rect x="4" y="19" width="24" height="1" fill="#7E4A19"/><rect x="4" y="21" width="24" height="9" fill="#B9772A"/><rect x="13" y="20" width="6" height="1" fill="#3B230F"/><rect x="12" y="21" width="8" height="8" fill="#1C1108"/><rect x="11" y="22" width="1" height="7" fill="#3B230F"/><rect x="20" y="22" width="1" height="7" fill="#3B230F"/><rect x="9" y="29" width="14" height="2" fill="#F2C66B"/><rect x="3" y="31" width="26" height="1" fill="#3B230F"/>
+				</svg>
+				<span>Colmena</span>
+			</a>
+
+			<nav class="nav" aria-label="Navegación principal">
+				<a href="index.html">Inicio</a>
+				<a href="privacidad.html" aria-current="page">Política de privacidad</a>
+				<a href="https://github.com/skulls562/colmena">Código en GitHub</a>
+				<div class="lang-switch" aria-label="Idioma">
+					<span aria-current="true">ES</span>
+					<a href="en/privacy.html" hreflang="en" lang="en">EN</a>
+				</div>
+			</nav>
+		</div>
+	</header>
+
+	<main id="contenido" class="wrap">
+		<section class="hero">
+			<span class="eyebrow">Política de privacidad</span>
+			<h1>Política de privacidad de Colmena</h1>
+			<p class="lead">
+				Esta política describe exactamente qué hace el código de Colmena con tus datos: qué permisos se piden a Google,
+				dónde se guarda cada dato, qué información sale de tu equipo hacia servicios externos y cómo borrarla o revocar el acceso.
+			</p>
+			<p class="meta">
+				Última actualización: 30 de diciembre de 2026 · Proyecto de código abierto (licencia MIT):
+				<a href="https://github.com/skulls562/colmena">github.com/skulls562/colmena</a> · Contacto: <code>[CORREO DE CONTACTO]</code>
+			</p>
+		</section>
+
+		<nav class="toc" aria-label="Índice de la política">
+			<div class="toc-title">Contenido</div>
+			<ol>
+				<li><a href="#resumen">Resumen: software local, sin servidores propios</a></li>
+				<li><a href="#google-permisos">Qué datos se piden a Google (permisos exactos)</a></li>
+				<li><a href="#uso-limitado">Política de datos de las API de Google (Uso Limitado)</a></li>
+				<li><a href="#almacenamiento">Dónde se guardan los datos y cómo se protegen</a></li>
+				<li><a href="#que-sale">Qué sale de tu equipo (servicios externos)</a></li>
+				<li><a href="#borrar-revocar">Cómo borrar tus datos y revocar el acceso</a></li>
+				<li><a href="#web-publica">Privacidad de estas páginas públicas</a></li>
+				<li><a href="#cambios-contacto">Cambios y contacto</a></li>
+			</ol>
+		</nav>
+
+		<section id="resumen">
+			<h2>1. Resumen: software local, sin servidores propios</h2>
+			<p>
+				Colmena es una aplicación que descargas y ejecutas <strong>en tu propio ordenador o servidor</strong> (Windows o Linux).
+				El proyecto Colmena <strong>no opera ningún servidor central, base de datos en la nube, servicio de cuentas ni sistema de telemetría</strong>.
+			</p>
+			<ul>
+				<li>Quien mantiene Colmena nunca recibe, almacena, vende ni tiene acceso a tus cuentas, archivos de juegos, copias de seguridad ni tokens de Google.</li>
+				<li>Colmena no incluye analítica, publicidad ni rastreadores.</li>
+				<li>Las conexiones salientes ocurren directamente desde tu equipo hacia el servicio que corresponda (por ejemplo Google, Mojang o tiendas de mods), únicamente para la función que estés utilizando.</li>
+			</ul>
+		</section>
+
+		<section id="google-permisos">
+			<h2>2. Qué datos se piden a Google (permisos exactos)</h2>
+			<p>
+				Conectar una cuenta de Google es <strong>opcional</strong>; Colmena funciona íntegramente con cuentas locales de usuario y contraseña.
+				Para las funciones de Google, Colmena usa OAuth 2.0 (flujo de código de autorización con PKCE <code>S256</code> desde tu propio equipo,
+				o flujo de código de dispositivo en <code>https://www.google.com/device</code>).
+			</p>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Función</th>
+							<th>Permisos OAuth exactos (scopes)</th>
+							<th>Qué datos se leen y para qué se usan</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td><strong>Entrar, registrarse o vincular cuenta con Google</strong></td>
+							<td><code>openid</code><br><code>email</code><br><code>profile</code></td>
+							<td>
+								Colmena verifica la firma RS256 del <code>id_token</code> usando las claves públicas de Google
+								(<code>www.googleapis.com/oauth2/v3/certs</code>) y comprueba emisor, audiencia, vigencia y correo verificado.
+								Solo utiliza el identificador único <code>sub</code> (para reconocer la cuenta vinculada) y el correo electrónico
+								<code>email</code> (para mostrar qué cuenta está vinculada y proponerlo al crear la cuenta local).
+								No almacena otros datos del perfil. Si no conectas Google Drive, los tokens de acceso y renovación se descartan al instante.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Copias de seguridad cifradas y sincronización entre equipos</strong> <span class="badge opt">Opcional</span></td>
+							<td><code>https://www.googleapis.com/auth/drive.file</code></td>
+							<td>
+								Solo se solicita cuando el usuario pide explícitamente conectar Google Drive (junto con los permisos de inicio de sesión anteriores
+								y <code>access_type=offline</code> para renovar el acceso). Este permiso limita a Colmena <strong>únicamente</strong> a la carpeta
+								<code>Colmena</code> y a los archivos que la propia Colmena cree. Colmena no puede ver, listar, leer, modificar ni borrar
+								ningún otro archivo de tu Google Drive.
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<p>
+				Cada cuenta de Colmena mantiene su propio vínculo con Google, su propio permiso de Drive y su propia clave de recuperación:
+				otra cuenta del mismo panel no puede verlos ni usarlos (salvo en un servidor compartido por su dueño, cuyas copias van al Drive del dueño de ese servidor).
+			</p>
+		</section>
+
+		<section id="uso-limitado">
+			<h2>3. Cumplimiento de la Política de Datos de Usuario de las API de Google (Uso Limitado)</h2>
+			<div class="callout">
+				<p>
+					El uso y la transferencia que haga Colmena a cualquier otra aplicación de la información recibida de las API de Google
+					cumplirán la
+					<a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Datos de Usuario de los Servicios de API de Google</a>
+					(<em>Google API Services User Data Policy</em>), incluidos los requisitos de <strong>Uso Limitado</strong> (<em>Limited Use</em>).
+				</p>
+			</div>
+			<ul>
+				<li><strong>Finalidad estricta:</strong> los datos de Google se usan exclusivamente para ofrecer funciones visibles para el usuario que él mismo solicita (iniciar sesión localmente y guardar/restaurar/sincronizar sus servidores cifrados en su propio Google Drive).</li>
+				<li><strong>Sin transferencia ni venta:</strong> los datos de Google nunca se envían a servidores de Colmena ni a terceros, ni se venden ni se usan con fines publicitarios o de perfilado.</li>
+				<li><strong>Sin acceso humano:</strong> al ejecutarse todo localmente en el equipo del usuario, ninguna persona del proyecto Colmena lee tus datos de Google ni tus archivos de Drive.</li>
+				<li><strong>Sin entrenamiento de IA:</strong> los datos obtenidos de las API de Google no se utilizan nunca para entrenar ni mejorar modelos de inteligencia artificial o aprendizaje automático.</li>
+			</ul>
+		</section>
+
+		<section id="almacenamiento">
+			<h2>4. Dónde se guardan los datos y cómo se protegen</h2>
+			<p>
+				Todos los datos de Colmena se guardan exclusivamente en la <strong>carpeta de datos local</strong> de tu equipo:
+			</p>
+			<ul>
+				<li><strong>Windows:</strong> <code>%LOCALAPPDATA%\Colmena</code> (o la carpeta <code>datos\</code> en la versión portable, o la que indiques con <code>--data</code>).</li>
+				<li><strong>Linux:</strong> <code>$XDG_DATA_HOME/colmena</code>, <code>~/.local/share/colmena</code> o <code>/var/lib/colmena</code> (al usar el servicio del sistema).</li>
+			</ul>
+
+			<h3>Qué se guarda y cómo se cifra</h3>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Dato</th>
+							<th>Ubicación local</th>
+							<th>Protección y conservación</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Vínculo de Google (<code>sub</code>, <code>email</code>, fecha y estado de Drive)</td>
+							<td><code>colmena.db</code> (tabla <code>google_accounts</code>)</td>
+							<td>Solo en tu equipo. Se borra al desvincular Google o eliminar la cuenta.</td>
+						</tr>
+						<tr>
+							<td>Token de renovación de Google Drive (<code>refresh_token</code>)</td>
+							<td><code>colmena.db</code> (solo si conectas Drive)</td>
+							<td>Cifrado en disco con <strong>AES-256-GCM</strong> usando una clave derivada (HKDF-SHA256) de <code>session.key</code> y vinculada al ID de cuenta. Nunca sale por la API ni a los registros.</td>
+						</tr>
+						<tr>
+							<td>Token de acceso de Google Drive (<code>access_token</code>)</td>
+							<td>Solo en memoria RAM</td>
+							<td>Nunca se escribe en disco ni en registros; se renueva contra <code>oauth2.googleapis.com</code> cuando hace falta.</td>
+						</tr>
+						<tr>
+							<td>Clave de recuperación de la nube (26 caracteres base32, 130 bits)</td>
+							<td><code>colmena.db</code></td>
+							<td>Cifrada con AES-256-GCM mediante <code>session.key</code>. Nunca se envía a Google ni a terceros.</td>
+						</tr>
+						<tr>
+							<td>Contraseñas locales y sesiones</td>
+							<td><code>colmena.db</code> y <code>session.key</code></td>
+							<td>Contraseñas con <strong>Argon2id</strong>. Sesiones guardadas solo como huella SHA-256 (caducan tras 48 h sin uso o 7 días en total). La cookie de navegador conocido para entrar con Google dura 180 días y se invalida al cambiar la contraseña.</td>
+						</tr>
+						<tr>
+							<td>Otros secretos opcionales (2FA TOTP, SMTP, clave de CurseForge, webhooks, claves Web Push, credencial OAuth propia)</td>
+							<td><code>colmena.db</code></td>
+							<td>Cifrados en disco con AES-256-GCM mediante <code>session.key</code>.</td>
+						</tr>
+						<tr>
+							<td>Códigos por correo (registro o recuperación)</td>
+							<td>Solo en memoria RAM</td>
+							<td>Solo se guarda su huella HMAC-SHA256. Caducan en 10 minutos (máximo 5 fallos).</td>
+						</tr>
+						<tr>
+							<td>Caché de cabezas de jugadores y texturas originales</td>
+							<td><code>cache/cabezas/</code> y <code>textures/</code></td>
+							<td>Cabezas: máximo 2.000 entradas PNG (24 h de vigencia; 6 h si no tiene skin; 5 min si hubo fallo). Texturas: solo si las activa la dueña del equipo; el <code>client.jar</code> se borra tras extraerlas.</td>
+						</tr>
+						<tr>
+							<td>Registro de auditoría y accesos de la portería</td>
+							<td><code>colmena.db</code></td>
+							<td>Se purgan automáticamente a los <strong>90 días</strong>. No guardan contraseñas, códigos ni tokens.</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<div class="callout warn">
+				<p>
+					<strong>Límites honestos de seguridad local (ver <code>docs/SEGURIDAD.md</code>):</strong>
+					Colmena restringe los permisos de la carpeta de datos (<code>0700</code>/<code>0600</code> en Linux y macOS;
+					lista de permisos propia para tu cuenta, <code>SYSTEM</code> y <code>Administradores</code> en Windows).
+					Sin embargo, cualquier persona con acceso de administrador o <code>root</code> en el equipo físico puede leer los archivos
+					del disco (incluidos <code>colmena.db</code> y <code>session.key</code>). Además, las variables marcadas como secretas dentro
+					de las plantillas de juegos se ocultan en la interfaz, consola y auditoría, pero no están cifradas en disco.
+					Usa Colmena únicamente en equipos de tu confianza.
+				</p>
+			</div>
+		</section>
+
+		<section id="que-sale">
+			<h2>5. Qué sale de tu equipo (servicios externos)</h2>
+			<p>
+				Esta es la lista completa de conexiones externas que realiza el código de Colmena, diferenciando qué viene activado
+				de fábrica y qué solo ocurre cuando tú lo activas o lo pides.
+			</p>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Servicio externo</th>
+							<th>Estado inicial</th>
+							<th>Qué datos salen de tu equipo</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td><strong>Google OAuth y Google Drive</strong><br><code>accounts.google.com</code><br><code>oauth2.googleapis.com</code><br><code>www.googleapis.com</code></td>
+							<td><span class="badge opt">Solo si lo conectas</span></td>
+							<td>
+								Datos de autenticación OAuth para iniciar sesión o renovar permisos. Si conectas Drive, Colmena ejecuta la versión oficial
+								de <code>rclone</code> (descargada de GitHub con huella SHA-256 verificada y con su configuración solo en memoria mediante el dispositivo nulo)
+								en modo <code>crypt</code>: <strong>el contenido, los nombres de archivo y los nombres de carpeta se cifran en tu equipo antes de subirlos</strong>
+								a la carpeta <code>Colmena</code> de tu Drive con tu clave de recuperación. Google solo ve la carpeta <code>Colmena</code>,
+								la cantidad de archivos, sus tamaños cifrados y las fechas de creación/subida.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Cabezas de jugadores de Minecraft (Mojang)</strong><br><code>api.mojang.com</code><br><code>sessionserver.mojang.com</code><br><code>textures.minecraft.net</code></td>
+							<td><span class="badge on">Activado por defecto</span><br>(se puede apagar)</td>
+							<td>
+								Para mostrar la skin real de cada jugador en el panel, el backend local de Colmena (no tu navegador) envía los
+								<strong>nombres de jugadores</strong> a Mojang por HTTPS sin redirecciones. Mojang ve tu dirección IP pública, qué nombres se consultaron
+								y cuándo. <strong>La dueña del equipo puede apagarlo en <em>Administración → Conexiones</em></strong>: entonces no sale ningún nombre de jugador.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Texturas originales de Minecraft (Mojang)</strong><br><code>piston-meta.mojang.com</code><br><code>piston-data.mojang.com</code><br><code>launcher.mojang.com</code></td>
+							<td><span class="badge opt">Apagado por defecto</span></td>
+							<td>
+								Solo si la dueña del equipo lo activa expresamente (aceptando el EULA de Minecraft), Colmena descarga el <code>client.jar</code> oficial
+								desde Mojang con huella verificada, extrae una lista fija de texturas a la carpeta <code>textures/</code> y borra el <code>client.jar</code>.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Correo electrónico (tu servidor SMTP)</strong></td>
+							<td><span class="badge opt">Apagado por defecto</span></td>
+							<td>
+								Colmena no tiene servicio de correo propio. Solo si la dueña del equipo configura su propio servidor SMTP (siempre con TLS 1.2+
+								mediante STARTTLS o TLS implícito), Colmena envía por ese servidor los correos con códigos de 6 cifras para registrar una cuenta
+								con correo o recuperar su contraseña.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Descarga de servidores, Java, mods y herramientas</strong></td>
+							<td><span class="badge opt">Solo al instalar o buscar</span></td>
+							<td>
+								Al crear servidores, buscar contenido o usar copias en la nube por primera vez, tu equipo consulta las fuentes oficiales correspondientes:
+								Mojang, PaperMC (<code>fill.papermc.io</code>), Purpur, Fabric, Quilt, Forge, NeoForge, Adoptium/GitHub (Java Temurin),
+								Modrinth, Hangar, CurseForge (solo si añades tu propia clave personal de API), GitHub/GitLab (modpacks permitidos) y GitHub Releases
+								(<code>rclone</code> y <code>playit-agent</code>, con huella SHA-256 comprobada).
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Comprobación de actualizaciones</strong><br><code>api.github.com</code></td>
+							<td><span class="badge opt">Al consultar</span></td>
+							<td>
+								Consulta las publicaciones de <code>skulls562/colmena</code> en GitHub (caché de 6 horas) enviando el encabezado
+								<code>User-Agent: Colmena/&lt;versión&gt;</code>. Colmena nunca se actualiza sola sin intervención de quien administra el equipo.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Avisos en el móvil (Web Push), Discord, Playit.gg y relay propio</strong></td>
+							<td><span class="badge opt">Apagados por defecto</span></td>
+							<td>
+								Solo salen si los activas: los avisos Web Push viajan cifrados (RFC 8291) a través del servicio de tu navegador (Apple, Google, Mozilla o Microsoft),
+								que ve tu IP, la hora y el destino del dispositivo pero no el contenido; los webhooks envían avisos a la dirección de Discord que configures;
+								Playit.gg o un <code>colmena-relay</code> propio solo se conectan si decides publicar tu servidor por esa vía.
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<h3>Diferencia importante entre copias en la nube y sincronización entre equipos</h3>
+			<ul>
+				<li>
+					<strong>Copias en la nube (<code>internal/cloud</code>):</strong> antes de cifrarlas y subirlas a tu Drive, Colmena elimina archivos de claves conocidos
+					y vacía contraseñas reconocidas en archivos de configuración (aun así, un plugin de terceros podría guardar secretos en bases de datos u otros archivos).
+				</li>
+				<li>
+					<strong>Sincronización entre equipos (<code>internal/tandem</code>, apagada por defecto en cada servidor):</strong>
+					sube el servidor completo <strong>incluyendo sus contraseñas y variables secretas</strong> para que funcione igual en tu otro ordenador.
+					Viaja y se guarda cifrado en tu Drive con tu clave de recuperación, pero quien tenga acceso tanto a tu Google Drive como a tu clave de recuperación podrá abrirlo.
+				</li>
+			</ul>
+		</section>
+
+		<section id="borrar-revocar">
+			<h2>6. Cómo borrar tus datos y revocar el acceso</h2>
+
+			<h3>A. Revocar el acceso desde Google (revoca el permiso en todos tus equipos)</h3>
+			<ol>
+				<li>Abre la página de aplicaciones conectadas de tu cuenta de Google: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+				<li>Busca <strong>Colmena</strong> en la lista.</li>
+				<li>Pulsa <strong>Quitar acceso</strong> (o <em>Eliminar todas las conexiones que tienes con Colmena</em>).</li>
+			</ol>
+			<p>
+				Esto invalida de inmediato todos los tokens de acceso y renovación emitidos por Google para Colmena en todos tus equipos.
+			</p>
+
+			<h3>B. Desconectar o desvincular dentro de Colmena</h3>
+			<ul>
+				<li>
+					<strong>Desconectar Google Drive:</strong> en <em>Mi cuenta → Nube</em>, pulsa desconectar Drive.
+					Colmena borra el token de renovación cifrado de <code>colmena.db</code> y limpia el token en memoria al instante.
+					Tu clave de recuperación local y los archivos ya subidos a Drive se conservan hasta que decidas borrarlos.
+				</li>
+				<li>
+					<strong>Desvincular tu cuenta de Google:</strong> en <em>Mi cuenta</em>, pulsa desvincular Google.
+					Colmena elimina de tu equipo tu identificador <code>sub</code>, tu correo vinculado y tu token de Drive.
+					<strong>Nota técnica importante:</strong> desvincular desde Colmena solo borra los datos locales y
+					<strong>no</strong> llama al endpoint global de revocación de Google, para evitar desconectar por accidente otras instalaciones
+					de Colmena que uses en otro ordenador. Para revocar el permiso a nivel de Google, sigue el paso A anterior.
+				</li>
+			</ul>
+
+			<h3>C. Borrar archivos subidos a Google Drive</h3>
+			<ul>
+				<li>Puedes borrar servidores sincronizados desde <em>Mi cuenta → Nube</em> en Colmena, o</li>
+				<li>Abrir <a href="https://drive.google.com/">Google Drive</a>, localizar la carpeta <code>Colmena</code>, eliminarla y vaciar la papelera.</li>
+			</ul>
+
+			<h3>D. Borrar datos locales de tu equipo</h3>
+			<ul>
+				<li><strong>Cabezas de jugadores:</strong> desactívalo en <em>Administración → Conexiones</em> y, si quieres vaciar la caché al instante, borra la carpeta <code>cache/cabezas/</code> dentro de tu carpeta de datos.</li>
+				<li><strong>Texturas originales:</strong> desactívalas en <em>Administración</em> (Colmena borra automáticamente la carpeta <code>textures/</code>).</li>
+				<li><strong>Borrar una cuenta concreta:</strong> la dueña del equipo puede eliminar una cuenta desde <em>Administración → Usuarios</em>; esto borra el usuario, sus sesiones, sus webhooks, su vínculo de Google, su permiso de Drive y su clave de la nube en <code>colmena.db</code>.</li>
+				<li><strong>Borrar todo Colmena:</strong> detén Colmena y elimina la carpeta de datos completa (<code>%LOCALAPPDATA%\Colmena</code> en Windows, <code>~/.local/share/colmena</code> o <code>/var/lib/colmena</code> en Linux, o tu carpeta <code>--data</code>).</li>
+			</ul>
+		</section>
+
+		<section id="web-publica">
+			<h2>7. Privacidad de estas páginas públicas</h2>
+			<p>
+				Esta página de inicio y esta política de privacidad son documentos HTML estáticos sin JavaScript, sin cookies,
+				sin analítica, sin píxeles de seguimiento y sin recursos cargados desde terceros. Si las visitas a través de un proveedor
+				de alojamiento estático (como GitHub Pages), dicho proveedor puede registrar datos técnicos estándar de conexión
+				(como tu dirección IP y encabezados HTTP) conforme a su propia política de privacidad.
+			</p>
+		</section>
+
+		<section id="cambios-contacto">
+			<h2>8. Cambios y contacto</h2>
+			<p>
+				Si futuras versiones de Colmena cambian los permisos solicitados a Google o el tratamiento de datos, esta política se actualizará
+				junto con el código fuente en <a href="https://github.com/skulls562/colmena">github.com/skulls562/colmena</a>, reflejando la fecha
+				de modificación en la cabecera.
+			</p>
+			<p>
+				Para consultas sobre privacidad o para reportar un problema relacionado con tus datos, escribe a:
+				<code>[CORREO DE CONTACTO]</code>. Para vulnerabilidades de seguridad, consulta también
+				<a href="https://github.com/skulls562/colmena/blob/main/SECURITY.md">SECURITY.md</a>.
+			</p>
+		</section>
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div class="footer-links">
+				<a href="index.html">Inicio</a>
+				<a href="privacidad.html">Política de privacidad</a>
+				<a href="en/privacy.html" hreflang="en" lang="en">English</a>
+				<a href="https://github.com/skulls562/colmena">GitHub</a>
+				<a href="https://github.com/skulls562/colmena/blob/main/docs/SEGURIDAD.md">Seguridad</a>
+			</div>
+			<p>
+				Colmena es software libre bajo licencia MIT. No está afiliado a Mojang Synergies AB, Microsoft Corporation ni Google LLC.
+			</p>
+		</div>
+	</footer>
+</body>
+</html>
