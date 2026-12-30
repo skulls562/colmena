@@ -173,7 +173,7 @@ export function handleAccess(c: Ctx, offlineOf: (inst: any) => boolean): Respons
 	const forbid = (who: string) => c.fail(403, 'forbidden', `solo ${who} puede hacerlo`);
 
 	if (path === '/api/tunnel') {
-		if (!admin) return forbid('un administrador');
+		if (role !== 'owner') return forbid('la dueña del equipo');
 		if (method === 'GET') return c.json(200, tunnelView());
 		if (method === 'POST') {
 			const code = String(body?.code ?? '').trim();

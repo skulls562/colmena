@@ -674,7 +674,7 @@ const mc = {
 	'mc.net.rl.honest': 'Necesitas tu propio servidor con IP pública; Colmena no ofrece ni exige ninguno. Si no tienes uno, usa cualquiera de las opciones gratuitas de arriba.',
 	'mc.net.rl.short': 'Necesita un servidor propio con IP pública.',
 	'mc.net.rl.docs': 'Cómo montar tu relay',
-	'mc.net.rl.adminOnly': 'Solo lo gestiona el dueño del servidor, si además administra este equipo.',
+	'mc.net.rl.adminOnly': 'Solo lo gestiona el dueño del servidor, si además es la dueña de este equipo.',
 	'mc.net.rl.err': 'No se pudo leer el estado del relay.',
 	'mc.net.rl.phase.off': 'Sin relay',
 	'mc.net.rl.phase.paused': 'En pausa',
@@ -883,7 +883,7 @@ const mc = {
 	'admin.cf.manual': 'Algunos autores no permiten que otras aplicaciones descarguen sus archivos («descarga manual»): Colmena lo respeta y te dice qué página abrir para bajarlo tú y subirlo a mano.',
 	'admin.cf.terms': 'Al usarla aceptas los términos de CurseForge. Colmena no está afiliada a CurseForge.',
 	'mc.ct.cfAdd': 'Añadir mi clave',
-	'mc.ct.cfAskAdmin': 'Pídesela a quien administra este Colmena.',
+	'mc.ct.cfAskAdmin': 'Pídesela a la dueña de este equipo.',
 	/* Ayúdame a armarlo */
 	'mc.plan.soonTitle': 'La guía llega pronto',
 	'mc.plan.soonBody': 'Esta versión de Colmena todavía no tiene la guía. Puedes elegir tú el servidor.',

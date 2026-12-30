@@ -1,7 +1,6 @@
 import type es from './es.cloud';
 
 const cloud: Record<keyof typeof es, string> = {
-	'admin.cloud': 'Cloud',
 	'cloud.lead': 'Keep encrypted backups in your Google Drive. Colmena only sees the files it uploads itself.',
 	'cloud.noGoogle': 'The Google credential is missing: set it up under “Security”.',
 	'cloud.connect': 'Connect Google Drive',
@@ -40,7 +39,7 @@ const cloud: Record<keyof typeof es, string> = {
 	'cloud.recoverName': 'Server name',
 	'cloud.recoverStarted': 'The server is being brought back.',
 	'cloud.upload': 'Upload to the cloud',
-	'cloud.uploadOff': 'Connect Google Drive under “Administration > Cloud”.',
+	'cloud.uploadOff': 'Connect Google Drive under “My account”.',
 	'cloud.fetch': 'Bring to this computer',
 	'cloud.note': 'They are encrypted. Colmena removes the passwords and keys it recognizes, but a plugin may keep others.',
 	'cloud.otherComputer': 'Another computer needs the same Google credential and the recovery key.',

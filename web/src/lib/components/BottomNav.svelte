@@ -16,7 +16,7 @@
 <nav class="tabs" aria-label={t('nav.bottom')}>
 	<a href="/" aria-current={onInstances ? 'page' : undefined}><SquaresFour size={22} weight={onInstances ? 'fill' : 'regular'} /><span>{t('nav.library')}</span></a>
 	<a href="/hoy" aria-current={path === '/hoy' ? 'page' : undefined}><Sun size={22} weight={path === '/hoy' ? 'fill' : 'regular'} /><span>{t('nav.today')}</span></a>
-	{#if can.admin}
+	{#if can.machine}
 		<a href="/admin" aria-current={path === '/admin' ? 'page' : undefined}><ShieldCheck size={22} weight={path === '/admin' ? 'fill' : 'regular'} /><span>{t('nav.admin')}</span></a>
 	{/if}
 	<a href="/cuenta" aria-current={path === '/cuenta' ? 'page' : undefined}><UserCircle size={22} weight={path === '/cuenta' ? 'fill' : 'regular'} /><span>{t('nav.accountShort')}</span></a>

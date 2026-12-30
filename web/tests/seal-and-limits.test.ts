@@ -141,8 +141,8 @@ describe('prueba de identidad: roles y borrado', () => {
 		const h = harness(res(200, { totp_required_roles: [] }));
 		await h.api.putSecurity({ totp_required_roles: [] });
 		expect(h.call().body).toEqual({ totp_required_roles: [] });
-		await h.api.putSecurity({ totp_required_roles: ['admin'] }, { admin_password: 'pw' });
-		expect(h.call().body).toEqual({ totp_required_roles: ['admin'], admin_password: 'pw' });
+		await h.api.putSecurity({ totp_required_roles: ['owner'] }, { admin_password: 'pw' });
+		expect(h.call().body).toEqual({ totp_required_roles: ['owner'], admin_password: 'pw' });
 	});
 });
 
@@ -257,7 +257,6 @@ describe('maqueta: sello, 429, roles y archivos', () => {
 		resetProofLimiter();
 	});
 	it('quitar roles de la verificación obligatoria pide la contraseña; añadirlos, no', async () => {
-		await api.patchUser((await api.listUsers()).find((u) => u.username === 'ana')!.id, { role: 'admin', admin_password: MOCK_PASSWORD });
 		await expect(api.putSecurity({ totp_required_roles: ['member'] })).resolves.toMatchObject({ totp_required_roles: ['member'] });
 		await expect(api.putSecurity({ totp_required_roles: [] })).rejects.toMatchObject({ field: 'admin_password' });
 		resetProofLimiter();

@@ -177,10 +177,8 @@
 			<EmptyState tone="error" title={t('lib.errorTitle')} body={instances.error}>
 				<button class="btn" onclick={refreshInstances}>{t('common.retry')}</button>
 			</EmptyState>
-		{:else if !instances.list.length && can.create}
-			<Welcome />
 		{:else if !instances.list.length}
-			<EmptyState title={t('lib.noAccessTitle')} body={t('lib.noAccessBody')} />
+			<Welcome />
 		{:else if !filtered.length}
 			<EmptyState title={t('lib.noneTitle')} body={t('lib.noneBody')}>
 				<button class="btn" onclick={reset}>{t('lib.clear')}</button>

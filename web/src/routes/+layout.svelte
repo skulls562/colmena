@@ -53,7 +53,7 @@
 		};
 	});
 
-	const authPage = $derived(['/login', '/registro', '/setup', '/invitacion'].includes(page.url.pathname));
+	const authPage = $derived(['/login', '/registro', '/setup'].includes(page.url.pathname));
 
 	// Guardia de rutas según la sesión.
 	$effect(() => {
@@ -149,8 +149,8 @@
 					<span class="lbl">{t('nav.search')}</span>
 					<kbd class="mono">Ctrl K</kbd>
 				</button>
-				{#if can.create}<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>{/if}
-				{#if can.admin}<a class="btn sm ghost who" href="/admin" aria-label={t('nav.admin')} aria-current={page.url.pathname === '/admin' ? 'page' : undefined}><ShieldCheck size={18} /><span class="lbl">{t('nav.admin')}</span></a>{/if}
+				<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>
+				{#if can.machine}<a class="btn sm ghost who" href="/admin" aria-label={t('nav.admin')} aria-current={page.url.pathname === '/admin' ? 'page' : undefined}><ShieldCheck size={18} /><span class="lbl">{t('nav.admin')}</span></a>{/if}
 				<a class="btn sm ghost who" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={page.url.pathname === '/cuenta' ? 'page' : undefined}><Avatar at={session.user?.profile?.avatar} size={18} /><span class="lbl">{shownName(session.user)}</span></a>
 				<button class="btn sm ghost icon out" onclick={logout} aria-label={t('nav.logout')} title="{t('nav.logout')} ({session.user?.username})"><SignOut size={18} /></button>
 			</div>
@@ -160,7 +160,7 @@
 
 <main id="main" tabindex="-1" class:withTabs={session.status === 'authed' && !authPage} class:withSide={session.status === 'authed' && !authPage}>
 	<UpdateBanner />
-	{#if session.status === 'authed' && !authPage && can.admin}<FirewallNotice />{/if}
+	{#if session.status === 'authed' && !authPage && can.machine}<FirewallNotice />{/if}
 	{#if session.status === 'loading'}
 		<div class="boot" role="status" aria-label={t('common.loading')}>
 			<Logo size={56} />

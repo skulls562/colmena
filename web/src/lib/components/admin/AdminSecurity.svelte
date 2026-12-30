@@ -9,7 +9,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ProofAsk from '../ProofAsk.svelte';
 
-	const ROLES: Role[] = ['admin', 'member'];
+	const ROLES: Role[] = ['owner', 'member'];
 	let saved = $state<Security | null>(null);
 	let chosen = $state<Role[]>([]);
 	let strict = $state(false);

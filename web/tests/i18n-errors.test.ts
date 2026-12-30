@@ -60,7 +60,7 @@ describe('traducción de errores de la API (tanda 6)', () => {
 			['esa dirección apunta a este equipo o a una red privada y no está permitida', 'That address points to this machine or a private network and is not allowed'],
 			['redirección rechazada: la dirección debe empezar por https://', 'Redirect rejected: The URL must start with https://'],
 			['el mínimo es 4 caracteres', 'Minimum is 4 characters'],
-			['debe quedar al menos un administrador', 'At least one administrator must remain'],
+			['la cuenta dueña del equipo no se puede quitar', 'The machine owner account cannot be removed'],
 			['Temurin no publica Java 21 para este equipo; instálalo a mano o define su carpeta en JAVA_HOME', 'Temurin does not publish Java 21 for this machine; install it manually or set JAVA_HOME'],
 			['la opción de Java "-XX:OnError=x" no se admite', 'Java option "-XX:OnError=x" is not allowed'],
 			['CurseForge no acepta esa clave; cópiala entera de console.curseforge.com', 'CurseForge rejected that key; copy the full key from console.curseforge.com'],

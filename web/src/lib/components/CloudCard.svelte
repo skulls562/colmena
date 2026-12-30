@@ -7,10 +7,10 @@
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
 	import type { CloudCopy, CloudStatus, GoogleStart, GoogleStep } from '#lib/types.ts';
-	import ConfirmDialog from '../ConfirmDialog.svelte';
-	import FormDialog from '../FormDialog.svelte';
-	import GoogleCode from '../GoogleCode.svelte';
-	import ProofAsk from '../ProofAsk.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
+	import FormDialog from './FormDialog.svelte';
+	import GoogleCode from './GoogleCode.svelte';
+	import ProofAsk from './ProofAsk.svelte';
 
 	const totp = $derived(!!session.user?.totp.enabled);
 	let status = $state<CloudStatus | null>(null);

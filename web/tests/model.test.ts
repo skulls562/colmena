@@ -46,14 +46,12 @@ describe('fromApiInstance', () => {
 describe('otros mapeos', () => {
 	it('usuario: rol desconocido cae a member (mínimo privilegio)', () => {
 		expect(fromApiUser({ id: '1', username: 'a', role: 'dios' }).role).toBe('member');
-		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).role).toBe('admin');
+		expect(fromApiUser({ id: '1', username: 'a', role: 'owner' }).role).toBe('owner');
 	});
 	it('usuario: conserva el aviso del equipo', () => {
-		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', warning: 'carpeta abierta' }).warning).toBe('carpeta abierta');
-		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).warning).toBe('');
-		// Un servidor que no diga nada del permiso no lo da.
-		expect(fromApiUser({ id: '1', username: 'a' })).toMatchObject({ can_create: false, creates: false, suspended: false, usage: { servers: 0, running: 0, ram_mb: 0 } });
-		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', creates: true, max_servers: 2, usage: { servers: 1 } })).toMatchObject({ creates: true, max_servers: 2, usage: { servers: 1 } });
+		expect(fromApiUser({ id: '1', username: 'a', role: 'owner', warning: 'carpeta abierta' }).warning).toBe('carpeta abierta');
+		expect(fromApiUser({ id: '1', username: 'a', role: 'owner' }).warning).toBe('');
+		expect(fromApiUser({ id: '1', username: 'a' })).toMatchObject({ role: 'member', usage: { servers: 0, running: 0, ram_mb: 0 } });
 	});
 	it('plantilla: supported ausente cuenta como verdadero, false se respeta', () => {
 		expect(fromApiTemplate({ id: 't' }).supported).toBe(true);
@@ -110,8 +108,8 @@ describe('fromApiUpdates', () => {
 
 describe('fromApiSecurity', () => {
 	it('lee hasta dónde se confina a los juegos y si se exige', () => {
-		const s = fromApiSecurity({ totp_required_roles: ['admin'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
-		expect(s).toEqual({ totp_required_roles: ['admin'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
+		const s = fromApiSecurity({ totp_required_roles: ['owner'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
+		expect(s).toEqual({ totp_required_roles: ['owner'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
 	});
 	it('ante un servidor anterior o un nivel desconocido no presume de protección', () => {
 		expect(fromApiSecurity({ totp_required_roles: [] })).toEqual({ totp_required_roles: [], require_confinement: false, confinement: { level: 'unsupported', detail: '' } });

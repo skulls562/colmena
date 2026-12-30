@@ -4,13 +4,11 @@
 	import { page } from '$app/state';
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
-	import AdminCloud from '#lib/components/admin/AdminCloud.svelte';
 	import AdminGoogle from '#lib/components/admin/AdminGoogle.svelte';
 	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
 	import AdminAudit from '#lib/components/admin/AdminAudit.svelte';
 	import AdminSecurity from '#lib/components/admin/AdminSecurity.svelte';
 	import AdminUpdates from '#lib/components/admin/AdminUpdates.svelte';
-	import AdminInvites from '#lib/components/admin/AdminInvites.svelte';
 	import AdminUsers from '#lib/components/admin/AdminUsers.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -22,8 +20,7 @@
 		{ key: 'auditoria', label: 'admin.audit' },
 		{ key: 'seguridad', label: 'admin.security' },
 		{ key: 'contenido', label: 'admin.content' },
-		{ key: 'carpetas', label: 'admin.folders' },
-		{ key: 'nube', label: 'admin.cloud' }
+		{ key: 'carpetas', label: 'admin.folders' }
 	] as const satisfies readonly { key: string; label: MessageKey }[];
 	type Key = (typeof SECTIONS)[number]['key'];
 	const section = $derived<Key>((SECTIONS.find((s) => s.key === page.url.searchParams.get('seccion'))?.key ?? 'usuarios') as Key);
@@ -48,7 +45,7 @@
 
 <svelte:head><title>{t('admin.title')} · Colmena</title></svelte:head>
 
-{#if can.admin}
+{#if can.machine}
 	<header class="banner">
 		<Scene seed="claro" header />
 		<h1>{t('admin.title')}</h1>
@@ -56,7 +53,7 @@
 {/if}
 
 <div class="page">
-	{#if !can.admin}
+	{#if !can.machine}
 		<EmptyState title={t('admin.onlyTitle')} body={t('admin.onlyBody')}><a class="btn" href="/">{t('nav.library')}</a></EmptyState>
 	{:else}
 		<AdminUpdates bind:info={updates} />
@@ -66,11 +63,10 @@
 			{/each}
 		</div>
 		<div id="adm-panel" role="tabpanel" aria-labelledby="adm-{section}">
-			{#if section === 'usuarios'}<AdminUsers /><AdminInvites />
+			{#if section === 'usuarios'}<AdminUsers />
 			{:else if section === 'auditoria'}<AdminAudit />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else if section === 'carpetas'}<AdminFolders />
-			{:else if section === 'nube'}<AdminCloud />
 			{:else}<AdminUpdates settings bind:info={updates} /><AdminSecurity /><AdminGoogle />{/if}
 		</div>
 	{/if}

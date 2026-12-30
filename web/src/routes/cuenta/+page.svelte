@@ -5,13 +5,14 @@
 	import ProfileCard from '#lib/components/ProfileCard.svelte';
 	import { api, ApiError } from '#lib/api.ts';
 	import PushSettings from '#lib/components/PushSettings.svelte';
+	import CloudCard from '#lib/components/CloudCard.svelte';
 	import Webhooks from '#lib/components/Webhooks.svelte';
 	import QrCode from '#lib/components/QrCode.svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { syncPush } from '#lib/pwa/push.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { ROLE_KEY } from '#lib/perms.ts';
-	import { can, errorMessage, instances, session, toast } from '#lib/stores.svelte.ts';
+	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import { cleanCode, groupSecret, isSecondFactor, isTotpCode, recoveryFile } from '#lib/totp.ts';
 	import type { TotpSetup } from '#lib/types.ts';
 
@@ -168,12 +169,10 @@
 			<h2 id="h-push">{t('push.title')}</h2>
 			<PushSettings userId={user.id} />
 		</section>
-		{#if can.create || instances.list.some((i) => can.owns(i))}
-			<section aria-labelledby="avisos" class="blk">
-				<h2 id="avisos">{t('admin.webhooks')}</h2>
-				<Webhooks />
-			</section>
-		{/if}
+		<section aria-labelledby="avisos" class="blk">
+			<h2 id="avisos">{t('admin.webhooks')}</h2>
+			<Webhooks />
+		</section>
 
 		<section aria-labelledby="h-2fa" class="blk">
 			<h2 id="h-2fa">{t('acct.totp')}</h2>
@@ -263,6 +262,8 @@
 		</section>
 
 		<GoogleCard />
+
+		<div id="nube"><CloudCard /></div>
 
 		<section aria-labelledby="h-pw" class="blk">
 			<h2 id="h-pw">{t('acct.password')}</h2>

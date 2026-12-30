@@ -87,7 +87,7 @@
 		!!nameErr || !!ramErr || !!cpuErr || (tpl?.ports ?? []).some((p) => portErr(p.key)) || (tpl?.variables ?? []).some((v) => validateVariable(v, vars[v.key]))
 	);
 	const required = $derived((tpl?.variables ?? []).filter((v) => v.required));
-	const optional = $derived((tpl?.variables ?? []).filter((v) => !v.required && (!v.trusted || can.admin)));
+	const optional = $derived((tpl?.variables ?? []).filter((v) => !v.required && (!v.trusted || can.machine)));
 
 	const steps = ['wizard.step.template', 'wizard.step.resources', 'wizard.step.review'] as const;
 
@@ -206,9 +206,7 @@
 	<a class="btn sm ghost back" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
 	<h1>{t('wizard.title')}</h1>
 
-	{#if !can.create}
-		<div class="gap"><EmptyState title={t('wizard.adminOnlyTitle')} body={t('wizard.adminOnlyBody')}><a class="btn" href="/">{t('nav.library')}</a></EmptyState></div>
-	{:else if templates.error && !templates.list.length}
+	{#if templates.error && !templates.list.length}
 		<div class="gap">
 			<EmptyState tone="error" title={t('wizard.tplError')} body={templates.error}>
 				<button class="btn" onclick={() => loadTemplates(true)}>{t('common.retry')}</button>
@@ -319,7 +317,7 @@
 								</div>
 								<label class="inline"><input type="checkbox" bind:checked={restart.enabled} /> {t('settings.restartOn')}</label>
 								<label class="inline"><input type="checkbox" bind:checked={autostart} /> {t('settings.autostart')}</label>
-								{#if can.admin}<FolderField id="w-dir" bind:value={dir} />{/if}
+								{#if can.machine}<FolderField id="w-dir" bind:value={dir} />{/if}
 							</div>
 						</details>
 					</form>

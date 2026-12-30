@@ -135,7 +135,7 @@ export function fromApiTemplate(r: Raw): Template {
 	};
 }
 
-export const toRole = (v: unknown): Role => (v === 'admin' ? 'admin' : 'member');
+export const toRole = (v: unknown): Role => (v === 'owner' ? 'owner' : 'member');
 
 export function fromApiUser(r: Raw): User {
 	return {
@@ -144,14 +144,8 @@ export function fromApiUser(r: Raw): User {
 		role: toRole(r.role),
 		created_at: str(r.created_at),
 		totp: { enabled: !!r.totp?.enabled, required: !!r.totp?.required, recovery_codes_left: num(r.totp?.recovery_codes_left) },
-		can_create: !!r.can_create,
-		max_servers: num(r.max_servers),
-		max_ram_mb: num(r.max_ram_mb),
-		suspended: !!r.suspended,
-		unreviewed: !!r.unreviewed,
 		usage: { servers: num(r.usage?.servers), running: num(r.usage?.running), ram_mb: num(r.usage?.ram_mb) },
 		warning: str(r.warning),
-		creates: !!r.creates,
 		review_shares: !!r.review_shares,
 		...(r.profile ? { profile: { display_name: str(r.profile.display_name), accent: str(r.profile.accent) as Accent, lang: str(r.profile.lang) as Profile['lang'], home: str(r.profile.home), avatar: num(r.profile.avatar) } } : {})
 	};

@@ -1,6 +1,5 @@
-// Copias en la nube: «Administración > Nube» y la pestaña Copias. Se mezcla en es.ts.
+// Copias en la nube: «Mi cuenta» y la pestaña Copias. Se mezcla en es.ts.
 const cloud = {
-	'admin.cloud': 'Nube',
 	'cloud.lead': 'Guarda copias cifradas en tu Google Drive. Colmena solo ve los archivos que ella misma sube.',
 	'cloud.noGoogle': 'Falta la credencial de Google: configúrala en «Seguridad».',
 	'cloud.connect': 'Conectar Google Drive',
@@ -39,7 +38,7 @@ const cloud = {
 	'cloud.recoverName': 'Nombre del servidor',
 	'cloud.recoverStarted': 'Se está trayendo el servidor.',
 	'cloud.upload': 'Subir a la nube',
-	'cloud.uploadOff': 'Conecta Google Drive en «Administración > Nube».',
+	'cloud.uploadOff': 'Conecta Google Drive en «Mi cuenta».',
 	'cloud.fetch': 'Traer a este equipo',
 	'cloud.note': 'Van cifradas. Colmena quita las contraseñas y claves que reconoce, pero un plugin puede guardar otras.',
 	'cloud.otherComputer': 'En otro equipo hace falta la misma credencial de Google y la clave de recuperación.',

@@ -207,7 +207,7 @@ export function handleMinecraft(c: Ctx): Response | null {
 		return c.json(200, { versions: versionsFor(software), cached_at: iso(Date.now() - 3_600_000), offline: false });
 	}
 	if (path === '/api/settings/minecraft/curseforge') {
-		if (c.user.role !== 'admin') return c.fail(403, 'forbidden', 'solo un administrador puede guardar la clave de CurseForge');
+		if (c.user.role !== 'owner') return c.fail(403, 'forbidden', 'solo la dueña del equipo puede guardar la clave de CurseForge');
 		if (c.method === 'GET') return c.json(200, { key_set: curseKey });
 		if (c.method === 'PUT') {
 			const key = String(c.body.key ?? '').trim();

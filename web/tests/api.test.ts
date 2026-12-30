@@ -71,8 +71,8 @@ describe('cliente HTTP', () => {
 		const api = createHttpBackend(mkFetch(res(200, [inst])) as unknown as typeof fetch);
 		const [i] = await api.listInstances();
 		expect(i).toMatchObject({ id: 'a1', template_name: 'Plantilla', port: 25565, ram_max_mb: 512, art: 'c:a1' });
-		const u = await createHttpBackend(mkFetch(res(201, { id: 'u', username: 'ana', role: 'admin' })) as unknown as typeof fetch).setup({ username: 'ana', password: 'x'.repeat(10) });
-		expect(u).toMatchObject({ id: 'u', username: 'ana', role: 'admin' });
+		const u = await createHttpBackend(mkFetch(res(201, { id: 'u', username: 'ana', role: 'owner' })) as unknown as typeof fetch).setup({ username: 'ana', password: 'x'.repeat(10) });
+		expect(u).toMatchObject({ id: 'u', username: 'ana', role: 'owner' });
 	});
 
 	it('el error legado en texto y las respuestas sin JSON siguen dando mensaje', async () => {

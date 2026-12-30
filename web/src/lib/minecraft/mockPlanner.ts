@@ -63,7 +63,6 @@ export function handlePlans(c: Ctx): Response | null {
 	let m: RegExpExecArray | null;
 	if (path === '/api/minecraft/guide' && method === 'GET') return c.json(200, { questions: STEPS });
 	if (path === '/api/minecraft/plans' && method === 'POST') {
-		if (!c.user.creates) return c.fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		if (body.players !== undefined && (!Number.isInteger(body.players) || body.players < 0 || body.players > 500)) return c.fail(400, 'invalid_request', 'entre 1 y 500 jugadores', 'players');
 		return c.json(201, buildDraft(body));
 	}

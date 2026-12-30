@@ -6,7 +6,7 @@ const ALL = ['view', 'power', 'console', 'files', 'backups', 'players'];
 interface MShare { username: string; areas: string[]; level: 'viewer' | 'operator'; modify: boolean }
 type MAccess = 'viewer' | 'operator' | 'editor' | 'owner';
 
-/** Los servidores de ejemplo son del administrador y ya los compartía con las otras dos cuentas de ejemplo. */
+/** Los servidores de ejemplo son de la dueña del equipo y ya los compartía con las otras dos cuentas de ejemplo. */
 const seed = (): MShare[] => [
 	{ username: 'ana', areas: [...ALL], level: 'operator', modify: true },
 	{ username: 'leo', areas: [...ALL], level: 'viewer', modify: false }
@@ -53,7 +53,7 @@ export function handleShares(c: Ctx): Response | null {
 		if (denied) return denied;
 	}
 	const target = findUser(String(body.username ?? '').trim());
-	if (!target || target.suspended || target.username === c.user.username)
+	if (!target || target.username === c.user.username)
 		return c.fail(404, 'not_found', 'no se pudo compartir con ese nombre: revisa que esté escrito igual y que esa persona ya tenga cuenta en este equipo', 'username');
 	drop(target.username);
 	sharesOf(inst).push({ username: target.username, areas, level: body.level, modify: !!body.modify });

@@ -12,23 +12,22 @@ npm run check        # svelte-check
 npm test             # Vitest (lógica pura, cliente de la API y un lector de QR real que decodifica el que dibujamos)
 ```
 
-En la maqueta, el primer arranque pide crear un administrador (queda en
+En la maqueta, el primer arranque pide crear la primera cuenta, la dueña del equipo, (queda en
 `localStorage`); después entras con ese usuario y cualquier contraseña no vacía. Es solo para desarrollar. La maqueta trae
-dos cuentas más para ver los permisos por rol: `ana` (operador, con verificación en dos pasos: el código siempre es `123456`)
-y `leo` (solo lectura). Los datos (archivos, copias, tareas, usuarios, auditoría) viven en memoria y se reinician al
-recargar la página.
+dos cuentas más para ver lo que se comparte: `ana` (con verificación en dos pasos: el código siempre es `123456`) y `leo`.
+Los datos (archivos, copias, tareas, usuarios, auditoría) viven en memoria y se reinician al recargar la página.
 
 ## Qué hay en cada pantalla
-- **Primer arranque** (`/setup`): usuario y contraseña del administrador. Los errores del servidor salen junto a su campo.
+- **Primer arranque** (`/setup`): usuario y contraseña de la primera cuenta. Los errores del servidor salen junto a su campo.
 - **Acceso** (`/login`): con verificación en dos pasos pide un segundo paso (código de la aplicación o de recuperación).
-- **Crear cuenta** (`/registro`): usuario o correo y contraseña, o con Google. La cuenta nace sin permisos.
+- **Crear cuenta** (`/registro`): usuario o correo y contraseña, o con Google. La cuenta maneja sus propios servidores, sin topes.
 - **Instancia** (`/i/[id]?tab=`): `consola`, `metricas`, `archivos` (`&dir=` la carpeta, `&edit=` el archivo abierto), `copias`,
   `programador`, `jugadores` (vacío a propósito: llega con la plantilla de cada juego) y `ajustes`.
   - *Archivos*: ruta navegable, subir (arrastrar y soltar o botón, con progreso real por XMLHttpRequest y cancelar),
     descargar (archivo o carpeta en zip, por enlace del navegador), editor de texto con `sha256` anti-pisadas (`409`),
     aviso de tamaño (más de 256 KB avisa, más de 2 MB solo permite descargar) y de secretos tapados para `viewer`,
     nueva carpeta, renombrar/mover, copiar, comprimir/extraer, descargar desde una dirección (la red local solo para
-    administradores) y papelera (restaurar y vaciar). Todo lo largo es una *tarea* con avance en vivo.
+    la dueña del equipo) y papelera (restaurar y vaciar). Todo lo largo es una *tarea* con avance en vivo.
   - *Copias*: motivo, tamaño, fecha, estado de verificación y avisos al copiar; fijar, crear, verificar, descargar,
     restaurar (confirmación escribiendo el nombre de la instancia) y ajustes de retención, exclusiones y espacio libre.
   - *Programador*: cuadrícula semanal con la línea roja de «ahora» (hora de la zona de la instancia) y vista de lista;
@@ -47,13 +46,12 @@ recargar la página.
   de instalar y sus guiones nunca se conservan). Lo que aún no tiene servidor (jugadores, alertas, mundos, red y túnel) enseña «Llega pronto» en modo
   real y funciona en la maqueta. Plurales: `t('clave', { n })` usa `claveOne` cuando `n` es 1.
 - **Mi cuenta** (`/cuenta`): cambiar contraseña, activar la verificación en dos pasos (QR dibujado en el navegador, clave y
-  dirección `otpauth`, códigos de recuperación para copiar o descargar una sola vez), nuevos códigos y desactivar. Si el
+  dirección `otpauth`, códigos de recuperación para copiar o descargar una sola vez), nuevos códigos y desactivar; avisos (webhooks) y copias en la nube. Si el
   rol exige la verificación y falta, la interfaz solo deja usar esta página.
-- **Administración** (`/admin?seccion=`): `usuarios` (crear, rol, contraseña, restablecer verificación, eliminar; crear un administrador, cambiar un rol o una
-  contraseña ajena y restablecer la verificación abren «Confirma con tu contraseña», con código si tu cuenta tiene
-  verificación; en la maqueta, tu contraseña es la del primer arranque o `colmena-ejemplo-2026` y el código `123456`),
-  `auditoria` (filtros por usuario, tipo, texto y fallos), `avisos` (webhooks) y `seguridad` (roles que exigen la
-  verificación en dos pasos).
+- **Administración** (`/admin?seccion=`, solo la dueña del equipo): `usuarios` (ver las cuentas y quitarlas; pide «Confirma con tu
+  contraseña», con código si tu cuenta tiene verificación; en la maqueta, tu contraseña es la del primer arranque o
+  `colmena-ejemplo-2026` y el código `123456`), `auditoria` (filtros por usuario, tipo, texto y fallos), `seguridad` (roles que
+  exigen la verificación en dos pasos), `contenido` y `carpetas`.
 
 Cada botón apagado por el rol dice por qué (texto de ayuda y nota visible); las acciones se habilitan según el rol de
 `docs/API.md`. Mientras una restauración está en marcha, no se puede encender ni cambiar archivos.

@@ -15,7 +15,7 @@ export interface Ctx {
 	/** La petición llevó cuerpo (la API exige JSON en `DELETE /api/users/{id}/totp`). */
 	hasBody?: boolean;
 	url: URL;
-	user: { username: string; role: string; can_modify?: boolean; creates?: boolean };
+	user: { username: string; role: string; can_modify?: boolean };
 	inst: (id: string) => any | undefined;
 	emit: (id: string, m: unknown) => void;
 	json: (status: number, body?: unknown) => Response;
@@ -23,7 +23,7 @@ export interface Ctx {
 }
 
 const iso = (t = Date.now()) => new Date(t).toISOString();
-/** En las rutas de un servidor, `admin` es su dueño (ver mockShares.ts); en las demás, quien administra el equipo. */
+/** En las rutas de un servidor, `admin` es su dueño (ver mockShares.ts); en las demás, `owner` es la dueña del equipo. */
 const RANK: Record<string, number> = { viewer: 0, member: 0, operator: 1, admin: 2 };
 const rid = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 const OTP_CODE = '123456';
@@ -37,18 +37,17 @@ export const MOCK_PROOF_FAILS = 5;
 export const MOCK_RETRY_S = 20;
 
 /* ---------- Usuarios ---------- */
-interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; can_create: boolean; max_servers: number; max_ram_mb: number; suspended?: boolean; unreviewed?: boolean; reviewed?: boolean; usage?: { servers: number; running: number; ram_mb: number }; profile?: Record<string, unknown> }
+interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; reviewed?: boolean; usage?: { servers: number; running: number; ram_mb: number }; profile?: Record<string, unknown> }
 let users: MUser[] = [];
 /** Con lo que nace una cuenta que se registra sola. */
-export const NEW_ACCOUNT = { role: 'member', totp: false, recovery: 0, can_create: true, max_servers: 2, max_ram_mb: 4096, unreviewed: true };
-let invites: any[] = [];
+export const NEW_ACCOUNT = { role: 'member', totp: false, recovery: 0 };
 export function ensureUsers(admin: string): MUser[] {
 	if (!admin) return users;
 	if (!users.some((u) => u.username === admin)) {
 		users = [
-			{ id: 'u7k2m9x4qa', username: admin, role: 'admin', created_at: iso(Date.now() - 9e8), totp: false, recovery: 0, password: '', can_create: true, max_servers: 0, max_ram_mb: 0 },
-			{ id: 'u3d8f1h6nb', username: 'ana', role: 'member', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '', can_create: true, max_servers: 3, max_ram_mb: 8192, usage: { servers: 2, running: 1, ram_mb: 6144 } },
-			{ id: 'u9c4v2j7rt', username: 'leo', created_at: iso(Date.now() - 2e8), password: '', ...NEW_ACCOUNT, can_create: false }
+			{ id: 'u7k2m9x4qa', username: admin, role: 'owner', created_at: iso(Date.now() - 9e8), totp: false, recovery: 0, password: '' },
+			{ id: 'u3d8f1h6nb', username: 'ana', role: 'member', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '', usage: { servers: 2, running: 1, ram_mb: 6144 } },
+			{ id: 'u9c4v2j7rt', username: 'leo', created_at: iso(Date.now() - 2e8), password: '', ...NEW_ACCOUNT }
 		];
 	}
 	return users;
@@ -70,15 +69,14 @@ function badFolder(dir: string): string {
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at, profile: u.profile,
-		can_create: u.can_create, max_servers: u.max_servers, max_ram_mb: u.max_ram_mb, suspended: !!u.suspended, unreviewed: !!u.unreviewed,
 		usage: u.usage ?? { servers: 0, running: 0, ram_mb: 0 },
 		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery }
 	};
 }
 /** Lo que solo se dice de la cuenta propia. `?revisar` en la dirección enseña el aviso de quién entra en tus servidores. */
 export function meView(u: MUser) {
-	const review = u.role === 'admin' && !u.reviewed && /[?&]revisar\b/.test(globalThis.location?.search ?? '');
-	return { ...userView(u), creates: u.role === 'admin' || u.can_create, ...(review ? { review_shares: true } : {}) };
+	const review = u.role === 'owner' && !u.reviewed && /[?&]revisar\b/.test(globalThis.location?.search ?? '');
+	return { ...userView(u), ...(review ? { review_shares: true } : {}) };
 }
 export const totpBlocked = (u: { username: string }) => {
 	const m = findUser(u.username);
@@ -100,7 +98,7 @@ function seedAudit() {
 	const rows: [string, string, string, string, boolean][] = [
 		['login', '', '', '', true], ['instance.start', 'k3f9x2m7qa', '', '', true], ['instance.command', 'k3f9x2m7qa', 'say hola a todos', '', true],
 		['files.write', 'k3f9x2m7qa', 'server.properties', '', true], ['backup.create', 'k3f9x2m7qa', 'Antes del parche', '', true],
-		['login', '', '', '', false], ['user.update', 'u9c4v2j7rt', 'leo: no puede crear servidores', '', true], ['schedule.create', 'k3f9x2m7qa', 'Reinicio nocturno', '', true],
+		['login', '', '', '', false], ['user.delete', 'u5h2k8m3pw', 'beto', '', true], ['schedule.create', 'k3f9x2m7qa', 'Reinicio nocturno', '', true],
 		['instance.stop', 'p8d2n5w1zt', '', '', true], ['files.delete', 'k3f9x2m7qa', 'mods/viejo.jar', '', true], ['backup.restore', 'k3f9x2m7qa', 'Antes del parche', '', false],
 		['webhook.create', 'w5m1c7v3bn', 'Discord', '', true], ['backup.end', 'k3f9x2m7qa', 'no hay espacio en el disco de copias', '', false]
 	];
@@ -204,8 +202,8 @@ export function startTask(c: Ctx, id: string, kind: string, o: { ref?: string; t
 }
 
 /* ---------- Copias ---------- */
-const CLOUD: { email: string; key: string; copies: any[] } = { email: '', key: '', copies: [] };
-export const connectMockDrive = (email: string) => (CLOUD.email = email);
+const CLOUD: { owner: string; email: string; key: string; copies: any[] } = { owner: '', email: '', key: '', copies: [] };
+export const connectMockDrive = (email: string) => ((CLOUD.owner = email.split('@')[0]), (CLOUD.email = email));
 const BACKUPS = new Map<string, any[]>();
 const BSET = new Map<string, any>();
 function backupsOf(id: string) {
@@ -334,6 +332,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	const { path, method, body, url, user } = c;
 	const rank = RANK[user.role] ?? 0;
 	const forbid = (min: string, what: string) => (rank < RANK[min] ? c.fail(403, 'forbidden', `tu rol no puede ${what}`) : null);
+	const machine = (what: string) => (user.role === 'owner' ? null : c.fail(403, 'forbidden', `solo la dueña del equipo puede ${what}`));
 	const forbidModify = (what: string) => forbid('operator', what) ?? (user.can_modify ? null : c.fail(403, 'forbidden', NO_MODIFY));
 	let m: RegExpExecArray | null;
 
@@ -389,59 +388,22 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 	}
 
-	/* invitaciones de cuenta (en la maqueta solo el lado del administrador) */
-	if (path === '/api/invites' || path.startsWith('/api/invites/')) {
-		const f = forbid('admin', 'gestionar usuarios');
-		if (f) return f;
-		if (method === 'DELETE') {
-			invites = invites.filter((v) => v.id !== path.split('/').pop());
-			return c.json(204);
-		}
-		if (method === 'GET') return c.json(200, invites.map(({ token: _, ...v }) => v));
-		const denied = checkProof(c, findUser(user.username)!, '', 'invite.create');
-		if (denied) return denied;
-		const v = { id: rid(), token: rid(12) + rid(12), label: String(body.label ?? ''), created_at: iso(), expires_at: iso(Date.now() + (body.hours || 72) * 3_600_000) };
-		invites.push(v);
-		return c.json(201, v);
-	}
-
 	/* administración */
 	if (path === '/api/users') {
-		const f = forbid('admin', 'gestionar usuarios');
+		const f = machine('ver las cuentas');
 		if (f) return f;
 		return method === 'GET' ? c.json(200, users.map(userView)) : c.fail(405, 'method_not_allowed', 'ese método no se admite aquí');
 	}
-	if ((m = /^\/api\/users\/([a-z0-9]+)(\/totp)?$/.exec(path))) {
-		const f = forbid('admin', 'gestionar usuarios');
+	if ((m = /^\/api\/users\/([a-z0-9]+)$/.exec(path))) {
+		const f = machine('quitar cuentas');
 		if (f) return f;
 		const u = users.find((x) => x.id === m![1]);
 		if (!u) return c.fail(404, 'not_found', 'ese usuario no existe');
-		const admins = users.filter((x) => x.role === 'admin');
-		if (m[2]) {
-			if (!c.hasBody) return c.fail(415, 'unsupported_media_type', 'envía JSON con Content-Type: application/json');
-			const denied = checkProof(c, findUser(user.username)!, u.username, 'user.totp.reset');
-			if (denied) return denied;
-			u.totp = false;
-			u.recovery = 0;
-			audit(user.username, 'user.totp.reset', u.id, u.username);
-			return c.json(204);
-		}
-		if (method === 'PATCH') {
-			const denied = checkProof(c, findUser(user.username)!, u.username, 'user.update');
-			if (denied) return denied;
-			const last = u.role === 'admin' && admins.length === 1;
-			if (body.role !== undefined && !['admin', 'member'].includes(body.role)) return c.fail(400, 'invalid_request', 'el rol debe ser admin o member', 'role');
-			if (last && (body.role === 'member' || body.suspended)) return c.fail(409, 'conflict', 'debe quedar al menos un administrador', body.suspended ? 'suspended' : 'role');
-			for (const k of ['role', 'can_create', 'max_servers', 'max_ram_mb', 'suspended'] as const) if (body[k] !== undefined) (u as any)[k] = body[k];
-			u.unreviewed = false;
-			audit(user.username, 'user.update', u.id, u.username);
-			return c.json(200, userView(u));
-		}
 		if (method === 'DELETE') {
+			if (!c.hasBody) return c.fail(415, 'unsupported_media_type', 'envía JSON con Content-Type: application/json');
 			const denied = checkProof(c, findUser(user.username)!, u.username, 'user.delete');
 			if (denied) return denied;
-			if (u.role === 'admin' && admins.length === 1) return c.fail(409, 'conflict', 'no se puede borrar al último administrador');
-			if (u.username === user.username) return c.fail(409, 'conflict', 'no puedes borrar tu propia cuenta');
+			if (u.role === 'owner') return c.fail(409, 'conflict', 'la cuenta dueña del equipo no se puede quitar');
 			const n = u.usage?.servers ?? 0;
 			if (n && body.servers !== n) return c.fail(409, 'conflict', `esa cuenta tiene ${n} servidores, que se borran con ella: confírmalo`, 'servers');
 			users = users.filter((x) => x !== u);
@@ -450,7 +412,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		}
 	}
 	if (path === '/api/audit') {
-		const f = forbid('admin', 'ver la auditoría');
+		const f = machine('ver la auditoría');
 		if (f) return f;
 		seedAudit();
 		return c.json(200, AUDIT.slice(0, Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 100))));
@@ -480,7 +442,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(204);
 	}
 	if (path === '/api/settings/security') {
-		const f = forbid('admin', 'cambiar la seguridad');
+		const f = machine('cambiar la seguridad');
 		if (f) return f;
 		if (method === 'PUT') {
 			const roles: string[] = body.totp_required_roles ?? [];
@@ -499,7 +461,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
 	}
 	if (path === '/api/settings/folders') {
-		const f = forbid('admin', 'elegir carpetas');
+		const f = machine('elegir carpetas');
 		if (f) return f;
 		if (method === 'PUT') {
 			const dir = String(body.dir ?? '').trim();
@@ -511,7 +473,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { supported: true, can_open: true, dir: serversDir || 'C:\\Colmena\\instances', custom: !!serversDir });
 	}
 	if (path === '/api/folders') {
-		const f = forbid('admin', 'ver las carpetas');
+		const f = machine('ver las carpetas');
 		if (f) return f;
 		const at = (url.searchParams.get('path') ?? '').replace(/\\+$/, '');
 		const names = FOLDERS[at];
@@ -522,7 +484,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	}
 	if (path === '/api/textures' || path === '/api/settings/textures') return c.json(200, { state: 'off' });
 	if (path === '/api/settings/updates/apply') {
-		const f = forbid('admin', 'actualizar Colmena');
+		const f = machine('actualizar Colmena');
 		if (f) return f;
 		const denied = checkProof(c, findUser(user.username)!, '', 'update.apply');
 		if (denied) return denied;
@@ -530,7 +492,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, installed: '0.2.0' });
 	}
 	if (path === '/api/settings/updates') {
-		const f = forbid('admin', 'ver las versiones nuevas');
+		const f = machine('ver las versiones nuevas');
 		if (f) return f;
 		if (method === 'PUT') {
 			updateCheck = !!body.check;
@@ -544,12 +506,13 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 
 	/* copias en la nube */
 	if (path.startsWith('/api/cloud')) {
-		if (user.role !== 'admin') return c.fail(403, 'forbidden', 'tu rol no permite hacer esto');
+		if (CLOUD.owner && CLOUD.owner !== user.username) return c.fail(409, 'conflict', 'la nube de este equipo es de otra cuenta; todavía solo se puede conectar una');
 		const view = () => c.json(200, { google: true, drive: CLOUD.email ? 'ok' : 'off', email: CLOUD.email, key: CLOUD.key ? 'ready' : 'none' });
 		if (path === '/api/cloud') return view();
-		if (path === '/api/cloud/drive') return (CLOUD.email = ''), view();
+		if (path === '/api/cloud/drive') return (CLOUD.email = ''), CLOUD.key || (CLOUD.owner = ''), view();
 		if (path.startsWith('/api/cloud/key')) {
 			if (!body.admin_password) return c.fail(400, 'invalid_request', 'la contraseña no es correcta', 'admin_password');
+			CLOUD.owner = user.username;
 			if (method === 'PUT') return (CLOUD.key = String(body.key)), view();
 			CLOUD.key ||= 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-Z';
 			return c.json(200, { key: CLOUD.key });

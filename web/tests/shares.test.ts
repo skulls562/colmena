@@ -18,9 +18,9 @@ describe('dueños y personas', () => {
 		api = createHttpBackend((await import('../src/lib/mock')).mockFetch as unknown as typeof fetch);
 	});
 
-	it('una cuenta recién creada crea su servidor, y nadie más lo ve, tampoco quien administra', async () => {
+	it('una cuenta recién creada crea su servidor, y nadie más lo ve, tampoco la dueña del equipo', async () => {
 		await api.register({ username: 'nueva', password: 'x'.repeat(12) });
-		expect(await api.me()).toMatchObject({ role: 'member', creates: true, max_servers: 2, unreviewed: true });
+		expect(await api.me()).toMatchObject({ role: 'member' });
 		expect(await api.listInstances()).toEqual([]);
 		const mine = await api.createInstance({ name: 'Mío', template: 'minecraft-bedrock', ports: { game: 19999 } });
 		expect(mine.access).toBe('owner');

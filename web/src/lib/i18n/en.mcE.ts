@@ -65,7 +65,7 @@ const part: Record<string, string> = {
 	'admin.cf.manual': 'Some authors do not let other apps download their files ("manual download"): Colmena respects that and tells you which page to open so you can download it and upload it by hand.',
 	'admin.cf.terms': 'By using it you accept CurseForge\'s terms. Colmena is not affiliated with CurseForge.',
 	'mc.ct.cfAdd': 'Add my key',
-	'mc.ct.cfAskAdmin': 'Ask whoever administers this Colmena.',
+	'mc.ct.cfAskAdmin': 'Ask the machine owner.',
 	/* Ayúdame a armarlo */
 	'mc.plan.soonTitle': 'The guide is coming soon',
 	'mc.plan.soonBody': 'This version of Colmena does not have the guide yet. You can pick the server yourself.',

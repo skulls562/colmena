@@ -281,7 +281,7 @@ const part: Record<string, string> = {
 	'mc.net.rl.honest': 'You need your own server with a public IP; Colmena neither offers nor requires one. If you do not have one, use any of the free options above.',
 	'mc.net.rl.short': 'Needs your own server with a public IP.',
 	'mc.net.rl.docs': 'How to set up your relay',
-	'mc.net.rl.adminOnly': 'Only the owner of the server manages it, if they also administer this computer.',
+	'mc.net.rl.adminOnly': 'Only the owner of the server manages it, if they are also the machine owner.',
 	'mc.net.rl.err': 'Could not read the relay status.',
 	'mc.net.rl.phase.off': 'No relay',
 	'mc.net.rl.phase.paused': 'Paused',

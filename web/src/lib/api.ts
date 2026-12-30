@@ -279,16 +279,9 @@ export function createHttpBackend(
 		totpRecovery: async (b) => ((await request<{ recovery_codes?: string[] }>('POST', '/api/me/totp/recovery-codes', b)).recovery_codes ?? []),
 
 		listUsers: async () => list(fromApiUser)(await request('GET', '/api/users')),
-		patchUser: async (id, b) => fromApiUser(await request('PATCH', `/api/users/${enc(id)}`, b)),
 		// Borrar una cuenta pide la prueba de identidad en el cuerpo (como `DELETE …/totp`).
 		deleteUser: (id, servers, proof) => request<void>('DELETE', `/api/users/${enc(id)}`, { servers, ...proof }),
-		resetUserTotp: (id, proof) => request<void>('DELETE', `/api/users/${enc(id)}/totp`, proof),
 		patchProfile: async (b) => fromApiUser(await request('PATCH', '/api/me/profile', b)),
-		listInvites: async () => await request('GET', '/api/invites'),
-		createInvite: (b) => request('POST', '/api/invites', b),
-		revokeInvite: (id) => request<void>('DELETE', `/api/invites/${enc(id)}`),
-		checkInvite: (token) => request('POST', '/api/invites/check', { token }, true),
-		acceptInvite: async (b) => fromApiUser(await request('POST', '/api/invites/accept', b, true)),
 		audit: async (limit, id) => list(fromApiAudit)(await request('GET', `${id ? inst(id) : '/api'}/audit?limit=${limit}`)),
 		listShares: (id) => request('GET', `${inst(id)}/shares`),
 		putShare: (id, b) => request('PUT', `${inst(id)}/shares`, b),

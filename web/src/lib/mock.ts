@@ -214,7 +214,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const sessionUser = localStorage.getItem(SESSION_KEY);
 	const me = sessionUser && sessionUser !== '1' ? findUser(sessionUser) : admin && sessionUser === '1' ? findUser(admin) : undefined;
 	const authed = !!me;
-	const user = me ? meView(me) : { id: '', username: '', role: 'member', creates: false, created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
+	const user = me ? meView(me) : { id: '', username: '', role: 'member', created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
 
 	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true });
 	// Crear cuenta: puede crear sus servidores y no ve los de nadie.
@@ -226,7 +226,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return meView(u[u.length - 1]);
 	};
 	if (path === '/api/register' && method === 'POST') {
-		if (!admin) return fail(409, 'conflict', 'todavía no hay administrador; créalo primero');
+		if (!admin) return fail(409, 'conflict', 'todavía no hay ninguna cuenta; crea la primera');
 		const name = String(body.username ?? '').trim().toLowerCase();
 		if (!validName(name)) return fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
 		if (String(body.password ?? '').length < 10) return fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
@@ -248,7 +248,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return json(200, { status: 'done', user: meView(u) });
 	}
 	if (path === '/api/setup' && method === 'POST') {
-		if (admin) return fail(409, 'conflict', 'Colmena ya tiene un administrador');
+		if (admin) return fail(409, 'conflict', 'Colmena ya tiene una cuenta');
 		if (!validName(body.username ?? '')) return fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
 		if ((body.password ?? '').length < 10) return fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
 		const name = String(body.username).toLowerCase();
@@ -274,8 +274,8 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return json(204);
 	}
 	if (!authed) return fail(401, 'unauthorized', 'inicia sesión para continuar');
-	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo administradores), para probar cómo se ve.
-	if (path === '/api/me') return json(200, user.role === 'admin' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
+	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo la dueña del equipo), para probar cómo se ve.
+	if (path === '/api/me') return json(200, user.role === 'owner' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
 	if (path === '/api/me/google') {
 		if (method === 'POST') googleDrive = !!body.drive;
@@ -294,7 +294,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		return json(200, { linked: true, email: googleLinks.get(user.username), drive: 'off' });
 	}
 	if (path === '/api/settings/google') {
-		if (user.role !== 'admin') return fail(403, 'forbidden', 'tu rol no permite hacer esto');
+		if (user.role !== 'owner') return fail(403, 'forbidden', 'tu rol no permite hacer esto');
 		if (method !== 'GET' && !body.admin_password) return fail(400, 'invalid_request', 'la contraseña no es correcta', 'admin_password');
 		if (method === 'PUT') googleClient = String(body.client_id);
 		if (method === 'DELETE') googleClient = '';
@@ -348,12 +348,10 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 
 	if (path === '/api/instances') {
 		if (method === 'GET') return json(200, STATE.instances.filter((i) => accessOn(user.username, i)).map(visible));
-		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		const r = create(body);
 		return r.error ?? json(201, visible(r.inst));
 	}
 	if (path === '/api/minecraft/ports/suggest' && method === 'GET') {
-		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		return json(200, { port: suggestPort(new Set(STATE.instances.flatMap((i) => i.ports.map((p: any) => p.port)))) });
 	}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
@@ -375,7 +373,6 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 
 	if ((m0 = /^\/api\/minecraft\/plans\/([a-z0-9]+)\/create$/.exec(path)) && method === 'POST') {
-		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		const plan = getDraft(m0[1]);
 		if (!plan) return fail(404, 'not_found', 'ese borrador ya no existe: vuelve a pedirlo');
 		if (body.eula_accepted !== true) return fail(400, 'invalid_request', 'hay que aceptar el EULA de Minecraft', 'eula_accepted');

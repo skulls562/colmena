@@ -126,7 +126,7 @@
 				<datalist id="pl-known">{#each data.known.filter(isValidName) as n (n)}<option value={n}></option>{/each}</datalist>
 				{#if !running}<p class="note">{t('mc.pl.needRunning')}</p>{:else if !can.act(inst, 'players')}<p class="note">{t('console.viewerOnly')}</p>{/if}
 				{#if !data.whitelist_enabled}<p class="hint">{t('mc.pl.friendOpen')}</p>{/if}
-				{#if can.admin}<p class="hint"><a href="/admin?seccion=usuarios">{t('mc.pl.panelUsers')}</a></p>{/if}
+				{#if can.machine}<p class="hint"><a href="/admin?seccion=usuarios">{t('mc.pl.panelUsers')}</a></p>{/if}
 			</section>
 		{/if}
 

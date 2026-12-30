@@ -16,7 +16,7 @@
 
 	// Al pintar el menú solo se pide la versión: a GitHub se pregunta cuando alguien pulsa.
 	$effect(() => {
-		if (can.admin && !info)
+		if (can.machine && !info)
 			api.getUpdates('no').then(
 				(u) => (info = u),
 				() => {}
@@ -61,7 +61,7 @@
 		{/each}
 		{#if info}<span class="ver mono">Colmena {info.current}</span>{/if}
 	</div>
-	{#if can.admin}
+	{#if can.machine}
 		<div class="news" aria-live="polite">
 			{#if info?.installed}
 				<p>{t('about.restart', { v: info.installed })}</p>
@@ -86,7 +86,7 @@
 </section>
 
 <!-- Fuera del bloque para que el diálogo no herede su letra pequeña. -->
-{#if can.admin}<ProofAsk bind:this={proof} />{/if}
+{#if can.machine}<ProofAsk bind:this={proof} />{/if}
 
 <style>
 	.about {

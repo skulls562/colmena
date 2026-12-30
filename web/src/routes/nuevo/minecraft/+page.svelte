@@ -498,9 +498,7 @@
 		<h1>{t('mc.cr.title')}</h1>
 	</div>
 
-	{#if !can.create}
-		<div class="gap"><EmptyState title={t('wizard.adminOnlyTitle')} body={t('wizard.adminOnlyBody')}><a class="btn" href="/">{t('nav.library')}</a></EmptyState></div>
-	{:else if softwareError && !software.length}
+	{#if softwareError && !software.length}
 		<div class="gap"><EmptyState tone="error" title={t('mc.cr.loadError')} body={softwareError}><button class="btn" onclick={() => location.reload()}>{t('common.retry')}</button></EmptyState></div>
 	{:else}
 		<!-- Refero 0dd5675a-c17b-452d-a66c-a161ad111e2a – Laravel Cloud «Ship your first application» (patrón): pasos numerados en orden, con
@@ -734,10 +732,10 @@
 										{/each}
 									</div>
 								</fieldset>
-								{#if can.admin}<div class="field"><label for="c-jvm">{t('mc.cr.jvm')}</label>
+								{#if can.machine}<div class="field"><label for="c-jvm">{t('mc.cr.jvm')}</label>
 									<select id="c-jvm" class="input" bind:value={d.jvm_profile}><option value="recommended">{t('mc.cr.jvmRec')}</option><option value="advanced">{t('mc.cr.jvmAdv')}</option></select>
 									<p class="hint">{t('mc.cr.jvmHelp')}</p></div>{/if}
-								{#if !plan && can.admin}<FolderField id="c-dir" bind:value={d.dir} />{/if}
+								{#if !plan && can.machine}<FolderField id="c-dir" bind:value={d.dir} />{/if}
 							</div>
 						</details>
 						{/if}

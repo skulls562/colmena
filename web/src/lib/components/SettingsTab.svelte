@@ -50,7 +50,7 @@
 
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
 	/** Las que cambian el programa que se ejecuta solo las toca quien administra el equipo. */
-	const fields = $derived((tpl?.variables ?? []).filter((v) => !v.trusted || can.admin));
+	const fields = $derived((tpl?.variables ?? []).filter((v) => !v.trusted || can.machine));
 	const stopped = $derived(instance.state === 'stopped');
 	let auditOpen = $state(false);
 	const editable = $derived(can.owns(instance));
@@ -330,7 +330,7 @@
 {#if editable}
 	<ShareCard {instance} />
 	<CoverCard {instance} />
-	{#if can.admin}<FolderCard {instance} />{/if}
+	{#if can.machine}<FolderCard {instance} />{/if}
 	<details class="card audit-box" bind:open={auditOpen}>
 		<summary>{t('share.audit')}</summary>
 		{#if auditOpen}<AdminAudit id={instance.id} />{/if}

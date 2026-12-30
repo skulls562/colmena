@@ -13,7 +13,7 @@ export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed';
 
 type Who = Pick<Instance, 'caps' | 'access'> | undefined;
 
-/** Permisos de esta cuenta (docs/API.md): en un servidor manda quien lo creó; administrar el equipo es otra cosa. */
+/** Permisos de esta cuenta (docs/API.md): en un servidor manda quien lo creó; ser la dueña del equipo es otra cosa. */
 export const can = {
 	/** Nivel y área en ese servidor, con la razón del no. */
 	on(inst: Who, area: Cap, min: Access = 'viewer') {
@@ -32,13 +32,9 @@ export const can = {
 	owns(inst: Who) {
 		return hasAccess(inst?.access, 'owner');
 	},
-	/** Crear servidores. */
-	get create() {
-		return !!session.user?.creates;
-	},
-	/** Administrar este equipo: cuentas, ajustes y carpetas. */
-	get admin() {
-		return session.user?.role === 'admin';
+	/** Dueña del equipo: ajustes de la máquina, quitar cuentas y carpetas. */
+	get machine() {
+		return session.user?.role === 'owner';
 	}
 };
 

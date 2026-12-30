@@ -8,7 +8,7 @@ export interface Perm {
 }
 
 const RANK: Record<Access, number> = { viewer: 0, operator: 1, editor: 2, owner: 3 };
-export const ROLE_KEY: Record<Role, MessageKey> = { member: 'role.member', admin: 'role.admin' };
+export const ROLE_KEY: Record<Role, MessageKey> = { member: 'role.member', owner: 'role.owner' };
 
 export function hasAccess(access: Access | undefined, min: Access): boolean {
 	return access !== undefined && RANK[access] >= RANK[min];

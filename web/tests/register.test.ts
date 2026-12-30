@@ -32,7 +32,7 @@ describe('crear cuenta', () => {
 
 	it('los errores nuevos tienen traducción', () => {
 		setLocale('en');
-		for (const message_code of ['api.no_access', 'auth.name_taken', 'store.not_set_up']) {
+		for (const message_code of ['store.too_many_users', 'auth.name_taken', 'store.not_set_up']) {
 			expect(tApiError({ message: 'algo en español', message_code }), message_code).not.toBe('algo en español');
 		}
 	});

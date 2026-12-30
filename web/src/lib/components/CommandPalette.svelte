@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { filterInstances, sortInstances } from '#lib/filters.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { can, instances } from '#lib/stores.svelte.ts';
+	import { instances } from '#lib/stores.svelte.ts';
 	import Dialog from './Dialog.svelte';
 	import StateLabel from './StateLabel.svelte';
 
@@ -14,7 +14,7 @@
 	type Item = { key: string; group: 'inst' | 'act'; label: string; sub: string; href: string; inst?: import('#lib/types.ts').Instance };
 	const actions: Item[] = $derived([
 		{ key: 'a-lib', group: 'act' as const, label: t('palette.library'), sub: '', href: '/' },
-		...(can.create ? [{ key: 'a-new', group: 'act' as const, label: t('palette.create'), sub: '', href: '/nuevo' }] : [])
+		{ key: 'a-new', group: 'act' as const, label: t('palette.create'), sub: '', href: '/nuevo' }
 	]);
 	const items: Item[] = $derived.by(() => {
 		const found = sortInstances(filterInstances(instances.list, { query: q, tags: [], state: 'all' })).map((i) => ({

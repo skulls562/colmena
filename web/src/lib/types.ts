@@ -6,7 +6,8 @@ export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill' | 'sleep';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' | 'system';
 export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
 /** El de la cuenta: `admin` administra el equipo; en los servidores de los demás no cuenta. */
-export type Role = 'admin' | 'member';
+/** `owner`: la dueña del equipo, la primera cuenta. */
+export type Role = 'owner' | 'member';
 /** Lo que una cuenta puede en un servidor: su dueño, todo; con quien se comparte, lo que él diga. */
 export type Access = 'viewer' | 'operator' | 'editor' | 'owner';
 /** Área de un servidor: el nivel dice cuánto puede hacer una cuenta y el área, dónde. */
@@ -209,19 +210,9 @@ export interface User {
 	role: Role;
 	created_at: string;
 	totp: TotpInfo;
-	/** Puede crear servidores. Con sus límites: 0, sin límite. */
-	can_create: boolean;
-	max_servers: number;
-	max_ram_mb: number;
-	/** No entra, y sus servidores no encienden. */
-	suspended: boolean;
-	/** Se registró sola y ningún administrador la ha tocado. */
-	unreviewed: boolean;
 	usage: { servers: number; running: number; ram_mb: number };
-	/** Problema de este equipo que debe ver un administrador; solo en la cuenta propia. */
+	/** Problema de este equipo que debe ver su dueña; solo en la cuenta propia. */
 	warning?: string;
-	/** Puede crear servidores ahora mismo; solo en la cuenta propia. */
-	creates?: boolean;
 	/** Tras actualizar: conviene mirar quién entra en sus servidores; solo en la cuenta propia. */
 	review_shares?: boolean;
 	profile?: Profile;
@@ -356,32 +347,6 @@ export interface AdminProof {
 	/** Solo si la cuenta de quien actúa tiene verificación en dos pasos. */
 	admin_code?: string;
 }
-export interface PatchUserBody extends Partial<AdminProof> {
-	role?: Role;
-	can_create?: boolean;
-	max_servers?: number;
-	max_ram_mb?: number;
-	suspended?: boolean;
-}
-
-/* ---------- Invitaciones de cuenta ---------- */
-export interface AccountInvite {
-	id: string;
-	label: string;
-	created_at: string;
-	expires_at: string;
-}
-export interface CreateInviteBody extends Partial<AdminProof> {
-	label?: string;
-	hours?: number;
-}
-export interface InviteAcceptBody {
-	token: string;
-	username: string;
-	password: string;
-	display_name?: string;
-}
-
 /* ---------- Archivos y tareas ---------- */
 export type FileType = 'file' | 'dir' | 'link' | 'other';
 export interface FileEntry {
@@ -650,17 +615,10 @@ export interface Backend extends MinecraftBackend {
 	totpRecovery(b: { password: string; code: string }): Promise<string[]>;
 	/* administración */
 	listUsers(): Promise<User[]>;
-	patchUser(id: string, b: PatchUserBody): Promise<User>;
 	/** Con la prueba de identidad de quien actúa (`admin_password`, `admin_code?`) en el cuerpo. */
 	/** `servers`: cuántos servidores suyos se borran con ella. */
 	deleteUser(id: string, servers: number, proof?: AdminProof): Promise<void>;
-	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
 	patchProfile(b: Partial<Omit<Profile, 'avatar'>>): Promise<User>;
-	listInvites(): Promise<AccountInvite[]>;
-	createInvite(b: CreateInviteBody): Promise<AccountInvite & { token: string }>;
-	revokeInvite(id: string): Promise<void>;
-	checkInvite(token: string): Promise<{ expires_at: string }>;
-	acceptInvite(b: InviteAcceptBody): Promise<User>;
 	/** Sin `id`, la del equipo; con él, la de ese servidor (solo su dueño). */
 	audit(limit: number, id?: string): Promise<AuditEntry[]>;
 	listShares(id: string): Promise<Share[]>;

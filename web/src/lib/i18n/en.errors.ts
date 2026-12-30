@@ -12,22 +12,18 @@ export type ApiErrorTextFn = string | ((p: Record<string, string>) => string | u
 export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.forbidden': 'Your role does not allow this',
 	'api.no_modify': 'Your account does not have permission to install content or change files on this server; its owner can grant it',
-	'api.no_access': 'Your account has no servers and cannot create them; ask whoever administers this computer for permission',
-	'api.no_create': 'Your account cannot create servers; ask whoever administers this computer for permission',
 	'api.view_only': 'The owner of this server only lets you view it',
 	'api.owner_only': 'Only the owner of the server can do this',
-	'api.owner_admin': 'Only the owner of the server can do this, if they also administer this computer',
+	'api.owner_admin': 'Only the machine owner can do this',
 	'api.share_who': 'Could not share with that name: check that it is typed exactly and that the person already has an account on this computer',
 	'api.share_rate_limit': (p) => `You have changed who you share with too many times; wait ${p.seconds} s`,
 	'api.share_owner': 'This server is yours; if you do not want it, delete it',
 	'api.user_servers': (p) => `That account has servers (${p.count}), which are deleted with it: confirm it`,
-	'auth.suspended': 'Your account is suspended; talk to whoever administers this computer',
 	'cloud.taken': 'The cloud of this computer belongs to another account; only one can be connected for now',
 	'store.owns_servers': 'That account still has servers',
-	'store.suspended_admin': 'A suspended account cannot administer: remove the role or lift the suspension first',
-	'store.too_many_users': 'There are too many new accounts nobody has reviewed; ask whoever administers this computer to look at “Users”',
+	'store.too_many_users': 'Too many accounts were created on this computer today; try again tomorrow',
 	'auth.name_taken': 'That name is not available; choose another',
-	'store.not_set_up': 'There is no administrator yet; create it first',
+	'store.not_set_up': 'There is no account yet; create the first one',
 	'api.no_area': 'Your account does not have permission for this on this server; its owner can grant it',
 	'api.internal': 'Something failed on the server; check its log',
 	'api.json_content_type': 'Send JSON with Content-Type: application/json',
@@ -61,7 +57,6 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'auth.no_session': 'Sign in to continue',
 	'store.not_found': 'Not found',
 	'store.duplicate_user': 'A user with that name already exists',
-	'auth.invite_invalid': 'This invitation is not valid: it was used, it expired or it was withdrawn; ask for another one',
 	'cloud.no_drive': 'Google Drive is not connected',
 	'cloud.drive_broken': 'Google no longer accepts the Drive permission: connect it again',
 	'cloud.no_key': 'The recovery key is missing: create it or type the one you have',
@@ -81,9 +76,8 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'google.identity': 'The identity received from Google is not valid',
 	'google.unreachable': 'The request to Google could not be completed; check the connection and the credential',
 	'google.credential': 'The Google credential is not valid: copy the ID and secret of a “TVs and Limited Input devices” client',
-	'store.too_many_invites': 'There are too many pending invitations; revoke one before creating another',
 	'api.avatar_rate_limit': 'You changed the picture too many times; wait a minute',
-	'store.last_admin': 'At least one administrator must remain',
+	'store.machine_owner': 'The machine owner account cannot be removed',
 	'store.already_setup': 'Users already exist',
 	'recipes.plan_changed': 'What would be installed changed since you reviewed it, or was not confirmed: review it again',
 	'perf.upload_notice': PERF_UPLOAD_NOTICE_EN
@@ -115,16 +109,14 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'tu rol no permite hacer esto': 'Your role does not allow this',
 	'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos en este servidor; su dueño puede dártelo':
 		'Your account does not have permission to install content or change files on this server; its owner can grant it',
-	'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo': 'Your account cannot create servers; ask whoever administers this computer',
-	'la carpeta de un servidor solo la elige quien administra este equipo': 'Only whoever administers this computer chooses the folder of a server',
+	'la carpeta de un servidor solo la elige la cuenta dueña de este equipo': 'Only the machine owner chooses the folder of a server',
 	'esa carpeta es de un servidor de Colmena': 'That folder belongs to a Colmena server',
-	'la cuenta dueña de este servidor está suspendida': 'The account that owns this server is suspended',
+	'la cuenta dueña de este servidor se está quitando': 'The account that owns this server is being removed',
 	'la cuenta dueña de este servidor ya no existe': 'The account that owns this server no longer exists',
-	'este servidor no tiene límite de memoria: pónselo en sus ajustes para poder encenderlo': 'This server has no memory limit: set one in its settings to be able to start it',
 	'ahora mismo no queda memoria en este equipo para encenderlo; prueba más tarde': 'There is no memory left on this computer to start it right now; try again later',
 	'sus servidores todavía se están apagando; vuelve a intentarlo en un momento': 'Their servers are still stopping; try again in a moment',
 	'los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abre así': 'The files of this instance may hold secrets; only those who can use it, not just view it, open them this way',
-	'solo quien administra este equipo puede avisar a este equipo o a la red local': 'Only whoever administers this computer can notify this computer or the local network',
+	'solo la cuenta dueña de este equipo puede avisar a este equipo o a la red local': 'Only the machine owner can notify this computer or the local network',
 	'solo el dueño del servidor puede cambiar este ajuste': 'Only the owner of the server can change this setting',
 	'algo falló en el servidor; revisa su registro': 'Something failed on the server; check its log',
 	'envía JSON con Content-Type: application/json': 'Send JSON with Content-Type: application/json',
@@ -143,7 +135,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'no existe': 'Not found',
 	'ya existe': 'Already exists',
 	'ya existe un usuario con ese nombre': 'A user with that name already exists',
-	'debe quedar al menos un administrador': 'At least one administrator must remain',
+	'la cuenta dueña del equipo no se puede quitar': 'The machine owner account cannot be removed',
 	'ya hay usuarios': 'Users already exist',
 
 	// internal/auth
@@ -153,12 +145,11 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo':
 		'Username must be 3 to 32 unaccented letters, numbers, dots or dashes, or an email',
 	'ese nombre no está disponible; elige otro': 'That name is not available; choose another',
-	'todavía no hay administrador; créalo primero': 'There is no administrator yet; create it first',
-	'el rol debe ser admin o member': 'Role must be admin or member',
+	'todavía no hay ninguna cuenta; crea la primera': 'There is no account yet; create the first one',
 	'escribe el código de tu aplicación de verificación': 'Enter the code from your authenticator app',
 	'el código no es válido o ya se usó': 'The code is invalid or was already used',
 	'tu rol exige verificación en dos pasos; actívala para continuar': 'Your role requires two-factor authentication; enable it to continue',
-	'los roles son admin, operator y viewer': 'Roles are admin, operator and viewer',
+	'los roles son owner y member': 'Roles are owner and member',
 	'activa antes la verificación en dos pasos en tu propia cuenta': 'Enable two-factor authentication on your own account first',
 	'la contraseña no es correcta': 'Incorrect password',
 	'la verificación en dos pasos ya está activa': 'Two-factor authentication is already enabled',
@@ -183,8 +174,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'cada parte debe ser un archivo en el campo «file»': 'Each part must be a file in the “file” field',
 	'no llegó ningún archivo': 'No file was received',
 	'el envío llegó incompleto o mal formado': 'The upload arrived incomplete or malformed',
-	'descargar desde este equipo o la red local solo lo puede hacer el dueño del servidor, si además administra este equipo':
-		'Only the owner of the server can download from this computer or the local network, if they also administer this computer',
+	'descargar desde este equipo o la red local solo lo puede hacer la cuenta dueña de este equipo en sus propios servidores': 'Only the machine owner can download from this computer or the local network, on their own servers',
 	'deben ser 64 caracteres hexadecimales': 'Must be 64 hexadecimal characters',
 	'no se pudo descargar: la conexión falló o tardó demasiado': 'Could not download: the connection failed or timed out',
 	'solo el dueño del servidor puede quitar la protección de una copia': 'Only the owner of the server can unpin a backup',
@@ -506,16 +496,8 @@ export function translateApiErrorEn(text: string): string {
 	if (m) return `Must be a number between 1 and ${m[1]}`;
 	m = /^solo el dueño del servidor puede cambiar (.+)$/.exec(text);
 	if (m) return `Only the owner of the server can change ${m[1]}`;
-	m = /^«(.+)» solo lo cambia quien administra este equipo$/.exec(text);
-	if (m) return `Only whoever administers this computer changes “${m[1]}”`;
-	m = /^tu cuenta admite (\d+) servidores y ya los tienes .+$/.exec(text);
-	if (m) return `Your account allows ${m[1]} servers and you already have them (test copies count too): delete one or ask whoever administers this computer for more`;
-	m = /^ponle un límite de memoria: tu cuenta admite hasta (\d+) MB$/.exec(text);
-	if (m) return `Set a memory limit: your account allows up to ${m[1]} MB`;
-	m = /^necesita (\d+) MB de memoria y tu cuenta admite hasta (\d+) MB en total$/.exec(text);
-	if (m) return `It needs ${m[1]} MB of memory and your account allows up to ${m[2]} MB in total`;
-	m = /^con este servidor encendido serían (\d+) MB de memoria y tu cuenta admite (\d+) MB en total: .+$/.exec(text);
-	if (m) return `With this server running it would be ${m[1]} MB of memory and your account allows ${m[2]} MB in total: stop another one or lower its memory`;
+	m = /^«(.+)» solo lo cambia la cuenta dueña de este equipo$/.exec(text);
+	if (m) return `Only the machine owner changes “${m[1]}”`;
 	m = /^sube una imagen PNG, JPG o GIF de hasta (\d+) MB y (\d+) píxeles de lado$/.exec(text);
 	if (m) return `Upload a PNG, JPG or GIF image up to ${m[1]} MB and ${m[2]} pixels per side`;
 	m = /^no se pudo instalar el servidor: (.+)$/.exec(text);
@@ -588,10 +570,10 @@ export function translateApiErrorEn(text: string): string {
 	if (m) return `Could not reach ${m[1]}`;
 	m = /^(.+) no acepta esa clave; cópiala entera de console\.curseforge\.com$/.exec(text);
 	if (m) return `${m[1]} rejected that key; copy the full key from console.curseforge.com`;
-	m = /^(.+) rechazó la clave guardada; un administrador puede cambiarla en Ajustes$/.exec(text);
-	if (m) return `${m[1]} rejected the saved key; an administrator can change it in Settings`;
-	m = /^(.+) pide una clave propia y todavía no la has puesto; un administrador puede guardarla en Ajustes$/.exec(text);
-	if (m) return `${m[1]} requires your own API key and none is set yet; an administrator can save it in Settings`;
+	m = /^(.+) rechazó la clave guardada; la cuenta dueña del equipo puede cambiarla en Ajustes$/.exec(text);
+	if (m) return `${m[1]} rejected the saved key; the machine owner can change it in Settings`;
+	m = /^(.+) pide una clave propia y todavía no la has puesto; la cuenta dueña del equipo puede guardarla en Ajustes$/.exec(text);
+	if (m) return `${m[1]} requires your own API key and none is set yet; the machine owner can save it in Settings`;
 	m = /^eso no parece una clave de ([^;]+); cópiala entera de console\.curseforge\.com$/.exec(text);
 	if (m) return `That does not look like a ${m[1]} key; copy the full key from console.curseforge.com`;
 	m = /^eso no parece una clave de (.+)$/.exec(text);

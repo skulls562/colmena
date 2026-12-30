@@ -13,7 +13,7 @@ function harness(r: Response | (() => Response) = res(200, {})) {
 
 describe('rutas nuevas del cliente', () => {
 	it('el primer arranque manda solo usuario y contraseña', async () => {
-		const h = harness(res(201, { id: 'u', username: 'admin', role: 'admin' }));
+		const h = harness(res(201, { id: 'u', username: 'admin', role: 'owner' }));
 		await h.api.setup({ username: 'admin', password: 'x'.repeat(10) });
 		expect(JSON.parse(h.calls()[0][1].body as string)).toEqual({ username: 'admin', password: 'xxxxxxxxxx' });
 	});
@@ -113,17 +113,15 @@ describe('rutas nuevas del cliente', () => {
 		await h.api.putPush({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'p', auth: 'a' }, lang: 'es' });
 		await h.api.testPush('https://fcm.googleapis.com/x');
 		await h.api.deletePush('https://fcm.googleapis.com/x');
-		await h.api.resetUserTotp('u1', { admin_password: 'p' });
 		await h.api.audit(250);
 		await h.api.getSecurity();
-		await h.api.putSecurity({ totp_required_roles: ['admin'] });
+		await h.api.putSecurity({ totp_required_roles: ['owner'] });
 		await h.api.getUpdates();
 		await h.api.putUpdates(false);
 		await h.api.getUpdates('now');
 		await h.api.applyUpdate({ admin_password: 'p' });
 		await h.api.createWebhook({ name: 'D', url: 'https://discord.com/x' });
 		await h.api.deleteWebhook('w1');
-		await h.api.patchUser('u1', { role: 'member' });
 		await h.api.audit(100, 'a1');
 		await h.api.listShares('a1');
 		await h.api.putShare('a1', { username: 'leo', areas: ['view'], level: 'viewer' });
@@ -139,7 +137,6 @@ describe('rutas nuevas del cliente', () => {
 			'PUT /api/me/push',
 			'POST /api/me/push/test',
 			'DELETE /api/me/push',
-			'DELETE /api/users/u1/totp',
 			'GET /api/audit?limit=250',
 			'GET /api/settings/security',
 			'PUT /api/settings/security',
@@ -149,7 +146,6 @@ describe('rutas nuevas del cliente', () => {
 			'POST /api/settings/updates/apply',
 			'POST /api/webhooks',
 			'DELETE /api/webhooks/w1',
-			'PATCH /api/users/u1',
 			'GET /api/instances/a1/audit?limit=100',
 			'GET /api/instances/a1/shares',
 			'PUT /api/instances/a1/shares',
@@ -168,7 +164,7 @@ describe('rutas nuevas del cliente', () => {
 	});
 	it('los nulos de Go (listas vacías) no rompen los modelos', () => {
 		expect(fromApiListing({ path: 'mods', entries: null }).entries).toEqual([]);
-		expect(fromApiUser({ id: 'u', username: 'a', role: 'admin', totp: { enabled: true, required: false, recovery_codes_left: 7 } }).totp).toEqual({ enabled: true, required: false, recovery_codes_left: 7 });
+		expect(fromApiUser({ id: 'u', username: 'a', role: 'owner', totp: { enabled: true, required: false, recovery_codes_left: 7 } }).totp).toEqual({ enabled: true, required: false, recovery_codes_left: 7 });
 		const t = fromApiTemplate({ id: 'x', commands: null, events: null });
 		expect([t.commands, t.events, t.saves_before_backup]).toEqual([[], [], false]);
 	});

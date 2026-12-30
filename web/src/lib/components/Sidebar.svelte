@@ -42,10 +42,8 @@
 
 	<About />
 
-	{#if can.create}
-		<a class="it" href="/nuevo" aria-current={path.startsWith('/nuevo') ? 'page' : undefined}><Plus size={30} /><span class="txt"><strong class="up">{t('nav.new')}</strong></span></a>
-	{/if}
-	{#if can.admin}
+	<a class="it" href="/nuevo" aria-current={path.startsWith('/nuevo') ? 'page' : undefined}><Plus size={30} /><span class="txt"><strong class="up">{t('nav.new')}</strong></span></a>
+	{#if can.machine}
 		<a class="it" href="/admin" aria-current={path === '/admin' ? 'page' : undefined}><SlidersHorizontal size={30} /><span class="txt"><strong class="up">{t('nav.admin')}</strong></span></a>
 	{/if}
 </aside>

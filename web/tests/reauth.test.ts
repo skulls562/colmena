@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, createHttpBackend, retryAfterSeconds } from '../src/lib/api';
 import { buildProof, classifyFailure, DEFAULT_WAIT_S, formatWait, proofProblems } from '../src/lib/reauth';
-import { MOCK_OTP_CODE, MOCK_PASSWORD, MOCK_PROOF_FAILS, MOCK_RETRY_S, resetProofLimiter } from '../src/lib/mockExtra';
+import { MOCK_PASSWORD, MOCK_PROOF_FAILS, MOCK_RETRY_S, resetProofLimiter } from '../src/lib/mockExtra';
 
 describe('prueba de identidad: lógica', () => {
 	it('pide la contraseña, y el código solo si la cuenta lo usa', () => {
@@ -50,24 +50,19 @@ describe('prueba de identidad: cliente HTTP', () => {
 		const api = createHttpBackend(f as unknown as typeof fetch);
 		return { api, last: () => f.mock.calls.at(-1) as unknown as [string, RequestInit] };
 	}
-	it('restablecer la verificación manda el cuerpo JSON con la prueba', async () => {
+	it('quitar una cuenta manda el cuerpo JSON con la prueba', async () => {
 		const h = harness(ok(204));
-		await h.api.resetUserTotp('u1', { admin_password: 'pw', admin_code: '123456' });
+		await h.api.deleteUser('u1', 0, { admin_password: 'pw', admin_code: '123456' });
 		const [url, init] = h.last();
-		expect(url).toBe('/api/users/u1/totp');
+		expect(url).toBe('/api/users/u1');
 		expect(init.method).toBe('DELETE');
 		expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
-		expect(JSON.parse(init.body as string)).toEqual({ admin_password: 'pw', admin_code: '123456' });
-	});
-	it('cambiar una cuenta lleva la prueba junto a lo suyo', async () => {
-		const h = harness(ok(200, user));
-		await h.api.patchUser('u1', { suspended: true, max_servers: 3, admin_password: 'pw', admin_code: '123456' });
-		expect(JSON.parse(h.last()[1].body as string)).toEqual({ suspended: true, max_servers: 3, admin_password: 'pw', admin_code: '123456' });
+		expect(JSON.parse(init.body as string)).toEqual({ servers: 0, admin_password: 'pw', admin_code: '123456' });
 	});
 	it('el error de la prueba llega con su campo y el 429 con su espera', async () => {
-		const bad = await harness(ok(400, { error: { code: 'invalid_request', message: 'la contraseña no es correcta', field: 'admin_password' } })).api.resetUserTotp('u1', { admin_password: 'mal' }).catch((e) => e);
+		const bad = await harness(ok(400, { error: { code: 'invalid_request', message: 'la contraseña no es correcta', field: 'admin_password' } })).api.deleteUser('u1', 0, { admin_password: 'mal' }).catch((e) => e);
 		expect(bad).toMatchObject({ status: 400, field: 'admin_password', retryAfter: 0 });
-		const slow = await harness(ok(429, { error: { code: 'too_many_requests', message: 'demasiados intentos; espera 1 minutos' } }, { 'Retry-After': '61' })).api.resetUserTotp('u1', { admin_password: 'x' }).catch((e) => e);
+		const slow = await harness(ok(429, { error: { code: 'too_many_requests', message: 'demasiados intentos; espera 1 minutos' } }, { 'Retry-After': '61' })).api.deleteUser('u1', 0, { admin_password: 'x' }).catch((e) => e);
 		expect(slow).toMatchObject({ status: 429, retryAfter: 61 });
 	});
 });
@@ -96,31 +91,22 @@ describe('prueba de identidad: maqueta', () => {
 		store.set('colmena.mock.session', 'ana');
 	};
 
-	it('cambiar el rol, los límites o suspender exige la prueba y deja la cuenta revisada', async () => {
-		await expect(api.patchUser(ids.leo, { role: 'admin' })).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.patchUser(ids.leo, { max_servers: 9 })).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.patchUser(ids.leo, { suspended: true, admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ suspended: true, unreviewed: false });
-		await expect(api.patchUser(ids.admin, { role: 'member', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ status: 409 });
-	});
-	it('restablecer la verificación pide la prueba y un cuerpo JSON', async () => {
-		await expect(api.resetUserTotp(ids.ana, { admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.resetUserTotp(ids.ana, { admin_password: MOCK_PASSWORD })).resolves.toBeUndefined();
-		const users = await api.listUsers();
-		expect(users.find((u) => u.username === 'ana')?.totp.enabled).toBe(false);
+	it('quitar una cuenta pide la prueba y un cuerpo JSON; la dueña del equipo no se puede quitar', async () => {
+		await expect(api.deleteUser(ids.leo, 0, { admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
+		await expect(api.deleteUser(ids.admin, 0, { admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ status: 409 });
 		// Sin cuerpo: 415, como el servidor.
-		const raw = await mock.mockFetch('/api/users/' + ids.leo + '/totp', { method: 'DELETE' });
+		const raw = await mock.mockFetch('/api/users/' + ids.leo, { method: 'DELETE' });
 		expect(raw.status).toBe(415);
+		await expect(api.deleteUser(ids.leo, 0, { admin_password: MOCK_PASSWORD })).resolves.toBeUndefined();
+		expect((await api.listUsers()).map((u) => u.username)).not.toContain('leo');
 	});
-	it('con verificación en dos pasos pide también el código (123456 en la maqueta)', async () => {
-		await api.patchUser(ids.ana, { role: 'admin', admin_password: MOCK_PASSWORD });
+	it('solo la dueña del equipo ve las cuentas', async () => {
 		asAna();
-		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ field: 'admin_code' });
-		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD, admin_code: '000000' })).rejects.toMatchObject({ field: 'admin_code' });
-		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD, admin_code: MOCK_OTP_CODE })).resolves.toMatchObject({ role: 'admin' });
+		await expect(api.listUsers()).rejects.toMatchObject({ status: 403 });
 	});
 	it(`tras ${MOCK_PROOF_FAILS} fallos llega el 429 con Retry-After`, async () => {
-		for (let i = 0; i < MOCK_PROOF_FAILS; i++) await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: 'mal' })).rejects.toMatchObject({ status: 400 });
-		const e = await api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD }).catch((x) => x);
+		for (let i = 0; i < MOCK_PROOF_FAILS; i++) await expect(api.deleteUser(ids.leo, 0, { admin_password: 'mal' })).rejects.toMatchObject({ status: 400 });
+		const e = await api.deleteUser(ids.leo, 0, { admin_password: MOCK_PASSWORD }).catch((x) => x);
 		expect(e).toBeInstanceOf(ApiError);
 		expect(e).toMatchObject({ status: 429, code: 'too_many_requests' });
 		expect(e.retryAfter).toBeGreaterThan(0);

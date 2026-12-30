@@ -30,7 +30,7 @@
 	let timer: ReturnType<typeof setInterval> | undefined;
 
 	/** El relay es de todo el equipo; publicar en él, de cada servidor. */
-	const manages = $derived(can.admin && can.owns(inst));
+	const manages = $derived(can.machine && can.owns(inst));
 	const paired = $derived(!!tun && tun.phase !== 'off');
 	const pub = $derived(access.tunnel);
 

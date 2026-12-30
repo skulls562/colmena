@@ -252,7 +252,7 @@
 
 				<div class="results" aria-busy={searching}>
 					{#if keyMissing || (src && src.needs_key && !src.key_set)}
-						<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} {#if can.admin}<a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a>{:else}{t('mc.ct.cfAskAdmin')}{/if}</div>
+						<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} {#if can.machine}<a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a>{:else}{t('mc.ct.cfAskAdmin')}{/if}</div>
 					{:else if src && !src.available}
 						<div class="note" role="status">{t('mc.ct.sourceSoon', { name: src.name })}</div>
 					{:else if searchLimited}

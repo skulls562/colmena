@@ -65,7 +65,7 @@
 	fields={[
 		{ key: 'name', label: t('admin.hookName'), placeholder: 'Discord del servidor' },
 		{ key: 'url', label: t('admin.hookUrl'), mono: true, placeholder: 'https://', inputmode: 'url', hint: t('admin.hookUrlHelp') },
-		...(can.admin ? [{ key: 'allow_private', label: t('admin.hookAllowPrivate'), type: 'checkbox' as const, value: false, hint: t('admin.hookAllowPrivateHelp') }] : [])
+		...(can.machine ? [{ key: 'allow_private', label: t('admin.hookAllowPrivate'), type: 'checkbox' as const, value: false, hint: t('admin.hookAllowPrivateHelp') }] : [])
 	]}
 	submitLabel={t('admin.createHook')}
 	validate={(v) => {
