@@ -63,6 +63,8 @@ const (
 	cleanEvery      = time.Hour
 	shutdownTimeout = 60 * time.Second
 	httpDrain       = 5 * time.Second
+	// httpGrace es lo que se espera, ya cortadas, a las peticiones que no se dejan cortar.
+	httpGrace = 15 * time.Second
 )
 
 // Config es lo que se decide al arrancar.
@@ -326,8 +328,9 @@ func Run(ctx context.Context, cfg Config) error {
 	} else if !addr.IP.IsLoopback() {
 		cfg.Log.Warn("Colmena acepta conexiones de la red sin cifrar; usa --https en tu red, y desde Internet un proxy con HTTPS", "listen", addr.String())
 	}
+	inside := &counted{Handler: handler}
 	server := &http.Server{
-		Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		Handler: inside, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 		ErrorLog: slog.NewLogLogger(cfg.Log.Handler(), slog.LevelDebug),
 	}
@@ -382,7 +385,7 @@ func Run(ctx context.Context, cfg Config) error {
 	// que ya nadie apaga o cambiar archivos mientras se sube lo último.
 	bot.Shutdown()
 	stopLive()
-	err = errors.Join(err, closeWeb(server))
+	err = errors.Join(err, closeWeb(server, inside, httpDrain, httpGrace))
 	updates.Shutdown()
 	watcher.Stop()
 	jobs.schedules.Shutdown()
@@ -398,13 +401,29 @@ func Run(ctx context.Context, cfg Config) error {
 	return err
 }
 
-// closeWeb deja de atender: espera un poco a las peticiones en marcha y corta las que sigan.
-func closeWeb(server *http.Server) error {
-	ctx, cancel := context.WithTimeout(context.Background(), httpDrain)
+// counted lleva la cuenta de las peticiones que se están atendiendo: http.Server corta la conexión, pero no espera a que
+// termine quien la atendía, que puede seguir usando los juegos y la base de datos.
+type counted struct {
+	http.Handler
+	running atomic.Int64
+}
+
+func (c *counted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.running.Add(1)
+	defer c.running.Add(-1)
+	c.Handler.ServeHTTP(w, r)
+}
+
+// closeWeb deja de atender: espera drain a las peticiones en marcha, corta las que sigan y les da grace para terminar.
+func closeWeb(server *http.Server, inside *counted, drain, grace time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), drain)
 	defer cancel()
 	err := server.Shutdown(ctx)
 	if errors.Is(err, context.DeadlineExceeded) {
-		return server.Close()
+		err = server.Close()
+	}
+	for end := time.Now().Add(grace); inside.running.Load() > 0 && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond)
 	}
 	return err
 }

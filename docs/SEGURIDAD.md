@@ -133,7 +133,9 @@ Conviene tenerlo claro para no confiarse de más:
   Google ve tamaños y horas. Está apagado hasta que lo activas en cada servidor. Quien tenga tu Drive **y** tu clave se lleva el servidor con
   sus claves, y en cada equipo donde lo uses quedan en el disco. Lo que llega se comprueba entero antes de colocarlo, pero trae programas
   (plugins, mods): son los de tu otro equipo. Las tablas que Colmena guarda para comparar (nombres de archivos y ajustes, con las variables secretas) van
-  cifradas en el disco con `session.key`, no entran en ninguna copia y se borran al dejar de sincronizar, al quitar el servidor o la cuenta. Las variables que cambian qué programa se ejecuta solo se aceptan si la cuenta es la dueña del equipo.
+  cifradas en el disco con `session.key`, no entran en ninguna copia y se borran al dejar de sincronizar, al quitar el servidor o la cuenta.
+  Mientras se sube un punto, esos ajustes pasan sin cifrar por un archivo temporal (`sync/tmp`) que solo puede leer la cuenta de Colmena; se borra al
+  terminar y, tras un corte, al volver a abrir. Solo queda a la vista si Colmena avisó de que no pudo proteger la carpeta de datos. Las variables que cambian qué programa se ejecuta solo se aceptan si la cuenta es la dueña del equipo.
 - **El turno entre equipos evita molestias, no es una garantía.** Drive no tiene cerrojos: sin Internet, o si Google tarda en enseñar un archivo,
   dos equipos pueden tenerlo encendido a la vez. Lo que protege tu mundo es que nada se sobrescribe: al volver a verse, uno de los dos queda como copia aparte.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la

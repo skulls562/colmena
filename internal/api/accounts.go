@@ -388,6 +388,9 @@ func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store
 	// Si se corta la conexión, sigue: a medias dejaría la cuenta con parte de sus servidores.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deleteAccountTimeout)
 	defer cancel()
+	if s.Context != nil { // al apagar Colmena sí se deja: lo que falte se queda como estaba
+		defer context.AfterFunc(s.Context, cancel)()
+	}
 	err := s.Manager.DeleteOwned(ctx, u.ID)
 	for _, inst := range owned {
 		if _, gone := s.Manager.Get(inst.ID()); gone != nil {

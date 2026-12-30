@@ -8,6 +8,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+## [1.1.0] - 2026-12-30
+
 ### Añadido
 - **Actualizar desde el menú en Linux** (`.deb` e `install.sh`): «Buscar actualizaciones» → «Actualizar», con tu contraseña. Comprueba la firma, guarda la base de datos, instala y se reinicia sola; si la versión nueva no se mantiene en marcha, vuelve la de antes. Colmena sigue sin permisos de administrador: lo hace una pieza aparte del sistema que no recibe nada de la web ([SEGURIDAD.md](docs/SEGURIDAD.md#actualizar-desde-el-panel-en-linux)). **El paso a esta versión todavía es a mano**, con `sudo colmena update`.
 - **Bot de Discord (opcional):** enciende, apaga y mira tus servidores y quién está conectado. La dueña del equipo pone el token de su bot en Administración › Conexiones y cada quien une su Discord desde «Mi cuenta» con un código. Cada uno puede lo mismo que en la web.
@@ -53,6 +55,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - Colmena toma el candado de la carpeta de datos antes de abrir y migrar la base, también en `colmena init` y `colmena init --reset`: piden cerrar Colmena antes.
 - Al apagar, Colmena deja de atender la web antes de cerrar los juegos y la sincronización: ya no se puede encender un servidor a medio cierre.
 - Sincronizar: este equipo ya no sale como «el otro equipo que no da señales» justo después de activarlo, encender o apagar, y una primera toma sin confirmar ya no se queda sin poder encender.
+- Sincronizar, cuando Drive tarda en enseñar lo que acaba de subir este mismo equipo: ya no se puede encender el servidor en dos equipos por una toma repetida, ni volver a un punto anterior, ni quedarse sin guardar más. Si todavía no se ve lo último, lo dice y pide esperar un minuto.
+- Al apagar, Colmena espera a que terminen las peticiones que ya estaban en marcha antes de cerrar la base de datos, y deja a medias sin daño el borrado de una cuenta con muchos servidores.
 - **Horas de las tareas:** si el equipo de Colmena está en otra zona que tu navegador, se enseñaban horas que no eran las de ejecución. Ahora se dice en qué zona van, y cuánto es en la tuya, con un botón para pasar el servidor a tu hora. Ninguna tarea guardada cambia sola.
 - Compartir con «Mirar» ya no dice que esa persona puede encender.
 - Copias: las que hace Colmena se nombran en el idioma de la interfaz, el botón dice «Restaurar» si el servidor ya está apagado, y las traídas de la nube dicen que su hora va en UTC.
