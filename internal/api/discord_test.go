@@ -27,7 +27,10 @@ type fakeBot struct {
 	mu      sync.Mutex
 	started bool
 	stopped bool
+	events  []discord.Event
 }
+
+func (f *fakeBot) Observe(e discord.Event) { f.set(func() { f.events = append(f.events, e) }) }
 
 func (f *fakeBot) Run(ctx context.Context) error {
 	f.set(func() { f.started = true })
@@ -92,7 +95,7 @@ func (h *harness) discord() (*DiscordService, *bots) {
 }
 
 // serveDiscord deja el bot puesto en el servidor de prueba.
-func (h *harness) serveDiscord(d *DiscordService) { h.api.Discord = d }
+func (h *harness) serveDiscord(d *DiscordService) { h.api.useDiscord(d) }
 
 func setToken(token, pass string) string {
 	return body(m{"token": token, "admin_password": pass})
@@ -365,16 +368,16 @@ func TestDiscordPanelPowerIsAudited(t *testing.T) {
 	if name, err := d.panel.AccountName(ctx, "id-opera"); err != nil || name != "opera" {
 		t.Fatalf("nombre: %q %v", name, err)
 	}
-	if err := d.panel.Power(ctx, "id-opera", id, true); err != nil {
+	if err := d.panel.Power(ctx, "id-opera", id, discord.ActionStart); err != nil {
 		t.Fatal(err)
 	}
 	adm.state(id, instance.StateRunning)
 	// Encender lo ya encendido falla: se dice el motivo y queda anotado como fallo.
 	var refusal *discord.Refusal
-	if err := d.panel.Power(ctx, "id-opera", id, true); !errors.As(err, &refusal) || refusal.Message == "" {
+	if err := d.panel.Power(ctx, "id-opera", id, discord.ActionStart); !errors.As(err, &refusal) || refusal.Message == "" {
 		t.Fatalf("segundo encendido: %v", err)
 	}
-	if err := d.panel.Power(ctx, "id-opera", id, false); err != nil {
+	if err := d.panel.Power(ctx, "id-opera", id, discord.ActionStop); err != nil {
 		t.Fatal(err)
 	}
 	adm.state(id, instance.StateStopped)
@@ -450,10 +453,10 @@ func TestDiscordPanelPowerEnforcesPermissions(t *testing.T) {
 
 	for _, who := range []string{"id-mirona", "id-sinpower", "id-ajena", "id-no-existe"} {
 		var refusal *discord.Refusal
-		if err := d.panel.Power(ctx, who, id, true); !errors.As(err, &refusal) {
+		if err := d.panel.Power(ctx, who, id, discord.ActionStart); !errors.As(err, &refusal) {
 			t.Errorf("Power(%s, start) = %v; debía rechazar", who, err)
 		}
-		if err := d.panel.Power(ctx, who, id, false); !errors.As(err, &refusal) {
+		if err := d.panel.Power(ctx, who, id, discord.ActionStop); !errors.As(err, &refusal) {
 			t.Errorf("Power(%s, stop) = %v; debía rechazar", who, err)
 		}
 	}
@@ -479,7 +482,7 @@ func TestDiscordPanelPowerEnforcesPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var refusal *discord.Refusal
-	if err := d.panel.Power(ctx, "id-opera", id, true); !errors.As(err, &refusal) {
+	if err := d.panel.Power(ctx, "id-opera", id, discord.ActionStart); !errors.As(err, &refusal) {
 		t.Fatalf("Power sin 2FA obligatorio = %v", err)
 	}
 }
@@ -646,6 +649,8 @@ func (s *slowBot) Run(ctx context.Context) error {
 }
 
 func (s *slowBot) Status() discord.Status { return discord.Status{Connected: true, Name: "Abeja"} }
+
+func (s *slowBot) Observe(discord.Event) {}
 
 func TestDiscordRestartSerializationStartAndShutdown(t *testing.T) {
 	h := setup(t, "")

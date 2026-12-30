@@ -252,7 +252,10 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	manager := games.manager
 	notices := push.New(push.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log, Name: manager.Name, Allowed: api.NoticeAllowed(c.auth)})
-	jobs, err := newJobs(ctx, c, cfg.Log, manager, notices)
+	// El doctor vigila la consola de los servidores de Minecraft y lleva el historial de jugadores.
+	tracker := players.NewTracker(c.store, cfg.Log)
+	bot := api.NewDiscord(api.DiscordOptions{Store: c.store, Auth: c.auth, Manager: manager, Players: tracker, Log: cfg.Log, Version: cfg.Version})
+	jobs, err := newJobs(ctx, c, cfg.Log, manager, notices, bot.Observe)
 	if err != nil {
 		return err
 	}
@@ -283,8 +286,6 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	live, stopLive := context.WithCancel(context.Background())
 	defer stopLive()
-	// El doctor vigila la consola de los servidores de Minecraft y lleva el historial de jugadores.
-	tracker := players.NewTracker(c.store, cfg.Log)
 	watcher := doctor.New(doctor.Options{
 		Host: doctor.FromManager(manager), Settings: c.store, Sinks: []doctor.Sink{tracker}, Log: cfg.Log,
 		Audit: func(user, action, target, detail string, err error) {
@@ -296,7 +297,6 @@ func Run(ctx context.Context, cfg Config) error {
 		wall = f
 	}
 	updates := &update.Checker{Updater: update.New(cfg.Version)}
-	bot := api.NewDiscord(api.DiscordOptions{Store: c.store, Auth: c.auth, Manager: manager, Players: tracker, Log: cfg.Log, Version: cfg.Version})
 	handler, err := api.New(api.Options{
 		Firewall: wall, ShowTestTemplate: os.Getenv("COLMENA_DEV") == "1",
 		Doctor: watcher, Tracker: tracker,
@@ -396,7 +396,7 @@ type jobs struct {
 	restarts  *restart.Service
 }
 
-func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager, notices *push.Service) (*jobs, error) {
+func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.Manager, notices *push.Service, also func(instance.Event)) (*jobs, error) {
 	audit := func(user, action, target, detail string, err error) {
 		api.Audit(c.store, log, "", user, action, target, detail, err)
 	}
@@ -414,6 +414,7 @@ func newJobs(ctx context.Context, c *core, log *slog.Logger, manager *instance.M
 	manager.Observe(func(e instance.Event) {
 		engine.Handle(e)
 		notices.Observe(e)
+		also(e)
 	})
 	return &jobs{tasks, backups, engine, live.Restarts}, nil
 }

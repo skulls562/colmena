@@ -17,6 +17,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/skulls562/colmena/internal/listen"
+	"github.com/skulls562/colmena/internal/throttle"
 )
 
 const testToken = "MTIz.token-secreto-de-prueba.abc"
@@ -47,6 +48,7 @@ type fakeDiscord struct {
 	reply  func(w http.ResponseWriter, r *http.Request) bool
 	beat   time.Duration
 	noAck  bool
+	last   []byte
 	closed bool
 }
 
@@ -85,6 +87,7 @@ func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &c.Body)
 	f.calls <- c
 	f.mu.Lock()
+	f.last = raw
 	reply := f.reply
 	f.mu.Unlock()
 	if reply != nil && reply(w, r) {
@@ -99,6 +102,13 @@ func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		_, _ = w.Write([]byte("{}"))
 	}
+}
+
+// lastBody es el cuerpo de la petición que se está contestando.
+func (f *fakeDiscord) lastBody() []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.last
 }
 
 func (f *fakeDiscord) gateway(w http.ResponseWriter, r *http.Request) {
@@ -210,6 +220,7 @@ func testBot(t *testing.T, f *fakeDiscord, panel Panel, links *Links) (*Bot, *sy
 	b.gatewayAllowed = func(u string) bool { return strings.HasPrefix(u, f.wsURL("/")) }
 	b.minBackoff, b.maxBackoff, b.identifyGap = 5*time.Millisecond, 20*time.Millisecond, 0
 	b.minHeartbeat = 10 * time.Millisecond
+	b.alerts = throttle.New(200*time.Millisecond, time.Second)
 	return b, logs
 }
 

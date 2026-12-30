@@ -88,6 +88,11 @@ func (s *Server) minecraft(r *http.Request) (*instance.Instance, server.Situatio
 	if err != nil {
 		return nil, server.Situation{}, err
 	}
+	return s.situation(inst)
+}
+
+// situation es cómo está un servidor de Minecraft; otra clase de instancia da error.
+func (s *Server) situation(inst *instance.Instance) (*instance.Instance, server.Situation, error) {
 	step, ok := inst.Template().Provider()
 	if !ok || step.Name != template.MinecraftServer {
 		return nil, server.Situation{}, fault.NotFound("esta instancia no es un servidor de Minecraft")
@@ -225,7 +230,6 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	}
 	view := overviewView{
 		World:        worldView{sum.World, sum.WorldSize, sum.Seed, sum.Difficulty, sum.Gamemode},
-		Address:      map[string]string{"java": sum.Address},
 		Health:       healthView{RAMMaxMB: java.Footprint(now.RAMMB)},
 		LastBackupAt: last, Preflight: s.checksFor(user, id, viewChecks(checks)),
 		Software: installedView{sum.Installed.Software, sum.Installed.MCVersion, sum.Installed.Build},
@@ -241,35 +245,44 @@ func (s *Server) minecraftOverview(w http.ResponseWriter, r *http.Request) error
 	}
 	pace := s.ticks.Read(inst, sum.Installed.Software, sum.Installed.MCVersion)
 	view.Health.TPS, view.Health.MSPT = pace.TPS, pace.MSPT
-	tailscale, playit, err := s.outsideAddresses(r.Context(), inst.ID(), now.Port)
-	if err != nil {
+	if view.Address, err = s.joinAddresses(r.Context(), user, id, now.Port, sum.Address); err != nil {
 		return err
-	}
-	if s.Access != nil {
-		published, err := s.viewPublished(r.Context(), inst.ID())
-		if err != nil {
-			return err
-		}
-		if published.Enabled && published.Address != nil {
-			view.Address["tunnel"] = *published.Address
-		}
-	}
-	if tailscale != "" {
-		view.Address["tailscale"] = tailscale
-	}
-	if playit != "" {
-		view.Address["playit"] = playit
-	}
-	if !s.sees(user, id, store.CapPlayers) { // las direcciones de fuera son para quien lleva la entrada
-		delete(view.Address, "tunnel")
-		delete(view.Address, "tailscale")
-		delete(view.Address, "playit")
-		if externalAddress(view.Address["java"]) {
-			delete(view.Address, "java")
-		}
 	}
 	s.writeJSON(w, http.StatusOK, view)
 	return nil
+}
+
+// joinAddresses son las direcciones para entrar que esa cuenta puede ver. java es la de casa.
+func (s *Server) joinAddresses(ctx context.Context, user store.User, id string, port int, java string) (map[string]string, error) {
+	out := map[string]string{"java": java}
+	tailscale, playit, err := s.outsideAddresses(ctx, id, port)
+	if err != nil {
+		return nil, err
+	}
+	if s.Access != nil {
+		published, err := s.viewPublished(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if published.Enabled && published.Address != nil {
+			out["tunnel"] = *published.Address
+		}
+	}
+	if tailscale != "" {
+		out["tailscale"] = tailscale
+	}
+	if playit != "" {
+		out["playit"] = playit
+	}
+	if !s.sees(user, id, store.CapPlayers) { // las direcciones de fuera son para quien lleva la entrada
+		delete(out, "tunnel")
+		delete(out, "tailscale")
+		delete(out, "playit")
+		if externalAddress(out["java"]) {
+			delete(out, "java")
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) lastBackup(ctx context.Context, id string) (*time.Time, error) {

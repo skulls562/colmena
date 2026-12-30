@@ -1,0 +1,176 @@
+package discord
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// El panel de control: un mensaje con un recuadro por servidor, un menú para elegir y botones para actuar sobre el elegido.
+
+// viewer es para quién se pinta un panel. En uno fijado (shared) lo ve cualquiera del canal: se pinta con lo que puede
+// ver quien lo fijó, sin nombres de jugadores, y cada botón vuelve a mirar los permisos de quien lo pulsa.
+type viewer struct {
+	account, discordID string
+	shared, guild      bool
+}
+
+var stateIcons = map[string]string{"stopped": "⚪", "starting": "🟡", "running": "🟢", "stopping": "🟠", "crashed": "🔴"}
+
+var stateNames = map[string]string{
+	"stopped": "Apagado", "starting": "Encendiéndose", "running": "Encendido", "stopping": "Apagándose", "crashed": "Se cerró con un fallo",
+}
+
+func byID(list []Server, id string) int {
+	return slices.IndexFunc(list, func(s Server) bool { return s.ID == id })
+}
+
+// window recorta la lista sin dejar fuera al elegido.
+func window(list []Server, selected, size int) []Server {
+	if len(list) <= size {
+		return list
+	}
+	out := slices.Clone(list[:size])
+	if selected >= size {
+		out[size-1] = list[selected]
+	}
+	return out
+}
+
+// code prepara un texto para ir entre comillas de código, donde no vale escapar.
+func code(s string) string {
+	return "`" + clip(strings.Map(func(r rune) rune {
+		if r == '`' || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s), maxChoice) + "`"
+}
+
+func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
+	state := stateNames[s.State]
+	if state == "" {
+		state = escape(s.State)
+	}
+	lines := []string{state}
+	if s.State == "running" && b.panel.Permit(ctx, v.account, s.ID, NeedPlayers) == nil {
+		line := fmt.Sprintf("👥 %d conectados", len(s.Players))
+		if n := len(s.Players); n == 1 {
+			line = "👥 1 conectado"
+		}
+		if len(s.Players) > 0 && !v.shared {
+			names := make([]string, len(s.Players))
+			for i, p := range s.Players {
+				names[i] = escape(p)
+			}
+			line += ": " + clip(strings.Join(names, ", "), 300)
+		}
+		lines = append(lines, line)
+	}
+	d, err := b.panel.Details(ctx, v.account, s.ID)
+	if err != nil {
+		return strings.Join(lines, "\n") // no todos los servidores tienen más que contar
+	}
+	if d.Address != "" {
+		lines = append(lines, "🔗 "+code(d.Address))
+	}
+	if s.State == "running" {
+		var health []string
+		if d.RAMMB > 0 && d.RAMMaxMB > 0 {
+			health = append(health, fmt.Sprintf("🧠 %.1f / %.1f GB", float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
+		}
+		if d.TPS != nil {
+			health = append(health, fmt.Sprintf("⚡ %.0f TPS", *d.TPS))
+		}
+		if len(health) > 0 {
+			lines = append(lines, strings.Join(health, " · "))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// render pinta el panel tal como está ahora. notice es una línea sobre lo último que se pidió.
+func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (reply, error) {
+	list, err := b.visible(ctx, v.account)
+	if err != nil {
+		return reply{}, err
+	}
+	e := embed{Title: "🐝 Colmena", Description: notice}
+	if len(list) == 0 {
+		e.Description = strings.TrimSpace(notice + "\nNo tienes ningún servidor.")
+		return embedReply(e), nil
+	}
+	at := max(byID(list, selected), 0)
+	chosen := list[at]
+
+	total := len([]rune(e.Title + e.Description))
+	for _, s := range window(list, at, maxFields) {
+		name := stateIcons[s.State] + " " + clip(escape(s.Name), 200)
+		if s.ID == chosen.ID && len(list) > 1 {
+			name = "▶ " + name
+		}
+		f := field{name, b.card(ctx, v, s)}
+		if total += len([]rune(f.Name + f.Value)); total > maxEmbedText {
+			break
+		}
+		e.Fields = append(e.Fields, f)
+	}
+	if hidden := len(list) - len(e.Fields); hidden > 0 {
+		e.Fields = append(e.Fields, field{"…", fmt.Sprintf("y %d más: elígelos en el menú", hidden)})
+	}
+
+	menu := component{Type: componentSelect, CustomID: "p:sel", Placeholder: "Elige un servidor"}
+	for _, s := range window(list, at, maxOptions) {
+		label := clip(strings.TrimSpace(s.Name), maxChoice)
+		if label == "" {
+			label = s.ID
+		}
+		menu.Options = append(menu.Options, selectOption{label, s.ID, s.ID == chosen.ID})
+	}
+
+	// En un panel fijado los botones solo siguen el estado: el permiso se mira al pulsar.
+	power := v.shared || b.panel.Permit(ctx, v.account, chosen.ID, NeedPower) == nil
+	people := v.shared || b.panel.Permit(ctx, v.account, chosen.ID, NeedPlayers) == nil
+	state, id := chosen.State, chosen.ID
+	actions := row(
+		btn(styleSuccess, "▶️ Encender", "p:start:"+id, !power || (state != "stopped" && state != "crashed")),
+		btn(styleDanger, "⏹️ Apagar", "p:stop:"+id, !power || (state != "running" && state != "starting")),
+		btn(styleSecondary, "🔁 Reiniciar", "p:restart:"+id, !power || state != "running"),
+	)
+	alerts := "🔔 Avisos"
+	if !v.shared {
+		alerts = "🔔 Activar avisos"
+		if b.links.AlertsOn(ctx, v.discordID) {
+			alerts = "🔕 Desactivar avisos"
+		}
+	}
+	more := row(
+		btn(styleSecondary, "📋 Jugadores", "p:players:"+id, !people || state != "running"),
+		btn(styleSecondary, "🔄 Actualizar", "p:refresh:"+id, false),
+		btn(styleSecondary, alerts, "p:alerts:"+id, false),
+	)
+	if !v.shared && v.guild {
+		more.Components = append(more.Components, btn(styleSecondary, "📌 Fijar", "p:pin:"+id, false))
+	}
+	return embedReply(e, row(menu), actions, more), nil
+}
+
+// openPanel es el panel nuevo de quien escribe /panel o pulsa «Abrir panel».
+func (b *Bot) openPanel(ctx context.Context, who discordUser, i interaction) reply {
+	account, _, err := b.account(ctx, who)
+	if err != nil {
+		return textReply(b.explain("panel", err))
+	}
+	v := viewer{account: account, discordID: who.ID, guild: i.Member != nil}
+	selected := ""
+	if c, ok := parseClick(i.Data.CustomID, nil); ok {
+		selected = c.server
+	}
+	m, err := b.render(ctx, v, selected, "")
+	if err != nil {
+		return textReply(b.explain("panel", err))
+	}
+	return m
+}

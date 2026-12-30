@@ -447,6 +447,7 @@ func New(o Options) (*Server, error) {
 	if s.Planner == nil && s.Library != nil && s.Minecraft != nil {
 		s.Planner = planner.New(planner.Options{Content: s.Library.Content, Releases: s.Minecraft.Releases})
 	}
+	s.useDiscord(s.Discord)
 	s.worldDefaults()
 	s.upkeepDefaults()
 	if s.RequireConfined == nil {
@@ -472,6 +473,14 @@ func New(o Options) (*Server, error) {
 	mux.Handle("/", ui)
 	s.handler = s.recoverPanics(s.secure(ui.csp, mux))
 	return s, nil
+}
+
+// useDiscord pone el bot, si lo hay, y le da la API para que cuente lo mismo que la web.
+func (s *Server) useDiscord(d *DiscordService) {
+	s.Discord = d
+	if d != nil {
+		d.server = s
+	}
 }
 
 // ServeHTTP implementa http.Handler.

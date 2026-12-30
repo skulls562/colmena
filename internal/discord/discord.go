@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/skulls562/colmena/internal/throttle"
 )
 
 // Need es lo que una orden necesita en un servidor. Quien implementa Panel lo traduce a la ruta equivalente de la API.
@@ -34,6 +36,23 @@ type Server struct {
 	Players []string
 }
 
+// Action es una orden de energía.
+type Action string
+
+// Órdenes de energía. Las tres piden NeedPower.
+const (
+	ActionStart   Action = "start"
+	ActionStop    Action = "stop"
+	ActionRestart Action = "restart"
+)
+
+// Details es lo que el panel enseña de más de un servidor, ya recortado a lo que puede ver la cuenta.
+type Details struct {
+	Address         string // para entrar a jugar; vacía si no se puede enseñar
+	RAMMB, RAMMaxMB int
+	TPS             *float64
+}
+
 // Panel es lo que el bot necesita de Colmena. Ningún método confía en lo que venga de Discord: la cuenta sale del
 // vínculo y el servidor, de Servers.
 type Panel interface {
@@ -44,8 +63,10 @@ type Panel interface {
 	Permit(ctx context.Context, accountID, serverID string, need Need) error
 	// Servers devuelve todos los del equipo: el bot los filtra con Permit antes de enseñar nada.
 	Servers(ctx context.Context) ([]Server, error)
-	// Power enciende o apaga y lo deja en la auditoría a nombre de la cuenta. El bot llama antes a Permit.
-	Power(ctx context.Context, accountID, serverID string, on bool) error
+	// Details pide lo mismo que la API para enseñarlo; lo que no se sepa o no se pueda ver va vacío.
+	Details(ctx context.Context, accountID, serverID string) (Details, error)
+	// Power enciende, apaga o reinicia y lo deja en la auditoría a nombre de la cuenta. El bot llama antes a Permit.
+	Power(ctx context.Context, accountID, serverID string, action Action) error
 }
 
 // Refusal es un error que se le puede decir tal cual a quien escribió la orden. Los demás solo van al registro.
@@ -129,6 +150,12 @@ type Bot struct {
 
 	registerState atomic.Int32
 
+	// Lo que sigue al panel y a los avisos: panel.go, watch.go y alerts.go.
+	events chan Event
+	outbox chan alert
+	alerts *throttle.Throttle
+	follow follow
+
 	mu     sync.Mutex
 	status Status
 
@@ -172,7 +199,10 @@ func New(c Config) (*Bot, error) {
 		// El Gateway usa el timeout del contexto al conectar; Client.Timeout cortaría la conexión viva.
 		wsClient: &http.Client{CheckRedirect: noRedirect},
 		busy:     make(chan struct{}, maxConcurrent),
-		api:      apiBase, gatewayAllowed: discordGateway,
+		events:   make(chan Event, maxEvents), outbox: make(chan alert, maxEvents),
+		alerts: throttle.New(alertGap, maxAlertGap),
+		follow: newFollow(),
+		api:    apiBase, gatewayAllowed: discordGateway,
 		minBackoff: time.Second, maxBackoff: 2 * time.Minute,
 		// Discord admite un identify cada 5 s y 1000 al día.
 		identifyGap:  5 * time.Second,

@@ -71,6 +71,9 @@ func (b *Bot) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer b.handles.Wait()
 	defer cancel()
+	defer b.alerts.Stop()
+	b.handles.Go(func() { b.watchEvents(ctx) })
+	b.handles.Go(func() { b.sendAlerts(ctx) })
 	s := &gatewaySession{}
 	wait := b.minBackoff
 	for {

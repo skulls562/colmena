@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +29,7 @@ const (
 type discordRunner interface {
 	Run(context.Context) error
 	Status() discord.Status
+	Observe(discord.Event)
 }
 
 // DiscordOptions es lo que necesita el bot.
@@ -49,6 +49,8 @@ type DiscordService struct {
 	o     DiscordOptions
 	links *discord.Links
 	panel discord.Panel
+	// server es la API, para contar de un servidor lo mismo que la web. La pone api.New antes de Start.
+	server *Server
 
 	// opMu ordena Start, setToken y Shutdown: nunca hay dos bots a la vez.
 	opMu sync.Mutex
@@ -124,6 +126,26 @@ func (d *DiscordService) Start(ctx context.Context) {
 		return
 	}
 	d.run(bot)
+}
+
+// botEvents son los sucesos que le interesan al bot; el texto de la consola no le llega nunca.
+var botEvents = map[instance.EventKind]discord.EventKind{
+	instance.EventReady: discord.EventReady, instance.EventStopped: discord.EventStopped, instance.EventCrashed: discord.EventCrashed,
+	instance.EventJoin: discord.EventJoin, instance.EventLeave: discord.EventLeave,
+}
+
+// Observe es para instance.Manager.Observe: pasa al bot lo que le pasa a un servidor, sin esperar a nada.
+func (d *DiscordService) Observe(e instance.Event) {
+	kind, ok := botEvents[e.Kind]
+	if !ok {
+		return
+	}
+	d.mu.Lock()
+	bot := d.bot
+	d.mu.Unlock()
+	if bot != nil {
+		bot.Observe(discord.Event{Server: e.Instance, Kind: kind, Player: e.Player})
+	}
 }
 
 // Shutdown para el bot y no deja arrancar otro.
@@ -425,120 +447,4 @@ func (d *DiscordService) unlinkAccount(s *Server, w http.ResponseWriter, r *http
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
-}
-
-// ---- panel: la puerta del bot a Colmena ----
-
-type discordPanel struct {
-	o       DiscordOptions
-	service *DiscordService
-}
-
-// needRoutes dice a qué ruta equivale cada cosa que pide el bot. Apagar pide lo mismo que encender (una prueba lo
-// comprueba).
-var needRoutes = map[discord.Need]struct{ method, path string }{
-	discord.NeedView:    {http.MethodGet, instancePath},
-	discord.NeedPlayers: {http.MethodGet, instancePath + "/minecraft/players"},
-	discord.NeedPower:   {http.MethodPost, instancePath + "/start"},
-}
-
-func routeFor(method, path string) *route {
-	i := slices.IndexFunc(routes, func(r route) bool { return r.method == method && r.path == path })
-	if i < 0 {
-		return nil
-	}
-	return &routes[i]
-}
-
-var errDiscordAccount = &discord.Refusal{Message: "Tu cuenta de Colmena ya no puede entrar. Vuelve a unir tu Discord desde otra."}
-
-// refuse convierte lo que la API diría a la persona en algo que el bot puede repetirle; lo demás va al registro.
-func refuse(err error) error {
-	if ae := toAPIError(err); err != nil && ae.Status < http.StatusInternalServerError {
-		return &discord.Refusal{Message: ae.Message}
-	}
-	return err
-}
-
-func (p *discordPanel) user(ctx context.Context, accountID string) (store.User, error) {
-	u, err := p.o.Store.UserByID(ctx, accountID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && u.Removing) {
-		return store.User{}, errDiscordAccount
-	}
-	if err != nil {
-		return store.User{}, err
-	}
-	if p.service != nil && !p.service.samePassword(accountID, u.PasswordHash) {
-		if uerr := p.service.Unlink(context.WithoutCancel(ctx), accountID); uerr != nil {
-			p.o.Log.Error("quitar el vínculo de Discord", "error", uerr)
-		}
-		return store.User{}, errDiscordAccount
-	}
-	return u, nil
-}
-
-func (p *discordPanel) AccountName(ctx context.Context, accountID string) (string, error) {
-	u, err := p.user(ctx, accountID)
-	return u.Username, err
-}
-
-func (p *discordPanel) Permit(ctx context.Context, accountID, serverID string, need discord.Need) error {
-	want, ok := needRoutes[need]
-	rt := routeFor(want.method, want.path)
-	if !ok || rt == nil {
-		return errForbidden
-	}
-	u, err := p.user(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	if err := permit(ctx, p.o.Auth, u, *rt, serverID); err != nil {
-		return refuse(err)
-	}
-	if _, err := p.o.Manager.Get(serverID); err != nil {
-		return refuse(err)
-	}
-	return nil
-}
-
-func (p *discordPanel) Servers(context.Context) ([]discord.Server, error) {
-	out := []discord.Server{}
-	for _, v := range p.o.Manager.List() {
-		s := discord.Server{ID: v.ID, Name: v.Name, State: string(v.State)}
-		if p.o.Players != nil && v.State == instance.StateRunning {
-			for _, x := range p.o.Players.Online(v.ID) {
-				s.Players = append(s.Players, x.Name)
-			}
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
-func (p *discordPanel) Power(ctx context.Context, accountID, serverID string, on bool) error {
-	u, err := p.user(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	name, path, do := "instance.stop", instancePath+"/stop", p.o.Manager.Stop
-	if on {
-		name, path, do = "instance.start", instancePath+"/start", p.o.Manager.Start
-	}
-	rt := routeFor(http.MethodPost, path)
-	if rt == nil {
-		return errForbidden
-	}
-	if err := permit(ctx, p.o.Auth, u, *rt, serverID); err != nil {
-		return refuse(err)
-	}
-	if _, err := p.o.Manager.Get(serverID); err != nil {
-		return refuse(err)
-	}
-	_, err = do(serverID)
-	detail := discordDetail
-	if err != nil {
-		detail += ": " + toAPIError(err).Message
-	}
-	Audit(p.o.Store, p.o.Log, "", u.Username, name, serverID, detail, err)
-	return refuse(err)
 }

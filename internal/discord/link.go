@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,8 @@ type Link struct {
 	AccountID   string    `json:"account_id"`
 	DiscordName string    `json:"discord_name"`
 	LinkedAt    time.Time `json:"linked_at"`
+	// Alerts: quiere avisos por mensaje directo. Apagado hasta que lo pide.
+	Alerts bool `json:"alerts,omitempty"`
 }
 
 type pending struct {
@@ -217,4 +220,99 @@ func (l *Links) remove(ctx context.Context, match func(string, Link) bool) error
 		return nil
 	}
 	return l.save(ctx, all)
+}
+
+// SetAlerts activa o quita los avisos de una persona de Discord ya vinculada.
+func (l *Links) SetAlerts(ctx context.Context, discordID string, on bool) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	if err != nil {
+		return err
+	}
+	x, ok := all[discordID]
+	if !ok {
+		return errNotLinked
+	}
+	x.Alerts = on
+	all[discordID] = x
+	return l.save(ctx, all)
+}
+
+// AlertsOn dice si esa persona tiene los avisos activados.
+func (l *Links) AlertsOn(ctx context.Context, discordID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	return err == nil && all[discordID].Alerts
+}
+
+// Subscribers son las personas con los avisos activados.
+func (l *Links) Subscribers(ctx context.Context) ([]Link, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	var out []Link
+	for id, x := range all {
+		if x.Alerts {
+			x.DiscordID = id
+			out = append(out, x)
+		}
+	}
+	return out, err
+}
+
+// ---- paneles fijados ----
+
+const (
+	settingPanels = "discord.panels"
+	maxPinned     = 50
+)
+
+// pinned es quién dejó un panel en un canal. Se guarda aquí porque lo que vuelve de Discord no es de fiar.
+type pinned struct {
+	Owner string    `json:"owner"` // id de Discord
+	At    time.Time `json:"at"`
+}
+
+func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
+	text, err := l.store.Setting(ctx, settingPanels)
+	if err != nil {
+		return nil, fmt.Errorf("leer los paneles de Discord: %w", err)
+	}
+	all := map[string]pinned{}
+	if text != "" {
+		if err := json.Unmarshal([]byte(text), &all); err != nil {
+			return nil, fmt.Errorf("los paneles de Discord están dañados: %w", err)
+		}
+	}
+	return all, nil
+}
+
+// AddPanel recuerda un panel fijado; al pasar de maxPinned se olvida el más viejo.
+func (l *Links) AddPanel(ctx context.Context, messageID, discordID string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.panels(ctx)
+	if err != nil {
+		return err
+	}
+	all[messageID] = pinned{discordID, l.now().UTC()}
+	for len(all) > maxPinned {
+		oldest := slices.MinFunc(slices.Collect(maps.Keys(all)), func(a, b string) int { return all[a].At.Compare(all[b].At) })
+		delete(all, oldest)
+	}
+	data, err := json.Marshal(all)
+	if err != nil {
+		return err
+	}
+	return l.store.SetSetting(ctx, settingPanels, string(data))
+}
+
+// PanelOwner dice quién fijó ese mensaje; vacío si no es un panel fijado.
+func (l *Links) PanelOwner(ctx context.Context, messageID string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.panels(ctx)
+	return all[messageID].Owner, err
 }

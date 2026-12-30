@@ -14,6 +14,7 @@ import (
 
 const (
 	kindCommand      = 2
+	kindComponent    = 3
 	kindAutocomplete = 4
 
 	answerDeferred = 5
@@ -52,6 +53,7 @@ func definitions() []definition {
 		return []option{{Type: optionString, Name: "servidor", Description: "Nombre del servidor", Required: required, Autocomplete: true}}
 	}
 	list := []definition{
+		{Name: "panel", Description: "Tu panel de control: estado y botones"},
 		{Name: "estado", Description: "Cómo están tus servidores", Options: server(false)},
 		{Name: "jugadores", Description: "Quién está conectado", Options: server(false)},
 		{Name: "encender", Description: "Enciende un servidor", Options: server(true)},
@@ -93,9 +95,16 @@ type interaction struct {
 		User discordUser `json:"user"`
 	} `json:"member"`
 	User *discordUser `json:"user"`
+	// Message es el mensaje en el que se pulsó un botón o un menú.
+	Message struct {
+		ID    string `json:"id"`
+		Flags int    `json:"flags"`
+	} `json:"message"`
 	Data struct {
-		Name    string `json:"name"`
-		Options []struct {
+		CustomID string   `json:"custom_id"`
+		Values   []string `json:"values"`
+		Name     string   `json:"name"`
+		Options  []struct {
 			Name    string `json:"name"`
 			Value   any    `json:"value"`
 			Focused bool   `json:"focused"`
@@ -151,6 +160,8 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 	}
 	callback := "/interactions/" + i.ID + "/" + url.PathEscape(i.Token) + "/callback"
 	switch i.Type {
+	case kindComponent:
+		b.component(ctx, who, i)
 	case kindAutocomplete:
 		body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": b.choices(ctx, who, i)}}
 		if err := b.request(ctx, "POST", callback, "sugerir servidores", false, body, nil); err != nil {
@@ -162,13 +173,16 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 			b.log.Warn("contestar a Discord", "error", err)
 			return
 		}
+		if i.Data.Name == "panel" {
+			b.edit(ctx, i, b.openPanel(ctx, who, i))
+			return
+		}
 		text, err := b.run(ctx, who, i)
 		if err != nil {
 			text = b.explain(i.Data.Name, err)
 		}
-		edit := map[string]any{"content": clip(text, maxContent), "allowed_mentions": map[string]any{"parse": []string{}}}
-		path := "/webhooks/" + i.ApplicationID + "/" + url.PathEscape(i.Token) + "/messages/@original"
-		if err := b.request(ctx, "PATCH", path, "contestar la orden", false, edit, nil); err != nil {
+		edit := map[string]any{"content": clip(text, maxContent), "allowed_mentions": noMentions}
+		if err := b.request(ctx, "PATCH", original(i), "contestar la orden", false, edit, nil); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 		}
 	}
@@ -293,7 +307,11 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 		if err := b.panel.Permit(ctx, account, s.ID, NeedPower); err != nil {
 			return "", err
 		}
-		if err := b.panel.Power(ctx, account, s.ID, on); err != nil {
+		action := ActionStop
+		if on {
+			action = ActionStart
+		}
+		if err := b.panel.Power(ctx, account, s.ID, action); err != nil {
 			return "", err
 		}
 		if on {

@@ -44,13 +44,17 @@ func (p *fakePanel) AccountName(_ context.Context, id string) (string, error) {
 	return "", &Refusal{"esa cuenta ya no existe"}
 }
 
-func (p *fakePanel) Servers(context.Context) ([]Server, error) { return p.servers, p.err }
+func (p *fakePanel) Servers(context.Context) ([]Server, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.servers, p.err
+}
 
 func (p *fakePanel) Permit(_ context.Context, account, server string, need Need) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if need == 0 {
-		p.mu.Lock()
 		p.zeroNeed = true
-		p.mu.Unlock()
 	}
 	r := p.rights[account+"/"+server]
 	switch {
@@ -62,11 +66,41 @@ func (p *fakePanel) Permit(_ context.Context, account, server string, need Need)
 	return nil
 }
 
-func (p *fakePanel) Power(_ context.Context, account, server string, on bool) error {
+func (p *fakePanel) Power(_ context.Context, account, server string, action Action) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.power = append(p.power, fmt.Sprintf("%s %s %v", account, server, on))
+	p.power = append(p.power, fmt.Sprintf("%s %s %s", account, server, action))
 	return nil
+}
+
+func (p *fakePanel) Details(context.Context, string, string) (Details, error) {
+	tps := 20.0
+	return Details{Address: "10.0.0.5:25565", RAMMB: 1200, RAMMaxMB: 4096, TPS: &tps}, nil
+}
+
+func (p *fakePanel) change(server string, f func(*Server)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.servers = slices.Clone(p.servers)
+	for i := range p.servers {
+		if p.servers[i].ID == server {
+			f(&p.servers[i])
+		}
+	}
+}
+
+func (p *fakePanel) setState(server, state string) {
+	p.change(server, func(s *Server) { s.State = state })
+}
+
+func (p *fakePanel) setPlayers(server string, names ...string) {
+	p.change(server, func(s *Server) { s.Players = names })
+}
+
+func (p *fakePanel) revoke(key string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.rights, key)
 }
 
 func (p *fakePanel) powered() []string {
@@ -81,6 +115,7 @@ func (m memSettings) Setting(_ context.Context, k string) (string, error) { retu
 func (m memSettings) SetSetting(_ context.Context, k, v string) error     { m[k] = v; return nil }
 
 type session struct {
+	bot   *Bot
 	t     *testing.T
 	f     *fakeDiscord
 	c     *fakeConn
@@ -97,7 +132,7 @@ func connect(t *testing.T, panel Panel, links *Links) *session {
 	c := take(t, f.conns, "la conexión")
 	f.ready(c, 1)
 	f.nextCall("/commands")
-	return &session{t: t, f: f, c: c, links: links, logs: logs, seq: 1}
+	return &session{bot: b, t: t, f: f, c: c, links: links, logs: logs, seq: 1}
 }
 
 func (s *session) interaction(kind int, user, name string, opts map[string]string, focused string) {
@@ -207,7 +242,7 @@ func TestPowerUsesTheSameRule(t *testing.T) {
 	}
 	has(t, s.command("d1", "encender", map[string]string{"servidor": "creativo"}), "Encendiendo", "Creativo")
 	has(t, s.command("d1", "apagar", map[string]string{"servidor": "s1"}), "Apagando", "Supervivencia")
-	if got := p.powered(); !slices.Equal(got, []string{"ana s2 true", "ana s1 false"}) {
+	if got := p.powered(); !slices.Equal(got, []string{"ana s2 start", "ana s1 stop"}) {
 		t.Fatalf("órdenes = %v", got)
 	}
 }
