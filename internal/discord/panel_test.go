@@ -204,7 +204,7 @@ func TestPanelShowsOnlyWhatTheAccountMaySee(t *testing.T) {
 
 func TestPanelButtonsAskForPermissionAgain(t *testing.T) {
 	s, p, _ := panelSession(t)
-	for _, id := range []string{"p:stop:s1", "p:restart:s1", "p:start:s1", "y:stop:s1:9:9999999999:-"} {
+	for _, id := range []string{"p:stop:s1", "p:restart:s1", "p:start:s1", "y:stop:s1:inventado"} {
 		has(t, s.reply("d2", id, private).raw, "no tiene permiso")
 	}
 	// Un servidor ajeno contesta lo mismo que uno que no existe.
@@ -215,8 +215,8 @@ func TestPanelButtonsAskForPermissionAgain(t *testing.T) {
 	if len(p.powered()) != 0 {
 		t.Fatalf("actuó sin permiso: %v", p.powered())
 	}
-	for _, bad := range []string{"", "p", "p:start", "p:start:../x", "p:start:S1", "zz:start:s1", "p:kill:s1", "y:kill:s1:0:9999999999:-",
-		"p:start:s1:extra", strings.Repeat("a", 101)} {
+	for _, bad := range []string{"", "p", "p:start", "p:start:../x", "p:start:S1", "zz:start:s1", "p:kill:s1",
+		"y:kill:s1:nonce", "y:stop:s1:0:9999999999:-", "p:pinyes:s1", "p:start:s1:extra", strings.Repeat("a", 101)} {
 		s.click("d1", bad, private)
 		time.Sleep(10 * time.Millisecond) // el bot solo atiende unas pocas a la vez
 	}
@@ -271,19 +271,37 @@ func TestPanelAsksBeforeStopping(t *testing.T) {
 	if len(p.powered()) != 0 {
 		t.Fatal("apagó con más jugadores de los confirmados")
 	}
-	// Una confirmación vieja tampoco vale.
-	v = s.press("d1", "y:stop:s1:3:1:-", private)
-	v.button(t, "y:stop:s1:")
+	// Una confirmación inventada tampoco vale.
+	v = s.press("d1", "y:stop:s1:inventado", private)
+	yes2 := v.button(t, "y:stop:s1:")
+	if len(p.powered()) != 0 {
+		t.Fatal("apagó con una confirmación inventada")
+	}
+	// Y una confirmación real que caducó tampoco vale.
+	nonce := strings.TrimPrefix(yes2.ID, "y:stop:s1:")
+	s.bot.follow.mu.Lock()
+	pc := s.bot.follow.confirms[nonce]
+	pc.expires = time.Now().Add(-time.Second)
+	s.bot.follow.confirms[nonce] = pc
+	s.bot.follow.mu.Unlock()
+	v = s.press("d1", yes2.ID, private)
+	yes3 := v.button(t, "y:stop:s1:")
 	if len(p.powered()) != 0 {
 		t.Fatal("apagó con una confirmación caducada")
 	}
-	has(t, s.press("d1", v.button(t, "y:stop:s1:").ID, private).raw, "Apagando")
+	has(t, s.press("d1", yes3.ID, private).raw, "Apagando")
 	if got := p.powered(); !slices.Equal(got, []string{"ana s1 stop"}) {
 		t.Fatalf("órdenes = %v", got)
 	}
 	p.setState("s1", "stopped")
 	s.bot.Observe(Event{Server: "s1", Kind: EventStopped})
 	has(t, s.edited().raw, "ya está apagado")
+	// Reutilizar la misma confirmación ya gastada vuelve a preguntar y no apaga otra vez.
+	v = s.press("d1", yes3.ID, private)
+	v.button(t, "y:stop:s1:")
+	if got := p.powered(); len(got) != 1 {
+		t.Fatalf("reutilizó una confirmación gastada: %v", got)
+	}
 }
 
 func TestPanelRestartAndPlayers(t *testing.T) {
@@ -481,16 +499,172 @@ func TestPinnedPanelNeverNamesAServerItsOwnerCannotSee(t *testing.T) {
 	for _, id := range []string{"p:start:s3", "p:stop:s3", "p:players:s3"} {
 		has(t, s.reply("d2", id, shared).raw, "No encuentro")
 	}
-	// Ni por una confirmación inventada que apunte al panel fijado.
+	// Ni por una confirmación inventada: ni actúa ni toca el panel fijado.
 	s.press("d1", "p:refresh:s1", shared)
 	s.click("d1", "p:stop:s1", shared)
 	s.admitted()
 	s.followup()
-	s.click("d2", "y:stop:s3:9:9999999999:900", message{"901", ephemeral})
-	s.admitted()
-	lacks(t, s.edited().raw, "components\":[{")
+	v := s.press("d2", "y:stop:s3:inventado", message{"901", ephemeral})
+	v.button(t, "y:stop:s3:")
+	s.quiet()
+	if len(p.powered()) != 0 {
+		t.Fatalf("una confirmación inventada actuó: %v", p.powered())
+	}
+	// Incluso al confirmar su propio s3, jamás toca el panel fijado de d1.
+	has(t, s.press("d2", v.button(t, "y:stop:s3:").ID, message{"901", ephemeral}).raw, "Apagando")
 	s.quiet()
 	if got := p.powered(); !slices.Equal(got, []string{"beto s3 stop"}) {
 		t.Fatalf("órdenes = %v", got)
 	}
+}
+
+func TestConfirmationsCannotBeSkippedStolenOrBypassPinWarning(t *testing.T) {
+	s, p, _ := panelSession(t)
+	p.mu.Lock()
+	p.rights["beto/s1"] = []Need{NeedView, NeedPower}
+	p.mu.Unlock()
+
+	// Una confirmación creada para d1 no le vale a d2 aunque tenga permiso en s1.
+	v := s.press("d1", "p:stop:s1", private)
+	yes := v.button(t, "y:stop:s1:")
+	v2 := s.press("d2", yes.ID, private)
+	v2.button(t, "y:stop:s1:")
+	if len(p.powered()) != 0 {
+		t.Fatalf("d2 usó la confirmación de d1: %v", p.powered())
+	}
+
+	// Si d2 no veía jugadores al preguntar (-1) y luego obtiene permiso con gente dentro, vuelve a preguntar.
+	v2 = s.press("d2", "p:stop:s1", private)
+	yesD2 := v2.button(t, "y:stop:s1:")
+	lacks(t, v2.raw, "Steve")
+	p.mu.Lock()
+	p.rights["beto/s1"] = []Need{NeedView, NeedPower, NeedPlayers}
+	p.mu.Unlock()
+	v2 = s.press("d2", yesD2.ID, private)
+	has(t, v2.raw, "2 jugadores", "Steve")
+	if len(p.powered()) != 0 {
+		t.Fatalf("apagó sin avisar de jugadores al ganar NeedPlayers: %v", p.powered())
+	}
+
+	// p:pinyes inventado no fija el panel sin pasar por la confirmación.
+	vPin := s.press("d1", "p:pinyes:s1:inventado", private)
+	has(t, vPin.raw, "Cualquiera")
+	vPin.button(t, "p:pinyes:s1:")
+	s.quiet()
+}
+
+func TestDeadAndRelinkedPinnedPanelCannotActOrLeakNewAccount(t *testing.T) {
+	s, p, links := panelSession(t)
+	p.mu.Lock()
+	p.names["jefa"] = "jefa"
+	p.rights["jefa/s3"] = []Need{NeedView, NeedPlayers, NeedPower}
+	p.rights["beto/s1"] = []Need{NeedView, NeedPower, NeedPlayers}
+	p.rights["beto/s3"] = []Need{NeedView, NeedPower, NeedPlayers}
+	p.mu.Unlock()
+
+	shared := pin(t, s)
+	if err := links.UnlinkDiscord(t.Context(), "d1"); err != nil {
+		t.Fatal(err)
+	}
+	// Tras desvincularse el dueño, pulsar una acción en el panel muerto lo borra y rechaza la acción.
+	s.click("d2", "p:start:s3", shared)
+	s.admitted()
+	lacks(t, s.edited().raw, "Supervivencia", "10.0.0.5", "Secreto")
+	has(t, s.followup().raw, "/panel")
+	if len(p.powered()) != 0 {
+		t.Fatalf("actuó en un panel fijado cuyo dueño se desvinculó: %v", p.powered())
+	}
+
+	// Si d1 se vuelve a vincular con otra cuenta (jefa, que ve Secreto), el panel viejo jamás enseña la cuenta nueva.
+	link(t, links, "jefa", "d1")
+	v := s.press("d1", "p:refresh:s1", shared)
+	has(t, v.raw, "ya no está disponible")
+	lacks(t, v.raw, "Secreto", "10.0.0.5")
+}
+
+func TestAsyncSettlementRechecksLinkAndPermissions(t *testing.T) {
+	t.Run("private unlink", func(t *testing.T) {
+		s, p, links := panelSession(t)
+		has(t, s.press("d1", "p:start:s2", private).raw, "Encendiendo")
+		if err := links.UnlinkDiscord(t.Context(), "d1"); err != nil {
+			t.Fatal(err)
+		}
+		p.setState("s2", "running")
+		s.bot.Observe(Event{Server: "s2", Kind: EventReady})
+		v := s.edited()
+		has(t, v.raw, "/panel")
+		lacks(t, v.raw, "Creativo", "10.0.0.5")
+	})
+
+	t.Run("pinned revoked server", func(t *testing.T) {
+		s, p, _ := panelSession(t)
+		shared := pin(t, s)
+		has(t, s.press("d1", "p:start:s2", shared).raw, "Encendiendo")
+		p.revoke("ana/s2")
+		p.setState("s2", "running")
+		s.bot.Observe(Event{Server: "s2", Kind: EventReady})
+		v := s.edited()
+		has(t, v.raw, "Supervivencia")
+		lacks(t, v.raw, "Creativo")
+	})
+
+	t.Run("alert button unlink", func(t *testing.T) {
+		s, p, links := panelSession(t)
+		s.click("d1", "n:start:s2", message{"800", 0})
+		s.f.nextCall("/callback")
+		has(t, s.edited().raw, "Encendiendo")
+		if err := links.UnlinkDiscord(t.Context(), "d1"); err != nil {
+			t.Fatal(err)
+		}
+		p.setState("s2", "running")
+		s.bot.Observe(Event{Server: "s2", Kind: EventReady})
+		s.quiet()
+	})
+}
+
+func TestAlertsRecheckSubscriptionMidDeliveryAndLimitToggleSpam(t *testing.T) {
+	s, _, links := panelSession(t)
+	dmReplies(s.f)
+	for _, user := range []string{"d1", "d2"} {
+		s.click(user, "p:alerts:s1", private)
+		s.admitted()
+		s.dms(1)
+		s.followup()
+		s.edited()
+	}
+
+	// Durante el envío del primer DM, el otro suscriptor se desvincula: no debe recibir aviso.
+	unlinked := false
+	s.f.mu.Lock()
+	origReply := s.f.reply
+	s.f.reply = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasPrefix(r.URL.Path, "/channels/dm") && strings.HasSuffix(r.URL.Path, "/messages") && !unlinked {
+			unlinked = true
+			other := "d2"
+			if strings.Contains(r.URL.Path, "dmd2") {
+				other = "d1"
+			}
+			_ = links.UnlinkDiscord(t.Context(), other)
+		}
+		return origReply(w, r)
+	}
+	s.f.mu.Unlock()
+
+	s.bot.Observe(Event{Server: "s1", Kind: EventCrashed})
+	got := s.dms(1)
+	if len(got) != 1 {
+		t.Fatalf("esperaba 1 DM: %v", got)
+	}
+	s.quiet()
+
+	// Pulsar activar avisos sin parar queda acotado por allowAlert.
+	s2, _, _ := panelSession(t)
+	dmReplies(s2.f)
+	s2.bot.follow.mu.Lock()
+	for range maxPerPerson {
+		s2.bot.follow.sent["d1"] = append(s2.bot.follow.sent["d1"], time.Now())
+	}
+	s2.bot.follow.mu.Unlock()
+	has(t, s2.reply("d1", "p:alerts:s1", private).raw, "demasiadas veces")
+	s2.quiet()
 }

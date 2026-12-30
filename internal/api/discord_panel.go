@@ -135,11 +135,11 @@ func (p *discordPanel) Power(ctx context.Context, accountID, serverID string, ac
 // salen las direcciones de fuera.
 func (p *discordPanel) Details(ctx context.Context, accountID, serverID string) (discord.Details, error) {
 	var out discord.Details
-	s := p.service.server
 	rt := routeFor(http.MethodGet, instancePath+"/minecraft/overview")
-	if s == nil || rt == nil {
+	if p.service == nil || p.service.server == nil || rt == nil {
 		return out, errForbidden
 	}
+	s := p.service.server
 	u, err := p.user(ctx, accountID)
 	if err != nil {
 		return out, err

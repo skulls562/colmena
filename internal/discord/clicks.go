@@ -4,26 +4,25 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
 
 // Pulsaciones. El custom_id viene de fuera: aquí se valida entero y lo único que hace es decir qué se pide; quién puede
-// hacerlo se vuelve a preguntar en cada una.
+// hacerlo se vuelve a preguntar en cada una, y las confirmaciones exigen un identificador único guardado en memoria.
 //
-//	p:<qué>:<servidor>                          botón del panel (p:sel, el menú)
-//	y:<stop|restart>:<servidor>:<n>:<caduca>:<fijado|->  confirmar
-//	x:<servidor>[:<fijado>]                     cancelar
-//	n:<start|panel>:<servidor>                  botón de un aviso
+//	p:<qué>:<servidor>                  botón del panel (p:sel, el menú)
+//	p:pinyes:<servidor>:<nonce>         confirmar fijado
+//	y:<stop|restart>:<servidor>:<nonce> confirmar apagado o reinicio
+//	x:<servidor>[:<fijado>]             cancelar
+//	n:<start|panel>:<servidor>          botón de un aviso
 
 const confirmFor = 2 * time.Minute
 
 type click struct {
 	kind, what, server string
-	panel              string // el mensaje fijado desde el que se pidió confirmar
-	players            int    // cuántos había al preguntar; -1, quien pregunta no puede verlo
-	expires            int64
+	panel              string // en cancelar (x), el mensaje fijado desde el que se pidió confirmar
+	nonce              string // identificador único de la confirmación pendiente
 }
 
 func parseClick(id string, values []string) (click, bool) {
@@ -42,20 +41,19 @@ func parseClick(id string, values []string) (click, bool) {
 	case c.kind == "p" && len(p) == 3:
 		c.what, c.server = p[1], p[2]
 		switch c.what {
-		case "start", "stop", "restart", "players", "refresh", "pin", "pinyes", "alerts":
+		case "start", "stop", "restart", "players", "refresh", "pin", "alerts":
 		default:
 			return click{}, false
 		}
-	case c.kind == "y" && len(p) == 6 && (p[1] == "stop" || p[1] == "restart"):
-		c.what, c.server = p[1], p[2]
-		var err1, err2 error
-		c.players, err1 = strconv.Atoi(p[3])
-		c.expires, err2 = strconv.ParseInt(p[4], 10, 64)
-		if err1 != nil || err2 != nil || (p[5] != "-" && !safeID(p[5])) {
+	case c.kind == "p" && len(p) == 4 && p[1] == "pinyes":
+		c.what, c.server, c.nonce = p[1], p[2], p[3]
+		if !safeID(c.nonce) {
 			return click{}, false
 		}
-		if p[5] != "-" {
-			c.panel = p[5]
+	case c.kind == "y" && len(p) == 4 && (p[1] == "stop" || p[1] == "restart"):
+		c.what, c.server, c.nonce = p[1], p[2], p[3]
+		if !safeID(c.nonce) {
+			return click{}, false
 		}
 	case c.kind == "x" && (len(p) == 2 || len(p) == 3):
 		c.server = p[1]
@@ -108,13 +106,13 @@ var errOldPanel = &Refusal{"Ese panel ya no vale. Abre el tuyo con /panel."}
 
 // panelClick atiende un botón del panel o de su confirmación. Los errores se le dicen en privado a quien pulsó.
 func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c click, private bool) error {
-	owner := ""
+	var pin pinned
 	if !private {
 		var err error
-		if owner, err = b.links.PanelOwner(ctx, i.Message.ID); err != nil {
+		if pin, err = b.links.panel(ctx, i.Message.ID); err != nil {
 			return err
 		}
-		if owner == "" {
+		if pin.Owner == "" {
 			return errOldPanel
 		}
 	}
@@ -123,8 +121,15 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 		return err
 	}
 	v := viewer{account: account, discordID: who.ID, guild: i.Member != nil}
-	if owner != "" {
-		v = b.pinnedViewer(ctx, owner)
+	if !private {
+		v = b.pinnedViewer(ctx, i.Message.ID, pin)
+		if v.account == "" {
+			_ = b.redraw(ctx, i, v, "", "")
+			if c.what == "refresh" || c.what == "sel" {
+				return nil
+			}
+			return errOldPanel
+		}
 	}
 
 	switch {
@@ -141,7 +146,7 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 		return nil
 	case c.kind == "x", private && c.what == "refresh":
 		return b.redraw(ctx, i, v, c.server, "")
-	case !private && c.what == "refresh" && who.ID == owner:
+	case !private && c.what == "refresh" && who.ID == pin.Owner:
 		return b.redraw(ctx, i, v, c.server, "")
 	}
 
@@ -172,20 +177,25 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 		if !private || !v.guild {
 			return errOldPanel
 		}
-		if c.what == "pin" {
-			b.edit(ctx, i, embedReply(embed{Title: "📌 ¿Fijar en este canal?",
-				Description: "Cualquiera de este canal verá tus servidores, su estado y su dirección (sin nombres de jugadores). Solo podrá usar los botones quien tenga permiso."},
-				row(btn(styleSuccess, "📌 Fijar", "p:pinyes:"+s.ID, false), btn(styleSecondary, "Volver", "x:"+s.ID, false))))
-			return nil
+		if c.what == "pinyes" {
+			if _, ok := b.follow.takeConfirm(c.nonce, who.ID, account, "pin", s.ID); ok {
+				return b.pin(ctx, i, v, s.ID)
+			}
 		}
-		return b.pin(ctx, i, v, s.ID)
+		nonce := b.follow.saveConfirm(pendingConfirm{
+			discordID: who.ID, account: account, action: "pin", server: s.ID, expires: time.Now().Add(confirmFor),
+		})
+		b.edit(ctx, i, embedReply(embed{Title: "📌 ¿Fijar en este canal?",
+			Description: "Cualquiera de este canal verá tus servidores, su estado y su dirección (sin nombres de jugadores). Solo podrá usar los botones quien tenga permiso."},
+			row(btn(styleSuccess, "📌 Fijar", "p:pinyes:"+s.ID+":"+nonce, false), btn(styleSecondary, "Volver", "x:"+s.ID, false))))
+		return nil
 	}
 
 	if err := b.panel.Permit(ctx, account, s.ID, NeedPower); err != nil {
 		return err
 	}
 	action := Action(c.what)
-	panel := c.panel
+	panel := ""
 	if !private {
 		panel = i.Message.ID
 		b.follow.remember(panel, i)
@@ -194,16 +204,36 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 	if b.panel.Permit(ctx, account, s.ID, NeedPlayers) == nil {
 		players = len(s.Players)
 	}
-	// Apagar y reiniciar se confirman, y otra vez si la confirmación caducó o entró más gente.
-	stale := c.kind == "y" && (time.Now().Unix() > c.expires || (c.players >= 0 && players > c.players))
-	if action != ActionStart && (c.kind == "p" || stale) {
-		m := confirm(s, action, players, panel)
-		if c.kind == "p" && !private {
-			_, err := b.followUp(ctx, i, m, true)
-			return err
+	// Apagar y reiniciar se confirman con un identificador único en memoria, y otra vez si caducó o entró más gente.
+	if action != ActionStart {
+		if c.kind == "p" {
+			nonce := b.follow.saveConfirm(pendingConfirm{
+				discordID: who.ID, account: account, action: string(action), server: s.ID,
+				panel: panel, players: players, expires: time.Now().Add(confirmFor),
+			})
+			m := confirm(s, action, players, panel, nonce)
+			if !private {
+				_, err := b.followUp(ctx, i, m, true)
+				return err
+			}
+			b.edit(ctx, i, m)
+			return nil
 		}
-		b.edit(ctx, i, m)
-		return nil
+		pend, ok := b.follow.takeConfirm(c.nonce, who.ID, account, string(action), s.ID)
+		morePlayers := players > 0 && players > max(pend.players, 0)
+		if !ok || morePlayers {
+			reusePanel := ""
+			if ok {
+				reusePanel = pend.panel
+			}
+			nonce := b.follow.saveConfirm(pendingConfirm{
+				discordID: who.ID, account: account, action: string(action), server: s.ID,
+				panel: reusePanel, players: players, expires: time.Now().Add(confirmFor),
+			})
+			b.edit(ctx, i, confirm(s, action, players, reusePanel, nonce))
+			return nil
+		}
+		panel = pend.panel
 	}
 
 	var shown []drawer
@@ -211,10 +241,10 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 	case !private || panel == "": // en el propio panel
 		shown = append(shown, b.panelTarget(i, v, s.ID))
 	default: // confirmado desde un fijado: la confirmación y, si aún se puede, el propio panel
-		shown = append(shown, b.textTarget(i))
+		shown = append(shown, b.textTarget(i, who.ID, account, s.ID))
 		if pinnedClick, ok := b.follow.recall(panel); ok {
-			if owner, err := b.links.PanelOwner(ctx, panel); err == nil && owner != "" {
-				if pv := b.pinnedViewer(ctx, owner); b.shows(ctx, pv, s.ID) {
+			if p, err := b.links.panel(ctx, panel); err == nil && p.Owner != "" {
+				if pv := b.pinnedViewer(ctx, panel, p); b.shows(ctx, pv, s.ID) {
 					shown = append(shown, b.panelTarget(pinnedClick, pv, s.ID))
 				}
 			}
@@ -223,18 +253,25 @@ func (b *Bot) panelClick(ctx context.Context, who discordUser, i interaction, c 
 	return b.power(ctx, account, s, action, shown)
 }
 
-// shows dice si ese panel enseña ese servidor. Sin cuenta ya no enseña ninguno, y repintarlo no nombra nada.
+// shows dice si ese panel enseña ese servidor. Sin cuenta ya no enseña ninguno.
 func (b *Bot) shows(ctx context.Context, v viewer, server string) bool {
-	return v.account == "" || b.panel.Permit(ctx, v.account, server, NeedView) == nil
+	return v.account != "" && b.panel.Permit(ctx, v.account, server, NeedView) == nil
 }
 
-// pinnedViewer es con lo que se pinta un panel fijado: la cuenta de quien lo fijó, leída ahora. Si ya no la tiene, nada.
-func (b *Bot) pinnedViewer(ctx context.Context, owner string) viewer {
-	account, _, err := b.account(ctx, discordUser{ID: owner})
-	if err != nil {
-		account = ""
+// pinnedViewer es con lo que se pinta un panel fijado: exactamente el vínculo con el que se fijó. Si cambió o ya no
+// existe, no enseña nada.
+func (b *Bot) pinnedViewer(ctx context.Context, messageID string, pin pinned) viewer {
+	empty := viewer{discordID: pin.Owner, panelID: messageID, shared: true}
+	if pin.Owner == "" || pin.Account == "" || pin.LinkedAt.IsZero() {
+		return empty
 	}
-	return viewer{account: account, discordID: owner, shared: true}
+	if !b.links.stillLinked(ctx, pin.Owner, pin.Account, pin.LinkedAt) {
+		return empty
+	}
+	if _, err := b.panel.AccountName(ctx, pin.Account); err != nil {
+		return empty
+	}
+	return viewer{account: pin.Account, discordID: pin.Owner, panelID: messageID, shared: true}
 }
 
 func (b *Bot) redraw(ctx context.Context, i interaction, v viewer, selected, notice string) error {
@@ -263,13 +300,13 @@ func (b *Bot) pin(ctx context.Context, i interaction, v viewer, selected string)
 	if !safeID(id) {
 		return &Refusal{"Discord no confirmó el panel fijado. Vuelve a probar."}
 	}
-	if err := b.links.AddPanel(ctx, id, v.discordID); err != nil {
+	if err := b.links.addPanel(ctx, id, v.discordID, v.account); err != nil {
 		return err
 	}
 	return b.redraw(ctx, i, v, selected, "📌 Fijado en este canal.")
 }
 
-func confirm(s Server, action Action, players int, panel string) reply {
+func confirm(s Server, action Action, players int, panel, nonce string) reply {
 	verb, style := "apagar", styleDanger
 	if action == ActionRestart {
 		verb = "reiniciar"
@@ -289,10 +326,10 @@ func confirm(s Server, action Action, players int, panel string) reply {
 		e.Description = fmt.Sprintf("⚠️ **Hay %d %s dentro:** %s\nSe van a desconectar.", players, word, clip(strings.Join(names, ", "), 500))
 		yes = strings.ToUpper(verb[:1]) + verb[1:] + " de todos modos"
 	}
-	to, cancel := "-", "x:"+s.ID
+	cancel := "x:" + s.ID
 	if panel != "" {
-		to, cancel = panel, cancel+":"+panel
+		cancel += ":" + panel
 	}
-	id := fmt.Sprintf("y:%s:%s:%d:%d:%s", action, s.ID, players, time.Now().Add(confirmFor).Unix(), to)
+	id := fmt.Sprintf("y:%s:%s:%s", action, s.ID, nonce)
 	return embedReply(e, row(btn(style, yes, id, false), btn(styleSecondary, "Cancelar", cancel, false)))
 }

@@ -26,6 +26,12 @@ type Throttle struct {
 
 // New espacia desde min, doblando hasta max.
 func New(min, max time.Duration) *Throttle {
+	if min < 0 {
+		min = 0
+	}
+	if max < min {
+		max = min
+	}
 	return &Throttle{min: min, max: max, paces: map[string]*pace{}}
 }
 
@@ -37,6 +43,8 @@ func (t *Throttle) Do(key string, fn func()) {
 	if t.closed {
 		return
 	}
+	now := time.Now()
+	t.prune(now)
 	p := t.paces[key]
 	if p == nil {
 		p = &pace{}
@@ -46,20 +54,45 @@ func (t *Throttle) Do(key string, fn func()) {
 	if p.waiting != nil {
 		return
 	}
-	wait := t.take(p, time.Now())
+	wait := t.take(p, now)
 	if wait == 0 {
-		fn()
+		p.latest = nil
+		if fn != nil {
+			fn()
+		}
 		return
 	}
+	t.arm(p, wait)
+}
+
+func (t *Throttle) arm(p *pace, wait time.Duration) {
 	p.waiting = time.AfterFunc(wait, func() {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		p.waiting = nil
-		if !t.closed {
-			t.take(p, time.Now())
-			p.latest()
+		if t.closed {
+			p.latest = nil
+			return
+		}
+		if rem := t.take(p, time.Now()); rem > 0 {
+			t.arm(p, rem)
+			return
+		}
+		fn := p.latest
+		p.latest = nil
+		if fn != nil {
+			fn()
 		}
 	})
+}
+
+// prune olvida las claves que ya volvieron al ritmo inicial para no crecer sin límite.
+func (t *Throttle) prune(now time.Time) {
+	for k, p := range t.paces {
+		if p.waiting == nil && (p.gap == 0 || now.Sub(p.last) > 2*p.gap) {
+			delete(t.paces, k)
+		}
+	}
 }
 
 // Stop descarta lo que espera: después no se llama a nada más.
@@ -70,20 +103,29 @@ func (t *Throttle) Stop() {
 	for _, p := range t.paces {
 		if p.waiting != nil {
 			p.waiting.Stop()
+			p.waiting = nil
 		}
+		p.latest = nil
 	}
+	clear(t.paces)
 }
 
 // take dice cuánto falta para poder avisar; con 0, cuenta como avisado.
 func (t *Throttle) take(p *pace, now time.Time) time.Duration {
+	if t.min == 0 {
+		p.last = now
+		return 0
+	}
 	since := now.Sub(p.last)
 	if p.gap > 0 && since < p.gap {
 		return p.gap - since
 	}
 	if p.gap == 0 || since > 2*p.gap {
 		p.gap = t.min
+	} else if p.gap > t.max/2 {
+		p.gap = t.max
 	} else {
-		p.gap = min(2*p.gap, t.max)
+		p.gap = 2 * p.gap
 	}
 	p.last = now
 	return 0
