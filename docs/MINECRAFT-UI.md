@@ -6,7 +6,7 @@ firmes y **ya se probaron contra el ejecutable real** (ver «Qué difería de la
 (`web/src/lib/minecraft/client.ts`) lee con tolerancia: una lista puede venir suelta o dentro de un objeto con la clave indicada.
 
 Reglas generales: errores con la forma de `docs/API.md` (`{"error":{"code","message","field"}}`); permisos como en el resto de la API
-(`viewer` lee, `operator` ejecuta y cambia ajustes, `admin` crea y reinicia mundos). **Un `404` o `501` en una ruta marcada «llega pronto»
+(según lo que permita [API.md](API.md): `viewer` lee, `operator` ejecuta y cambia ajustes, el dueño crea y reinicia mundos). **Un `404` o `501` en una ruta marcada «llega pronto»
 hace que la pantalla enseñe «Llega pronto» en vez de un error**: así el modo real es honesto mientras el backend no la tenga.
 
 ## Firme (M1)

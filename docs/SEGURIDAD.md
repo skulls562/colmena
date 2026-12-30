@@ -13,9 +13,9 @@ interesante: quien controle Colmena controla esos programas. Por eso la regla de
 | Alguien de tu red | Abrir tu panel, adivinar contraseñas, quedarse con el primer administrador | Escucha solo en `127.0.0.1` salvo que tú lo cambies. **El alta del primer administrador no pide ningún código:** hasta que lo crees, el primero que llegue a la página se queda con el panel. Créalo nada más arrancar, o con `colmena init`, antes de abrir Colmena a la red. Límite de intentos de acceso (5 fallos por usuario y dirección, y 20 por dirección, cada 15 minutos). **Detrás de un proxy hace falta `--trust-proxy`**: sin ella todos comparten dirección y cualquiera puede dejar a los demás sin entrar; Colmena avisa si falta ([INSTALACION.md](INSTALACION.md#detrás-de-un-proxy-con-https)). |
 | Una página web maliciosa abierta en tu navegador | Usar tu sesión de Colmena sin que lo notes (CSRF) o engañar al navegador para que trate a Colmena como un sitio ajeno (DNS rebinding) | Cookie de sesión `HttpOnly` y `SameSite=Strict`. Toda petición que cambia algo (y la apertura de la consola en vivo) exige un `Origin` igual a la dirección por la que entraste. Se rechazan `Host` que no sean `localhost` o una IP (o tu `--public-url`). Encabezados de seguridad y una política de contenido (CSP) estrictos; sin recursos externos. |
 | Una plantilla o un archivo descargado con malas intenciones | Ejecutar comandos en tu equipo, salirse de la carpeta de la instancia, hacer que Colmena llame a tu red interna | Los comandos salen **solo** de la plantilla, nunca de un valor que escribe el usuario, y nunca pasan por un shell (se prohíben `.bat`, `.cmd`, `.ps1`, `.sh` como programa). Las rutas se validan y los archivos se abren con `os.Root`, que impide salir de la carpeta incluso con enlaces simbólicos y zips trucados. Las descargas son solo HTTPS, con huella obligatoria y tope de tamaño; el destino se comprueba al conectar para que no apunte a tu equipo ni a tu red local (SSRF). |
-| Alguien que se queda con una sesión de administrador (un equipo desatendido, una cookie robada) | Crear cuentas de administrador que le dejen entrar después, o quitar el segundo factor de otra cuenta | Cada cuenta puede activar la **verificación en dos pasos** (TOTP con códigos de recuperación), y un administrador puede exigirla a roles enteros. Crear administradores u operadores, cambiar roles, cambiar la contraseña de otra cuenta, borrar a otro usuario, restablecer su segundo factor y dejar de exigir la verificación en dos pasos a un rol **piden otra vez la contraseña de quien actúa** y, si tiene 2FA, un código. Cambiar la contraseña, activar o quitar el 2FA propio también las piden. |
-| Un desconocido que llega a la página | Registrarse solo y mirar o tocar lo tuyo, llenar el panel de cuentas, adivinar qué nombres existen, hacerse pasar por alguien con su correo | El registro está **abierto**: quien llega a la página de entrada puede crear una cuenta. Nace como *viewer* y **sin permisos en ningún servidor**: solo ve su propia cuenta y una lista vacía, hasta que un administrador le dé acceso. Límite de 5 altas cada 15 minutos por dirección y 30 en total; todas quedan en la auditoría. Al elegir un nombre cogido se sabe que existe (no se puede evitar), pero nada más. **El correo no se comprueba:** antes de dar permisos, confirma que esa cuenta es de quien crees. |
-| Un usuario con pocos permisos | Hacer más de lo que le toca | Tres roles: *viewer* (mira), *operator* (arranca, para, escribe en la consola y, **solo si se le marca el permiso, cambia los archivos y los plugins de las instancias**) y *admin* (crea y borra instancias, gestiona usuarios y ve la auditoría). **Un operator con ese permiso equivale en la práctica a un administrador y a tu usuario del equipo:** puede subir un programa o un plugin y ejecutarlo con el usuario con el que corre Colmena y, donde los juegos no van [confinados](#juegos-confinados-linux), leer la clave de sesión y la base de datos, y hacerse administrador. Por eso darlo, crear un operator o ascender a alguien a ese rol pide tu contraseña, como crear un administrador. **Los roles son globales:** un operator lo es de **todas** las instancias, no de una sola. Dalo solo a gente de plena confianza. El rol se vuelve a comprobar en cada mensaje de la consola. No se puede degradar ni borrar al último administrador. |
+| Alguien que se queda con una sesión de administrador (un equipo desatendido, una cookie robada) | Crear cuentas de administrador que le dejen entrar después, o quitar el segundo factor de otra cuenta | Cada cuenta puede activar la **verificación en dos pasos** (TOTP con códigos de recuperación), y un administrador puede exigirla a roles enteros. Cambiar cualquier cosa de otra cuenta, invitar, borrar a otro usuario, restablecer su segundo factor y dejar de exigir la verificación en dos pasos a un rol **piden otra vez la contraseña de quien actúa** y, si tiene 2FA, un código. Cambiar la contraseña, activar o quitar el 2FA propio también las piden. |
+| Un desconocido que llega a la página | Registrarse solo y mirar o tocar lo tuyo, llenar el panel de cuentas, gastar la memoria de tu equipo, ejecutar algo en él, adivinar qué nombres existen, hacerse pasar por alguien con su correo | El registro está **abierto**: quien llega a la página de entrada puede crear una cuenta. **No ve los servidores de nadie**, pero **puede crear los suyos en tu equipo**: hasta 2, y 4 GB de RAM entre los que tenga encendidos (se cambia por cuenta), sin las opciones de plantilla que cambian el programa que se ejecuta. Un servidor suyo admite plugins, que son programas ([lo que eso significa](#cada-cuenta-con-sus-servidores)). **Si el panel se abre a gente que no conoces, quítale a cada cuenta nueva el permiso de crear servidores**, o suspéndela. Límite de 5 altas cada 15 minutos por dirección y 30 en total, y 50 sin revisar por un administrador; todas quedan en la auditoría. Al elegir un nombre cogido se sabe que existe (no se puede evitar), pero nada más. **El correo no se comprueba:** antes de compartirle algo, confirma que esa cuenta es de quien crees. |
+| Alguien con quien compartiste un servidor | Hacer más de lo que le diste, o ver tus otros servidores | Al compartir eliges qué áreas ve, si solo mira o también lo usa y, aparte, **si puede instalar y cambiar archivos**. Los demás servidores no existen para esa cuenta: la misma respuesta que uno inventado. No puede compartirlo con nadie, borrarlo ni cambiar sus ajustes. Dar acceso a los archivos pide tu contraseña. Quitarlo corta al instante su consola abierta. **Quien puede cambiar archivos puede ejecutar cualquier programa con el usuario con el que corre Colmena** y, donde los juegos no van [confinados](#juegos-confinados-linux), leer la clave de sesión y la base de datos, y con ello todos los servidores: solo para gente de plena confianza. |
 | Otra cuenta de tu mismo PC | Leer la clave de sesión o la base de datos, crear antes que tú el primer administrador (esto sí puede, hasta que exista), cambiar el `.jar` de un servidor, ocupar el puerto con una página de entrada falsa | La carpeta de datos solo deja entrar a la cuenta que ejecuta Colmena, a SYSTEM y a los administradores del equipo (en Linux y macOS, solo a tu usuario y a root). Ver [La carpeta de datos](#la-carpeta-de-datos), con sus límites. En Windows, «Abrir Colmena» comprueba que quien escucha en el puerto es un Colmena de tu cuenta antes de abrir el navegador; si escribes la dirección a mano, no hay quien lo compruebe. |
 | Un servidor de juego que se porta mal | Gastar toda la RAM o CPU, lanzar procesos sin fin, quedarse colgado, dejar procesos huérfanos | Límites de RAM, CPU y número de procesos por instancia y cierre de **todo** el árbol de procesos (ver [aislamiento](#qué-hace-y-qué-no-el-aislamiento)). |
 | Un plugin o un mod malicioso | Leer la clave de sesión o la base de datos y hacerse administrador, tocar otra instancia o tus archivos | En **Linux**, cada juego corre [confinado a su carpeta](#juegos-confinados-linux), [con límites](#lo-que-el-confinamiento-no-cubre): ejecutando Colmena a mano, uno hostil puede escapar. En Windows y macOS, **nada**: puede lo mismo que tu usuario. |
@@ -27,8 +27,25 @@ otras cuentas, no abras direcciones locales que no conozcas mientras tengas Colm
 publicas el panel, dale un nombre para él solo. Con HTTPS la cookie lleva el prefijo `__Host-`: ningún otro subdominio puede
 cambiártela por la suya.
 
-Todo lo importante (entradas, salidas, creación de usuarios, comandos de consola) queda en un **registro de
-auditoría** que solo ve un administrador y se conserva 90 días.
+Todo lo importante queda en un **registro de auditoría** que se conserva 90 días. Quien administra ve lo del equipo (entradas,
+cuentas, ajustes); lo que pasa en un servidor (comandos, archivos, copias) solo lo ve su dueño.
+
+## Cada cuenta con sus servidores
+
+Cada servidor es de quien lo creó. **Quien administra este equipo no ve tus servidores en Colmena, pero puede abrir sus archivos en
+el disco. En Windows, un plugin instalado por otra persona también puede. Usa Colmena solo en equipos de gente de confianza.**
+
+- **Administrar el equipo** es ver las cuentas (nombre, límites, cuántos servidores tienen y cuánta RAM), suspenderlas, borrarlas con sus
+  servidores, y cambiar los ajustes y la versión de Colmena. No incluye ver un servidor ajeno, ni poner una contraseña a otra cuenta
+  desde el panel. Antes de actualizar se dice cuántos servidores de otras cuentas están encendidos, sin decir cuáles.
+- **Quien controla el equipo controla Colmena.** Con acceso a él se puede cambiar la contraseña de cualquiera (`colmena init --reset`),
+  leer la base de datos o copiar un mundo. Eso no lo impide ningún panel; Colmena solo promete no enseñarlo.
+- **Lo que sí se nota desde otra cuenta:** que un puerto está ocupado (sin decir por quién) y el uso total del equipo.
+- **Los límites son una cuenta, no una jaula.** La RAM se suma con el límite de cada servidor encendido; donde el sistema no puede
+  imponerlo ([aislamiento](#qué-hace-y-qué-no-el-aislamiento)), un juego puede gastar más. **El disco no se limita por cuenta.**
+- **Al actualizar desde una versión anterior**, los servidores que había pasan a la cuenta de administrador más antigua, y las demás
+  conservan lo que ya podían hacer como servidores compartidos (también las otras administradoras). Un aviso te lleva a repasarlo, y queda una
+  copia de la base de datos de antes, `colmena.db.antes-de-actualizar`: bórrala cuando compruebes que todo está bien.
 
 ## Qué NO hace Colmena
 
@@ -40,16 +57,12 @@ Conviene tenerlo claro para no confiarse de más:
 - **El certificado de `--https` no lo avala nadie.** Cifra, pero el navegador no puede saber que es el tuyo: la primera vez,
   compara la huella con la que Colmena enseñó al arrancar. Si aceptas sin mirar, alguien de tu red podría haberse puesto en medio. No
   sirve para firmar otros sitios aunque roben su clave. Lleva dentro el nombre y las direcciones de tu equipo, que ve quien se conecte.
-- **No te protege de un administrador malicioso.** Un administrador es de confianza: puede crear instancias. Un
-  operador con el permiso **«Instalar contenido y cambiar archivos»** también: un plugin, un mod o un guion son programas, así que
-  puede ejecutar cualquiera en este equipo (con el usuario de Colmena) y, con ello, convertirse en administrador. En Linux,
+- **No te protege de quien puede crear servidores o cambiar sus archivos.** Un plugin, un mod o un guion son programas, así que esa
+  persona puede ejecutar cualquiera en este equipo (con el usuario de Colmena) y, con ello, llegar a lo de las demás cuentas. En Linux,
   con los [juegos confinados](#juegos-confinados-linux) y el servicio, le cuesta mucho más (a mano y con tu usuario de escritorio,
   [puede salirse](#lo-que-el-confinamiento-no-cubre)), pero no lo tomes como permiso para repartirlo.
-- **Un operador sin ese permiso** enciende, apaga, usa la consola, gestiona jugadores y hace copias en todas las instancias, pero no
-  instala, sube ni cambia archivos. No es una barrera perfecta: si un plugin ya instalado deja descargar o
-  ejecutar cosas desde la consola del juego, podrá usarlo. El permiso empieza apagado en los operadores nuevos; los que venían de una
-  versión anterior lo conservan y Colmena lo recuerda a los administradores hasta que lo confirmen o lo quiten. Quitarlo no deshace lo
-  que ya instalaron.
+- **Compartir sin el permiso de archivos no es una barrera perfecta:** si un plugin ya instalado deja descargar o ejecutar cosas desde
+  la consola del juego, quien escriba en ella podrá usarlo. Quitar el permiso no deshace lo que ya instaló.
 - **No te protege de una plantilla maliciosa que tú mismo instales.** Una plantilla decide qué programa se lanza. Las
   plantillas oficiales vienen dentro de Colmena; las de terceros (la carpeta `templates/` de tus datos) instálalas solo si
   confías en su autor, y lee su `start` y sus pasos de `install` antes.
@@ -90,7 +103,7 @@ Conviene tenerlo claro para no confiarse de más:
 - **`online-mode=false`** deja entrar con el nombre de cualquiera, también de un operador. La comprobación previa lo avisa.
 - **Plugins y mods son programas** y hacen lo mismo que el usuario con que corre el servidor; en Linux, solo [dentro de su carpeta](#juegos-confinados-linux) y con toda la red. Instala solo los de confianza.
 - **De dónde salen.** De Modrinth, Hangar o CurseForge, solo por HTTPS, de los servidores de archivos de cada tienda y comprobando la huella que publica. Eso
-  garantiza que llega lo que hay en la tienda, **no que sea inofensivo**. Un *operator* con el permiso puede instalar y subir plugins y mods: equivale a dejarle ejecutar
+  garantiza que llega lo que hay en la tienda, **no que sea inofensivo**. Quien tiene permiso de archivos puede instalar y subir plugins y mods: equivale a dejarle ejecutar
   programas en este equipo con tu usuario. Dárselo pide tu contraseña.
 - **Los jar se miran sin ejecutarlos**, con topes de tamaño y de memoria, para saber de quién son, qué necesitan y si son para otro servidor.
 - **Los modpacks son de desconocidos.** Antes de instalar uno se ve qué trae. Se rechaza entero si tiene rutas que salen de la carpeta, descargas de
@@ -100,9 +113,9 @@ Conviene tenerlo claro para no confiarse de más:
 - **La clave de CurseForge** es tuya: se guarda cifrada con una clave derivada de `session.key`, solo viaja a `api.curseforge.com` y no se devuelve ni se anota.
 - **Deshacer un cambio** devuelve los jar, no lo que un plugin ya hiciera con su configuración o con el mundo.
 - **Los mundos subidos son de desconocidos.** Se extraen aparte, sin enlaces, con topes de tamaño y de número de archivos, y no se colocan si no traen un `level.dat` válido. Eso no los hace inofensivos: un mundo puede llevar **bloques de comandos y paquetes de
-  datos**, que dan órdenes dentro del juego (no en tu equipo). Solo un *admin* sube, sustituye o reinicia mundos, siempre con el servidor apagado y una copia antes; un *operator* puede bajarlos y poner paquetes de datos. Un mundo lleva dentro datos de quienes jugaron.
+  datos**, que dan órdenes dentro del juego (no en tu equipo). Solo su dueño sube, sustituye o reinicia mundos, siempre con el servidor apagado y una copia antes; quien tiene permiso de archivos puede bajarlos y poner paquetes de datos. Un mundo lleva dentro datos de quienes jugaron.
 - **La comprobación previa no llama a nadie** para saber tu dirección pública.
-- **`server.properties` guarda claves** (RCON, servicio de administración). Un *viewer* no puede leer ni descargar
+- **`server.properties` guarda claves** (RCON, servicio de administración). Quien solo mira no puede leer ni descargar
   archivos de estas instancias (`403`): los plugins guardan sus claves en sus propios archivos (el token de un bot, la contraseña de una base de datos, el secreto de un proxy), y solo un *operator* los abre. Sí ve la lista de archivos.
 - Las **opciones avanzadas de Java** son una lista cerrada de formas: no admiten agentes, rutas, archivos de opciones ni órdenes.
 
@@ -122,7 +135,7 @@ Conviene tenerlo claro para no confiarse de más:
 - **Cupos del relay:** 40 conexiones por cuenta y 6 por dirección, con un 30 % reservado a direcciones que ya jugaron. Hace falta más que un puñado de direcciones para dejar fuera a tus amigos, pero **no para un ataque grande**.
 - **La conexión con el relay** es TLS 1.3 con su clave fijada desde el emparejamiento. El código sirve una vez y vence; la credencial se guarda cifrada en Colmena y como huella en el relay.
 - **Las invitaciones** no aprueban a nadie: solo marcan la solicitud.
-- **Quién ve qué:** un *viewer* recibe las direcciones de los jugadores recortadas, también en la consola (en vivo y en el historial) y en los archivos de texto que pueda leer. Se guardan 90 días como máximo.
+- **Quién ve qué:** quien solo mira recibe las direcciones de los jugadores recortadas, también en la consola (en vivo y en el historial) y en los archivos de texto que pueda leer. Se guardan 90 días como máximo.
 
 ## La carpeta de datos
 
@@ -154,7 +167,7 @@ Lo que esto **no** cubre:
 - Un **administrador** del equipo (o root): puede leerlo todo.
 - Las **copias de seguridad** que mandes a una carpeta elegida por ti: usan los permisos de esa carpeta.
 - Si pones la **carpeta de los servidores** en un sitio donde otra cuenta puede escribir (por ejemplo, la raíz de `D:\`), Colmena cierra la
-  suya, pero un disco compartido sigue siendo menos seguro que tu carpeta de usuario. Solo un administrador de Colmena elige carpetas; las
+  suya, pero un disco compartido sigue siendo menos seguro que tu carpeta de usuario. Solo un administrador de Colmena elige carpetas, y solo para sus servidores; las
   rutas de red se rechazan sin tocarlas, para no mandar tus credenciales de Windows a otro equipo.
 - Lo que alguien hubiera leído o cambiado **antes** de que se cerrara. Si tuviste los datos a la vista en un PC compartido,
   cambia las contraseñas y, con Colmena parada, borra `session.key`: crea otra y se cierran todas las sesiones. Con ella se

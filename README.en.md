@@ -126,11 +126,11 @@ Executables are **not signed**: Windows SmartScreen may warn.
 <details>
 <summary><b>Security</b></summary>
 
-- Listens on `127.0.0.1` only; roles (viewer, operator, administrator), 2FA, audit log and rate limits.
+- Listens on `127.0.0.1` only; each account owns its servers, hidden in the panel even from the administrator, and shares them with whom it chooses; 2FA, audit log and rate limits.
 - Downloads are checksum-verified and no shell is used.
 - RAM and CPU limited with Job Objects (Windows) and cgroups v2 (Linux). On Linux each game is confined to its folder with
   Landlock; **on Windows it is not**.
-- A plugin is code: an operator allowed to install them must be fully trusted.
+- A plugin is code: anyone who creates servers or can change their files must be fully trusted.
 
 What it protects and what it does **not**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md) (Spanish). To report a flaw:
 [SECURITY.md](SECURITY.md).

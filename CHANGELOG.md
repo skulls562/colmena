@@ -9,12 +9,20 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
-- **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. La cuenta nace sin permisos en ningún servidor; un administrador se los da en «Usuarios».
+- **Cada cuenta con sus servidores:** quien crea un servidor es su dueño y nadie más lo ve en Colmena, tampoco quien administra el equipo.
+- **Compartir un servidor** con otra cuenta del equipo: qué partes ve, si solo mira o lo usa, y si puede instalar y cambiar archivos. Se quita cuando quieras, y quien lo recibe puede salirse.
+- **Cuentas:** el administrador decide si cada una puede crear servidores, cuántos y con cuánta RAM, y puede suspenderla (se apagan sus servidores) o borrarla con ellos.
+- **Auditoría de cada servidor**, para su dueño.
+- **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. La cuenta crea sus propios servidores, con límites (2 servidores y 4 GB de RAM entre los encendidos).
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro.
 
 ### Cambiado
 - **Primer arranque sin código:** el administrador se crea solo con usuario y contraseña. Créalo enseguida: hasta entonces, quien llegue a la página se queda con el panel. El archivo `codigo-inicial.txt` de versiones anteriores se borra solo.
-- **Cuentas sin permisos:** quien no tiene permisos en ningún servidor (y no es administrador) ya no ve las páginas generales: equipo, versiones, tiendas ni plantillas.
+- **Al actualizar:** los servidores que ya tenías pasan a la cuenta de administrador más antigua. Las demás cuentas, también las otras administradoras, siguen entrando como hasta ahora, porque se comparten con ellas; un aviso te lleva a repasarlo. Se guarda antes una copia de la base de datos (`colmena.db.antes-de-actualizar`).
+- **Administrar el equipo** ya no da acceso a los servidores de otras cuentas, ni a poner contraseñas ajenas desde el panel: si alguien la olvida, se cambia desde el equipo con `colmena init --reset`. Las cuentas se crean registrándose o con una invitación, que ya no lleva permisos.
+- **Los roles «visor» y «operador» desaparecen:** ahora eso se elige en cada servidor al compartirlo.
+- **Avisos (webhooks)** y carpetas nuevas: cada cuenta tiene sus propios avisos, y la carpeta de un servidor nuevo se llama solo con su id.
+- **Cuentas sin servidores:** quien no puede crear servidores ni ve ninguno no llega a las páginas generales: equipo, versiones, tiendas ni plantillas.
 - **Gráficas de cada servidor:** sección nueva «Gráficas» en los de Minecraft (antes no se veía el historial), periodo de 1 hora además de 24 horas y 7 días, huecos cuando no hay datos (servidor apagado), promedio y máximo, y una frase que explica cada una.
 
 ## [1.0.0] - 2026-12-26

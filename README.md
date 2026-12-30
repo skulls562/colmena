@@ -126,11 +126,11 @@ Los ejecutables **no están firmados**: Windows SmartScreen puede avisar.
 <details>
 <summary><b>Seguridad</b></summary>
 
-- Escucha solo en `127.0.0.1`; roles (visor, operador, administrador), 2FA, auditoría y límite de intentos.
+- Escucha solo en `127.0.0.1`; cada cuenta con sus servidores, que ni el administrador ve en el panel, y compartidos con quien elijas; 2FA, auditoría y límite de intentos.
 - Descargas con huella comprobada y sin shell.
 - RAM y CPU limitadas con Job Objects (Windows) y cgroups v2 (Linux). En Linux cada juego va confinado a su carpeta con
   Landlock; **en Windows no**.
-- Un plugin es código: un operador con permiso para instalarlos es de total confianza.
+- Un plugin es código: quien crea servidores o puede cambiar sus archivos debe ser de total confianza.
 
 Qué protege y qué **no**: [docs/SEGURIDAD.md](docs/SEGURIDAD.md). Para reportar un fallo: [SECURITY.md](SECURITY.md).
 
