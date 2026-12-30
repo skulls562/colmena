@@ -15,6 +15,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Auditoría de cada servidor**, para su dueño.
 - **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. Como mucho 20 cuentas nuevas al día, contra las altas en masa.
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro. Cada cuenta conecta su propio Drive y tiene su propia clave; la que hubiera pasa a la cuenta que la usaba.
+- **El mismo servidor en varios equipos tuyos (en pruebas, apagado por defecto):** actívalo en la pestaña Copias de un servidor y úsalo en otro equipo desde «Tus servidores en la nube». Solo se enciende en uno a la vez; si está en otro, Colmena lo dice. Si el otro lleva más de 5 minutos sin dar señales, su dueño puede tomar el control confirmándolo. Nunca se pisa un mundo: lo que no coincide queda aparte, como otro servidor. No sustituye a las copias.
 
 ### Cambiado
 - **Cara de panal:** colores de miel, cera y polen en toda la aplicación (con el color de acento que elija cada cuenta), y entrada, «Mi cuenta» y «Administración» rehechas en secciones compactas. «Mi cuenta» solo ofrece lo que puede funcionar en cada caso.

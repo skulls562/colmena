@@ -39,6 +39,7 @@
 | **Content** | Plugins, mods and modpacks from Modrinth, Hangar and CurseForge (with your key). Modpacks install server-side mods only |
 | **Panel** | Live console, players and gatekeeper, files with a trash, CPU, memory, disk and player gauges |
 | **Your data** | Verified, restorable backups, scheduled tasks, updates you can roll back, world management |
+| **On several computers** (experimental) | The same server on your PC and your laptop through your own Google Drive, encrypted; it runs on one at a time |
 | **Play away from home** | Built-in Playit, Tailscale/ZeroTier, open port or your own relay (build from source) |
 | **Hands off** | Wake on connection, alerts when something goes down, installable mobile app (PWA) |
 | **Windows app** | Own window and tray icon; you choose which folder or drive your servers live in |

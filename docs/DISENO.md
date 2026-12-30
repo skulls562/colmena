@@ -67,6 +67,10 @@ Solo es lo que se ve: quién puede hacer qué lo decide el servidor. La lógica 
 | Servidor compartido sin nube de su dueño | Que su dueño tiene que conectar Drive | subir |
 | Sin credencial ni Drive ni clave | Una línea (la dueña, con enlace) | clave y copias |
 | Sin Drive conectado o sin clave | Una línea: conecta y crea la clave para ver las copias | la lista de copias |
+| Con Drive y clave | «Tus servidores en la nube»: «Usar en este equipo» si no está aquí, «Abrir» si está | «Borrar de la nube» si alguien lo usa |
+| Servidor sincronizado en otro equipo | «Ya está funcionando en otro equipo»; a su dueño, en cuál | «Tomar el control» |
+| Sincronizado y el otro sin señales (más de 5 min) | A su dueño, «Tomar el control», con la hora del último punto | |
+| Sincronizado y sin conexión | A su dueño, «Encender sin conexión», si el turno no era de aquí | «Tomar el control» |
 | Dos pasos activados | «Códigos nuevos» y «Desactivar»; se pide el código al cambiar contraseña, Google o Drive | |
 | Dos pasos desactivados | «Activar» | campos de código |
 | Dos pasos exigidos y sin activar | Abre en «Seguridad»; una línea en nube y avisos a Discord | nube y avisos a Discord |

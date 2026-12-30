@@ -92,6 +92,13 @@ Conviene tenerlo claro para no confiarse de más:
 - **Cada cuenta tiene su nube.** Su permiso de Drive y su clave no los usa ni los ve otra cuenta, tampoco la dueña del equipo; la
   excepción es un servidor que compartes, cuyas copias van a tu Drive. Ambos están cifrados con `session.key`: quien administra
   el equipo puede abrir sus archivos en el disco. Quitar una cuenta borra su permiso y su clave; lo subido sigue en su Drive.
+- **Sincronizar un servidor entre tus equipos sí sube sus contraseñas.** Al revés que las copias en la nube, viaja entero: archivos sin
+  limpiar y variables secretas, para que funcione igual en el otro equipo. Va cifrado con tu clave de recuperación (contenido y nombres);
+  Google ve tamaños y horas. Está apagado hasta que lo activas en cada servidor. Quien tenga tu Drive **y** tu clave se lleva el servidor con
+  sus claves, y en cada equipo donde lo uses quedan en el disco. Lo que llega se comprueba entero antes de colocarlo, pero trae programas
+  (plugins, mods): son los de tu otro equipo. Las variables que cambian qué programa se ejecuta solo se aceptan si la cuenta es la dueña del equipo.
+- **El turno entre equipos evita molestias, no es una garantía.** Drive no tiene cerrojos: sin Internet, o si Google tarda en enseñar un archivo,
+  dos equipos pueden tenerlo encendido a la vez. Lo que protege tu mundo es que nada se sobrescribe: al volver a verse, uno de los dos queda como copia aparte.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
   interfaz). Guarda también `colmena.db`.
 

@@ -39,6 +39,7 @@
 | **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
 | **Panel** | Consola en vivo, jugadores y portería, archivos con papelera, medidores de CPU, memoria, disco y jugadores |
 | **Seguridad de tus datos** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, gestión de mundos |
+| **En varios equipos** (en pruebas) | El mismo servidor en tu PC y en tu portátil a través de tu Google Drive, cifrado; se enciende en uno a la vez |
 | **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio (se compila desde el código) |
 | **Sin estar pendiente** | Encender cuando alguien intenta entrar, avisos si algo se cae, app instalable en el móvil (PWA) |
 | **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
