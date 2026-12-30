@@ -1,0 +1,103 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import DiscordLogo from 'phosphor-svelte/lib/DiscordLogo';
+	import Panel from './Panel.svelte';
+	import { api } from '#lib/api.ts';
+	import type { DiscordAccount, DiscordCode } from '#lib/discord.ts';
+	import { formatDateTime } from '#lib/format.ts';
+	import { t } from '#lib/i18n/index.ts';
+	import { errorMessage, toast } from '#lib/stores.svelte.ts';
+
+	/** La tarjeta «Discord» de «Mi cuenta»: pedir el código de /vincular, ver el vínculo y quitarlo. */
+	let account = $state<DiscordAccount | null>(null);
+	let code = $state<DiscordCode | null>(null);
+	let error = $state('');
+	let busy = $state(false);
+	const command = $derived(code ? `/vincular codigo:${code.code}` : '');
+
+	async function load() {
+		try {
+			account = await api.discordAccount();
+			if (account.linked) code = null;
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	onMount(load);
+	// Con un código a la vista se mira cada poco si ya lo escribieron en Discord.
+	$effect(() => {
+		if (!code) return;
+		const expires = Date.parse(code.expires_at);
+		const timer = setInterval(() => (Date.now() >= expires ? (code = null) : load()), 3000);
+		return () => clearInterval(timer);
+	});
+
+	async function run(fn: () => Promise<void>) {
+		if (busy) return;
+		busy = true;
+		error = '';
+		try {
+			await fn();
+		} catch (e) {
+			error = errorMessage(e);
+		} finally {
+			busy = false;
+		}
+	}
+	const ask = () => run(async () => void (code = await api.discordNewCode()));
+	const unlink = () =>
+		run(async () => {
+			await api.discordUnlink();
+			code = null;
+			toast(t('discord.me.unlinked'));
+			await load();
+		});
+	const copy = () =>
+		run(async () => {
+			await navigator.clipboard.writeText(command);
+			toast(t('discord.me.copied'));
+		});
+</script>
+
+<Panel id="h-my-discord" title={t('discord.me.title')} icon={DiscordLogo} hue="sky" badge={account ? t(account.linked ? 'discord.me.badgeOn' : 'discord.me.badgeOff') : ''} badgeHue={account?.linked ? 'leaf' : 'dim'}>
+	{#if account}
+		{#if account.linked}
+			<p>{t('discord.me.linked', { name: account.discord_name, date: formatDateTime(account.linked_at ?? '') })}</p>
+		{:else if !account.enabled}
+			<p>{t('discord.me.disabled')}</p>
+		{:else}
+			<p>{t('discord.me.lead')}</p>
+		{/if}
+		{#if code}
+			<div role="status">
+				<p>{t('discord.me.write')}</p>
+				<p class="mono command">{command}</p>
+				<p class="hint">{t('discord.me.expires', { date: formatDateTime(code.expires_at) })}</p>
+			</div>
+		{/if}
+		<div class="acts">
+			{#if account.linked}<button type="button" class="btn danger" onclick={unlink} disabled={busy}>{t('discord.me.unlink')}</button>{/if}
+			{#if code}<button type="button" class="btn" onclick={copy}>{t('discord.me.copy')}</button>{/if}
+			{#if account.enabled && !account.linked}<button type="button" class="btn primary" onclick={ask} disabled={busy}>{t(code ? 'discord.me.newCode' : 'discord.me.askCode')}</button>{/if}
+		</div>
+	{/if}
+	{#if error}<p class="err" role="alert">{error}</p>{/if}
+</Panel>
+
+<style>
+	.command {
+		margin: 8px 0;
+		padding: 10px 12px;
+		border: 1px solid var(--rule);
+		border-radius: var(--r-card);
+		user-select: all;
+		overflow-wrap: anywhere;
+	}
+	.acts {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		margin-top: 8px;
+	}
+</style>
