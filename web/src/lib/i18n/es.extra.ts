@@ -1,4 +1,4 @@
-// Ficha del jugador, objetos, consola, reglas rápidas, decorar, celular, Playit e invitación.
+// Ficha del jugador, objetos, consola, reglas rápidas, decorar, Playit e invitación.
 const extra = {
 	'item.search': 'Busca por nombre o id (pan, diamond, mimod:cosa)',
 	'item.loading': 'Preparando la lista de objetos de esta versión (la primera vez se baja de Mojang)...',
@@ -11,18 +11,6 @@ const extra = {
 	'console.tab': 'Consola',
 	'console.easyTab': 'Comandos fáciles',
 	'console.toEnd': 'Ir al final',
-	'phone.open': 'Úsalo en el celular',
-	'phone.lead': 'Con Tailscale (gratis) ves tu Colmena desde el iPhone o Android sin abrir puertos.',
-	'phone.ready': 'Ya estás entrando por Tailscale: solo falta añadirla a la pantalla de inicio.',
-	'phone.found': 'Listo: este equipo ya está en Tailscale ({ip}).',
-	'phone.missing': 'No veo Tailscale en este equipo (o ningún servidor de Minecraft desde el que detectarlo).',
-	'phone.s1': 'En este equipo, instala Tailscale e inicia sesión.',
-	'phone.s2': 'En el celular, instala Tailscale (App Store o Google Play) y entra con la misma cuenta.',
-	'phone.s3': 'En este equipo ejecuta: tailscale serve --bg {port}',
-	'phone.s4': 'Arranca Colmena con --public-url https://TU-EQUIPO.TU-RED.ts.net --trust-proxy',
-	'phone.ios': 'iPhone: abre esa dirección en Safari, Compartir y «Añadir a pantalla de inicio».',
-	'phone.android': 'Android: abre esa dirección en Chrome, menú ⋮ e «Instalar aplicación».',
-	'phone.get': 'Descargar Tailscale',
 	'playit.home': 'Jugar fuera de casa (Playit)',
 	'playit.homeSub': 'Crea un túnel y comparte la dirección, sin abrir puertos.',
 	'playit.site': 'Abrir playit.gg',

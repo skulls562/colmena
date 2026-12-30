@@ -8,6 +8,7 @@ import extra from './es.extra';
 import mc from './es.mc';
 import misc from './es.misc';
 import power from './es.power';
+import phone from './es.phone';
 import pwa from './es.pwa';
 import seal from './es.seal';
 import packs from './es.packs';
@@ -816,6 +817,7 @@ const es = {
 	'admin.secSelf': 'Tu rol está marcado y tú aún no tienes la verificación activada.',
 	'admin.secSelfLink': 'Actívala primero.'
 	,...mc,
+	...phone,
 	...pwa,
 	...seal,
 	...packs,
