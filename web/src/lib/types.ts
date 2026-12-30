@@ -436,7 +436,43 @@ export interface UploadHandle {
 }
 
 /* ---------- Copias ---------- */
-export type BackupReason = 'manual' | 'scheduled' | 'pre_restore' | 'cloud';
+export type BackupReason = 'manual' | 'scheduled' | 'pre_restore' | 'cloud' | 'sync' | 'pre_sync';
+/* ---------- Sincronización entre equipos ---------- */
+export type SyncWhere = 'none' | 'here' | 'elsewhere' | 'stale' | 'unknown';
+export interface SyncStatus {
+	on: boolean;
+	where: SyncWhere;
+	/** Solo lo ve su dueña, como `copies` y `problem`. */
+	device?: string;
+	finishing?: boolean;
+	phase?: 'claiming' | 'reading' | 'uploading' | 'downloading' | 'copying';
+	done: number;
+	total: number;
+	saved_at: string | null;
+	cloud_at?: string;
+	pending: boolean;
+	offline_since?: string;
+	checked_at: string | null;
+	loose?: boolean;
+	saving_copy?: boolean;
+	only_stopped?: boolean;
+	problem?: { message: string; code?: string; params?: Record<string, string> };
+	copies?: { instance: string; name: string; at: string }[];
+}
+export interface SyncDevice {
+	name: string;
+	limit_kb: number;
+}
+export interface CloudServer {
+	server: string;
+	name: string;
+	/** El de este equipo que lo sincroniza, si lo hay. */
+	instance?: string;
+	where: SyncWhere;
+	device?: string;
+	saved_at: string | null;
+	size: number;
+}
 /* ---------- Copias en la nube ---------- */
 export interface CloudStatus {
 	/** Hay credencial de Google con la que conectar Drive. */
@@ -627,6 +663,18 @@ export interface Backend extends MinecraftBackend {
 	listCloud(id: string): Promise<{ ready: boolean; backups: CloudCopy[] }>;
 	uploadBackup(id: string, backup: string): Promise<Task>;
 	fetchCloud(id: string, copy: string): Promise<Task>;
+
+	/* Sincronización entre equipos */
+	listSync(): Promise<Record<string, SyncStatus>>;
+	getSync(id: string): Promise<SyncStatus>;
+	enableSync(id: string): Promise<SyncStatus>;
+	disableSync(id: string): Promise<SyncStatus>;
+	startSync(id: string, force: 'takeover' | 'offline'): Promise<Task>;
+	syncDevice(): Promise<SyncDevice>;
+	saveSyncDevice(d: SyncDevice): Promise<SyncDevice>;
+	listCloudServers(): Promise<CloudServer[]>;
+	useCloudServer(server: string): Promise<{ instance: string; task: Task }>;
+	deleteCloudServer(server: string): Promise<void>;
 
 	/* cuenta */
 	/** Clave con la que este navegador reconoce los avisos de esta Colmena. */

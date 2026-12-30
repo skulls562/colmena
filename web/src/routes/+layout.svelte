@@ -26,7 +26,7 @@
 	import { disablePush, syncPush } from '#lib/pwa/push.ts';
 	import { registerWorker } from '#lib/pwa/register.ts';
 	import { pwaState } from '#lib/pwa/state.svelte.ts';
-	import { can, loadSession, loadTemplates, refreshInstances, session, startPolling, stopPolling } from '#lib/stores.svelte.ts';
+	import { can, loadSession, loadTemplates, refreshInstances, refreshSyncs, session, startPolling, stopPolling } from '#lib/stores.svelte.ts';
 
 	let { children } = $props();
 	// Antes de pintar nada: idioma guardado o, la primera vez, el del navegador (no se envía nada fuera).
@@ -91,6 +91,7 @@
 	$effect(() => {
 		if (session.status === 'authed') {
 			refreshInstances();
+			refreshSyncs();
 			loadTemplates();
 			startPolling();
 		} else stopPolling();

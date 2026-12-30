@@ -20,6 +20,7 @@
 	import { can } from '#lib/stores.svelte.ts';
 	import { cloudParts } from '#lib/visibility.ts';
 	import ProofAsk from './ProofAsk.svelte';
+	import SyncServers from './SyncServers.svelte';
 
 	const totp = $derived(!!session.user?.totp.enabled);
 	let status = $state<CloudStatus | null>(null);
@@ -247,6 +248,7 @@
 {/if}
 
 {#if parts?.copies}
+	<SyncServers />
 	<Panel id="h-copies" title={t('cloud.list')} lead={`${t('cloud.note')} ${t('cloud.otherComputer')}`} icon={Archive} hue="pollen" wide>
 	{#if listError}
 		<p class="err" role="alert">{listError}</p>

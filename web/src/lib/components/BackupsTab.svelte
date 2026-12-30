@@ -18,6 +18,7 @@
 	import FormDialog from './FormDialog.svelte';
 	import Menu, { type MenuItem } from './Menu.svelte';
 	import RestoreDialog from './RestoreDialog.svelte';
+	import SyncCard from './SyncCard.svelte';
 	import TaskStrip from './TaskStrip.svelte';
 
 	let { instance, watcher, titled = true }: { instance: Instance; watcher: TaskWatcher | null; titled?: boolean } = $props();
@@ -229,6 +230,8 @@
 		{/if}
 	</section>
 {/if}
+
+<SyncCard {instance} ready={!!cloud?.ready} />
 
 <section class="settings" aria-labelledby="bk-set">
 	<h2 id="bk-set">{t('backups.settings')}</h2>

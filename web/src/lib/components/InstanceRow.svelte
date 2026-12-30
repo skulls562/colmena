@@ -10,6 +10,7 @@
 	import Cover from './Cover.svelte';
 	import InstanceActions from './InstanceActions.svelte';
 	import StateLabel from './StateLabel.svelte';
+	import SyncLine from './SyncLine.svelte';
 
 	let { instance, onaction }: { instance: Instance; onaction: (i: Instance, a: InstanceAction) => void } = $props();
 
@@ -37,6 +38,7 @@
 			{#if instance.port}
 				<button type="button" class="copy mono" onclick={copy} aria-label="{t('lib.copyAddress')}: {instance.name}" title={t('lib.copyAddress')}>:{instance.port}<Copy size={14} /></button>
 			{/if}
+			<SyncLine id={instance.id} />
 		</div>
 	</div>
 	<div class="act"><InstanceActions {instance} {onaction} /></div>

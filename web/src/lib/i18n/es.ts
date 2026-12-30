@@ -1,5 +1,6 @@
 import account from './es.account';
 import cloud from './es.cloud';
+import sync from './es.sync';
 import google from './es.google';
 import hive from './es.hive';
 import signin from './es.signin';
@@ -825,6 +826,7 @@ const es = {
 	...account,
 	...hive,
 	...cloud,
+	...sync,
 	...google,
 	...signin
 } as const;

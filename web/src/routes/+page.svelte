@@ -185,6 +185,7 @@
 		{:else if !instances.list.length}
 			<EmptyState icon={HardDrives} title={t('lib.emptyTitle')} body={t('lib.emptyBody')}>
 				<a class="btn primary" href="/nuevo"><Plus size={16} />{t('nav.new')}</a>
+				<a class="btn" href="/cuenta?conectar=drive">{t('sync.emptyLib')}</a>
 			</EmptyState>
 		{:else if !filtered.length}
 			<EmptyState title={t('lib.noneTitle')} body={t('lib.noneBody')}>

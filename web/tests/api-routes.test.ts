@@ -199,3 +199,32 @@ describe('copias en la nube', () => {
 		expect(JSON.parse(h.calls()[3][1].body as string)).toEqual({ key: 'AAAAA', admin_password: 'x' });
 	});
 });
+
+describe('sincronización entre equipos', () => {
+	it('rutas, métodos y lo que se confirma', async () => {
+		const h = harness();
+		await h.api.listSync();
+		await h.api.getSync('i1');
+		await h.api.enableSync('i1');
+		await h.api.disableSync('i1');
+		await h.api.startSync('i1', 'takeover');
+		await h.api.syncDevice();
+		await h.api.saveSyncDevice({ name: 'PC', limit_kb: 0 });
+		await h.api.listCloudServers();
+		await h.api.useCloudServer('s1');
+		await h.api.deleteCloudServer('s1');
+		expect(h.calls().map(([u, i]) => `${i.method} ${u}`)).toEqual([
+			'GET /api/sync',
+			'GET /api/instances/i1/sync',
+			'PUT /api/instances/i1/sync',
+			'DELETE /api/instances/i1/sync',
+			'POST /api/instances/i1/sync/start',
+			'GET /api/cloud/device',
+			'PUT /api/cloud/device',
+			'GET /api/cloud/servers',
+			'POST /api/cloud/servers/s1/use',
+			'DELETE /api/cloud/servers/s1'
+		]);
+		expect(JSON.parse(h.calls()[4][1].body as string)).toEqual({ force: 'takeover' });
+	});
+});

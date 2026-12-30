@@ -501,6 +501,9 @@ export function tSavedError(
 	if (input && typeof input !== 'string' && input.error_code && CODED_ERRORS_EN[input.error_code]) {
 		return resolveCoded(CODED_ERRORS_EN[input.error_code], input.error_params, error);
 	}
+	if (input && typeof input !== 'string' && input.error_code && CODED_API_ERRORS_EN[input.error_code]) {
+		return resolveCoded(CODED_API_ERRORS_EN[input.error_code], input.error_params, error);
+	}
 	const saved = translateSavedErrorEn(error);
 	return saved !== error ? saved : translateApiErrorEn(error);
 }

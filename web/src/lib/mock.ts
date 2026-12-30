@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
 import { audit, connectMockDrive, ensureUsers, findUser, handleExtra, meView, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, mockUploadInto, NEW_ACCOUNT, totpBlocked } from './mockExtra';
+import { handleSync, mockSyncStart } from './mockSync';
 import { accessOn, actingOn, handleShares } from './mockShares';
 import { validName } from './username';
 import { ApiError } from './errors';
@@ -306,7 +307,13 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const acting = { ...user, ...(mine ? actingOn(mine.access) : {}) };
 	const shares = handleShares({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail });
 	if (shares) return shares;
-	const extra = handleExtra({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail }, TEMPLATES);
+	const ctx = { path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail };
+	const synced = handleSync(ctx, (id) => {
+		setInst(id, { state: 'starting', last_error: '', exit_code: null });
+		later(id, 2500, { state: 'running', metrics: { cpu: 30, ram_mb: 1500, ram_max_mb: 4096, players: 0, players_max: 20 } });
+	});
+	if (synced) return synced;
+	const extra = handleExtra(ctx, TEMPLATES);
 	if (extra) return extra;
 	const mc = handleMinecraft({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail });
 	if (mc) return mc;
@@ -424,6 +431,8 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 			if (sub === 'start') {
 				if (inst.install.status !== 'ready') return fail(409, 'conflict', 'la instalación aún no terminó');
 				if (inst.state !== 'stopped' && inst.state !== 'crashed') return fail(409, 'conflict', 'ya está en marcha');
+				const waits = mockSyncStart(ctx, inst.id);
+				if (waits) return waits;
 				later(inst.id, 2500, { state: 'running', ...up });
 				setInst(inst.id, { state: 'starting', asleep: false, last_error: '', exit_code: null });
 			} else if (sub === 'stop') {

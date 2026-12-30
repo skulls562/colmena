@@ -5,6 +5,7 @@
 	import type { Instance } from '#lib/types.ts';
 	import SharedBy from './SharedBy.svelte';
 	import ShortNote from './ShortNote.svelte';
+	import SyncNotice from './SyncNotice.svelte';
 
 	/** `noCrash`: el Resumen ya explica la caída en sus alertas; aquí no se repite. */
 		let { inst, restoringNow = false, noCrash = false }: { inst: Instance; restoringNow?: boolean; noCrash?: boolean } = $props();
@@ -20,6 +21,7 @@
 </script>
 
 <SharedBy {inst} />
+<SyncNotice {inst} />
 {#if installing || inst.install.status === 'failed'}
 	<section class="notice" class:bad={inst.install.status === 'failed'} role={inst.install.status === 'failed' ? 'alert' : 'status'}>
 		<div>

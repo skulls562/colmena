@@ -1,8 +1,8 @@
 import { ApiError, api } from './api';
 import { actionsFor } from './filters';
-import { t } from './i18n';
+import { t, tSavedError } from './i18n';
 import { canOn, hasAccess, hasCap } from './perms';
-import type { Access, Cap, Instance, InstanceAction, User } from './types';
+import type { Access, Cap, Instance, InstanceAction, SyncStatus, User } from './types';
 
 /* ---------- Sesión ---------- */
 export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed'; user: User | null; version: string }>({
@@ -111,12 +111,54 @@ export function patchLocal(id: string, patch: Partial<Instance>) {
 	instances.list = instances.list.map((x) => (x.id === id ? { ...x, ...patch } : x));
 }
 
+/* ---------- Sincronización entre equipos ---------- */
+/** Solo los servidores que se sincronizan; lo demás no aparece. */
+export const syncs = $state<{ map: Record<string, SyncStatus> }>({ map: {} });
+export async function refreshSyncs() {
+	try {
+		syncs.map = await api.listSync();
+	} catch {
+		// Se queda lo último que se supo; si no hay conexión con Colmena ya lo dice la lista.
+	}
+}
+export function setSync(id: string, s: SyncStatus) {
+	const { [id]: _, ...rest } = syncs.map;
+	syncs.map = s.on ? { ...rest, [id]: s } : rest;
+}
+
+const waiting = new Set<string>();
+const START_POLL = 2000;
+/**
+ * Encender un servidor sincronizado responde enseguida y sigue en una tarea, que puede tardar o no salir. Cuando acaba se
+ * dice por qué; cerrar la página no la corta.
+ */
+export async function followSyncStart(id: string) {
+	if (waiting.has(id)) return;
+	waiting.add(id);
+	try {
+		for (;;) {
+			await new Promise((r) => setTimeout(r, START_POLL));
+			const task = (await api.listTasks(id)).find((x) => x.kind === 'backup_sync_start');
+			await refreshSyncs();
+			if (task && (task.status === 'queued' || task.status === 'running')) continue;
+			if (task?.status === 'failed') toast(tSavedError(task), 'error');
+			await refreshInstances();
+			return;
+		}
+	} catch {
+		// Sin red: el estado se verá al volver a preguntar.
+	} finally {
+		waiting.delete(id);
+	}
+}
+
 export async function runAction(id: string, action: InstanceAction): Promise<boolean> {
 	const current = instances.list.find((i) => i.id === id);
 	if (current && !actionsFor(current)[action]) return false;
 	try {
 		upsertInstance(await api.instanceAction(id, action));
 		if (action === 'sleep') toast(t('sleep.asked'));
+		if ((action === 'start' || action === 'restart') && syncs.map[id]) void followSyncStart(id);
 		return true;
 	} catch (e) {
 		toast(errorMessage(e), 'error');
@@ -129,7 +171,9 @@ let timer: ReturnType<typeof setInterval> | undefined;
 export function startPolling(ms = 5000) {
 	stopPolling();
 	timer = setInterval(() => {
-		if (document.visibilityState === 'visible') refreshInstances();
+		if (document.visibilityState !== 'visible') return;
+		refreshInstances();
+		refreshSyncs();
 	}, ms);
 }
 export function stopPolling() {

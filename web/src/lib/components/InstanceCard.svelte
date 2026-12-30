@@ -5,6 +5,7 @@
 	import Cover from './Cover.svelte';
 	import InstanceActions from './InstanceActions.svelte';
 	import StateLabel from './StateLabel.svelte';
+	import SyncLine from './SyncLine.svelte';
 
 	let { instance, featured = false, onaction }: { instance: Instance; featured?: boolean; onaction?: (i: Instance, a: InstanceAction) => void } = $props();
 </script>
@@ -25,6 +26,7 @@
 				<span class="sr-only">{t('field.players')}</span>
 				<span class="mono">{instance.players}{#if instance.players_max}<span class="dim">/{instance.players_max}</span>{/if} <span class="dim">{t('unit.players')}</span></span>
 			</div>
+			<SyncLine id={instance.id} />
 		</div>
 		<div class="quick"><InstanceActions {instance} {onaction} /></div>
 	</div>
