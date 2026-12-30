@@ -14,7 +14,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Todas las cuentas son iguales:** cada una crea los servidores que quiera, sin topes, y los comparte con quien quiera. La primera es la **dueña del equipo**: además maneja lo que vale para toda la máquina (actualizar, red, correo, Google, carpeta de datos) y puede quitar cuentas, diciendo cuántos servidores se van con ellas. No ve ni toca los servidores de nadie.
 - **Auditoría de cada servidor**, para su dueño.
 - **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. Como mucho 20 cuentas nuevas al día, contra las altas en masa.
-- **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro.
+- **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro. Cada cuenta conecta su propio Drive y tiene su propia clave; la que hubiera pasa a la cuenta que la usaba.
 
 ### Cambiado
 - **Cara de panal:** colores de miel, cera y polen en toda la aplicación (con el color de acento que elija cada cuenta), y entrada, «Mi cuenta» y «Administración» rehechas en secciones compactas. «Mi cuenta» solo ofrece lo que puede funcionar en cada caso.

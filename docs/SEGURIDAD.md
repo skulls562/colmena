@@ -89,6 +89,9 @@ Conviene tenerlo claro para no confiarse de más:
   de datos o en un archivo con otra forma. Quien tenga la clave de recuperación y entre en tu Drive las abre. Sin la clave no hay
   quien las recupere: apúntala fuera de este equipo. Restaurar una copia de la nube trae programas (plugins, mods): tráelas
   solo de tu propio Drive.
+- **Cada cuenta tiene su nube.** Su permiso de Drive y su clave no los usa ni los ve otra cuenta, tampoco la dueña del equipo; la
+  excepción es un servidor que compartes, cuyas copias van a tu Drive. Ambos están cifrados con `session.key`: quien administra
+  el equipo puede abrir sus archivos en el disco. Quitar una cuenta borra su permiso y su clave; lo subido sigue en su Drive.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
   interfaz). Guarda también `colmena.db`.
 

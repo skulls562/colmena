@@ -63,8 +63,8 @@ Solo es lo que se ve: quién puede hacer qué lo decide el servidor. La lógica 
 | Contraseña | Siempre (todas las cuentas tienen una); el formulario solo al pedirlo | |
 | Correo comprobado y con envío | «La recuperas en la entrada con un código» | la orden de la terminal |
 | Correo comprobado sin envío, sin comprobar, o usuario sin correo | Por qué no, y `colmena init --reset` (la dueña) o pedirlo a quien tiene el equipo | recuperación por correo |
-| Nube libre o mía | Drive, y la clave y las copias cuando pueden servir | |
-| Nube de otra cuenta | Solo una línea que lo dice | clave, copias y botones |
+| Nube (cada cuenta, la suya) | Drive, y la clave y las copias cuando pueden servir | nada de otras cuentas |
+| Servidor compartido sin nube de su dueño | Que su dueño tiene que conectar Drive | subir |
 | Sin credencial ni Drive ni clave | Una línea (la dueña, con enlace) | clave y copias |
 | Sin Drive conectado o sin clave | Una línea: conecta y crea la clave para ver las copias | la lista de copias |
 | Dos pasos activados | «Códigos nuevos» y «Desactivar»; se pide el código al cambiar contraseña, Google o Drive | |

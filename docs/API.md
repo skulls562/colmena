@@ -237,11 +237,10 @@ por el WebSocket o con un `GET` posterior.
 
 ### Health
 ```json
-{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false, "google_picker": false, "email": false, "cloud_taken": false}
+{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false, "google_picker": false, "email": false}
 ```
 `google` dice si se puede ofrecer Google; sin ello la interfaz no enseña ningún botón. `google_picker`: esta petición viene
-de este mismo equipo y se puede elegir la cuenta sin código. `email`: hay envío de correos configurado. `cloud_taken`: la
-nube del equipo ya es de una cuenta.
+de este mismo equipo y se puede elegir la cuenta sin código. `email`: hay envío de correos configurado.
 Si `setup_required` es `true`, la interfaz debe mostrar la creación de la primera cuenta, la dueña del equipo.
 
 ### Credenciales
@@ -441,7 +440,7 @@ contraseña: así, aprobar un código que empezó otra persona no le da la cuent
 el intento, que comparte el límite de intentos del inicio de sesión. `finish` sin intento aprobado da `409` `google.attempt`.
 
 Vincular pide la contraseña (y el código) al empezar; los errores van en `field` `password` o `code`. Una cuenta de Google ya
-vinculada a otro usuario da `409` `google.taken`. `drive: true` pide además el permiso de Drive (`409` `cloud.taken` si la nube del equipo ya es de otra cuenta);
+vinculada a otro usuario da `409` `google.taken`. `drive: true` pide además el permiso de Drive, el de esa cuenta;
 `drive` en la respuesta es `off`, `ok` o `broken`. Desvincular borra lo local: el permiso se quita en
 <https://myaccount.google.com/permissions>.
 
@@ -449,8 +448,7 @@ vinculada a otro usuario da `409` `google.taken`. `drive: true` pide además el 
 vuelve a enseñar. Cambiarla o quitarla deja los vínculos y pone en `broken` los permisos de Drive guardados.
 
 ### Copias en la nube
-Las copias se suben al Google Drive de la cuenta que lo conectó (`POST /api/me/google` con `drive: true`), con
-el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, archivos y nombres, con [rclone](https://rclone.org)
+Cada cuenta tiene su nube: su Google Drive (`POST /api/me/google` con `drive: true`) y su clave. Se usa el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, archivos y nombres, con [rclone](https://rclone.org)
 `crypt`; Colmena baja la versión fijada de rclone de su página oficial y comprueba su huella SHA-256 antes de usarla.
 
 - `drive` es `off`, `ok` o `broken`; `key` es `none`, `ready` o `unreadable` (cambió `session.key`: hay que volver a escribirla).
@@ -463,8 +461,14 @@ el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, 
   plantilla no viajan. Restaurar sobre el mismo servidor conserva los archivos omitidos.
 - Lo que se baja se comprueba entero (rutas, enlaces, tamaños, huellas) antes de admitirlo.
 
-Por ahora hay **una sola nube por equipo**, la de la primera cuenta que la conecta, sea cual sea: solo ella la ve y solo sube
-copias de sus servidores. A las demás les responde `409` (`message_code: cloud.taken`).
+Las rutas `/api/cloud...` son siempre las de la cuenta que pregunta: no hay forma de ver la clave ni las copias de otra,
+tampoco la dueña del equipo. La nube de un servidor (`/api/instances/{id}/cloud` y `.../upload`) es la **de su dueño**, la
+use quien la use; quien lo tiene compartido ve y sube según lo que se le dejó, y solo el dueño las trae de vuelta.
+
+- Con copias ya en ese Drive, crear una clave da `409` `cloud.key_elsewhere`: hay que escribir la que las abre.
+- Una clave que no abre lo que hay da `409` `cloud.wrong_key` (al escribirla, al listar o al subir) y no se sube nada con ella.
+- Al quitar una cuenta se borran de este equipo su permiso de Drive y su clave; los archivos siguen en su Drive.
+- La clave única de versiones anteriores pasa sola, al arrancar, a la cuenta que la tenía.
 
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
 
