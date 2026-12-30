@@ -1,6 +1,7 @@
 package tandem
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
 	"github.com/skulls562/colmena/internal/cloud"
 	"github.com/skulls562/colmena/internal/cloud/cloudtest"
@@ -106,7 +108,9 @@ func (p *pc) open() {
 	copies, err := backup.New(backup.Options{Store: db, Manager: m, Tasks: tasks, Log: log, Dir: filepath.Join(p.dir, "backups"), Audit: func(string, string, string, string, error) {}})
 	must(t, err)
 	copies.Recover(ctx)
-	p.Service, err = New(ctx, Options{Store: db, Manager: m, Backups: copies, Tasks: tasks, Cloud: opener{p.net}, Log: log, Dir: filepath.Join(p.dir, "sync"), Device: p.name,
+	keys, err := auth.New(db, bytes.Repeat([]byte{1}, 32), auth.Params{MemoryKB: 64, Time: 1, Threads: 1})
+	must(t, err)
+	p.Service, err = New(ctx, Options{Store: db, Manager: m, Backups: copies, Tasks: tasks, Cloud: opener{p.net}, Sealer: keys, Log: log, Dir: filepath.Join(p.dir, "sync"), Device: p.name,
 		Audit: func(_, action, _, _ string, err error) {
 			p.mu.Lock()
 			defer p.mu.Unlock()

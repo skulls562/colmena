@@ -112,14 +112,15 @@ func (s *Service) locate(sv *server, a *account, out *Status, now time.Time) {
 		out.Where = WhereNone
 		return
 	}
-	if _, free := a.state.freed(h); free {
+	if _, free := a.state.freed(h); free || h.Device == a.me.ID {
+		// Una toma propia que no está en Held se soltó y la lista todavía no lo enseña, o no se llegó a confirmar.
 		out.Where = WhereNone
 		return
 	}
 	out.Device = a.state.label("device", h.Device)
 	out.Finishing = slices.Contains(a.state.stops, h.Nonce)
 	switch l, _ := a.watch.look(a.state, h.Device, a.mine, now); {
-	case h.Device == a.me.ID, l == lifeGone:
+	case l == lifeGone:
 		out.Where = WhereStale
 		if at, ok := a.points[h.Server]; ok {
 			out.CloudAt = &at

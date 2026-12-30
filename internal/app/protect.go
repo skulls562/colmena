@@ -21,7 +21,7 @@ var errOtherOwner = errors.New("es de otra cuenta de este equipo, que podría ca
 var sensitiveFiles = []string{"session.key", httpsKeyFile, "colmena.db", "colmena.db-wal", "colmena.db-shm", "colmena.db" + store.BeforeUpgrade, "colmena.db" + store.BeforeInstall}
 
 // ownEntries es lo que Colmena crea en su carpeta de datos, además de lo que empieza por «colmena».
-var ownEntries = []string{"session.key", "avatars", "backups", "cache", "cloud", "covers", "instances", "items", "modpacks", "playit", "runtimes", "templates", "textures", "trash"}
+var ownEntries = []string{"session.key", "avatars", "backups", "cache", "cloud", "covers", "instances", "items", "modpacks", "playit", "runtimes", "sync", "templates", "textures", "trash"}
 
 // protectDataDir deja la carpeta de datos solo para la cuenta que ejecuta Colmena. No poder hacerlo
 // no impide arrancar: devuelve el aviso para el dueño y, en err, el motivo.

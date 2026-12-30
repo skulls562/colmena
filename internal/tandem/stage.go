@@ -62,6 +62,7 @@ func dropBatch(dir string) error { return os.RemoveAll(filepath.Join(dir, pendin
 // stager prepara un punto.
 type stager struct {
 	ctx  context.Context
+	seal Sealer
 	dir  string // la del servidor
 	work string // la de tandem para este servidor
 	old  table
@@ -133,7 +134,7 @@ func (g *stager) stage(force map[string]bool) (none bool, err error) {
 		if moved { // solo cambiaron fechas: se apuntan para no volver a leerlos
 			t := g.old
 			t.Files = g.next.Files
-			return true, writeJSON(filepath.Join(g.work, tableFile), t)
+			return true, writeTable(g.seal, g.work, t)
 		}
 		return true, nil
 	}
@@ -252,10 +253,10 @@ func (g *stager) pack(now listing, send []string) error {
 	if _, err := decodePoint(data, g.next.Ref); err != nil {
 		return err // un punto que no se va a poder leer no se sube
 	}
-	if err := writeWhole(filepath.Join(dir, pointFile), data); err != nil {
+	if err := writeSealed(g.seal, filepath.Join(dir, pointFile), data); err != nil {
 		return files.Explain(err)
 	}
-	if err := writeJSON(filepath.Join(dir, tableFile), g.next.table()); err != nil {
+	if err := writeTable(g.seal, dir, g.next.table()); err != nil {
 		return files.Explain(err)
 	}
 	return files.Explain(batch{Ref: g.next.Ref, Packs: g.out.made, Sent: []string{}}.write(g.work))
@@ -350,8 +351,8 @@ func (p *packer) abort() {
 }
 
 // finishBatch da por subido lo preparado: su tabla pasa a ser la de la carpeta.
-func finishBatch(work string, b batch) error {
-	if _, err := os.Stat(filepath.Join(work, pendingDir, tableFile)); errors.Is(err, fs.ErrNotExist) && readTable(work).Point == b.Ref {
+func finishBatch(k Sealer, work string, b batch) error {
+	if _, err := os.Stat(filepath.Join(work, pendingDir, tableFile)); errors.Is(err, fs.ErrNotExist) && readTable(k, work).Point == b.Ref {
 		return dropBatch(work) // un corte justo aquí ya la había puesto
 	}
 	if err := os.Rename(filepath.Join(work, pendingDir, tableFile), filepath.Join(work, tableFile)); err != nil {

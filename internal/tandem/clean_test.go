@@ -82,7 +82,7 @@ func TestUnreadablePointDeletesNothing(t *testing.T) {
 		pasa(6*time.Minute, sala)
 	}
 	sv := sala.get(a)
-	table := readTable(sala.work(a))
+	table := readTable(sala.Sealer, sala.work(a))
 	// Otro punto, dañado, de los que se conservan; y sin la copia leída de este disco.
 	d.Edit(func(name string, data []byte) []byte {
 		if contains(name, "point.") && !contains(name, table.Point.String()) {

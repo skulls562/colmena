@@ -162,7 +162,7 @@ func setup(t *testing.T, publicURL string) *harness {
 		t.Fatal(err)
 	}
 	h.cloud = clouds
-	tandems, err := tandem.New(ctx, tandem.Options{Store: db, Manager: m, Backups: backups, Tasks: tasks, Cloud: copies, Log: log,
+	tandems, err := tandem.New(ctx, tandem.Options{Store: db, Manager: m, Backups: backups, Tasks: tasks, Cloud: copies, Sealer: accounts, Log: log,
 		Dir: filepath.Join(dir, "sync"), Device: "PC de pruebas", Audit: audit, Wait: func(context.Context, time.Duration) error { return nil }})
 	if err != nil {
 		t.Fatal(err)

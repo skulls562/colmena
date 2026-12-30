@@ -89,7 +89,7 @@ func (j *job) cleanData(ctx context.Context, remote cloud.Remote, now time.Time)
 		return err
 	}
 	data := parseData(entries)
-	table := readTable(s.work(sv.id))
+	table := readTable(s.Sealer, s.work(sv.id))
 	if !slices.ContainsFunc(data, func(x stored) bool { return x.point == table.Point }) {
 		return errNewState // hasta que se vea el punto nuevo no se toca lo viejo
 	}
@@ -172,7 +172,7 @@ func retain(data []stored, t table, base ref, now time.Time) (keep, drop []ref) 
 
 // forgetPoints borra de este disco los puntos leídos que ya no se conservan.
 func (s *Service) forgetPoints(sv *server, keep map[string]bool) {
-	dir := filepath.Join(s.work(sv.id), "points")
+	dir := filepath.Join(s.work(sv.id), pointsDir)
 	list, err := os.ReadDir(dir)
 	if err != nil {
 		return

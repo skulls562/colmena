@@ -24,7 +24,7 @@ const farewell = 10 * time.Second
 func newSync(ctx context.Context, c *core, log *slog.Logger, m *instance.Manager, j *jobs, copies *cloud.Service, mc *server.Module) (*tandem.Service, error) {
 	host, _ := os.Hostname() // sin nombre se usa uno genérico
 	s, err := tandem.New(ctx, tandem.Options{
-		Store: c.store, Manager: m, Backups: j.backups, Tasks: j.tasks, Cloud: copies, Log: log,
+		Store: c.store, Manager: m, Backups: j.backups, Tasks: j.tasks, Cloud: copies, Sealer: c.auth, Log: log,
 		Dir: filepath.Join(c.dir, "sync"), Device: cmp.Or(host, "Colmena"),
 		Audit: func(user, action, target, detail string, err error) {
 			api.Audit(c.store, log, "", user, action, target, detail, err)

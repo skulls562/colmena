@@ -113,6 +113,7 @@ func TestOnlyOursAndOpenProtectNewDataDirs(t *testing.T) {
 	write(t, filepath.Join(dir, "covers", "a.png"), "png")
 	write(t, filepath.Join(dir, "items", "26.3.json"), "[]")
 	write(t, filepath.Join(dir, "playit", "a", "playit.toml"), "secret_key = \"x\"\n")
+	write(t, filepath.Join(dir, "sync", "a", "table.json"), "{}")
 	if err := onlyOurs(dir); err != nil {
 		t.Fatalf("carpetas propias rechazadas por onlyOurs: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestOnlyOursAndOpenProtectNewDataDirs(t *testing.T) {
 		t.Errorf("aviso %q, registro %s", c.warning, out.String())
 	}
 	if !closedToOthers(t, dir) {
-		t.Error("la carpeta de datos quedó abierta al tener covers/items/playit")
+		t.Error("la carpeta de datos quedó abierta al tener covers/items/playit/sync")
 	}
 }
 

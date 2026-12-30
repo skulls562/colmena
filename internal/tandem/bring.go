@@ -28,7 +28,7 @@ import (
 func (j *job) bring(ctx context.Context, remote cloud.Remote, target ref) error {
 	s, sv := j.s, j.sv
 	work := s.work(sv.id)
-	t := readTable(work)
+	t := readTable(s.Sealer, work)
 	if target.none() || (t.Point == target && !t.Aside) {
 		return nil // lo de aquí parte de lo último: se enciende y, si cambió, se sube
 	}
@@ -59,7 +59,7 @@ func (j *job) bring(ctx context.Context, remote cloud.Remote, target ref) error 
 	if err != nil {
 		return files.Explain(err)
 	}
-	return files.Explain(writeJSON(filepath.Join(work, tableFile), next))
+	return files.Explain(writeTable(s.Sealer, work, next))
 }
 
 // ready deja el servidor en condiciones de encenderse en este equipo, que puede tener otro sistema.
@@ -160,7 +160,7 @@ func (j *job) aside(ctx context.Context, t, local table, at ref, lineage []ref) 
 		l.Copies = l.Copies[max(0, len(l.Copies)-maxCopies):]
 	})
 	j.s.Audit("", "sync.copy", j.sv.id, made.Instance, nil)
-	return errors.Join(err, files.Explain(writeJSON(filepath.Join(j.s.work(j.sv.id), tableFile), local)))
+	return errors.Join(err, files.Explain(writeTable(j.s.Sealer, j.s.work(j.sv.id), local)))
 }
 
 // separate crea el servidor aparte y comprueba cada archivo. Queda apagado, con otro puerto y sin sincronizar.
@@ -379,14 +379,16 @@ func (j *job) download(ctx context.Context, remote cloud.Remote, from, to string
 	return nil
 }
 
+const pointsDir = "points"
+
 func (s *Service) pointFile(sv *server, r ref) string {
-	return filepath.Join(s.work(sv.id), "points", r.String()+".json.gz")
+	return filepath.Join(s.work(sv.id), pointsDir, r.String()+".json.gz")
 }
 
 // fetchPoint lee un punto, de este disco si ya se había bajado.
 func (s *Service) fetchPoint(ctx context.Context, remote cloud.Remote, sv *server, r ref) (point, error) {
 	name := s.pointFile(sv, r)
-	if data, err := os.ReadFile(name); err == nil {
+	if data, err := readSealed(s.Sealer, name); err == nil {
 		if p, err := decodePoint(data, r); err == nil {
 			return p, nil
 		}
@@ -420,5 +422,5 @@ func (s *Service) savePoint(sv *server, r ref, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(name), dirPerm); err != nil {
 		return err
 	}
-	return writeWhole(name, data)
+	return writeSealed(s.Sealer, name, data)
 }

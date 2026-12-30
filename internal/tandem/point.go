@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"time"
@@ -167,17 +166,6 @@ const (
 	filePerm  = 0o600
 	dirPerm   = 0o700
 )
-
-// readTable lee la tabla de dir. Si falta o está dañada devuelve una vacía: entonces todo lo local cuenta como cambiado
-// y se guarda aparte antes de tocarlo.
-func readTable(dir string) table {
-	var t table
-	data, err := os.ReadFile(filepath.Join(dir, tableFile))
-	if err != nil || json.Unmarshal(data, &t) != nil {
-		return table{}
-	}
-	return t
-}
 
 // tableOf es la tabla de un punto recién puesto en la carpeta.
 func (p point) table() table {

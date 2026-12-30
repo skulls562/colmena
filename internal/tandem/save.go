@@ -111,7 +111,8 @@ func (j *job) tend(ctx context.Context) error {
 	case l.Loose:
 		return j.regularize(ctx, a, remote, st)
 	case l.Seen == 0:
-		return j.claim(ctx, a, remote, 0, ref{})
+		h, _ := st.holder(l.Server) // solo puede ser una toma propia que no se llegó a confirmar
+		return j.claim(ctx, a, remote, h.Epoch, ref{})
 	}
 	return nil
 }
@@ -191,7 +192,7 @@ func (j *job) stager(ctx context.Context, hot bool) (*stager, error) {
 		return nil, errLost
 	}
 	work := j.s.work(j.sv.id)
-	old := readTable(work)
+	old := readTable(j.s.Sealer, work)
 	if old.Point != held.Base && old.Point.Nonce != held.Nonce {
 		return nil, errBehind // no parte de lo último: subirlo lo taparía
 	}
@@ -199,7 +200,7 @@ func (j *job) stager(ctx context.Context, hot bool) (*stager, error) {
 	if exclude == nil {
 		exclude = []string{}
 	}
-	return &stager{ctx: ctx, dir: j.inst.Dir(), work: work, old: old, hot: hot, server: j.inst.Travel(), exclude: exclude,
+	return &stager{ctx: ctx, seal: j.s.Sealer, dir: j.inst.Dir(), work: work, old: old, hot: hot, server: j.inst.Travel(), exclude: exclude,
 		claim: *held, device: held.Device}, nil
 }
 
@@ -306,7 +307,7 @@ func (j *job) wrapUp(ctx context.Context) error {
 	}
 	j.step(PhaseReading, "", "", 0)
 	// Leerlo todo puede tardar; se hace antes de reservar para que se pueda volver a encender mientras.
-	force, err := suspects(ctx, j.inst.Dir(), readTable(s.work(sv.id)))
+	force, err := suspects(ctx, j.inst.Dir(), readTable(s.Sealer, s.work(sv.id)))
 	if err != nil {
 		return err
 	}
@@ -355,7 +356,7 @@ func (j *job) cold(ctx context.Context, force map[string]bool) (none, busy bool,
 // letGo suelta el turno, salvo que lo hayan vuelto a encender o modificado mientras se subía.
 func (j *job) letGo(ctx context.Context, remote cloud.Remote) error {
 	held := j.s.read(j.sv).Held
-	f := freed{held.Server, held.Epoch, held.Device, held.Nonce, readTable(j.s.work(j.sv.id)).Point}
+	f := freed{held.Server, held.Epoch, held.Device, held.Nonce, readTable(j.s.Sealer, j.s.work(j.sv.id)).Point}
 	if err := j.s.change(j.sv, func(l *link) { l.Freeing = &f }); err != nil {
 		return err
 	}
@@ -384,7 +385,7 @@ func (j *job) letGo(ctx context.Context, remote cloud.Remote) error {
 
 // changed indica si la carpeta o los ajustes cambiaron desde la tabla guardada.
 func (j *job) changed(ctx context.Context) bool {
-	t := readTable(j.s.work(j.sv.id))
+	t := readTable(j.s.Sealer, j.s.work(j.sv.id))
 	if t.Point.none() {
 		return true
 	}
@@ -465,15 +466,17 @@ func (j *job) upload(ctx context.Context, remote cloud.Remote, b batch) error {
 	if err := j.mineStill(ctx, remote); err != nil {
 		return err
 	}
-	if err := remote.Put(ctx, filepath.Join(dir, pointFile), pointName(server, b.Ref)); err != nil {
+	data, err := readSealed(s.Sealer, filepath.Join(dir, pointFile))
+	if err != nil {
+		return errors.Join(err, dropBatch(work)) // se vuelve a preparar
+	}
+	if err := s.putData(ctx, remote, pointName(server, b.Ref), data); err != nil {
 		return s.Cloud.Explain(ctx, err)
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, pointFile)); err == nil {
-		if err := s.savePoint(sv, b.Ref, data); err != nil {
-			s.Log.Debug("guardar un punto en este disco", "error", err)
-		}
+	if err := s.savePoint(sv, b.Ref, data); err != nil {
+		s.Log.Debug("guardar un punto en este disco", "error", err)
 	}
-	if err := finishBatch(work, b); err != nil {
+	if err := finishBatch(s.Sealer, work, b); err != nil {
 		return files.Explain(err)
 	}
 	if err := j.mineStill(ctx, remote); err != nil {
@@ -526,7 +529,7 @@ func (j *job) evict(ctx context.Context, remote cloud.Remote, st state) error {
 		return err
 	}
 	defer release()
-	t := readTable(s.work(sv.id))
+	t := readTable(s.Sealer, s.work(sv.id))
 	local, err := snapshot(ctx, j.inst.Dir(), cmpExclude(t.Exclude, j.inst.Template().Backup.Exclude))
 	if err != nil {
 		return files.Explain(err)
@@ -576,7 +579,7 @@ func (j *job) known(ctx context.Context, remote cloud.Remote, st state) (ref, []
 func (j *job) regularize(ctx context.Context, a *account, remote cloud.Remote, st state) error {
 	l := j.s.read(j.sv)
 	h, taken := st.holder(l.Server)
-	have := readTable(j.s.work(j.sv.id))
+	have := readTable(j.s.Sealer, j.s.work(j.sv.id))
 	if err := intact(l, h, taken, have.Point); err != nil {
 		return err
 	}

@@ -35,6 +35,7 @@ type Options struct {
 	Backups *backup.Service
 	Tasks   *task.Runner
 	Cloud   Cloud
+	Sealer  Sealer
 	Log     *slog.Logger
 	// Dir es la carpeta de trabajo, dentro de la de datos.
 	Dir string
@@ -186,6 +187,9 @@ func New(ctx context.Context, o Options) (*Service, error) {
 			return nil, err
 		}
 		s.servers[sv.id] = sv
+		if err := sealOld(o.Sealer, s.work(sv.id)); err != nil {
+			o.Log.Warn("cifrar lo guardado en claro para sincronizar", "instance", sv.id, "error", err)
+		}
 	}
 	return s, nil
 }
@@ -552,7 +556,7 @@ func (s *Service) Disable(ctx context.Context, id string) error {
 	if err := s.Store.DeleteDoc(ctx, store.SyncServers, id); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	last := releasePoint(l, readTable(s.work(id)).Point)
+	last := releasePoint(l, readTable(s.Sealer, s.work(id)).Point)
 	s.forget(sv)
 	if l.Held == nil {
 		return nil
@@ -690,7 +694,7 @@ func (s *Service) abandon(ctx context.Context, sv *server) {
 	if gone {
 		return
 	}
-	last := releasePoint(l, readTable(s.work(sv.id)).Point)
+	last := releasePoint(l, readTable(s.Sealer, s.work(sv.id)).Point)
 	s.forget(sv)
 	if l.Held == nil {
 		return

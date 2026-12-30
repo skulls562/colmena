@@ -23,6 +23,8 @@ type job struct {
 	still bool
 	// blocked indica que la carpeta quedó a medias: la instancia ya está bloqueada y no se suelta.
 	blocked bool
+	// tried es la época de una toma propia que se acaba de soltar sin saber si ganó: la siguiente va por encima.
+	tried int
 }
 
 func conflict(code, message string, params map[string]string) error {
@@ -87,14 +89,14 @@ func (j *job) acquire(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := intact(l, h, taken, readTable(s.work(sv.id)).Point); err != nil {
+	if err := intact(l, h, taken, readTable(s.Sealer, s.work(sv.id)).Point); err != nil {
 		return err
 	}
 	target, err := j.pick(ctx, remote, a, st, h, taken)
 	if err != nil {
 		return err
 	}
-	if j.still && target != readTable(s.work(sv.id)).Point {
+	if j.still && target != readTable(s.Sealer, s.work(sv.id)).Point {
 		return errNewer
 	}
 	if err := j.claim(ctx, a, remote, h.Epoch, target); err != nil {
@@ -175,6 +177,7 @@ func (j *job) settle(ctx context.Context, remote cloud.Remote) error {
 		if err := j.s.change(j.sv, func(l *link) { l.Trying = nil }); err != nil {
 			return err
 		}
+		j.tried = t.Epoch
 	}
 	if f := l.Freeing; f != nil {
 		if err := j.s.mark(ctx, remote, f.name()); err != nil {
@@ -209,8 +212,12 @@ func (j *job) pick(ctx context.Context, remote cloud.Remote, a *account, st stat
 	return target, nil
 }
 
-// gone falla si el equipo que tiene el turno sigue, o si puede seguir.
+// gone falla si el equipo que tiene el turno sigue, o si puede seguir. Una toma de este mismo equipo que ya no recuerda no
+// es de nadie más.
 func (j *job) gone(a *account, st state, h claim) error {
+	if j.s.own(a, h) {
+		return nil
+	}
 	switch l, _ := j.s.look(a, st, h.Device); l {
 	case lifeOn:
 		return errElsewhere
@@ -227,10 +234,14 @@ func (j *job) gone(a *account, st state, h claim) error {
 func (s *Service) look(a *account, st state, device string) (life, time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if device == a.me.ID {
-		return lifeGone, 0 // una toma de este mismo equipo que ya no recuerda: no hay nadie más
-	}
 	return a.watch.look(st, device, a.mine, s.Now())
+}
+
+// own dice si una toma la hizo este equipo.
+func (s *Service) own(a *account, c claim) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return c.Device == a.me.ID
 }
 
 // claim toma el turno: lo escribe, espera a que todos vean las tomas de los demás y comprueba que ganó.
@@ -238,7 +249,7 @@ func (j *job) claim(ctx context.Context, a *account, remote cloud.Remote, over i
 	s, sv := j.s, j.sv
 	l := s.read(sv)
 	s.mu.Lock()
-	c := claim{Server: l.Server, Epoch: max(over, l.Seen) + 1, Device: a.me.ID, Nonce: task.NewID(), Base: base}
+	c := claim{Server: l.Server, Epoch: max(over, j.tried, l.Seen) + 1, Device: a.me.ID, Nonce: task.NewID(), Base: base}
 	s.mu.Unlock()
 	if err := s.change(sv, func(l *link) { l.Trying = &c }); err != nil {
 		return err
@@ -263,12 +274,15 @@ func (j *job) claim(ctx context.Context, a *account, remote cloud.Remote, over i
 			if err := s.change(sv, func(l *link) { l.Trying = nil }); err != nil {
 				return err
 			}
+			if s.own(a, h) {
+				return errNewState // perdió contra otra suya, que la nube no enseñaba
+			}
 			return errElsewhere
 		}
 		return errNewState
 	}
 	// Hasta ponerse al día no se puede encender ni subir nada: se guardaría como lo último algo que no parte de ello.
-	have := readTable(s.work(sv.id))
+	have := readTable(s.Sealer, s.work(sv.id))
 	behind := have.Point != base || have.Aside
 	err = s.change(sv, func(l *link) {
 		l.Held, l.Trying, l.Seen, l.Behind, l.Loose = &c, nil, c.Epoch, behind, l.Loose && behind
