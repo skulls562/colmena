@@ -149,7 +149,7 @@
 					<span class="lbl">{t('nav.search')}</span>
 					<kbd class="mono">Ctrl K</kbd>
 				</button>
-				{#if can.admin}<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>{/if}
+				{#if can.create}<a class="btn sm primary" href="/nuevo" aria-label={t('nav.new')}><Plus size={16} /><span class="lbl">{t('nav.new')}</span></a>{/if}
 				{#if can.admin}<a class="btn sm ghost who" href="/admin" aria-label={t('nav.admin')} aria-current={page.url.pathname === '/admin' ? 'page' : undefined}><ShieldCheck size={18} /><span class="lbl">{t('nav.admin')}</span></a>{/if}
 				<a class="btn sm ghost who" href="/cuenta" aria-label="{t('nav.account')}: {session.user?.username}" aria-current={page.url.pathname === '/cuenta' ? 'page' : undefined}><Avatar at={session.user?.profile?.avatar} size={18} /><span class="lbl">{shownName(session.user)}</span></a>
 				<button class="btn sm ghost icon out" onclick={logout} aria-label={t('nav.logout')} title="{t('nav.logout')} ({session.user?.username})"><SignOut size={18} /></button>

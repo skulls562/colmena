@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actionGroups, auditUsers, filterAudit } from '../src/lib/audit';
-import { hasRole, need } from '../src/lib/perms';
+import { hasAccess, need } from '../src/lib/perms';
 import type { AuditEntry } from '../src/lib/types';
 
 const e = (id: number, user: string, action: string, o: Partial<AuditEntry> = {}): AuditEntry => ({ id, ts: id, user, ip: '127.0.0.1', action, target: '', detail: '', ok: true, ...o });
@@ -23,11 +23,11 @@ describe('auditoría', () => {
 });
 
 describe('permisos', () => {
-	it('el rol manda y la razón nombra el rol necesario', () => {
-		expect(hasRole('admin', 'operator')).toBe(true);
-		expect(hasRole('viewer', 'operator')).toBe(false);
-		expect(hasRole(undefined, 'viewer')).toBe(false);
-		expect(need('operator', 'admin')).toEqual({ ok: false, reason: 'Hace falta el rol Administrador o superior.' });
-		expect(need('admin', 'admin').ok).toBe(true);
+	it('cada nivel incluye los de abajo; sin nivel, nada', () => {
+		expect(hasAccess('owner', 'operator')).toBe(true);
+		expect(hasAccess('viewer', 'operator')).toBe(false);
+		expect(hasAccess(undefined, 'viewer')).toBe(false);
+		expect(need('editor', 'owner')).toEqual({ ok: false, reason: 'Solo el dueño del servidor puede hacer esto.' });
+		expect(need('owner', 'owner').ok).toBe(true);
 	});
 });

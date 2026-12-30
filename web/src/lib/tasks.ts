@@ -1,5 +1,5 @@
-import { hasRole } from './perms';
-import type { Role, Task, TaskStatus } from './types';
+import { hasAccess } from './perms';
+import type { Access, Task, TaskStatus } from './types';
 
 export const MAX_TASKS = 20;
 
@@ -30,12 +30,10 @@ const EDITOR_CANCEL = new Set([
 	'content.rollback'
 ]);
 
-/** Cancelar una tarea exige el mismo permiso que iniciarla; lo desconocido exige administrador. */
-export function canCancel(task: Pick<Task, 'kind' | 'status'>, role: Role | undefined, canModify = false): boolean {
+/** Cancelar una tarea exige el mismo permiso que iniciarla; lo desconocido exige ser el dueño. */
+export function canCancel(task: Pick<Task, 'kind' | 'status'>, access: Access | undefined): boolean {
 	if (!isActive(task)) return false;
-	if (OPERATOR_CANCEL.has(task.kind)) return hasRole(role, 'operator');
-	if (EDITOR_CANCEL.has(task.kind)) return hasRole(role, 'admin') || (hasRole(role, 'operator') && canModify);
-	return hasRole(role, 'admin');
+	return hasAccess(access, OPERATOR_CANCEL.has(task.kind) ? 'operator' : EDITOR_CANCEL.has(task.kind) ? 'editor' : 'owner');
 }
 
 export const finishedStatus = (s: TaskStatus) => s === 'done' || s === 'failed' || s === 'canceled';

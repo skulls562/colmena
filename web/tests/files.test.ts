@@ -29,23 +29,26 @@ describe('archivos', () => {
 		expect(textVerdict(f('a.jar', { size: 10 }))).toBe('binary');
 		expect(textVerdict(f('d', { type: 'dir' }))).toBe('binary');
 	});
-	it('los permisos siguen el rol y las claves de la instancia', () => {
+	it('los permisos siguen el nivel y las claves de la instancia', () => {
 		const viewer = filePerms('viewer', false, false);
 		expect(viewer.write.ok).toBe(false);
-		expect(viewer.write.reason).toContain('Operador');
+		expect(viewer.write.reason).toContain('mirar');
 		expect(viewer.download.ok).toBe(true);
 		expect(filePerms('viewer', true, false).download.ok).toBe(false);
 		expect(filePerms('operator', true, false).download.ok).toBe(true);
-		const op = filePerms('operator', false, true);
-		expect(op.write.ok).toBe(true);
-		expect(op.emptyTrash.ok).toBe(false);
+		const editor = filePerms('editor', false, false);
+		expect(editor.write.ok).toBe(true);
+		expect(editor.emptyTrash.ok).toBe(false);
 		const plain = filePerms('operator', false, false);
 		expect(plain.write.ok).toBe(false);
 		expect(plain.fetch.ok).toBe(false);
-		expect(plain.write.reason).toContain('administrador');
+		expect(plain.write.reason).toContain('dueño');
 		expect(plain.read.ok && plain.download.ok).toBe(true);
-		expect(op.fetchPrivate.ok).toBe(false);
-		expect(filePerms('admin', false, true).emptyTrash.ok).toBe(true);
+		expect(filePerms('owner', false, false).emptyTrash.ok).toBe(true);
+		// Descargar de la red local pide ser el dueño y administrar el equipo.
+		expect(filePerms('editor', false, true).fetchPrivate.ok).toBe(false);
+		expect(filePerms('owner', false, false).fetchPrivate.ok).toBe(false);
+		expect(filePerms('owner', false, true).fetchPrivate.ok).toBe(true);
 	});
 	it('propone nombre de zip y detecta choques al subir', () => {
 		expect(suggestArchive('mods', ['sodium.jar'])).toBe('mods/sodium.zip');

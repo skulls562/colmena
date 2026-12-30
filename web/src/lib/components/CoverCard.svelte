@@ -24,7 +24,7 @@
 	}
 </script>
 
-{#if can.admin}
+{#if can.owns(instance)}
 	<section class="card cover-card" aria-labelledby="cv-h">
 		<div class="shead"><h2 id="cv-h">{t('cover.title')}</h2><Help topic={t('cover.title')} text={t('cover.help')} /></div>
 		<div class="shot"><Cover {instance} /></div>

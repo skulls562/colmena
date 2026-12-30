@@ -37,7 +37,7 @@
 	});
 
 	function choose(m: McAccessMode) {
-		if (m === access.mode || !can.admin) return;
+		if (m === access.mode || !can.owns(inst)) return;
 		target = m;
 		confirmOpen = true;
 	}
@@ -92,7 +92,7 @@
 	<div class="modes" role="group" aria-labelledby="n-mode">
 		{#each ACCESS_MODES as m (m)}
 			{@const Icon = ICONS[m]}
-			<button class="mode" class:on={access.mode === m} aria-pressed={access.mode === m} disabled={!can.admin && access.mode !== m} aria-disabled={!can.admin ? 'true' : undefined} onclick={() => choose(m)}>
+			<button class="mode" class:on={access.mode === m} aria-pressed={access.mode === m} disabled={!can.owns(inst) && access.mode !== m} aria-disabled={!can.owns(inst) ? 'true' : undefined} onclick={() => choose(m)}>
 				<span class="ic"><Icon size={20} /></span>
 				<span class="tx">
 					<strong>{modeName(m)}</strong>
@@ -101,7 +101,7 @@
 			</button>
 		{/each}
 	</div>
-	{#if !can.admin}<p class="hint">{t('mc.net.onlyAdmin')}</p>{/if}
+	{#if !can.owns(inst)}<p class="hint">{t('mc.net.onlyAdmin')}</p>{/if}
 
 	{#if access.mode === 'gate' && access.real_ip_supported}
 		<div class="realip">
@@ -110,7 +110,7 @@
 				{#if access.real_ip}<p class="hint">{t('mc.net.realIpRisk')}</p>{/if}
 			</div>
 			<label class="check">
-				<input type="checkbox" role="switch" checked={access.real_ip} disabled={!can.admin || savingIp} aria-labelledby="n-realip" onchange={(e) => setRealIp(e.currentTarget)} />
+				<input type="checkbox" role="switch" checked={access.real_ip} disabled={!can.owns(inst) || savingIp} aria-labelledby="n-realip" onchange={(e) => setRealIp(e.currentTarget)} />
 				<span>{access.real_ip ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
 			</label>
 		</div>
@@ -121,13 +121,13 @@
 			<div class="shead"><p id="n-wake">{t('mc.net.wake')}</p><Help topic={t('mc.net.wake')} text={t('mc.net.wakeHelp')} /></div>
 		</div>
 		<label class="check">
-			<input type="checkbox" role="switch" checked={access.wake?.on} disabled={!can.admin || savingWake} aria-labelledby="n-wake" onchange={(e) => { const box = e.currentTarget; setWake(box.checked, undefined, () => (box.checked = !box.checked)); }} />
+			<input type="checkbox" role="switch" checked={access.wake?.on} disabled={!can.owns(inst) || savingWake} aria-labelledby="n-wake" onchange={(e) => { const box = e.currentTarget; setWake(box.checked, undefined, () => (box.checked = !box.checked)); }} />
 			<span>{access.wake?.on ? t('mc.net.realIpOn') : t('mc.net.realIpOff')}</span>
 		</label>
 		{#if access.wake?.on}
 			<label class="check">
 				<span>{t('mc.net.wakeIdle')}</span>
-				<input type="number" class="idle" min="0" max="1440" value={access.wake.idle_minutes} disabled={!can.admin || savingWake} onchange={(e) => { const box = e.currentTarget; setWake(true, Math.floor(Number(box.value) || 0), () => (box.value = String(access.wake?.idle_minutes))); }} />
+				<input type="number" class="idle" min="0" max="1440" value={access.wake.idle_minutes} disabled={!can.owns(inst) || savingWake} onchange={(e) => { const box = e.currentTarget; setWake(true, Math.floor(Number(box.value) || 0), () => (box.value = String(access.wake?.idle_minutes))); }} />
 			</label>
 		{/if}
 	</div>

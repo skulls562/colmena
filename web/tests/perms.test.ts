@@ -1,40 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { mcSections, sectionFrom } from '../src/lib/minecraft/nav';
-import { fromApiInstance, fromApiUser } from '../src/lib/model';
-import { areaChoice, areaPermissions, CAPS, canOn, hasCap, stepsCaps, toggleCap } from '../src/lib/perms';
-import type { Cap } from '../src/lib/types';
+import { fromApiInstance } from '../src/lib/model';
+import { CAPS, canOn, hasCap, stepsCaps, toggleCap } from '../src/lib/perms';
+import type { Access, Cap } from '../src/lib/types';
 
-const inst = (...caps: Cap[]) => ({ caps });
+const inst = (access: Access, ...caps: Cap[]) => ({ access, caps });
 
 describe('canOn', () => {
-	it('pide el rol y el área', () => {
-		expect(canOn(inst('view', 'power'), 'power', 'operator', 'operator')).toEqual({ ok: true, reason: '' });
-		expect(canOn(inst('view'), 'power', 'operator', 'operator').ok).toBe(false);
-		expect(canOn(inst('view', 'power'), 'power', 'operator', 'viewer').ok).toBe(false);
-		expect(canOn(inst('view', 'power'), 'power', 'operator', undefined).ok).toBe(false);
+	it('pide el nivel y el área', () => {
+		expect(canOn(inst('operator', 'view', 'power'), 'power', 'operator')).toEqual({ ok: true, reason: '' });
+		expect(canOn(inst('operator', 'view'), 'power', 'operator').ok).toBe(false);
+		expect(canOn(inst('viewer', 'view', 'power'), 'power', 'operator').ok).toBe(false);
+		expect(canOn({ caps: ['view', 'power'] }, 'power', 'operator').ok).toBe(false);
+		expect(canOn(undefined, 'power', 'viewer').ok).toBe(false);
 	});
-	it('la razón dice primero el rol y después el área', () => {
-		const role = canOn(inst('view'), 'console', 'operator', 'viewer').reason;
-		const area = canOn(inst('view'), 'console', 'operator', 'operator').reason;
-		expect(role).not.toBe(area);
-		expect(area).toContain('en este servidor');
+	it('la razón dice qué falta: nivel, permiso de cambiar archivos, ser el dueño o el área', () => {
+		const why = (a: Access, min: Access) => canOn(inst(a, 'view'), 'console', min).reason;
+		expect(new Set([why('viewer', 'operator'), why('operator', 'editor'), why('editor', 'owner'), why('owner', 'operator')]).size).toBe(4);
 	});
 	it('sin caps leídas no esconde nada: manda el servidor', () => {
 		expect(hasCap({}, 'files')).toBe(true);
 		expect(hasCap(undefined, 'files')).toBe(true);
-		expect(hasCap(inst(), 'view')).toBe(false);
+		expect(hasCap(inst('viewer'), 'view')).toBe(false);
 	});
-	it('las caps y los permisos llegan de la API', () => {
-		expect(fromApiInstance({ id: 'a', caps: ['view'] }).caps).toEqual(['view']);
+	it('el nivel, las áreas y el dueño llegan de la API; un nivel desconocido no da nada', () => {
+		expect(fromApiInstance({ id: 'a', caps: ['view'], access: 'viewer', shared_by: 'ana' })).toMatchObject({ caps: ['view'], access: 'viewer', shared_by: 'ana' });
 		expect(fromApiInstance({ id: 'a' }).caps).toBeUndefined();
-		expect(fromApiUser({ permissions: { default: ['view'], servers: {} } }).permissions).toEqual({ default: ['view'], servers: {} });
-		expect(fromApiUser({}).permissions).toBeUndefined();
+		expect(fromApiInstance({ id: 'a', access: 'dios' }).access).toBeUndefined();
 	});
 });
 
 describe('secciones de Minecraft', () => {
 	it('solo las del área; una sin permiso cae en el resumen', () => {
-		const allowed = mcSections(inst('view', 'console'));
+		const allowed = mcSections(inst('viewer', 'view', 'console'));
 		expect(allowed).toEqual(['resumen', 'consola', 'graficas']);
 		expect(sectionFrom('archivos', allowed)).toBe('resumen');
 		expect(sectionFrom('consola', allowed)).toBe('consola');
@@ -53,18 +51,5 @@ describe('elección de áreas', () => {
 		expect(toggleCap([], 'files', true)).toEqual(['view', 'files']);
 		expect(toggleCap(['view', 'files'], 'view', false)).toEqual([]);
 		expect(toggleCap(['view', 'files'], 'files', false)).toEqual(['view']);
-	});
-	it('una cuenta nueva alcanza todos los servidores', () => {
-		expect(areaPermissions(areaChoice(undefined, ['a']))).toEqual({ default: [...CAPS], servers: {} });
-	});
-	it('al elegir, cada servidor lleva su fila y los nuevos no entran solos', () => {
-		const c = areaChoice(undefined, ['a', 'b']);
-		c.all = false;
-		c.rows.b = [];
-		expect(areaPermissions(c)).toEqual({ default: [], servers: { a: [...CAPS], b: [] } });
-	});
-	it('guardar sin tocar conserva lo que la cuenta tenía', () => {
-		const p = { default: ['view'] as Cap[], servers: { a: ['view', 'power'] as Cap[] } };
-		expect(areaPermissions(areaChoice(p, ['a', 'b']))).toEqual({ default: ['view'], servers: { a: ['view', 'power'], b: ['view'] } });
 	});
 });

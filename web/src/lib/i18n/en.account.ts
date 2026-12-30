@@ -2,7 +2,7 @@ import type es from './es.account';
 
 const account: Record<keyof typeof es, string> = {
 	'invite.title': 'Invitations',
-	'invite.lead': 'A link so someone can create their own account. It works once and never creates administrators.',
+	'invite.lead': 'A link for someone to create their own account. It works only once, never creates administrators and gives no access to any server.',
 	'invite.new': 'Invite',
 	'invite.label': 'Who it is for',
 	'invite.hours': 'How long it lasts',
@@ -10,7 +10,7 @@ const account: Record<keyof typeof es, string> = {
 	'invite.hoursOptionOne': '1 hour',
 	'invite.create': 'Create link',
 	'invite.proofTitle': 'Create an invitation',
-	'invite.proofLead': 'Anyone with the link will be able to create an account with the role and permissions you chose.',
+	'invite.proofLead': 'Whoever has the link will be able to create an account and their own servers on this computer.',
 	'invite.linkTitle': 'Invitation link',
 	'invite.linkOnce': 'Copy it now: it cannot be shown again.',
 	'invite.linkLocal': 'You came in through “localhost”: this link does not work outside this computer. Open Colmena by its network address and create another.',
@@ -23,7 +23,7 @@ const account: Record<keyof typeof es, string> = {
 	'invite.revoked': 'Invitation revoked.',
 	'invite.pageTitle': 'Create your account',
 	'invite.pageLead': 'You have been invited to this Colmena. Choose your username and password.',
-	'invite.pageAside': 'The invitation works only once.',
+	'invite.pageAside': 'The invitation works only once. Whoever administers this computer does not see your servers in Colmena, but can open their files on the disk.',
 	'invite.checking': 'Checking the invitation...',
 	'invite.bad': 'This invitation is not valid: it was used, it expired or it was withdrawn. Ask for another one.',
 	'invite.signedIn': 'You are already signed in as {name}. Sign out to use the invitation.',

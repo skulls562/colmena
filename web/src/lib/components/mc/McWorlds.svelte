@@ -295,7 +295,7 @@
 										{#if d.id !== 'overworld'}
 											<button
 												class="btn sm tall ghost danger-txt"
-												disabled={fallback || !stopped || !can.admin}
+												disabled={fallback || !stopped || !can.owns(inst)}
 												onclick={() => (dimReset = { open: true, world: w.name, dim: d.id })}
 											>{t('mc.wd.dimReset')}</button>
 										{/if}
@@ -309,7 +309,7 @@
 				<div class="subsec">
 					<div class="subhead">
 						<h4>{t('mc.wd.datapacks')}</h4>
-						<button class="btn sm" disabled={fallback || !can.modifyOn(inst) || dpPct !== null} title={can.act(inst, 'files') && !can.modify ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
+						<button class="btn sm" disabled={fallback || !can.modifyOn(inst) || dpPct !== null} title={can.act(inst, 'files') && !can.modifyOn(inst) ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
 							<UploadSimple size={15} />{dpPct !== null ? `${dpPct}%` : t('mc.wd.addPackPick')}
 						</button>
 					</div>
@@ -361,7 +361,7 @@
 								</div>
 							{/if}
 						</div>
-						<button class="btn sm" disabled={fallback || !stopped || !can.admin || uploadPct !== null} onclick={() => pickWorldFile(w.active ? '' : w.name)}>
+						<button class="btn sm" disabled={fallback || !stopped || !can.owns(inst) || uploadPct !== null} onclick={() => pickWorldFile(w.active ? '' : w.name)}>
 							<UploadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.uploadPick')}
 						</button>
 					</div>
@@ -379,7 +379,7 @@
 							<p class="hint">{t('mc.wd.resetHelp')}</p>
 							{#if !stopped && !fallback}<p class="warnt">{t('mc.wd.stopFirst')}</p>{/if}
 						</div>
-						<button class="btn sm tall danger" disabled={fallback || !stopped || !can.admin} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
+						<button class="btn sm tall danger" disabled={fallback || !stopped || !can.owns(inst)} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
 							{fallback ? t('mc.wd.soon') : t('mc.wd.resetBtn')}
 						</button>
 					</div>

@@ -15,7 +15,7 @@ export interface Ctx {
 	/** La petición llevó cuerpo (la API exige JSON en `DELETE /api/users/{id}/totp`). */
 	hasBody?: boolean;
 	url: URL;
-	user: { username: string; role: string; can_modify?: boolean };
+	user: { username: string; role: string; can_modify?: boolean; creates?: boolean };
 	inst: (id: string) => any | undefined;
 	emit: (id: string, m: unknown) => void;
 	json: (status: number, body?: unknown) => Response;
@@ -23,11 +23,12 @@ export interface Ctx {
 }
 
 const iso = (t = Date.now()) => new Date(t).toISOString();
-const RANK: Record<string, number> = { viewer: 0, operator: 1, admin: 2 };
+/** En las rutas de un servidor, `admin` es su dueño (ver mockShares.ts); en las demás, quien administra el equipo. */
+const RANK: Record<string, number> = { viewer: 0, member: 0, operator: 1, admin: 2 };
 const rid = (n = 10) => Array.from({ length: n }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 const OTP_CODE = '123456';
 /** El mismo mensaje que da el servidor cuando falta el permiso de archivos. */
-export const NO_MODIFY = 'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos; un administrador puede dártelo en «Usuarios»';
+export const NO_MODIFY = 'tu cuenta no tiene permiso para instalar contenido ni cambiar archivos en este servidor; su dueño puede dártelo';
 export const MOCK_OTP_CODE = OTP_CODE;
 /** Contraseña de quien actúa en la maqueta cuando no se conoce (cuentas de ejemplo o tras recargar la página). */
 export const MOCK_PASSWORD = 'colmena-ejemplo-2026';
@@ -36,16 +37,18 @@ export const MOCK_PROOF_FAILS = 5;
 export const MOCK_RETRY_S = 20;
 
 /* ---------- Usuarios ---------- */
-interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; modify?: boolean; inherited?: boolean; permissions?: { default: string[]; servers: Record<string, string[]> }; profile?: Record<string, unknown> }
+interface MUser { id: string; username: string; role: string; created_at: string; totp: boolean; recovery: number; password: string; can_create: boolean; max_servers: number; max_ram_mb: number; suspended?: boolean; unreviewed?: boolean; reviewed?: boolean; usage?: { servers: number; running: number; ram_mb: number }; profile?: Record<string, unknown> }
 let users: MUser[] = [];
+/** Con lo que nace una cuenta que se registra sola. */
+export const NEW_ACCOUNT = { role: 'member', totp: false, recovery: 0, can_create: true, max_servers: 2, max_ram_mb: 4096, unreviewed: true };
 let invites: any[] = [];
 export function ensureUsers(admin: string): MUser[] {
 	if (!admin) return users;
 	if (!users.some((u) => u.username === admin)) {
 		users = [
-			{ id: 'u7k2m9x4qa', username: admin, role: 'admin', created_at: iso(Date.now() - 9e8), totp: false, recovery: 0, password: '' },
-			{ id: 'u3d8f1h6nb', username: 'ana', role: 'operator', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '', modify: true, inherited: true },
-			{ id: 'u9c4v2j7rt', username: 'leo', role: 'viewer', created_at: iso(Date.now() - 2e8), totp: false, recovery: 0, password: '' }
+			{ id: 'u7k2m9x4qa', username: admin, role: 'admin', created_at: iso(Date.now() - 9e8), totp: false, recovery: 0, password: '', can_create: true, max_servers: 0, max_ram_mb: 0 },
+			{ id: 'u3d8f1h6nb', username: 'ana', role: 'member', created_at: iso(Date.now() - 5e8), totp: true, recovery: 8, password: '', can_create: true, max_servers: 3, max_ram_mb: 8192, usage: { servers: 2, running: 1, ram_mb: 6144 } },
+			{ id: 'u9c4v2j7rt', username: 'leo', created_at: iso(Date.now() - 2e8), password: '', ...NEW_ACCOUNT, can_create: false }
 		];
 	}
 	return users;
@@ -64,21 +67,18 @@ function badFolder(dir: string): string {
 	if (/^[A-Za-z]:[\\/]*$/.test(dir)) return 'es la raíz del disco; elige una carpeta dentro';
 	return /^[a-z]:[\\/]windows/i.test(dir) ? 'es una carpeta de Windows o de los programas; elige otra' : '';
 }
-const ALL_CAPS = ['view', 'power', 'console', 'files', 'backups', 'players'];
-/** Áreas de esa cuenta en un servidor de la maqueta. */
-export function capsOn(name: string, instanceId: string): string[] {
-	const u = findUser(name);
-	if (!u || u.role === 'admin' || !u.permissions) return [...ALL_CAPS];
-	return u.permissions.servers[instanceId] ?? u.permissions.default;
-}
 export function userView(u: MUser) {
 	return {
 		id: u.id, username: u.username, role: u.role, created_at: u.created_at, profile: u.profile,
-		can_modify: u.role === 'admin' || (u.role === 'operator' && !!u.modify), can_modify_inherited: !!u.inherited,
-		...(u.role === 'admin' && users.some((x) => x.inherited) ? { modify_inherited_users: users.filter((x) => x.inherited).map((x) => x.username) } : {}),
-		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery },
-		permissions: (u.role !== 'admin' && u.permissions) || { default: [...ALL_CAPS], servers: {} }
+		can_create: u.can_create, max_servers: u.max_servers, max_ram_mb: u.max_ram_mb, suspended: !!u.suspended, unreviewed: !!u.unreviewed,
+		usage: u.usage ?? { servers: 0, running: 0, ram_mb: 0 },
+		totp: { enabled: u.totp, required: securityRoles.includes(u.role), recovery_codes_left: u.recovery }
 	};
+}
+/** Lo que solo se dice de la cuenta propia. `?revisar` en la dirección enseña el aviso de quién entra en tus servidores. */
+export function meView(u: MUser) {
+	const review = u.role === 'admin' && !u.reviewed && /[?&]revisar\b/.test(globalThis.location?.search ?? '');
+	return { ...userView(u), creates: u.role === 'admin' || u.can_create, ...(review ? { review_shares: true } : {}) };
 }
 export const totpBlocked = (u: { username: string }) => {
 	const m = findUser(u.username);
@@ -90,12 +90,17 @@ let auditId = 40;
 export function audit(user: string, action: string, target = '', detail = '', ok = true, ip = '127.0.0.1') {
 	AUDIT.unshift({ id: ++auditId, ts: Date.now(), user, ip, action, target, detail, ok });
 }
+/** La de un servidor, sin lo del equipo. */
+export function serverAudit(id: string, limit: number) {
+	seedAudit();
+	return AUDIT.filter((x) => x.target === id).slice(0, limit);
+}
 function seedAudit() {
 	if (AUDIT.length) return;
 	const rows: [string, string, string, string, boolean][] = [
 		['login', '', '', '', true], ['instance.start', 'k3f9x2m7qa', '', '', true], ['instance.command', 'k3f9x2m7qa', 'say hola a todos', '', true],
 		['files.write', 'k3f9x2m7qa', 'server.properties', '', true], ['backup.create', 'k3f9x2m7qa', 'Antes del parche', '', true],
-		['login', '', '', '', false], ['user.create', 'u9c4v2j7rt', 'leo (viewer)', '', true], ['schedule.create', 'k3f9x2m7qa', 'Reinicio nocturno', '', true],
+		['login', '', '', '', false], ['user.update', 'u9c4v2j7rt', 'leo: no puede crear servidores', '', true], ['schedule.create', 'k3f9x2m7qa', 'Reinicio nocturno', '', true],
 		['instance.stop', 'p8d2n5w1zt', '', '', true], ['files.delete', 'k3f9x2m7qa', 'mods/viejo.jar', '', true], ['backup.restore', 'k3f9x2m7qa', 'Antes del parche', '', false],
 		['webhook.create', 'w5m1c7v3bn', 'Discord', '', true], ['backup.end', 'k3f9x2m7qa', 'no hay espacio en el disco de copias', '', false]
 	];
@@ -298,7 +303,7 @@ export function resetProofLimiter() {
 }
 const RECOVERY_RE = /^[a-z0-9]{5}-?[a-z0-9]{5}$/i;
 /** Mismas reglas que el servidor: contraseña de quien actúa y, si su cuenta tiene verificación, un código; 5 fallos seguidos dan 429. */
-function checkProof(c: Ctx, actor: MUser, target: string, action: string): Response | null {
+export function checkProof(c: Ctx, actor: MUser, target: string, action: string, prefix = 'admin_'): Response | null {
 	const now = Date.now();
 	if (proofFails >= MOCK_PROOF_FAILS) {
 		if (now < blockedUntil) {
@@ -313,13 +318,13 @@ function checkProof(c: Ctx, actor: MUser, target: string, action: string): Respo
 	const bad = (field: string, message: string) => {
 		if (++proofFails >= MOCK_PROOF_FAILS) blockedUntil = now + MOCK_RETRY_S * 1000;
 		audit(actor.username, action, target, 'falta la contraseña o el código de quien actúa, o son incorrectos', false);
-		return c.fail(400, 'invalid_request', message, field);
+		return c.fail(400, 'invalid_request', message, prefix + field);
 	};
-	const { admin_password: pw, admin_code: code } = c.body ?? {};
-	if (typeof pw !== 'string' || pw !== (actor.password || MOCK_PASSWORD)) return bad('admin_password', 'la contraseña no es correcta');
+	const { [`${prefix}password`]: pw, [`${prefix}code`]: code } = c.body ?? {};
+	if (typeof pw !== 'string' || pw !== (actor.password || MOCK_PASSWORD)) return bad('password', 'la contraseña no es correcta');
 	if (actor.totp) {
-		if (typeof code !== 'string' || !code.trim()) return bad('admin_code', 'escribe el código de tu aplicación de verificación');
-		if (code.replace(/\s+/g, '') !== OTP_CODE && !RECOVERY_RE.test(code.trim())) return bad('admin_code', 'el código no es válido o ya se usó');
+		if (typeof code !== 'string' || !code.trim()) return bad('code', 'escribe el código de tu aplicación de verificación');
+		if (code.replace(/\s+/g, '') !== OTP_CODE && !RECOVERY_RE.test(code.trim())) return bad('code', 'el código no es válido o ya se usó');
 	}
 	proofFails = 0;
 	return null;
@@ -341,8 +346,9 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		if (path.startsWith('/api/me/push')) return c.json(204);
 		if (path === '/api/me/profile') {
 			me.profile = { display_name: '', accent: '', lang: '', home: '', avatar: 0, ...me.profile, ...body };
-			return c.json(200, userView(me));
+			return c.json(200, meView(me));
 		}
+		if (path === '/api/me/shares/reviewed') return (me.reviewed = true), c.json(204);
 		const badPw = () => (!body.password || body.password === 'mal' ? c.fail(400, 'invalid_request', 'la contraseña no es correcta', 'password') : null);
 		if (path === '/api/me/password') {
 			if (body.password === 'mal') return c.fail(409, 'conflict', 'la contraseña actual no es correcta', 'password');
@@ -394,7 +400,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		if (method === 'GET') return c.json(200, invites.map(({ token: _, ...v }) => v));
 		const denied = checkProof(c, findUser(user.username)!, '', 'invite.create');
 		if (denied) return denied;
-		const v = { id: rid(), token: rid(12) + rid(12), label: String(body.label ?? ''), role: body.role, can_modify: body.can_modify === true, permissions: body.permissions ?? { default: [...ALL_CAPS], servers: {} }, created_at: iso(), expires_at: iso(Date.now() + (body.hours || 72) * 3_600_000) };
+		const v = { id: rid(), token: rid(12) + rid(12), label: String(body.label ?? ''), created_at: iso(), expires_at: iso(Date.now() + (body.hours || 72) * 3_600_000) };
 		invites.push(v);
 		return c.json(201, v);
 	}
@@ -403,21 +409,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	if (path === '/api/users') {
 		const f = forbid('admin', 'gestionar usuarios');
 		if (f) return f;
-		if (method === 'GET') return c.json(200, users.map(userView));
-		// Un administrador o un operador nuevo ejecuta programas en el equipo: piden la prueba de quien actúa.
-		if (body.role === 'admin' || body.role === 'operator' || body.permissions) {
-			const denied = checkProof(c, findUser(user.username)!, String(body.username ?? '').trim().toLowerCase(), 'user.create');
-			if (denied) return denied;
-		}
-		if (!validName(body.username ?? '')) return c.fail(400, 'invalid_request', 'el usuario debe tener de 3 a 32 letras sin tilde, números, puntos o guiones, o ser un correo', 'username');
-		if (String(body.password ?? '').length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
-		if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
-		if (body.can_modify && body.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');
-		if (findUser(body.username)) return c.fail(409, 'conflict', 'ese usuario ya existe', 'username');
-		const nu = { id: rid(), username: body.username.toLowerCase(), role: body.role, created_at: iso(), totp: false, recovery: 0, password: String(body.password), modify: body.can_modify === true, permissions: body.permissions };
-		users.push(nu);
-		audit(user.username, 'user.create', nu.id, `${nu.username} (${nu.role})`);
-		return c.json(201, userView(nu));
+		return method === 'GET' ? c.json(200, users.map(userView)) : c.fail(405, 'method_not_allowed', 'ese método no se admite aquí');
 	}
 	if ((m = /^\/api\/users\/([a-z0-9]+)(\/totp)?$/.exec(path))) {
 		const f = forbid('admin', 'gestionar usuarios');
@@ -435,25 +427,13 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			return c.json(204);
 		}
 		if (method === 'PATCH') {
-			if (body.password !== undefined && u.username === user.username) return c.fail(409, 'conflict', 'para tu propia cuenta usa las opciones de «mi cuenta», que piden tu contraseña');
-			if (body.role !== undefined || body.password !== undefined || body.can_modify !== undefined || body.permissions !== undefined) {
-				const denied = checkProof(c, findUser(user.username)!, u.username, 'user.update');
-				if (denied) return denied;
-			}
-			if (body.role !== undefined) {
-				if (!(body.role in RANK)) return c.fail(400, 'invalid_request', 'el rol no existe', 'role');
-				if (u.role === 'admin' && body.role !== 'admin' && admins.length === 1) return c.fail(409, 'conflict', 'no se puede degradar al último administrador', 'role');
-				if (u.role !== body.role) ((u.modify = false), (u.inherited = false));
-				u.role = body.role;
-			}
-			if (body.can_modify !== undefined) {
-				if (u.role !== 'operator') return c.fail(400, 'invalid_request', 'el permiso de instalar y cambiar archivos solo se elige para un operador', 'can_modify');
-				u.modify = body.can_modify === true;
-				u.inherited = false;
-			}
-			if (body.password !== undefined && String(body.password).length < 10) return c.fail(400, 'invalid_request', 'la contraseña debe tener entre 10 y 128 caracteres', 'password');
-			if (body.password !== undefined) u.password = String(body.password);
-			if (body.permissions !== undefined) u.permissions = body.permissions;
+			const denied = checkProof(c, findUser(user.username)!, u.username, 'user.update');
+			if (denied) return denied;
+			const last = u.role === 'admin' && admins.length === 1;
+			if (body.role !== undefined && !['admin', 'member'].includes(body.role)) return c.fail(400, 'invalid_request', 'el rol debe ser admin o member', 'role');
+			if (last && (body.role === 'member' || body.suspended)) return c.fail(409, 'conflict', 'debe quedar al menos un administrador', body.suspended ? 'suspended' : 'role');
+			for (const k of ['role', 'can_create', 'max_servers', 'max_ram_mb', 'suspended'] as const) if (body[k] !== undefined) (u as any)[k] = body[k];
+			u.unreviewed = false;
 			audit(user.username, 'user.update', u.id, u.username);
 			return c.json(200, userView(u));
 		}
@@ -462,6 +442,8 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			if (denied) return denied;
 			if (u.role === 'admin' && admins.length === 1) return c.fail(409, 'conflict', 'no se puede borrar al último administrador');
 			if (u.username === user.username) return c.fail(409, 'conflict', 'no puedes borrar tu propia cuenta');
+			const n = u.usage?.servers ?? 0;
+			if (n && body.servers !== n) return c.fail(409, 'conflict', `esa cuenta tiene ${n} servidores, que se borran con ella: confírmalo`, 'servers');
 			users = users.filter((x) => x !== u);
 			audit(user.username, 'user.delete', u.id, u.username);
 			return c.json(204);
@@ -474,8 +456,6 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(200, AUDIT.slice(0, Math.max(1, Math.min(500, Number(url.searchParams.get('limit')) || 100))));
 	}
 	if (path === '/api/webhooks') {
-		const f = forbid('admin', 'gestionar avisos');
-		if (f) return f;
 		if (method === 'GET') return c.json(200, WEBHOOKS);
 		if (!String(body.name ?? '').trim()) return c.fail(400, 'invalid_request', 'el nombre es obligatorio', 'name');
 		let host = '';
@@ -492,8 +472,6 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(201, w);
 	}
 	if ((m = /^\/api\/webhooks\/([a-z0-9]+)$/.exec(path))) {
-		const f = forbid('admin', 'gestionar avisos');
-		if (f) return f;
 		const i = WEBHOOKS.findIndex((w) => w.id === m![1]);
 		if (i < 0) return c.fail(404, 'not_found', 'ese aviso no existe');
 		const used = [...SCHEDULES.values()].flat().some((s) => s.steps.some((x: any) => x.webhook === m![1]));
@@ -561,7 +539,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		const news = { latest: '0.2.0', url: 'https://github.com/skulls562/colmena/releases/tag/v0.2.0', command: 'sudo /usr/local/bin/colmena update' };
 		const ask = url.searchParams.get('ask');
 		const tell = ask === 'now' || (ask !== 'no' && updateCheck);
-		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(tell ? news : {}) });
+		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(tell ? { ...news, others_running: 2 } : {}) });
 	}
 
 	/* copias en la nube */
@@ -631,7 +609,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			if (n.size > 2 * 1024 * 1024) return c.fail(413, 'too_large', 'el archivo pesa más de 2 MiB: descárgalo');
 			const viewer = user.role === 'viewer';
 			// Un lector no abre la configuración de plugins ni `config/`: puede tener claves.
-			if (viewer && /^(plugins|config)\/.+\.(ya?ml|toml|json|properties|conf|cfg|ini)$/i.test(qp)) return c.fail(403, 'forbidden', 'los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así');
+			if (viewer && /^(plugins|config)\/.+\.(ya?ml|toml|json|properties|conf|cfg|ini)$/i.test(qp)) return c.fail(403, 'forbidden', 'los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abrirlos así');
 			const content = viewer ? n.content.replace(SECRET_RE, '$1=***') : n.content;
 			return c.json(200, { path: qp, content, sha256: viewer ? '' : `sha-${n.modified}`, size: n.size, modified_at: iso(n.modified), redacted: viewer && content !== n.content });
 		}

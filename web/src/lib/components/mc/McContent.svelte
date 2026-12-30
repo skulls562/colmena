@@ -226,7 +226,7 @@
 			<button class="btn" class:on={view === 'audit'} role="tab" aria-selected={view === 'audit'} onclick={() => (view = 'audit')}>{t('mc.ct.audit')}{#if findings.length}<span class="mono n warn">{findings.length}</span>{/if}</button>
 		</div>
 		{#if running}<p class="note">{t('mc.ct.restartNote')}</p>{/if}
-		{#if can.act(inst, 'files') && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
+		{#if can.act(inst, 'files') && !can.modifyOn(inst)}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
 
 		{#if view === 'store'}
 			<div class="store">

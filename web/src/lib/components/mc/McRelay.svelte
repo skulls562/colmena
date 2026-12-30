@@ -29,6 +29,8 @@
 	let unpairOpen = $state(false);
 	let timer: ReturnType<typeof setInterval> | undefined;
 
+	/** El relay es de todo el equipo; publicar en él, de cada servidor. */
+	const manages = $derived(can.admin && can.owns(inst));
 	const paired = $derived(!!tun && tun.phase !== 'off');
 	const pub = $derived(access.tunnel);
 
@@ -43,7 +45,7 @@
 	function ontoggle(e: Event) {
 		open = (e.currentTarget as HTMLDetailsElement).open;
 		clearInterval(timer);
-		if (!open || !can.admin) return;
+		if (!open || !manages) return;
 		load();
 		name = pub.name || suggestTunnelName(inst.name);
 		timer = setInterval(() => document.visibilityState === 'visible' && load(), 6000);
@@ -133,7 +135,7 @@
 		<div class="shead"><span>{t('mc.net.rl.short')}</span><Help topic={t('mc.net.rl.short')} text={t('mc.net.rl.honest')} /></div>
 		<a class="btn sm ext" href={DOCS} target="_blank" rel="noopener noreferrer">{t('mc.net.rl.docs')}<ArrowSquareOut size={14} /></a>
 
-		{#if !can.admin}
+		{#if !manages}
 			<p class="hint">{t('mc.net.rl.adminOnly')}</p>
 		{:else if loadError && !tun}
 			<p class="err" role="alert">{t('mc.net.rl.err')} {loadError}</p>

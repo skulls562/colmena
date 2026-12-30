@@ -15,16 +15,12 @@ const seal = {
 	'mc.ct.upSkipped': 'Skipped',
 	'mc.ct.upApply': 'Apply',
 	'mc.ct.upApplying': 'Applying...',
-	'admin.operatorEq': 'An operator who can install and change files can run any program on this computer as your user (by uploading a plugin), so they equal an administrator. Without that permission they manage the servers but do not change their code. Which servers each account reaches is chosen in “Server permissions”.',
-	'admin.createOperatorTitle': 'Create an operator',
-	'admin.createOperatorLead': '{name} will be able to start, stop and use the console, players and backups of every instance. Confirm with your password.',
-	'admin.roleOperatorLead': '{name} will become “{role}”, without permission to install or change files: you can give it later. Confirm with your password.',
 	'admin.deleteProofTitle': 'Confirm to delete {name}',
 	'admin.deleteProofLead': 'The account stops existing and its sessions are closed. This cannot be undone. Confirm with your password.',
 	'admin.secProofTitle': 'Confirm that you are removing a protection',
 	'admin.secProofLead': 'No longer requiring two-step verification or confined games lowers the protection of Colmena. Confirm with your password.',
-	'files.secretHint': 'May hold secrets: only an operator or administrator can open it.',
+	'files.secretHint': 'May hold secrets: view-only accounts cannot open it.',
 	'files.secretTitle': 'This file may hold secrets',
-	'files.secretBody': 'With your viewer role the server does not show it. Ask an operator or administrator to open it for you.'
+	'files.secretBody': 'The owner of this server gave you view-only access, so the server does not show it to you.'
 } as const;
 export default seal;

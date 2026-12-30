@@ -44,7 +44,7 @@ describe('prueba de identidad: lógica', () => {
 describe('prueba de identidad: cliente HTTP', () => {
 	const ok = (status: number, body?: unknown, headers: Record<string, string> = {}) =>
 		new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
-	const user = { id: 'u1', username: 'ana', role: 'viewer', created_at: '2026-12-23T00:00:00Z', totp: {} };
+	const user = { id: 'u1', username: 'ana', role: 'member', created_at: '2026-12-23T00:00:00Z', totp: {} };
 	function harness(r: Response) {
 		const f = vi.fn(async () => r.clone());
 		const api = createHttpBackend(f as unknown as typeof fetch);
@@ -59,12 +59,10 @@ describe('prueba de identidad: cliente HTTP', () => {
 		expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
 		expect(JSON.parse(init.body as string)).toEqual({ admin_password: 'pw', admin_code: '123456' });
 	});
-	it('crear y cambiar usuarios llevan la prueba junto a lo suyo', async () => {
+	it('cambiar una cuenta lleva la prueba junto a lo suyo', async () => {
 		const h = harness(ok(200, user));
-		await h.api.createUser({ username: 'nuevo', password: 'x'.repeat(10), role: 'admin', admin_password: 'pw' });
-		expect(JSON.parse(h.last()[1].body as string)).toEqual({ username: 'nuevo', password: 'xxxxxxxxxx', role: 'admin', admin_password: 'pw' });
-		await h.api.patchUser('u1', { password: 'y'.repeat(10), admin_password: 'pw', admin_code: '123456' });
-		expect(JSON.parse(h.last()[1].body as string)).toEqual({ password: 'yyyyyyyyyy', admin_password: 'pw', admin_code: '123456' });
+		await h.api.patchUser('u1', { suspended: true, max_servers: 3, admin_password: 'pw', admin_code: '123456' });
+		expect(JSON.parse(h.last()[1].body as string)).toEqual({ suspended: true, max_servers: 3, admin_password: 'pw', admin_code: '123456' });
 	});
 	it('el error de la prueba llega con su campo y el 429 con su espera', async () => {
 		const bad = await harness(ok(400, { error: { code: 'invalid_request', message: 'la contraseña no es correcta', field: 'admin_password' } })).api.resetUserTotp('u1', { admin_password: 'mal' }).catch((e) => e);
@@ -98,26 +96,11 @@ describe('prueba de identidad: maqueta', () => {
 		store.set('colmena.mock.session', 'ana');
 	};
 
-	it('crear un administrador o un operador exige la contraseña; crear un lector no', async () => {
-		await expect(api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin' })).rejects.toMatchObject({ status: 400, field: 'admin_password' });
-		await expect(api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin', admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
-		const u = await api.createUser({ username: 'segundo', password: 'x'.repeat(12), role: 'admin', admin_password: MOCK_PASSWORD });
-		expect(u).toMatchObject({ username: 'segundo', role: 'admin' });
-		await expect(api.createUser({ username: 'oper', password: 'x'.repeat(12), role: 'operator' })).rejects.toMatchObject({ status: 400, field: 'admin_password' });
-		await expect(api.createUser({ username: 'oper', password: 'x'.repeat(12), role: 'operator', admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ role: 'operator' });
-		await expect(api.createUser({ username: 'lector', password: 'x'.repeat(12), role: 'viewer' })).resolves.toMatchObject({ role: 'viewer' });
-	});
-	it('cambiar el rol o la contraseña de otra cuenta exige la prueba', async () => {
-		await expect(api.patchUser(ids.leo, { role: 'operator' })).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.patchUser(ids.leo, { password: 'y'.repeat(12) })).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.patchUser(ids.leo, { role: 'operator', admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ role: 'operator' });
-		await expect(api.patchUser(ids.leo, { password: 'y'.repeat(12), admin_password: MOCK_PASSWORD })).resolves.toBeTruthy();
-	});
-	it('la contraseña nueva corta sigue siendo error del campo password, no de la prueba', async () => {
-		await expect(api.patchUser(ids.leo, { password: 'corta', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ field: 'password' });
-	});
-	it('cambiar tu propia contraseña por aquí da 409', async () => {
-		await expect(api.patchUser(ids.admin, { password: 'y'.repeat(12), admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ status: 409 });
+	it('cambiar el rol, los límites o suspender exige la prueba y deja la cuenta revisada', async () => {
+		await expect(api.patchUser(ids.leo, { role: 'admin' })).rejects.toMatchObject({ field: 'admin_password' });
+		await expect(api.patchUser(ids.leo, { max_servers: 9 })).rejects.toMatchObject({ field: 'admin_password' });
+		await expect(api.patchUser(ids.leo, { suspended: true, admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ suspended: true, unreviewed: false });
+		await expect(api.patchUser(ids.admin, { role: 'member', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ status: 409 });
 	});
 	it('restablecer la verificación pide la prueba y un cuerpo JSON', async () => {
 		await expect(api.resetUserTotp(ids.ana, { admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
@@ -131,13 +114,13 @@ describe('prueba de identidad: maqueta', () => {
 	it('con verificación en dos pasos pide también el código (123456 en la maqueta)', async () => {
 		await api.patchUser(ids.ana, { role: 'admin', admin_password: MOCK_PASSWORD });
 		asAna();
-		await expect(api.patchUser(ids.leo, { role: 'operator', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ field: 'admin_code' });
-		await expect(api.patchUser(ids.leo, { role: 'operator', admin_password: MOCK_PASSWORD, admin_code: '000000' })).rejects.toMatchObject({ field: 'admin_code' });
-		await expect(api.patchUser(ids.leo, { role: 'operator', admin_password: MOCK_PASSWORD, admin_code: MOCK_OTP_CODE })).resolves.toMatchObject({ role: 'operator' });
+		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ field: 'admin_code' });
+		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD, admin_code: '000000' })).rejects.toMatchObject({ field: 'admin_code' });
+		await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD, admin_code: MOCK_OTP_CODE })).resolves.toMatchObject({ role: 'admin' });
 	});
 	it(`tras ${MOCK_PROOF_FAILS} fallos llega el 429 con Retry-After`, async () => {
-		for (let i = 0; i < MOCK_PROOF_FAILS; i++) await expect(api.patchUser(ids.leo, { role: 'operator', admin_password: 'mal' })).rejects.toMatchObject({ status: 400 });
-		const e = await api.patchUser(ids.leo, { role: 'operator', admin_password: MOCK_PASSWORD }).catch((x) => x);
+		for (let i = 0; i < MOCK_PROOF_FAILS; i++) await expect(api.patchUser(ids.leo, { role: 'admin', admin_password: 'mal' })).rejects.toMatchObject({ status: 400 });
+		const e = await api.patchUser(ids.leo, { role: 'admin', admin_password: MOCK_PASSWORD }).catch((x) => x);
 		expect(e).toBeInstanceOf(ApiError);
 		expect(e).toMatchObject({ status: 429, code: 'too_many_requests' });
 		expect(e.retryAfter).toBeGreaterThan(0);

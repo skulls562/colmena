@@ -183,7 +183,7 @@
 {:else}
 	<div class="st">
 		<div class="shead"><h3>{t('mc.set.staging')}</h3><Help topic={t('mc.set.staging')} text={t('mc.st.lead')} /></div>
-		{#if !can.admin}<p class="note">{t('mc.st.adminOnly')}</p>{/if}
+		{#if !can.owns(inst)}<p class="note">{t('mc.st.adminOnly')}</p>{/if}
 
 		<McTaskLive tasks={active} />
 
@@ -192,7 +192,7 @@
 			<div class="frow">
 				<div class="field">
 					<label for="st-name">{t('mc.st.name')}</label>
-					<input id="st-name" class="input" bind:value={name} maxlength="60" disabled={!can.admin || full} />
+					<input id="st-name" class="input" bind:value={name} maxlength="60" disabled={!can.owns(inst) || full} />
 				</div>
 				<div class="field sm">
 					<label for="st-port">{t('mc.st.port')}</label>
@@ -206,15 +206,15 @@
 						placeholder={t('mc.st.portAuto')}
 						aria-invalid={!portCheck.ok}
 						aria-describedby={portCheck.ok ? undefined : 'st-port-err'}
-						disabled={!can.admin || full}
+						disabled={!can.owns(inst) || full}
 					/>
 					{#if !portCheck.ok}<p id="st-port-err" class="err small">{t('mc.st.portBad')}</p>{/if}
 				</div>
 			</div>
-			<label class="check"><input type="checkbox" bind:checked={network} disabled={!can.admin || full} /><span>{t('mc.st.network')}</span></label>
+			<label class="check"><input type="checkbox" bind:checked={network} disabled={!can.owns(inst) || full} /><span>{t('mc.st.network')}</span></label>
 			<div aria-live="polite">{#if network}<p class="note warn">{t('mc.st.networkWarn')}</p>{/if}</div>
 			<div class="rfoot">
-				<button class="btn primary sm" type="submit" disabled={!can.admin || full || creating || !name.trim() || !portCheck.ok}>{t('mc.st.create')}</button>
+				<button class="btn primary sm" type="submit" disabled={!can.owns(inst) || full || creating || !name.trim() || !portCheck.ok}>{t('mc.st.create')}</button>
 			</div>
 		</form>
 
@@ -259,10 +259,10 @@
 						</div>
 						<div class="acts">
 							<a class="btn sm ghost" href="/i/{c.id}">{t('mc.st.open')}</a>
-							{#if c.state === 'ready' && can.admin}
+							{#if c.state === 'ready' && can.owns(inst)}
 								<button class="btn sm tall" disabled={asking} onclick={() => { includeWorld = false; askPromote(c); }}>{t('mc.st.promote')}</button>
 							{/if}
-							{#if can.admin}
+							{#if can.owns(inst)}
 								<button class="btn sm tall danger" onclick={() => (discarding = { open: true, copy: c })}>{t('mc.st.discard')}</button>
 							{/if}
 						</div>

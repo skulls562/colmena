@@ -1,7 +1,7 @@
 // Invitaciones para crear cuenta y perfil. Se mezcla en es.ts.
 const account = {
 	'invite.title': 'Invitaciones',
-	'invite.lead': 'Un enlace para que alguien cree su propia cuenta. Sirve una sola vez y nunca crea administradores.',
+	'invite.lead': 'Un enlace para que alguien cree su propia cuenta. Sirve una sola vez, nunca crea administradores y no da acceso a ningún servidor.',
 	'invite.new': 'Invitar',
 	'invite.label': 'Para quién',
 	'invite.hours': 'Cuánto dura',
@@ -9,7 +9,7 @@ const account = {
 	'invite.hoursOptionOne': '1 hora',
 	'invite.create': 'Crear enlace',
 	'invite.proofTitle': 'Crear una invitación',
-	'invite.proofLead': 'Quien tenga el enlace podrá crear una cuenta con el rol y los permisos que has elegido.',
+	'invite.proofLead': 'Quien tenga el enlace podrá crear una cuenta y sus propios servidores en este equipo.',
 	'invite.linkTitle': 'Enlace de invitación',
 	'invite.linkOnce': 'Cópialo ahora: no se puede volver a ver.',
 	'invite.linkLocal': 'Has entrado por «localhost»: este enlace no sirve fuera de este equipo. Entra por la dirección de red y crea otra.',
@@ -22,7 +22,7 @@ const account = {
 	'invite.revoked': 'Invitación revocada.',
 	'invite.pageTitle': 'Crea tu cuenta',
 	'invite.pageLead': 'Te han invitado a esta Colmena. Elige tu usuario y tu contraseña.',
-	'invite.pageAside': 'La invitación sirve una sola vez.',
+	'invite.pageAside': 'La invitación sirve una sola vez. Quien administra este equipo no ve tus servidores en Colmena, pero puede abrir sus archivos en el disco.',
 	'invite.checking': 'Comprobando la invitación...',
 	'invite.bad': 'Esta invitación no vale: ya se usó, caducó o la retiraron. Pide otra.',
 	'invite.signedIn': 'Ya has entrado como {name}. Cierra la sesión para usar la invitación.',

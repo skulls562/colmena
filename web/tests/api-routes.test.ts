@@ -123,7 +123,13 @@ describe('rutas nuevas del cliente', () => {
 		await h.api.applyUpdate({ admin_password: 'p' });
 		await h.api.createWebhook({ name: 'D', url: 'https://discord.com/x' });
 		await h.api.deleteWebhook('w1');
-		await h.api.patchUser('u1', { role: 'viewer' });
+		await h.api.patchUser('u1', { role: 'member' });
+		await h.api.audit(100, 'a1');
+		await h.api.listShares('a1');
+		await h.api.putShare('a1', { username: 'leo', areas: ['view'], level: 'viewer' });
+		await h.api.deleteShare('a1', 'u1');
+		await h.api.leaveShare('a1');
+		await h.api.sharesReviewed();
 		expect(h.calls().map(([u, i]) => `${i.method} ${u}`)).toEqual([
 			'POST /api/me/totp',
 			'POST /api/me/totp/confirm',
@@ -143,7 +149,13 @@ describe('rutas nuevas del cliente', () => {
 			'POST /api/settings/updates/apply',
 			'POST /api/webhooks',
 			'DELETE /api/webhooks/w1',
-			'PATCH /api/users/u1'
+			'PATCH /api/users/u1',
+			'GET /api/instances/a1/audit?limit=100',
+			'GET /api/instances/a1/shares',
+			'PUT /api/instances/a1/shares',
+			'DELETE /api/instances/a1/shares/u1',
+			'DELETE /api/instances/a1/shares/me',
+			'POST /api/me/shares/reviewed'
 		]);
 	});
 	it('un 403 totp_setup_required avisa al manejador', async () => {

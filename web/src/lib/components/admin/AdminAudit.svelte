@@ -7,6 +7,8 @@
 	import type { AuditEntry } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
 
+	/** Con `id`, la de ese servidor; sin él, la del equipo. */
+	let { id }: { id?: string } = $props();
 	let list = $state<AuditEntry[] | null>(null);
 	let error = $state<string | null>(null);
 	let limit = $state(100);
@@ -20,7 +22,7 @@
 		const mine = ++seq;
 		error = null;
 		try {
-			const l = await api.audit(limit);
+			const l = await api.audit(limit, id);
 			if (mine === seq) list = l;
 		} catch (e) {
 			if (mine === seq) error = errorMessage(e);
@@ -28,6 +30,7 @@
 	}
 	$effect(() => {
 		void limit;
+		void id;
 		load();
 	});
 
@@ -43,7 +46,7 @@
 	}
 </script>
 
-<p class="muted lead">{t('admin.auditLead')}</p>
+<p class="muted lead">{t(id ? 'share.auditLead' : 'admin.auditLead')}</p>
 <div class="filters" role="search" aria-label={t('admin.auditFilters')}>
 	<div class="field q">
 		<label for="au-q">{t('admin.auditSearch')}</label>

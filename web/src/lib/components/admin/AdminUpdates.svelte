@@ -38,7 +38,7 @@
 
 {#if !settings && info?.installed}
 	<div class="note new" role="status">
-		<p>{t('about.restart', { v: info.installed })}</p>
+		<p>{t('about.restart', { v: info.installed })}{#if info.others_running}&nbsp;{t('admin.upOthers', { n: info.others_running })}{/if}</p>
 	</div>
 {:else if !settings && info?.latest}
 	<div class="note new" role="status">
@@ -49,6 +49,7 @@
 		{:else}
 			<p>{t('admin.upManual')}</p>
 		{/if}
+		{#if info.others_running}<p>{t('admin.upOthers', { n: info.others_running })}</p>{/if}
 	</div>
 {/if}
 {#if settings && (info || error)}

@@ -37,7 +37,7 @@
 	const shown = $derived(action.params.filter((p) => !(p.key in fixed)));
 	const all = $derived({ ...values, ...fixed });
 	const errors = $derived(validateParams(action, all));
-	const blocked = $derived(blockedReason(action, { operate: can.act(inst, 'view'), admin: can.admin }));
+	const blocked = $derived(blockedReason(action, { operate: can.act(inst, 'view'), admin: can.owns(inst) }));
 	const params = $derived(requestParams(action, all));
 	const ready = $derived(Object.keys(errors).length === 0);
 

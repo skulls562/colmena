@@ -49,7 +49,7 @@
 			busy = '';
 		}
 	}
-	const askApply = () => proof?.ask({ title: t('about.apply'), lead: t('about.applyLead'), label: t('about.apply'), run: apply });
+	const askApply = () => proof?.ask({ title: t('about.apply'), lead: t('about.applyLead') + (info?.others_running ? ` ${t('admin.upOthers', { n: info.others_running })}` : ''), label: t('about.apply'), run: apply });
 </script>
 
 <section class="about" aria-label={t('about.label')}>

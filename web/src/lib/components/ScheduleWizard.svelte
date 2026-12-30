@@ -33,9 +33,8 @@
 		template,
 		webhooks,
 		existing = null,
-		isAdmin,
 		onsaved
-	}: { open: boolean; instance: Instance; template: Template | undefined; webhooks: Webhook[]; existing: Schedule | null; isAdmin: boolean; onsaved: (s: Schedule) => void } = $props();
+	}: { open: boolean; instance: Instance; template: Template | undefined; webhooks: Webhook[]; existing: Schedule | null; onsaved: (s: Schedule) => void } = $props();
 
 	const STEPS = ['when', 'what', 'review'] as const;
 	let step = $state<(typeof STEPS)[number]>('when');
@@ -237,7 +236,7 @@
 							{#if !(template?.commands.length)}<p class="note warn">{t('sched.noCommands')}</p>{/if}
 						{:else if s.action === 'notify'}
 							{#if !webhooks.length}
-								<p class="note warn">{t('sched.noWebhooks')} {#if isAdmin}<a href="/admin?seccion=avisos">{t('sched.createWebhook')}</a>{/if}</p>
+								<p class="note warn">{t('sched.noWebhooks')} <a href="/cuenta#avisos">{t('sched.createWebhook')}</a></p>
 							{:else}
 								<div class="field">
 									<label for="sw-n-{s.uid}">{t('sched.webhook')}</label>

@@ -1,8 +1,8 @@
 import { ApiError, api } from './api';
 import { actionsFor } from './filters';
 import { t } from './i18n';
-import { canOn, hasCap } from './perms';
-import type { Cap, Instance, InstanceAction, Role, User } from './types';
+import { canOn, hasAccess, hasCap } from './perms';
+import type { Access, Cap, Instance, InstanceAction, User } from './types';
 
 /* ---------- Sesión ---------- */
 export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed'; user: User | null; version: string }>({
@@ -11,26 +11,32 @@ export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed';
 	version: ''
 });
 
-/** Permisos según el rol (docs/API.md): viewer mira, operator enciende y usa la consola, admin gestiona. */
+type Who = Pick<Instance, 'caps' | 'access'> | undefined;
+
+/** Permisos de esta cuenta (docs/API.md): en un servidor manda quien lo creó; administrar el equipo es otra cosa. */
 export const can = {
-	/** Rol y área en ese servidor, con la razón del no. */
-	on(inst: Pick<Instance, 'caps'> | undefined, area: Cap, min: Role = 'viewer') {
-		return canOn(inst, area, min, session.user?.role);
+	/** Nivel y área en ese servidor, con la razón del no. */
+	on(inst: Who, area: Cap, min: Access = 'viewer') {
+		return canOn(inst, area, min);
 	},
-	/** ¿Operador (o más) con esa área? */
-	act(inst: Pick<Instance, 'caps'> | undefined, area: Cap) {
-		return this.on(inst, area, 'operator').ok;
+	/** ¿Lo puede usar (o más) en esa área? */
+	act(inst: Who, area: Cap) {
+		return canOn(inst, area, 'operator').ok;
 	},
-	/** ¿Alcanza el área, sea cual sea el rol? */
+	/** ¿Alcanza el área, sea cual sea el nivel? */
 	sees: hasCap,
 	/** Instalar y cambiar archivos en ese servidor; `more`: lo que además pide la acción. */
-	modifyOn(inst: Pick<Instance, 'caps'> | undefined, ...more: Cap[]) {
-		return this.modify && hasCap(inst, 'files') && more.every((c) => hasCap(inst, c));
+	modifyOn(inst: Who, ...more: Cap[]) {
+		return canOn(inst, 'files', 'editor').ok && more.every((c) => hasCap(inst, c));
 	},
-	/** Instalar contenido y cambiar archivos: un permiso aparte del rol de operador. */
-	get modify() {
-		return !!session.user?.can_modify;
+	owns(inst: Who) {
+		return hasAccess(inst?.access, 'owner');
 	},
+	/** Crear servidores. */
+	get create() {
+		return !!session.user?.creates;
+	},
+	/** Administrar este equipo: cuentas, ajustes y carpetas. */
 	get admin() {
 		return session.user?.role === 'admin';
 	}

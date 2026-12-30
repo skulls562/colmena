@@ -3,7 +3,7 @@ import { applyProfileLocale } from '../src/lib/i18n';
 import { fromApiUser } from '../src/lib/model';
 import { homePath, shownName } from '../src/lib/profile';
 
-const user = (profile: object, totp = { enabled: false, required: false }) => fromApiUser({ id: '1', username: 'ana', role: 'viewer', totp, profile });
+const user = (profile: object, totp = { enabled: false, required: false }) => fromApiUser({ id: '1', username: 'ana', role: 'member', totp, profile });
 
 describe('perfil', () => {
 	afterEach(() => vi.unstubAllGlobals());

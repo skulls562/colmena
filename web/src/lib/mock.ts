@@ -5,7 +5,8 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { suggestPort } from './minecraft/create';
-import { audit, capsOn, ensureUsers, findUser, handleExtra, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, mockUploadInto, totpBlocked, userView, connectMockDrive } from './mockExtra';
+import { audit, connectMockDrive, ensureUsers, findUser, handleExtra, meView, MOCK_COMMANDS, MOCK_EVENTS, MOCK_OTP_CODE, mockUploadInto, NEW_ACCOUNT, totpBlocked } from './mockExtra';
+import { accessOn, actingOn, handleShares } from './mockShares';
 import { validName } from './username';
 import { ApiError } from './errors';
 import { handleMinecraft, plantContent } from './minecraft/mock';
@@ -133,7 +134,7 @@ const currentName = () => {
 	const s = localStorage.getItem(SESSION_KEY);
 	return (s === '1' ? localStorage.getItem(ADMIN_KEY) : s) ?? '';
 };
-const visible = (i: any) => ({ ...i, caps: capsOn(currentName(), i.id), can_sleep: i.template?.id === 'minecraft-java' && i.install?.status === 'ready', dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
+const visible = (i: any) => ({ ...i, ...accessOn(currentName(), i), can_sleep: i.template?.id === 'minecraft-java' && i.install?.status === 'ready', dir: i.dir ?? `C:\\Colmena\\instances\\${i.id}` });
 
 function installFlow(id: string) {
 	const i = find(id);
@@ -213,16 +214,16 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const sessionUser = localStorage.getItem(SESSION_KEY);
 	const me = sessionUser && sessionUser !== '1' ? findUser(sessionUser) : admin && sessionUser === '1' ? findUser(admin) : undefined;
 	const authed = !!me;
-	const user = me ? userView(me) : { id: '', username: '', role: 'viewer', created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
+	const user = me ? meView(me) : { id: '', username: '', role: 'member', creates: false, created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
 
 	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true });
-	// Crear cuenta: nace sin permisos en ningún servidor.
+	// Crear cuenta: puede crear sus servidores y no ve los de nadie.
 	const signUp = (name: string, password: string) => {
 		const u = ensureUsers(admin ?? '');
-		u.push({ id: 'u' + u.length + Date.now().toString(36), username: name, role: 'viewer', created_at: iso(), totp: false, recovery: 0, password, permissions: { default: [], servers: {} } });
+		u.push({ id: 'u' + u.length + Date.now().toString(36), username: name, created_at: iso(), password, ...NEW_ACCOUNT });
 		localStorage.setItem(SESSION_KEY, name);
 		audit(name, 'register');
-		return userView(u[u.length - 1]);
+		return meView(u[u.length - 1]);
 	};
 	if (path === '/api/register' && method === 'POST') {
 		if (!admin) return fail(409, 'conflict', 'todavía no hay administrador; créalo primero');
@@ -244,7 +245,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		const u = findUser(googleLinks.keys().next().value ?? '');
 		if (!u || !body.password) return fail(401, 'unauthorized', 'usuario o contraseña incorrectos');
 		localStorage.setItem(SESSION_KEY, u.username);
-		return json(200, { status: 'done', user: userView(u) });
+		return json(200, { status: 'done', user: meView(u) });
 	}
 	if (path === '/api/setup' && method === 'POST') {
 		if (admin) return fail(409, 'conflict', 'Colmena ya tiene un administrador');
@@ -255,7 +256,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		localStorage.setItem(SESSION_KEY, name);
 		const first = ensureUsers(name)[0];
 		first.password = String(body.password);
-		return json(201, userView(first));
+		return json(201, meView(first));
 	}
 	if (path === '/api/login' && method === 'POST') {
 		const u = admin ? findUser(String(body.username ?? '')) : undefined;
@@ -266,7 +267,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		}
 		localStorage.setItem(SESSION_KEY, u.username);
 		audit(u.username, 'login');
-		return json(200, userView(u));
+		return json(200, meView(u));
 	}
 	if (path === '/api/logout') {
 		localStorage.removeItem(SESSION_KEY);
@@ -299,9 +300,15 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		if (method === 'DELETE') googleClient = '';
 		return json(200, googleClient ? { source: 'custom', client_id: googleClient, secret_set: true } : { source: 'builtin', client_id: '1-maqueta.apps.googleusercontent.com', secret_set: true });
 	}
-	const extra = handleExtra({ path, method, body, hasBody: !!init.body, url, user, inst: find, emit, json, fail }, TEMPLATES);
+	const target = find(/^\/api\/instances\/([a-z0-9]+)/.exec(path)?.[1] ?? '');
+	const mine = target && accessOn(user.username, target);
+	if (target && !mine) return fail(404, 'not_found', 'esa instancia no existe');
+	const acting = { ...user, ...(mine ? actingOn(mine.access) : {}) };
+	const shares = handleShares({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail });
+	if (shares) return shares;
+	const extra = handleExtra({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail }, TEMPLATES);
 	if (extra) return extra;
-	const mc = handleMinecraft({ path, method, body, hasBody: !!init.body, url, user, inst: find, emit, json, fail });
+	const mc = handleMinecraft({ path, method, body, hasBody: !!init.body, url, user: acting, inst: find, emit, json, fail });
 	if (mc) return mc;
 	if (path === '/api/templates') return json(200, TEMPLATES);
 	let m0: RegExpExecArray | null;
@@ -318,7 +325,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		if (b.dir && !/^[A-Za-z]:[\\/]+[^\\/]/.test(b.dir)) return { error: fail(400, 'invalid_request', 'escribe una ruta completa de este equipo, como D:\\Servidores', 'dir') };
 		const id = Array.from({ length: 10 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
 		const inst = {
-			id, dir: b.dir || undefined, name: b.name.trim(), template: { id: tpl.id, name: tpl.name, version: tpl.version }, cover: tpl.cover, category: tpl.category,
+			id, owner: user.username, dir: b.dir || undefined, name: b.name.trim(), template: { id: tpl.id, name: tpl.name, version: tpl.version }, cover: tpl.cover, category: tpl.category,
 			state: 'stopped', install: { status: 'pending', step: 'En cola', error: '' }, ports,
 			limits: { ram_mb: b.limits?.ram_mb ?? tpl.limits.ram_mb, cpu_percent: b.limits?.cpu_percent ?? 0 },
 			restart: b.restart ?? tpl.restart, autostart: !!b.autostart, tags: b.tags ?? [],
@@ -340,12 +347,13 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 
 	if (path === '/api/instances') {
-		if (method === 'GET') return json(200, STATE.instances.map(visible).filter((i: any) => i.caps.includes('view')));
+		if (method === 'GET') return json(200, STATE.instances.filter((i) => accessOn(user.username, i)).map(visible));
+		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		const r = create(body);
 		return r.error ?? json(201, visible(r.inst));
 	}
 	if (path === '/api/minecraft/ports/suggest' && method === 'GET') {
-		if (user.role !== 'admin') return fail(403, 'forbidden', 'solo un administrador puede crear servidores');
+		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		return json(200, { port: suggestPort(new Set(STATE.instances.flatMap((i) => i.ports.map((p: any) => p.port)))) });
 	}
 	if (path === '/api/minecraft/modpacks/preview' && method === 'POST') {
@@ -367,7 +375,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	}
 
 	if ((m0 = /^\/api\/minecraft\/plans\/([a-z0-9]+)\/create$/.exec(path)) && method === 'POST') {
-		if (user.role !== 'admin') return fail(403, 'forbidden', 'solo un administrador puede crear servidores');
+		if (!user.creates) return fail(403, 'forbidden', 'tu cuenta no puede crear servidores; pídeselo a quien administra este equipo');
 		const plan = getDraft(m0[1]);
 		if (!plan) return fail(404, 'not_found', 'ese borrador ya no existe: vuelve a pedirlo');
 		if (body.eula_accepted !== true) return fail(400, 'invalid_request', 'hay que aceptar el EULA de Minecraft', 'eula_accepted');
@@ -386,7 +394,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		const inst = find(m[1]);
 		if (!inst) return fail(404, 'not_found', 'esa instancia no existe');
 		const sub = m[2];
-		if (!sub && method === 'GET') return capsOn(currentName(), inst.id).includes('view') ? json(200, visible(inst)) : fail(404, 'not_found', 'esa instancia no existe');
+		if (!sub && method === 'GET') return json(200, visible(inst));
 		if (!sub && method === 'PATCH') {
 			if ((body.ports || body.limits || body.variables) && inst.state !== 'stopped') return fail(409, 'conflict', 'apaga la instancia antes de cambiar puertos, límites o variables');
 			if (body.name !== undefined && !String(body.name).trim()) return fail(400, 'invalid_request', 'el nombre es obligatorio', 'name');

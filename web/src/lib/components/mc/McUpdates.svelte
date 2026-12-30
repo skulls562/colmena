@@ -153,7 +153,7 @@
 {:else}
 	<div class="up">
 		<div class="shead"><h3>{t('mc.set.updates')}</h3><Help topic={t('mc.set.updates')} text={t('mc.up.lead')} /></div>
-		{#if !can.admin}<p class="note">{t('mc.up.adminOnly')}</p>{/if}
+		{#if !can.owns(inst)}<p class="note">{t('mc.up.adminOnly')}</p>{/if}
 
 		<McTaskLive tasks={active} />
 
@@ -167,7 +167,7 @@
 		<div class="grid2">
 			<section class="card box">
 				<div class="shead"><h3>{t('mc.up.contentTitle')}</h3><Help topic={t('mc.up.contentTitle')} text={t('mc.up.contentHelp')} /></div>
-				{#if can.act(inst, 'files') && !can.modify}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
+				{#if can.act(inst, 'files') && !can.modifyOn(inst)}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
 				<button class="btn sm" disabled={!can.modifyOn(inst) || previewing} onclick={() => askPreview({ kind: 'content' })}>
 					{t('mc.up.previewBtn')}
 				</button>
@@ -177,16 +177,16 @@
 				<h3>{t('mc.up.serverTitle')}</h3>
 				<div class="field">
 					<label for="up-ver">{t('mc.up.targetVersion')}</label>
-					<select id="up-ver" class="input mono" bind:value={targetVersion} disabled={!can.admin}>
+					<select id="up-ver" class="input mono" bind:value={targetVersion} disabled={!can.owns(inst)}>
 						{#each stableVersions as v (v.id)}
 							<option value={v.id}>{v.id} (Java {v.java_major})</option>
 						{/each}
 					</select>
 				</div>
-				<label class="check"><input type="checkbox" bind:checked={removeStuck} disabled={!can.admin} /><span>{t('mc.up.removeStuck')}</span></label>
+				<label class="check"><input type="checkbox" bind:checked={removeStuck} disabled={!can.owns(inst)} /><span>{t('mc.up.removeStuck')}</span></label>
 				<button
 					class="btn sm"
-					disabled={!can.admin || !targetVersion || previewing}
+					disabled={!can.owns(inst) || !targetVersion || previewing}
 					onclick={() => askPreview({ kind: 'server', mc_version: targetVersion, remove_incompatible: removeStuck })}
 				>
 					{t('mc.up.previewBtn')}
@@ -257,7 +257,7 @@
 								{#if uErr}<span class="err small">{uErr}</span>{/if}
 								{#if uRevert}<span class="hint">{uRevert}</span>{/if}
 							</div>
-							{#if u.revertible && can.admin}
+							{#if u.revertible && can.owns(inst)}
 								<button class="btn sm tall danger" onclick={() => (reverting = { open: true, entry: u })}>{t('mc.up.revert')}</button>
 							{/if}
 						</li>

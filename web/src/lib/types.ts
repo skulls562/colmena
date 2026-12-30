@@ -5,13 +5,29 @@ export type InstanceAction = 'start' | 'stop' | 'restart' | 'kill' | 'sleep';
 /** `chat`, `command` y `system` los añade el servidor además de los niveles clásicos. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'chat' | 'command' | 'system';
 export type InstallStatus = 'pending' | 'installing' | 'ready' | 'failed';
-export type Role = 'viewer' | 'operator' | 'admin';
-/** Área de un servidor: el rol dice cuánto puede hacer una cuenta y el área, dónde. */
+/** El de la cuenta: `admin` administra el equipo; en los servidores de los demás no cuenta. */
+export type Role = 'admin' | 'member';
+/** Lo que una cuenta puede en un servidor: su dueño, todo; con quien se comparte, lo que él diga. */
+export type Access = 'viewer' | 'operator' | 'editor' | 'owner';
+/** Área de un servidor: el nivel dice cuánto puede hacer una cuenta y el área, dónde. */
 export type Cap = 'view' | 'power' | 'console' | 'files' | 'backups' | 'players';
-export interface Permissions {
-	/** Vale para todo servidor sin entrada en `servers`, también los que se creen después. */
-	default: Cap[];
-	servers: Record<string, Cap[]>;
+/** Una cuenta con la que se comparte un servidor. */
+export interface Share {
+	user_id: string;
+	username: string;
+	areas: Cap[];
+	level: 'viewer' | 'operator';
+	/** Instalar contenido y cambiar archivos. */
+	modify: boolean;
+}
+export interface ShareBody {
+	username: string;
+	areas: Cap[];
+	level: Share['level'];
+	modify?: boolean;
+	/** Prueba de identidad del dueño: hace falta al dar archivos o `modify`. */
+	password?: string;
+	code?: string;
 }
 
 export interface CodedText {
@@ -80,18 +96,23 @@ export interface Instance {
 	last_error_code?: string;
 	last_error_params?: Record<string, string>;
 	exit_code: number | null;
-	/** Carpeta de sus archivos; solo la ve un administrador. */
+	/** Carpeta de sus archivos; solo la ve su dueño, si además administra el equipo. */
 	dir: string;
 	warnings: string[];
 	warning_codes?: CodedText[];
 	player_names: string[];
 	/** Lo que alcanza esta cuenta en el servidor. */
 	caps?: Cap[];
+	access?: Access;
+	/** De quién es, si lo comparten con esta cuenta. */
+	shared_by?: string;
 }
 
 export type VariableType = 'string' | 'int' | 'bool' | 'enum' | 'secret';
 export interface TemplateVariable {
 	key: string;
+	/** Cambia el programa que se ejecuta: solo la toca quien administra el equipo. */
+	trusted?: boolean;
 	label: string;
 	description: string;
 	type: VariableType;
@@ -188,16 +209,21 @@ export interface User {
 	role: Role;
 	created_at: string;
 	totp: TotpInfo;
-	/** ¿Puede instalar contenido y cambiar archivos? Un administrador siempre; un operador, si se lo permiten. */
-	can_modify: boolean;
-	/** Lo conserva de una versión anterior y ningún administrador lo ha revisado. */
-	can_modify_inherited: boolean;
+	/** Puede crear servidores. Con sus límites: 0, sin límite. */
+	can_create: boolean;
+	max_servers: number;
+	max_ram_mb: number;
+	/** No entra, y sus servidores no encienden. */
+	suspended: boolean;
+	/** Se registró sola y ningún administrador la ha tocado. */
+	unreviewed: boolean;
+	usage: { servers: number; running: number; ram_mb: number };
 	/** Problema de este equipo que debe ver un administrador; solo en la cuenta propia. */
 	warning?: string;
-	/** Operadores con el permiso sin revisar; solo en la cuenta propia de un administrador. */
-	modify_inherited_users?: string[];
-	/** Sus áreas; no vienen al hablar de la cuenta propia. */
-	permissions?: Permissions;
+	/** Puede crear servidores ahora mismo; solo en la cuenta propia. */
+	creates?: boolean;
+	/** Tras actualizar: conviene mirar quién entra en sus servidores; solo en la cuenta propia. */
+	review_shares?: boolean;
 	profile?: Profile;
 }
 
@@ -300,6 +326,8 @@ export interface Updates {
 	/** Orden que la instala; vacía si hay que descargarla a mano. */
 	command: string;
 	failed: boolean;
+	/** Servidores de otras cuentas encendidos, que se apagarían. */
+	others_running: number;
 	/** Se puede instalar desde el panel. */
 	apply: boolean;
 	/** Versión ya puesta que espera un reinicio, o vacía. */
@@ -328,37 +356,23 @@ export interface AdminProof {
 	/** Solo si la cuenta de quien actúa tiene verificación en dos pasos. */
 	admin_code?: string;
 }
-export interface CreateUserBody extends Partial<AdminProof> {
-	username: string;
-	password: string;
-	role: Role;
-	/** Solo para operadores. */
-	can_modify?: boolean;
-	/** Con rol `admin` no se envía. */
-	permissions?: Permissions;
-}
 export interface PatchUserBody extends Partial<AdminProof> {
 	role?: Role;
-	password?: string;
-	can_modify?: boolean;
-	permissions?: Permissions;
+	can_create?: boolean;
+	max_servers?: number;
+	max_ram_mb?: number;
+	suspended?: boolean;
 }
 
 /* ---------- Invitaciones de cuenta ---------- */
 export interface AccountInvite {
 	id: string;
 	label: string;
-	role: Role;
-	can_modify: boolean;
-	permissions: Permissions;
 	created_at: string;
 	expires_at: string;
 }
 export interface CreateInviteBody extends Partial<AdminProof> {
 	label?: string;
-	role: 'operator' | 'viewer';
-	can_modify?: boolean;
-	permissions?: Permissions;
 	hours?: number;
 }
 export interface InviteAcceptBody {
@@ -636,18 +650,25 @@ export interface Backend extends MinecraftBackend {
 	totpRecovery(b: { password: string; code: string }): Promise<string[]>;
 	/* administración */
 	listUsers(): Promise<User[]>;
-	createUser(b: CreateUserBody): Promise<User>;
 	patchUser(id: string, b: PatchUserBody): Promise<User>;
 	/** Con la prueba de identidad de quien actúa (`admin_password`, `admin_code?`) en el cuerpo. */
-	deleteUser(id: string, proof?: AdminProof): Promise<void>;
+	/** `servers`: cuántos servidores suyos se borran con ella. */
+	deleteUser(id: string, servers: number, proof?: AdminProof): Promise<void>;
 	resetUserTotp(id: string, proof: AdminProof): Promise<void>;
 	patchProfile(b: Partial<Omit<Profile, 'avatar'>>): Promise<User>;
 	listInvites(): Promise<AccountInvite[]>;
 	createInvite(b: CreateInviteBody): Promise<AccountInvite & { token: string }>;
 	revokeInvite(id: string): Promise<void>;
-	checkInvite(token: string): Promise<{ role: Role; expires_at: string }>;
+	checkInvite(token: string): Promise<{ expires_at: string }>;
 	acceptInvite(b: InviteAcceptBody): Promise<User>;
-	audit(limit: number): Promise<AuditEntry[]>;
+	/** Sin `id`, la del equipo; con él, la de ese servidor (solo su dueño). */
+	audit(limit: number, id?: string): Promise<AuditEntry[]>;
+	listShares(id: string): Promise<Share[]>;
+	putShare(id: string, b: ShareBody): Promise<Share[]>;
+	deleteShare(id: string, user: string): Promise<void>;
+	/** Deja de ver un servidor que comparten con esta cuenta. */
+	leaveShare(id: string): Promise<void>;
+	sharesReviewed(): Promise<void>;
 	listWebhooks(): Promise<Webhook[]>;
 	createWebhook(b: { name: string; url: string; allow_private?: boolean }): Promise<Webhook>;
 	deleteWebhook(id: string): Promise<void>;

@@ -3,7 +3,7 @@
 	import { api } from '#lib/api.ts';
 	import { formatExclude, parseExclude, retentionVictims, settingsDiff, validateSettings } from '#lib/backups.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { errorMessage, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Backup, BackupSettings } from '#lib/types.ts';
 
 	let { id, settings, backups, onsaved }: { id: string; settings: BackupSettings; backups: Backup[]; onsaved: (s: BackupSettings) => void } = $props();
@@ -59,11 +59,11 @@
 			<input id="bk-free" class="input" type="number" min="0" inputmode="numeric" bind:value={minFree} aria-invalid={show && errs.min_free ? 'true' : undefined} aria-describedby={show && errs.min_free ? 'bk-free-h' : undefined} />
 			{#if show && errs.min_free}<p id="bk-free-h" class="err">{t('backups.minFreeErr')}</p>{/if}
 		</div>
-		<div class="field wide">
+		{#if can.admin}<div class="field wide">
 			<div class="shead"><label for="bk-dir">{t('backups.dir')}</label><Help topic={t('backups.dir')} text={t('backups.dirHelp')} /></div>
 			<input id="bk-dir" class="input mono" bind:value={dir} placeholder={t('backups.dirPlaceholder')} autocomplete="off" spellcheck="false" aria-invalid={show && errs.dir ? 'true' : undefined} aria-describedby={show && errs.dir ? 'bk-dir-h' : undefined} />
 			{#if show && errs.dir}<p id="bk-dir-h" class="err">{t('backups.dirErr')}</p>{/if}
-		</div>
+		</div>{/if}
 		<div class="field wide">
 			<div class="shead"><label for="bk-ex">{t('backups.exclude')}</label><Help topic={t('backups.exclude')} text={t('backups.excludeHelp')} /></div>
 			<textarea id="bk-ex" class="input mono" rows="4" bind:value={exclude} spellcheck="false" placeholder="mapas/**&#10;*.log" aria-invalid={show && errs.exclude ? 'true' : undefined} aria-describedby={show && errs.exclude ? 'bk-ex-h' : undefined}></textarea>

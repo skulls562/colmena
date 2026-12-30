@@ -36,7 +36,7 @@
 			<Help topic={t('mc.ar.title')} text={t('mc.ar.help', { max: status.max, min: mins })} />
 		</div>
 		<label class="check" for="{uid}-s">
-			<input id="{uid}-s" type="checkbox" role="switch" checked={status.enabled} disabled={!can.admin || busy}	aria-describedby="{uid}-st" onchange={(e) => change(e.currentTarget.checked)} />
+			<input id="{uid}-s" type="checkbox" role="switch" checked={status.enabled} disabled={!can.owns(inst) || busy}	aria-describedby="{uid}-st" onchange={(e) => change(e.currentTarget.checked)} />
 			<span>{status.enabled ? t('mc.ar.on') : t('mc.ar.off')}</span>
 		</label>
 	</div>
@@ -46,7 +46,7 @@
 		{:else if st === 'retrying'}{t('mc.ar.stRetrying', { n: status.attempts, max: status.max, min: mins })}{#if status.last_attempt_at}{' '}{t('mc.ar.last', { when: relativeTime(status.last_attempt_at) })}{/if}
 		{:else}{t('mc.ar.stGaveUp', { max: status.max, min: mins })}{/if}
 	</p>
-	{#if !can.admin}<p class="hint">{t('mc.ar.adminOnly')}</p>{/if}
+	{#if !can.owns(inst)}<p class="hint">{t('mc.ar.adminOnly')}</p>{/if}
 </section>
 
 <style>

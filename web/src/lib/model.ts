@@ -1,5 +1,6 @@
 /** Convierte las respuestas de la API (docs/API.md) al modelo plano que usa la interfaz. */
 import type {
+	Access,
 	AuditEntry,
 	Backup,
 	BackupSettings,
@@ -104,7 +105,9 @@ export function fromApiInstance(r: Raw): Instance {
 		warnings: arr<string>(r.warnings),
 		...(warningCodes ? { warning_codes: warningCodes } : {}),
 		player_names: arr<string>(r.players),
-		...(Array.isArray(r.caps) ? { caps: r.caps } : {})
+		...(Array.isArray(r.caps) ? { caps: r.caps } : {}),
+		...(['viewer', 'operator', 'editor', 'owner'].includes(r.access) ? { access: r.access as Access } : {}),
+		...(r.shared_by ? { shared_by: str(r.shared_by) } : {})
 	};
 }
 
@@ -132,8 +135,7 @@ export function fromApiTemplate(r: Raw): Template {
 	};
 }
 
-const ROLES: readonly Role[] = ['viewer', 'operator', 'admin'];
-export const toRole = (v: unknown): Role => (ROLES.includes(v as Role) ? (v as Role) : 'viewer');
+export const toRole = (v: unknown): Role => (v === 'admin' ? 'admin' : 'member');
 
 export function fromApiUser(r: Raw): User {
 	return {
@@ -142,12 +144,16 @@ export function fromApiUser(r: Raw): User {
 		role: toRole(r.role),
 		created_at: str(r.created_at),
 		totp: { enabled: !!r.totp?.enabled, required: !!r.totp?.required, recovery_codes_left: num(r.totp?.recovery_codes_left) },
-		can_modify: !!r.can_modify,
-		can_modify_inherited: !!r.can_modify_inherited,
+		can_create: !!r.can_create,
+		max_servers: num(r.max_servers),
+		max_ram_mb: num(r.max_ram_mb),
+		suspended: !!r.suspended,
+		unreviewed: !!r.unreviewed,
+		usage: { servers: num(r.usage?.servers), running: num(r.usage?.running), ram_mb: num(r.usage?.ram_mb) },
 		warning: str(r.warning),
-		modify_inherited_users: arr<unknown>(r.modify_inherited_users).map((n) => str(n)),
-		...(r.profile ? { profile: { display_name: str(r.profile.display_name), accent: str(r.profile.accent) as Accent, lang: str(r.profile.lang) as Profile['lang'], home: str(r.profile.home), avatar: num(r.profile.avatar) } } : {}),
-		...(r.permissions ? { permissions: { default: arr(r.permissions.default), servers: r.permissions.servers ?? {} } } : {})
+		creates: !!r.creates,
+		review_shares: !!r.review_shares,
+		...(r.profile ? { profile: { display_name: str(r.profile.display_name), accent: str(r.profile.accent) as Accent, lang: str(r.profile.lang) as Profile['lang'], home: str(r.profile.home), avatar: num(r.profile.avatar) } } : {})
 	};
 }
 
@@ -163,7 +169,7 @@ export function fromApiSecurity(r: Raw): Security {
 export function fromApiUpdates(r: Raw): Updates {
 	const url = str(r.url);
 	// Va a un enlace: solo la página de versiones, nunca otro esquema.
-	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed, apply: !!r.apply, installed: str(r.installed) };
+	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed, others_running: num(r.others_running), apply: !!r.apply, installed: str(r.installed) };
 }
 
 export function fromApiFileEntry(r: Raw): FileEntry {

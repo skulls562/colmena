@@ -14,7 +14,7 @@
 	type Item = { key: string; group: 'inst' | 'act'; label: string; sub: string; href: string; inst?: import('#lib/types.ts').Instance };
 	const actions: Item[] = $derived([
 		{ key: 'a-lib', group: 'act' as const, label: t('palette.library'), sub: '', href: '/' },
-		...(can.admin ? [{ key: 'a-new', group: 'act' as const, label: t('palette.create'), sub: '', href: '/nuevo' }] : [])
+		...(can.create ? [{ key: 'a-new', group: 'act' as const, label: t('palette.create'), sub: '', href: '/nuevo' }] : [])
 	]);
 	const items: Item[] = $derived.by(() => {
 		const found = sortInstances(filterInstances(instances.list, { query: q, tags: [], state: 'all' })).map((i) => ({

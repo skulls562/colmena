@@ -17,7 +17,6 @@
 
 	let { instance, titled = true }: { instance: Instance; titled?: boolean } = $props();
 	const id = $derived(instance.id);
-	const role = $derived(session.user?.role);
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
 	const tz = $derived(instance.timezone);
 
@@ -34,7 +33,7 @@
 	let now = $state(Date.now());
 	let seq = 0;
 
-	const adminPerm = $derived(need(role, 'admin'));
+	const adminPerm = $derived(need(instance.access, 'owner'));
 	const runPerm = $derived(can.on(instance, 'power', 'operator'));
 	const createPerm = $derived(adminPerm.ok && (list?.length ?? 0) >= MAX_SCHEDULES ? { ok: false, reason: t('sched.max', { n: MAX_SCHEDULES }) } : adminPerm);
 	const selected = $derived(list?.find((s) => s.id === selectedId) ?? null);
@@ -48,7 +47,7 @@
 		const mine = ++seq;
 		error = null;
 		try {
-			const [l, w] = await Promise.all([api.listSchedules(id), role === 'admin' ? api.listWebhooks().catch(() => [] as Webhook[]) : Promise.resolve([] as Webhook[])]);
+			const [l, w] = await Promise.all([api.listSchedules(id), can.owns(instance) ? api.listWebhooks().catch(() => [] as Webhook[]) : Promise.resolve([] as Webhook[])]);
 			if (mine !== seq) return;
 			list = l;
 			webhooks = w;
@@ -238,7 +237,7 @@
 	{/if}
 {/if}
 
-<ScheduleWizard bind:open={wizard} instance={instance} template={tpl} {webhooks} existing={editing} isAdmin={role === 'admin'} onsaved={saved} />
+<ScheduleWizard bind:open={wizard} instance={instance} template={tpl} {webhooks} existing={editing} onsaved={saved} />
 <ConfirmDialog bind:open={delAsk} title={t('sched.deleteTitle')} body={t('sched.deleteBody', { name: selected?.name ?? '' })} confirmLabel={t('backups.delete')} onconfirm={remove} />
 
 <style>

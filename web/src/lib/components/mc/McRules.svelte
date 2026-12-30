@@ -25,7 +25,7 @@
 
 	async function load() {
 		if (can.sees(inst, 'files')) api.mcGetProperties(inst.id).then((r) => (values = r.properties), () => {});
-		if (can.admin) api.listSchedules(inst.id).then((list) => (daily = pickDaily(list)), () => {});
+		if (can.owns(inst)) api.listSchedules(inst.id).then((list) => (daily = pickDaily(list)), () => {});
 	}
 	onMount(load);
 
@@ -129,7 +129,7 @@
 		</div>
 	</form>
 
-	{#if can.admin}
+	{#if can.owns(inst)}
 		<label class="daily">
 			<input type="checkbox" role="switch" checked={!!daily?.enabled} disabled={dailyBusy} onchange={(e) => setDaily(e.currentTarget.checked)} />
 			<span><strong>{t('rules.daily')}</strong><small class="hint">{daily?.enabled ? t('rules.dailyOn', { time: dailyTime }) : t('rules.dailyOff')}</small></span>

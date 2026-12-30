@@ -50,12 +50,12 @@
 	<section class="asksw" aria-label={t('ask.label')}>
 		<div class="shead">
 			<label class="check">
-				<input type="checkbox" role="switch" checked={access.mode === 'gate'} disabled={!can.admin || saving} onchange={(e) => toggle(e.currentTarget)} />
+				<input type="checkbox" role="switch" checked={access.mode === 'gate'} disabled={!can.owns(inst) || saving} onchange={(e) => toggle(e.currentTarget)} />
 				<strong>{t('ask.label')}</strong>
 			</label>
 			<Help topic={t('ask.label')}>
 				<p>{access.mode === 'gate' ? t('ask.on') : access.mode === 'whitelist' ? t('mc.net.mode.whitelist.help') : t('ask.off')}</p>
-				{#if !can.admin}<p>{t('mc.net.onlyAdmin')}</p>{/if}
+				{#if !can.owns(inst)}<p>{t('mc.net.onlyAdmin')}</p>{/if}
 			</Help>
 		</div>
 		{#if outside}<p class="note warn">{t('ask.risk')}</p>{/if}

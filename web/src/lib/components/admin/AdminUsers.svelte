@@ -1,49 +1,32 @@
 <script lang="ts">
-	import { validName } from '#lib/username.ts';
+	// Las cuentas de este equipo: quién entra, cuánto usa y cuánto puede usar. Nunca qué servidores tiene.
 	import { api } from '#lib/api.ts';
-	import AreaPicker from './AreaPicker.svelte';
 	import Avatar from '../Avatar.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import FormDialog from '../FormDialog.svelte';
 	import Menu, { type MenuItem } from '../Menu.svelte';
 	import ProofAsk, { type ProofPending } from '../ProofAsk.svelte';
-	import { formatDateTime } from '#lib/format.ts';
+	import { formatDateTime, formatMb } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { areaChoice, areaPermissions, ROLE_KEY, type AreaChoice } from '#lib/perms.ts';
-	import { errorMessage, instances, refreshInstances, session, toast } from '#lib/stores.svelte.ts';
-	import type { AdminProof, Role, User } from '#lib/types.ts';
+	import { ROLE_KEY } from '#lib/perms.ts';
+	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
+	import type { PatchUserBody, Role, User } from '#lib/types.ts';
 
 	let list = $state<User[] | null>(null);
 	let error = $state<string | null>(null);
-	let create = $state(false);
-	let pwFor = $state<User | null>(null);
-	let pwOpen = $state(false);
 	let delFor = $state<User | null>(null);
 	let delOpen = $state(false);
-	let areasFor = $state<User | null>(null);
-	let areasOpen = $state(false);
-	let areas = $state<AreaChoice>(areaChoice(undefined, []));
-	const serverIds = () => instances.list.map((i) => i.id);
-	/** Cada diálogo empieza de cero: una cuenta nueva alcanza todo. */
-	function newUser() {
-		areas = areaChoice(undefined, serverIds());
-		create = true;
-	}
-	async function editAreas(u: User) {
-		if (!instances.loaded) await refreshInstances();
-		areas = areaChoice(u.permissions, serverIds());
-		areasFor = u;
-		areasOpen = true;
-	}
+	let limitsFor = $state<User | null>(null);
+	let limitsOpen = $state(false);
 
 	let proof: ReturnType<typeof ProofAsk>;
 	const askProof = (p: ProofPending) => proof.ask(p);
 
-	const ROLES: Role[] = ['viewer', 'operator', 'admin'];
-	const roleOptions = ROLES.map((r) => ({ value: r, label: t(ROLE_KEY[r]) }));
-	const inherited = $derived((list ?? []).filter((u) => u.can_modify_inherited));
-	const admins = $derived((list ?? []).filter((u) => u.role === 'admin').length);
+	const ROLES: Role[] = ['member', 'admin'];
+	const admins = $derived((list ?? []).filter((u) => u.role === 'admin' && !u.suspended).length);
+	const last = (u: User) => u.role === 'admin' && !u.suspended && admins <= 1;
+	const isMe = (u: User) => u.id === session.user?.id;
 
 	async function load() {
 		error = null;
@@ -55,74 +38,74 @@
 	}
 	$effect(() => {
 		load();
-		refreshInstances();
 	});
+
+	const patch = (u: User, body: Omit<PatchUserBody, 'admin_password'>, done: string): ProofPending['run'] => async (p) => {
+		await api.patchUser(u.id, { ...body, ...p });
+		toast(done);
+		await load();
+	};
 
 	function setRole(u: User, role: Role, select: HTMLSelectElement) {
 		if (role === u.role) return;
+		const label = t(ROLE_KEY[role]);
 		askProof({
 			title: t('admin.roleConfirmTitle', { name: u.username }),
-			lead: t(role === 'operator' ? 'admin.roleOperatorLead' : 'admin.roleConfirmLead', { name: u.username, role: t(ROLE_KEY[role]) }),
-			run: async (proof) => {
-				const n = await api.patchUser(u.id, { role, ...proof });
-				list = (list ?? []).map((x) => (x.id === n.id ? n : x));
-				toast(t('admin.roleSet', { name: u.username, role: t(ROLE_KEY[role]) }));
-				await load();
-			},
+			lead: t(role === 'admin' ? 'admin.roleAdminLead' : 'admin.roleMemberLead', { name: u.username }),
+			run: patch(u, { role }, t('admin.roleSet', { name: u.username, role: label })),
 			cancel: () => (select.value = u.role)
 		});
 	}
-	/** Darlo es dejarle ejecutar programas en este equipo; confirmar uno heredado usa el mismo camino. */
-	function setModify(u: User, on: boolean, box?: HTMLInputElement) {
-		askProof({
-			title: t(on ? 'admin.modifyGiveTitle' : 'admin.modifyTakeTitle', { name: u.username }),
-			lead: t(on ? 'admin.modifyGiveLead' : 'admin.modifyTakeLead', { name: u.username }),
-			run: async (proof) => {
-				await api.patchUser(u.id, { can_modify: on, ...proof });
-				toast(t(on ? 'admin.modifyGiven' : 'admin.modifyTaken', { name: u.username }));
-				await load();
-				session.user = await api.me(); // el aviso de la portada sale de aquí
-			},
-			cancel: () => {
-				if (box) box.checked = u.can_modify;
-			}
-		});
-	}
 	function menu(u: User): MenuItem[] {
-		const last = u.role === 'admin' && admins <= 1;
-		const me = u.id === session.user?.id;
+		const why = isMe(u) ? t('admin.cantSelf') : t('admin.lastAdmin');
+		const off = last(u) || isMe(u);
 		return [
-			{ key: 'areas', label: t('admin.areas'), disabled: u.role === 'admin', reason: t('admin.modifyAlways') },
-			{ key: 'pw', label: t('admin.setPassword'), disabled: me, reason: t('admin.ownPassword') },
+			{ key: 'limits', label: t('admin.limits'), disabled: u.role === 'admin', reason: t('admin.limitsAdmin') },
 			{ key: 'reset', label: t('admin.resetTotp'), disabled: !u.totp.enabled, reason: t('admin.noTotp') },
-			{ key: 'del', label: t('admin.delete'), danger: true, separator: true, disabled: last || me, reason: me ? t('admin.cantSelf') : t('admin.lastAdmin') }
+			u.suspended ? { key: 'resume', label: t('admin.resume') } : { key: 'suspend', label: t('admin.suspend'), disabled: off, reason: why },
+			{ key: 'del', label: t('admin.delete'), danger: true, separator: true, disabled: off, reason: why }
 		];
 	}
 	function pick(u: User, k: string) {
-		if (k === 'areas') editAreas(u);
-		else if (k === 'pw') ((pwFor = u), (pwOpen = true));
+		const name = u.username;
+		if (k === 'limits') ((limitsFor = u), (limitsOpen = true));
+		else if (k === 'del') ((delFor = u), (delOpen = true));
+		else if (k === 'suspend')
+			askProof({
+				title: t('admin.suspendTitle', { name }),
+				lead: t('admin.suspendLead'),
+				label: t('admin.suspend'),
+				danger: true,
+				run: patch(u, { suspended: true }, t('admin.suspendDone', { name }))
+			});
+		else if (k === 'resume')
+			askProof({ title: t('admin.resumeTitle', { name }), lead: t('admin.resumeLead'), label: t('admin.resume'), run: patch(u, { suspended: false }, t('admin.resumeDone', { name })) });
 		else if (k === 'reset')
 			askProof({
 				title: t('admin.resetTitle'),
-				lead: t('admin.resetBody', { name: u.username }),
+				lead: t('admin.resetBody', { name }),
 				label: t('admin.resetTotp'),
 				danger: true,
-				run: async (proof) => {
-					await api.resetUserTotp(u.id, proof);
+				run: async (p) => {
+					await api.resetUserTotp(u.id, p);
 					toast(t('admin.resetDone'));
 					await load();
 				}
 			});
-		else if (k === 'del') ((delFor = u), (delOpen = true));
 	}
+	function limitsText(u: User): string {
+		if (u.role === 'admin') return t('admin.noLimits');
+		if (!u.can_create) return t('admin.cannotCreate');
+		const servers = u.max_servers ? t('admin.maxServersN', { n: u.max_servers }) : '';
+		const ram = u.max_ram_mb ? t('admin.maxRamN', { size: formatMb(u.max_ram_mb) }) : '';
+		return [servers, ram].filter(Boolean).join(', ') || t('admin.noLimits');
+	}
+	const whole = (v: unknown) => Number.isInteger(Number(v)) && Number(v) >= 0 && String(v).trim() !== '';
 </script>
 
-<div class="head">
-	<div class="leads">
-		<p class="muted lead">{t('admin.usersLead')}</p>
-		<p class="note warn" role="note" data-operator-note>{t('admin.operatorEq')}</p>
-	</div>
-	<button class="btn primary" onclick={newUser}>{t('admin.newUser')}</button>
+<div class="leads">
+	<p class="muted lead">{t('admin.usersLead')}</p>
+	<p class="note warn" role="note">{t('admin.pluginsNote')}</p>
 </div>
 
 {#if error}
@@ -130,26 +113,25 @@
 {:else if !list}
 	<div class="skeleton" style="height:200px" aria-busy="true"></div>
 {:else}
-	{#if inherited.length}<p class="note warn" role="status" data-inherited-note>{t('admin.modifyInherited', { names: inherited.map((u) => u.username).join(', ') })}</p>{/if}
 	<div class="card">
 		<table class="tbl">
 			<caption class="sr-only">{t('admin.users')}</caption>
-			<thead><tr><th>{t('auth.username')}</th><th>{t('admin.role')}</th><th class="tw">{t('acct.totp')}</th><th class="since">{t('admin.created')}</th><th><span class="sr-only">{t('files.actions')}</span></th></tr></thead>
+			<thead><tr><th>{t('auth.username')}</th><th>{t('admin.role')}</th><th>{t('admin.usage')}</th><th class="tw">{t('acct.totp')}</th><th class="since">{t('admin.created')}</th><th><span class="sr-only">{t('files.actions')}</span></th></tr></thead>
 			<tbody>
 				{#each list as u (u.id)}
 					<tr>
-						<td class="mono">{#if u.profile?.avatar}<Avatar at={u.profile.avatar} userId={u.id} size={24} />&nbsp;{/if}{u.username}{#if u.profile?.display_name}<span class="muted dn">{u.profile.display_name}</span>{/if}{#if u.id === session.user?.id}<span class="muted">&nbsp;·&nbsp;{t('admin.you')}</span>{/if}</td>
+						<td class="mono">{#if u.profile?.avatar}<Avatar at={u.profile.avatar} userId={u.id} size={24} />&nbsp;{/if}{u.username}{#if u.profile?.display_name}<span class="muted dn">{u.profile.display_name}</span>{/if}{#if isMe(u)}<span class="muted">&nbsp;·&nbsp;{t('admin.you')}</span>{/if}
+							{#if u.suspended}<br /><span class="tag bad">{t('admin.suspended')}</span>{:else if u.unreviewed}<br /><span class="tag">{t('admin.unreviewed')}</span>{/if}
+						</td>
 						<td>
 							<label class="sr-only" for="role-{u.id}">{t('admin.roleOf', { name: u.username })}</label>
-							<select id="role-{u.id}" class="input role" value={u.role} disabled={u.role === 'admin' && admins <= 1} title={u.role === 'admin' && admins <= 1 ? t('admin.lastAdmin') : ''} onchange={(e) => setRole(u, e.currentTarget.value as Role, e.currentTarget)}>
-								{#each roleOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+							<select id="role-{u.id}" class="input role" value={u.role} disabled={last(u)} title={last(u) ? t('admin.lastAdmin') : ''} onchange={(e) => setRole(u, e.currentTarget.value as Role, e.currentTarget)}>
+								{#each ROLES as o (o)}<option value={o}>{t(ROLE_KEY[o])}</option>{/each}
 							</select>
-							{#if u.role === 'operator'}
-								<label class="check modify"><input type="checkbox" checked={u.can_modify} aria-label={t('admin.modifyOf', { name: u.username })} onchange={(e) => setModify(u, e.currentTarget.checked, e.currentTarget)} />{t('admin.modify')}</label>
-								{#if u.can_modify_inherited}<span class="review">{t('admin.modifyReview')} <button class="btn sm ghost" onclick={() => setModify(u, true)}>{t('admin.modifyKeep')}</button></span>{/if}
-							{:else if u.role === 'admin'}
-								<span class="muted always">{t('admin.modifyAlways')}</span>
-							{/if}
+						</td>
+						<td class="use">
+							{t('admin.usageN', { n: u.usage.servers, on: u.usage.running })}{#if u.usage.ram_mb}&nbsp;·&nbsp;<span class="mono">{formatMb(u.usage.ram_mb)}</span>{/if}
+							<span class="muted dn">{limitsText(u)}</span>
 						</td>
 						<td class="tw">
 							{#if u.totp.enabled}<span>{t('admin.totpOn')}</span> <span class="muted">· {t('acct.codesLeft', { n: u.totp.recovery_codes_left })}</span>
@@ -166,88 +148,27 @@
 {/if}
 
 <FormDialog
-	bind:open={create}
-	title={t('admin.newUser')}
-	lead={t('admin.newUserLead')}
+	bind:open={limitsOpen}
+	title={t('admin.limitsTitle', { name: limitsFor?.username ?? '' })}
+	lead={t('admin.limitsLead')}
 	fields={[
-		{ key: 'username', label: t('auth.userOrEmail'), mono: true, autocomplete: 'off' },
-		{ key: 'password', label: t('admin.tempPassword'), type: 'password', autocomplete: 'new-password', hint: t('auth.pwHelp', { n: 10 }) },
-		{ key: 'role', label: t('admin.role'), type: 'select', value: 'viewer', options: roleOptions, hint: t('admin.roleHelp') },
-		{ key: 'can_modify', label: t('admin.modify'), type: 'checkbox', value: false, hint: t('admin.modifyHelp') }
+		{ key: 'can_create', label: t('admin.canCreate'), type: 'checkbox', value: limitsFor?.can_create ?? false },
+		{ key: 'max_servers', label: t('admin.maxServers'), type: 'number', inputmode: 'numeric', value: limitsFor?.max_servers ?? 0, hint: t('admin.zeroNoLimit') },
+		{ key: 'max_ram_mb', label: t('admin.maxRam'), type: 'number', inputmode: 'numeric', value: limitsFor?.max_ram_mb ?? 0, hint: t('admin.maxRamHelp') }
 	]}
-	submitLabel={t('admin.createUser')}
+	submitLabel={t('common.save')}
 	validate={(v) => ({
-		...(validName(String(v.username)) ? {} : { username: t('auth.userInvalid') }),
-		...(String(v.password).length < 10 || String(v.password).length > 128 ? { password: t('auth.pwShort', { n: 10 }) } : {})
+		...(whole(v.max_servers) ? {} : { max_servers: t('admin.wholeNumber') }),
+		...(whole(v.max_ram_mb) ? {} : { max_ram_mb: t('admin.wholeNumber') })
 	})}
 	onsubmit={async (v) => {
-		const body = {
-			username: String(v.username).trim().toLowerCase(),
-			password: String(v.password),
-			role: v.role as Role,
-			...(v.role === 'operator' && v.can_modify ? { can_modify: true } : {}),
-			...(v.role === 'admin' ? {} : { permissions: areaPermissions($state.snapshot(areas)) })
-		};
-		const created = async (admin?: AdminProof) => {
-			await api.createUser({ ...body, ...admin });
-			toast(t('admin.created2', { name: body.username }));
-			await load();
-		};
-		// Un administrador o un operador nuevo ejecuta programas en este equipo, y elegir áreas también: siempre piden la prueba.
+		const u = limitsFor;
+		if (!u) return;
 		await askProof({
-			title: t(body.role === 'admin' ? 'admin.createAdminTitle' : body.role === 'operator' ? 'admin.createOperatorTitle' : 'admin.createViewerTitle'),
-			lead: t(body.role === 'admin' ? 'admin.createAdminLead' : body.role === 'viewer' ? 'admin.createViewerLead' : body.can_modify ? 'admin.modifyGiveLead' : 'admin.createOperatorLead', { name: body.username }),
-			label: t('admin.createUser'),
-			run: created
-		});
-	}}
->
-	{#snippet children(v)}
-		{#if v.role !== 'admin'}<AreaPicker bind:value={areas} />{/if}
-	{/snippet}
-</FormDialog>
-<FormDialog
-	bind:open={areasOpen}
-	title={t('admin.areasTitle', { name: areasFor?.username ?? '' })}
-	fields={[]}
-	submitLabel={t('common.save')}
-	onsubmit={async () => {
-		const target = areasFor;
-		if (!target) return;
-		const permissions = areaPermissions($state.snapshot(areas));
-		await askProof({
-			title: t('admin.areasTitle', { name: target.username }),
-			lead: t('admin.areasProofLead', { name: target.username }),
+			title: t('admin.limitsTitle', { name: u.username }),
+			lead: t('admin.limitsProof'),
 			label: t('common.save'),
-			run: async (proof) => {
-				await api.patchUser(target.id, { permissions, ...proof });
-				toast(t('admin.areasSet', { name: target.username }));
-				await load();
-			}
-		});
-	}}
->
-	{#snippet children()}<AreaPicker bind:value={areas} />{/snippet}
-</FormDialog>
-<FormDialog
-	bind:open={pwOpen}
-	title={t('admin.setPassword')}
-	lead={t('admin.setPasswordLead', { name: pwFor?.username ?? '' })}
-	fields={[{ key: 'password', label: t('acct.pwNew'), type: 'password', autocomplete: 'new-password', hint: t('auth.pwHelp', { n: 10 }) }]}
-	submitLabel={t('admin.setPassword')}
-	validate={(v) => (String(v.password).length < 10 || String(v.password).length > 128 ? { password: t('auth.pwShort', { n: 10 }) } : {})}
-	onsubmit={async (v) => {
-		const target = pwFor;
-		if (!target) return;
-		const password = String(v.password);
-		await askProof({
-			title: t('admin.pwConfirmTitle', { name: target.username }),
-			lead: t('admin.pwConfirmLead', { name: target.username }),
-			label: t('admin.setPassword'),
-			run: async (proof) => {
-				await api.patchUser(target.id, { password, ...proof });
-				toast(t('admin.pwSet'));
-			}
+			run: patch(u, { can_create: !!v.can_create, max_servers: Number(v.max_servers), max_ram_mb: Number(v.max_ram_mb) }, t('settings.saved'))
 		});
 	}}
 />
@@ -255,7 +176,7 @@
 <ConfirmDialog
 	bind:open={delOpen}
 	title={t('admin.deleteTitle', { name: delFor?.username ?? '' })}
-	body={t('admin.deleteBody')}
+	body={delFor?.usage.servers ? t('admin.deleteServersBody', { n: delFor.usage.servers }) : t('admin.deleteBody')}
 	requireText={delFor?.username ?? ''}
 	confirmLabel={t('admin.delete')}
 	onconfirm={async () => {
@@ -268,7 +189,7 @@
 			label: t('admin.delete'),
 			danger: true,
 			run: async (admin) => {
-				await api.deleteUser(target.id, admin);
+				await api.deleteUser(target.id, target.usage.servers, admin);
 				toast(t('admin.deleted', { name: target.username }));
 				await load();
 			}
@@ -277,23 +198,14 @@
 />
 
 <style>
-	[data-inherited-note] {
-		margin-bottom: 14px;
-	}
-	.head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-		flex-wrap: wrap;
-		margin-bottom: 14px;
-	}
 	.leads {
 		display: grid;
 		gap: 8px;
-		max-width: 60ch;
+		max-width: 64ch;
+		margin-bottom: 14px;
 	}
-	.lead {
+	.lead,
+	.use {
 		font-size: 14px;
 	}
 	.dn {
@@ -306,17 +218,11 @@
 		width: auto;
 		min-width: 130px;
 	}
-	.modify {
-		font-size: 14px;
-		margin-top: 6px;
-	}
-	.review,
-	.always {
-		display: block;
-		font-size: 13px;
+	.tag {
+		display: inline-block;
 		margin-top: 4px;
-	}
-	.review {
+		font-family: var(--font);
+		font-size: 13px;
 		color: var(--warn-text);
 	}
 	.bad {

@@ -44,16 +44,16 @@ describe('fromApiInstance', () => {
 });
 
 describe('otros mapeos', () => {
-	it('usuario: rol desconocido cae a viewer (mínimo privilegio)', () => {
-		expect(fromApiUser({ id: '1', username: 'a', role: 'dios' }).role).toBe('viewer');
+	it('usuario: rol desconocido cae a member (mínimo privilegio)', () => {
+		expect(fromApiUser({ id: '1', username: 'a', role: 'dios' }).role).toBe('member');
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).role).toBe('admin');
 	});
 	it('usuario: conserva el aviso del equipo', () => {
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', warning: 'carpeta abierta' }).warning).toBe('carpeta abierta');
 		expect(fromApiUser({ id: '1', username: 'a', role: 'admin' }).warning).toBe('');
 		// Un servidor que no diga nada del permiso no lo da.
-		expect(fromApiUser({ id: '1', username: 'a', role: 'operator' })).toMatchObject({ can_modify: false, can_modify_inherited: false, modify_inherited_users: [] });
-		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', can_modify: true, modify_inherited_users: ['ana'] })).toMatchObject({ can_modify: true, modify_inherited_users: ['ana'] });
+		expect(fromApiUser({ id: '1', username: 'a' })).toMatchObject({ can_create: false, creates: false, suspended: false, usage: { servers: 0, running: 0, ram_mb: 0 } });
+		expect(fromApiUser({ id: '1', username: 'a', role: 'admin', creates: true, max_servers: 2, usage: { servers: 1 } })).toMatchObject({ creates: true, max_servers: 2, usage: { servers: 1 } });
 	});
 	it('plantilla: supported ausente cuenta como verdadero, false se respeta', () => {
 		expect(fromApiTemplate({ id: 't' }).supported).toBe(true);
@@ -99,7 +99,7 @@ describe('variables de plantilla', () => {
 
 describe('fromApiUpdates', () => {
 	it('sin versión nueva no hay enlace ni orden', () => {
-		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false, apply: false, installed: '' });
+		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false, others_running: 0, apply: false, installed: '' });
 	});
 	it('solo enlaza a GitHub', () => {
 		const url = 'https://github.com/skulls562/colmena/releases/tag/v0.2.0';

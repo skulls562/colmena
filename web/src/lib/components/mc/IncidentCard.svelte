@@ -24,7 +24,7 @@
 	const tone = $derived(incident.severity);
 	const text = $derived(tIncident(incident));
 	// El primer arreglo que esta persona puede aplicar ahora mismo; si no hay, solo quedan los detalles.
-	const quick = $derived(incident.fixes.find((f) => !fixBlock(f, { operate: can.act(inst, 'view'), admin: can.admin })));
+	const quick = $derived(incident.fixes.find((f) => !fixBlock(f, { operate: can.act(inst, 'view'), admin: can.owns(inst) })));
 	const quickTitle = $derived.by(() => {
 		if (!quick) return '';
 		const tr = tFix(quick);

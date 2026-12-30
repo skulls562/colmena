@@ -1,7 +1,7 @@
 import { t } from './i18n/index';
 import { baseName, extension, join } from './paths';
-import { deny, allow, need, needModify, hasRole, type Perm } from './perms';
-import type { FileEntry, Role } from './types';
+import { deny, allow, need, hasAccess, type Perm } from './perms';
+import type { FileEntry, Access } from './types';
 
 /** El servidor rechaza abrir más de 2 MiB (413); a partir de 256 KiB avisamos antes de cargar. */
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -60,20 +60,21 @@ export interface FilePerms {
 	write: Perm;
 	fetch: Perm;
 	emptyTrash: Perm;
-	/** `allow_private` al descargar desde una URL solo lo puede usar un administrador. */
+	/** `allow_private` al descargar desde una URL solo lo puede usar el dueño, si administra el equipo. */
 	fetchPrivate: Perm;
 }
-export function filePerms(role: Role | undefined, hasSecrets: boolean, canModify: boolean): FilePerms {
-	const write = needModify(role, canModify);
-	// Un viewer no puede descargar si la instancia guarda claves: los archivos podrían contenerlas.
-	const download = hasSecrets && !hasRole(role, 'operator') ? deny(t('files.secretsNoDownload')) : allow;
+/** `admin`: además administra el equipo. */
+export function filePerms(access: Access | undefined, hasSecrets: boolean, admin: boolean): FilePerms {
+	const write = need(access, 'editor');
+	// Quien solo mira no puede descargar si la instancia guarda claves: los archivos podrían contenerlas.
+	const download = hasSecrets && !hasAccess(access, 'operator') ? deny(t('files.secretsNoDownload')) : allow;
 	return {
 		read: allow,
 		download,
 		write,
 		fetch: write,
-		emptyTrash: need(role, 'admin'),
-		fetchPrivate: need(role, 'admin')
+		emptyTrash: need(access, 'owner'),
+		fetchPrivate: admin ? need(access, 'owner') : deny(t('perm.machineAdmin'))
 	};
 }
 

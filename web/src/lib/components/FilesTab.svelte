@@ -18,7 +18,7 @@
 	import { formatBytes, formatDateTime, relativeTime } from '#lib/format.ts';
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { baseName, copyName, crumbs, join, normalize, parent, ROOT, validName, validPath } from '#lib/paths.ts';
-	import { deny, hasRole, type Perm } from '#lib/perms.ts';
+	import { deny, hasAccess, type Perm } from '#lib/perms.ts';
 	import { can, errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import { restoring, visibleTasks } from '#lib/tasks.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
@@ -37,11 +37,10 @@
 
 	const dir = $derived(normalize(page.url.searchParams.get('dir') ?? ROOT));
 	const editing = $derived(page.url.searchParams.get('edit'));
-	const role = $derived(session.user?.role);
 	/** Quien solo puede mirar no ve archivos que pueden tener claves (el servidor responde 403): se atenúan. */
-	const viewer = $derived(!!role && !hasRole(role, 'operator'));
+	const viewer = $derived(!hasAccess(instance.access, 'operator'));
 	const lockedByRestore = $derived(!!watcher && restoring(watcher.list));
-	const fp = $derived(filePerms(role, instance.secrets_set.length > 0, can.modifyOn(instance)));
+	const fp = $derived(filePerms(instance.access, instance.secrets_set.length > 0, can.admin));
 	const write = $derived<Perm>(lockedByRestore ? deny(t('files.restoring')) : fp.write);
 
 	let listing = $state<Listing | null>(null);
@@ -371,7 +370,7 @@
 	{#if !viewer && !fp.write.ok}<p class="note perm" role="note">{fp.write.reason}</p>{/if}
 	{#if instance.secrets_set.length && !fp.download.ok}<p class="note perm" role="note">{fp.download.reason}</p>{/if}
 
-	<TaskStrip {tasks} oncancel={cancel} ondismiss={(t) => (hidden = new Set([...hidden, t.id]))} />
+	<TaskStrip {tasks} access={instance.access} oncancel={cancel} ondismiss={(t) => (hidden = new Set([...hidden, t.id]))} />
 
 	{#if uploads.length}
 		<ul class="uploads" aria-label={t('files.uploads')}>

@@ -13,6 +13,8 @@
 	import McReinstallDialog from './mc/McReinstallDialog.svelte';
 	import PlayitCard from './PlayitCard.svelte';
 	import FolderCard from './FolderCard.svelte';
+	import ShareCard from './ShareCard.svelte';
+	import AdminAudit from './admin/AdminAudit.svelte';
 	import CoverCard from './CoverCard.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import VariableField from './VariableField.svelte';
@@ -47,8 +49,11 @@
 	let askDelete = $state(false);
 
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
+	/** Las que cambian el programa que se ejecuta solo las toca quien administra el equipo. */
+	const fields = $derived((tpl?.variables ?? []).filter((v) => !v.trusted || can.admin));
 	const stopped = $derived(instance.state === 'stopped');
-	const editable = $derived(can.admin);
+	let auditOpen = $state(false);
+	const editable = $derived(can.owns(instance));
 	const locked = $derived(!stopped || !editable); // puertos, límites y variables exigen la instancia apagada
 
 	const nameErr = $derived(name.trim().length < 1 ? t('settings.nameShort') : null);
@@ -246,7 +251,7 @@
 			</div>
 		</div>
 	{/if}
-	{#each tpl?.variables ?? [] as v (v.key)}
+	{#each fields as v (v.key)}
 		{#if show(`var:${v.key}`)}
 			<div class="row">
 				<VariableField variable={v} bind:value={vars[v.key]} show={showErrors} disabled={locked} secretSet={instance.secrets_set.includes(v.key)}	idPrefix="s-var" compact software={instance.template === MC_TEMPLATE ? String(vars.software ?? 'paper') : undefined} />
@@ -314,7 +319,7 @@
 
 	{#if progress}<p class="note" role="status">{progress}</p>{/if}
 	{#if error}<p class="err pad" role="alert">{error}</p>{/if}
-	{#if pendingInstall && error && can.admin}<p><button type="button" class="btn" onclick={retry}>{t('install.retry')}</button></p>{/if}
+	{#if pendingInstall && error && editable}<p><button type="button" class="btn" onclick={retry}>{t('install.retry')}</button></p>{/if}
 	<div class="actions">
 		<button class="btn primary" type="submit" disabled={!dirty || saving || !editable}>{saving ? t('common.saving') : t('common.save')}</button>
 		{#if showErrors && anyError}<span class="err" role="alert">{t('settings.fixErrors')}</span>
@@ -322,9 +327,14 @@
 	</div>
 </form>
 
-{#if can.admin}
+{#if editable}
+	<ShareCard {instance} />
 	<CoverCard {instance} />
-	<FolderCard {instance} />
+	{#if can.admin}<FolderCard {instance} />{/if}
+	<details class="card audit-box" bind:open={auditOpen}>
+		<summary>{t('share.audit')}</summary>
+		{#if auditOpen}<AdminAudit id={instance.id} />{/if}
+	</details>
 	{#if instance.template !== MC_TEMPLATE && instance.ports[0]}<section class="card playit-box" aria-label="Playit.gg"><h2>Playit.gg</h2><PlayitCard id={instance.id} port={instance.ports[0].port} /></section>{/if}
 	<section class="card danger-zone" aria-labelledby="ra">
 		<div>
@@ -362,6 +372,14 @@
 />
 
 <style>
+	.audit-box {
+		max-width: 720px;
+		margin-top: 16px;
+		padding: 16px;
+	}
+	.audit-box[open] summary {
+		margin-bottom: 12px;
+	}
 	.playit-box {
 		padding: 16px;
 		margin-top: 16px;

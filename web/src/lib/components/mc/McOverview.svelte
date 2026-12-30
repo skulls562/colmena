@@ -324,7 +324,7 @@
 		<div class="playbox">
 			<h2>{t('playit.home')}</h2>
 			<p>{t('playit.homeSub')}</p>
-			{#if can.admin}<PlayitCard id={inst.id} port={inst.port ?? 25565} />{/if}
+			{#if can.owns(inst)}<PlayitCard id={inst.id} port={inst.port ?? 25565} />{/if}
 			<a class="btn sm" href="https://playit.gg" target="_blank" rel="noopener noreferrer">{t('playit.site')}<ArrowSquareOut size={14} /></a>
 			<a href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll onclick={() => (playitOpen = false)}>{t('playit.manual')}</a>
 			<button class="btn sm ghost" onclick={() => (playitOpen = false)}>{t('common.close')}</button>

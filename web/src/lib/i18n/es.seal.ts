@@ -16,16 +16,12 @@ const seal = {
 	'mc.ct.upSkipped': 'Se saltan',
 	'mc.ct.upApply': 'Aplicar',
 	'mc.ct.upApplying': 'Aplicando...',
-	'admin.operatorEq': 'Un operador que puede instalar y cambiar archivos puede ejecutar cualquier programa en este equipo con tu usuario (subiendo un plugin): equivale a un administrador. Sin ese permiso maneja los servidores, pero no cambia su código. Qué servidores alcanza cada cuenta se elige en «Permisos por servidor».',
-	'admin.createOperatorTitle': 'Crear un operador',
-	'admin.createOperatorLead': '{name} podrá encender, apagar y usar la consola, los jugadores y las copias de todas las instancias. Confirma con tu contraseña.',
-	'admin.roleOperatorLead': '{name} pasará a ser «{role}», sin permiso para instalar ni cambiar archivos: se lo puedes dar después. Confirma con tu contraseña.',
 	'admin.deleteProofTitle': 'Confirma para eliminar a {name}',
 	'admin.deleteProofLead': 'La cuenta deja de existir y se cierran sus sesiones. No se puede deshacer. Confirma con tu contraseña.',
 	'admin.secProofTitle': 'Confirma que quitas una protección',
 	'admin.secProofLead': 'Dejar de exigir la verificación en dos pasos o los juegos confinados baja la protección de Colmena. Confirma con tu contraseña.',
-	'files.secretHint': 'Puede tener claves: solo un operador o administrador puede abrirlo.',
+	'files.secretHint': 'Puede tener claves: quien solo mira no puede abrirlo.',
 	'files.secretTitle': 'Este archivo puede tener claves',
-	'files.secretBody': 'Con tu rol de lectura el servidor no te lo enseña. Pídele a un operador o administrador que lo abra por ti.'
+	'files.secretBody': 'El dueño de este servidor te dejó solo mirar, y así el servidor no te lo enseña.'
 } as const;
 export default seal;

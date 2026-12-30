@@ -132,12 +132,10 @@ describe('prueba de identidad: roles y borrado', () => {
 		expect(isProofNeeded(new ApiError(400, 'x', 'invalid_request', 'password'))).toBe(false);
 		expect(isProofNeeded(new ApiError(429, 'x'))).toBe(false);
 	});
-	it('borrar un usuario manda la prueba en el cuerpo; sin prueba, sin cuerpo', async () => {
+	it('borrar un usuario manda la prueba y cuántos servidores se van con él', async () => {
 		const h = harness(res(204));
-		await h.api.deleteUser('u1', { admin_password: 'pw', admin_code: '123456' });
-		expect(h.call()).toEqual({ url: '/api/users/u1', method: 'DELETE', body: { admin_password: 'pw', admin_code: '123456' } });
-		await h.api.deleteUser('u1');
-		expect(h.call().body).toBeUndefined();
+		await h.api.deleteUser('u1', 2, { admin_password: 'pw', admin_code: '123456' });
+		expect(h.call()).toEqual({ url: '/api/users/u1', method: 'DELETE', body: { servers: 2, admin_password: 'pw', admin_code: '123456' } });
 	});
 	it('la lista de roles con verificación obligatoria lleva la prueba junto a la lista', async () => {
 		const h = harness(res(200, { totp_required_roles: [] }));
@@ -251,19 +249,16 @@ describe('maqueta: sello, 429, roles y archivos', () => {
 			vi.useRealTimers();
 		}
 	});
-	it('crear un operador y borrar un usuario piden la contraseña', async () => {
-		const mk = (role: 'operator' | 'viewer', extra = {}) => api.createUser({ username: `nuevo${role}`, password: 'x'.repeat(12), role, ...extra });
-		await expect(mk('operator')).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(mk('operator', { admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ role: 'operator' });
-		const lector = await mk('viewer');
-		await expect(api.deleteUser(lector.id)).rejects.toMatchObject({ field: 'admin_password' });
-		await expect(api.deleteUser(lector.id, { admin_password: 'mal' })).rejects.toMatchObject({ field: 'admin_password' });
+	it('borrar un usuario pide la contraseña y decir cuántos servidores tiene', async () => {
+		const ana = (await api.listUsers()).find((u) => u.username === 'ana')!;
+		await expect(api.deleteUser(ana.id, 2)).rejects.toMatchObject({ field: 'admin_password' });
+		await expect(api.deleteUser(ana.id, 0, { admin_password: MOCK_PASSWORD })).rejects.toMatchObject({ status: 409, field: 'servers' });
+		await expect(api.deleteUser(ana.id, 2, { admin_password: MOCK_PASSWORD })).resolves.toBeUndefined();
 		resetProofLimiter();
-		await expect(api.deleteUser(lector.id, { admin_password: MOCK_PASSWORD })).resolves.toBeUndefined();
 	});
 	it('quitar roles de la verificación obligatoria pide la contraseña; añadirlos, no', async () => {
 		await api.patchUser((await api.listUsers()).find((u) => u.username === 'ana')!.id, { role: 'admin', admin_password: MOCK_PASSWORD });
-		await expect(api.putSecurity({ totp_required_roles: ['viewer'] })).resolves.toMatchObject({ totp_required_roles: ['viewer'] });
+		await expect(api.putSecurity({ totp_required_roles: ['member'] })).resolves.toMatchObject({ totp_required_roles: ['member'] });
 		await expect(api.putSecurity({ totp_required_roles: [] })).rejects.toMatchObject({ field: 'admin_password' });
 		resetProofLimiter();
 		await expect(api.putSecurity({ totp_required_roles: [] }, { admin_password: MOCK_PASSWORD })).resolves.toMatchObject({ totp_required_roles: [] });

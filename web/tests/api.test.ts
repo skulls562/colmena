@@ -8,9 +8,9 @@ const mkFetch = (r: Response | (() => Response)) => vi.fn(async () => (typeof r 
 
 describe('cliente HTTP', () => {
 	it('login envía JSON por POST con cookies de la misma origen', async () => {
-		const f = mkFetch(res(200, { id: 'u1', username: 'ana', role: 'operator' }));
+		const f = mkFetch(res(200, { id: 'u1', username: 'ana', role: 'member' }));
 		const api = createHttpBackend(f as unknown as typeof fetch);
-		await expect(api.login({ username: 'ana', password: 'x' })).resolves.toMatchObject({ id: 'u1', username: 'ana', role: 'operator', totp: { enabled: false } });
+		await expect(api.login({ username: 'ana', password: 'x' })).resolves.toMatchObject({ id: 'u1', username: 'ana', role: 'member', totp: { enabled: false } });
 		const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe('/api/login');
 		expect(init.method).toBe('POST');

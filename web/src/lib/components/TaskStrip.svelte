@@ -3,14 +3,14 @@
 	import { formatBytes } from '#lib/format.ts';
 	import { t, tSavedError, tTaskMessage, tTaskStep, type MessageKey } from '#lib/i18n/index.ts';
 	import { canCancel, isActive, taskPercent } from '#lib/tasks.ts';
-	import type { Task } from '#lib/types.ts';
-	import { session } from '#lib/stores.svelte.ts';
+	import type { Access, Task } from '#lib/types.ts';
 
 	let {
 		tasks,
+		access,
 		oncancel,
 		ondismiss
-	}: { tasks: Task[]; oncancel: (t: Task) => void; ondismiss: (t: Task) => void } = $props();
+	}: { tasks: Task[]; access: Access | undefined; oncancel: (t: Task) => void; ondismiss: (t: Task) => void } = $props();
 	const kindLabel = (k: string) => t(`task.${k}` as MessageKey);
 	const statusLabel = (s: Task['status']) => t(`task.status.${s}` as MessageKey);
 </script>
@@ -27,7 +27,7 @@
 						{:else}{statusLabel(task.status)}{/if}
 					</span>
 					<span class="end">
-						{#if canCancel(task, session.user?.role, session.user?.can_modify)}
+						{#if canCancel(task, access)}
 							<button class="btn sm" onclick={() => oncancel(task)}>{t('common.cancel')}</button>
 						{:else if isActive(task) && task.kind === 'backup_restore'}
 							<span class="dim why">{t('task.restoreAdmin')}</span>

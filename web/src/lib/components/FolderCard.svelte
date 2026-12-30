@@ -91,7 +91,7 @@
 				>
 			{/if}
 		</div>
-		{#if task}<div class="task"><TaskStrip tasks={[task]} oncancel={cancel} ondismiss={() => (task = null)} /></div>{/if}
+		{#if task}<div class="task"><TaskStrip access={instance.access} tasks={[task]} oncancel={cancel} ondismiss={() => (task = null)} /></div>{/if}
 	</section>
 {/if}
 

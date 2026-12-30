@@ -7,6 +7,7 @@
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
+	import SharesReview from '#lib/components/SharesReview.svelte';
 	import Welcome from '#lib/components/Welcome.svelte';
 	import { type Icono } from '#lib/iconos.ts';
 	import Cover from '#lib/components/Cover.svelte';
@@ -129,13 +130,13 @@
 		{#if instances.loaded && instances.list.length}<span class="dim mono">{t('lib.players', { n: sum.players })}</span>{/if}
 	</div>
 
-	{#if session.user?.warning || session.user?.modify_inherited_users?.length}
+	{#if session.user?.warning}
 		<div class="notices" role="status">
 			<!-- El texto llega del servidor, ya escrito (en español): se muestra tal cual y se marca su idioma para los lectores de pantalla. -->
-			{#if session.user.warning}<p lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>{/if}
-			{#if session.user.modify_inherited_users?.length}<p>{t('lib.modifyInherited', { names: session.user.modify_inherited_users.join(', ') })} <a href="/admin?seccion=usuarios">{t('lib.modifyInheritedLink')}</a></p>{/if}
+			<p lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>
 		</div>
 	{/if}
+	{#if session.user?.review_shares}<SharesReview />{/if}
 
 	{#if instances.loaded && instances.list.length}
 		<div class="toolbar">
@@ -176,7 +177,7 @@
 			<EmptyState tone="error" title={t('lib.errorTitle')} body={instances.error}>
 				<button class="btn" onclick={refreshInstances}>{t('common.retry')}</button>
 			</EmptyState>
-		{:else if !instances.list.length && can.admin}
+		{:else if !instances.list.length && can.create}
 			<Welcome />
 		{:else if !instances.list.length}
 			<EmptyState title={t('lib.noAccessTitle')} body={t('lib.noAccessBody')} />

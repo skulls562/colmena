@@ -12,7 +12,6 @@
 	import AdminUpdates from '#lib/components/admin/AdminUpdates.svelte';
 	import AdminInvites from '#lib/components/admin/AdminInvites.svelte';
 	import AdminUsers from '#lib/components/admin/AdminUsers.svelte';
-	import AdminWebhooks from '#lib/components/admin/AdminWebhooks.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { can } from '#lib/stores.svelte.ts';
@@ -21,7 +20,6 @@
 	const SECTIONS = [
 		{ key: 'usuarios', label: 'admin.users' },
 		{ key: 'auditoria', label: 'admin.audit' },
-		{ key: 'avisos', label: 'admin.webhooks' },
 		{ key: 'seguridad', label: 'admin.security' },
 		{ key: 'contenido', label: 'admin.content' },
 		{ key: 'carpetas', label: 'admin.folders' },
@@ -70,7 +68,6 @@
 		<div id="adm-panel" role="tabpanel" aria-labelledby="adm-{section}">
 			{#if section === 'usuarios'}<AdminUsers /><AdminInvites />
 			{:else if section === 'auditoria'}<AdminAudit />
-			{:else if section === 'avisos'}<AdminWebhooks />
 			{:else if section === 'contenido'}<AdminContent /><AdminTextures />
 			{:else if section === 'carpetas'}<AdminFolders />
 			{:else if section === 'nube'}<AdminCloud />

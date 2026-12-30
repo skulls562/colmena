@@ -24,14 +24,14 @@ describe('tareas', () => {
 	it('cancelar exige el mismo permiso que la tarea', () => {
 		expect(canCancel(mk({ kind: 'backup' }), 'operator')).toBe(true);
 		expect(canCancel(mk({ kind: 'file.copy' }), 'operator')).toBe(false);
-		expect(canCancel(mk({ kind: 'file.copy' }), 'operator', true)).toBe(true);
-		expect(canCancel(mk({ kind: 'file.copy' }), 'viewer', true)).toBe(false);
-		expect(canCancel(mk({ kind: 'backup_restore' }), 'operator', true)).toBe(false);
-		expect(canCancel(mk({ kind: 'file.empty_trash' }), 'operator', true)).toBe(false);
-		expect(canCancel(mk({ kind: 'minecraft.staging' }), 'operator', true)).toBe(false);
-		expect(canCancel(mk({ kind: 'world.reset' }), 'operator', true)).toBe(false);
-		expect(canCancel(mk({ kind: 'backup_restore' }), 'admin')).toBe(true);
-		expect(canCancel(mk({ status: 'done' }), 'admin')).toBe(false);
+		expect(canCancel(mk({ kind: 'file.copy' }), 'editor')).toBe(true);
+		expect(canCancel(mk({ kind: 'file.copy' }), 'viewer')).toBe(false);
+		expect(canCancel(mk({ kind: 'backup_restore' }), 'editor')).toBe(false);
+		expect(canCancel(mk({ kind: 'file.empty_trash' }), 'editor')).toBe(false);
+		expect(canCancel(mk({ kind: 'minecraft.staging' }), 'editor')).toBe(false);
+		expect(canCancel(mk({ kind: 'world.reset' }), 'editor')).toBe(false);
+		expect(canCancel(mk({ kind: 'backup_restore' }), 'owner')).toBe(true);
+		expect(canCancel(mk({ status: 'done' }), 'owner')).toBe(false);
 	});
 	it('detecta una restauración en curso', () => {
 		expect(restoring([mk({ kind: 'backup_restore' })])).toBe(true);

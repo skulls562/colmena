@@ -15,7 +15,7 @@
 	 */
 	let { inst, fixes, label, onchange }: { inst: Instance; fixes: McFix[]; label: string; onchange: () => void } = $props();
 	let applying = $state<string | null>(null);
-	const who = $derived({ operate: can.act(inst, 'view'), admin: can.admin });
+	const who = $derived({ operate: can.act(inst, 'view'), admin: can.owns(inst) });
 
 	/** El nombre en español de un dato que falta; si no hay, la propia clave. */
 	const need = (k: string) => {

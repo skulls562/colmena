@@ -22,7 +22,7 @@
 
 	let { instance, watcher, titled = true }: { instance: Instance; watcher: TaskWatcher | null; titled?: boolean } = $props();
 	const id = $derived(instance.id);
-	const role = $derived(session.user?.role);
+	const owns = $derived(can.owns(instance));
 
 	let list = $state<Backup[] | null>(null);
 	let settings = $state<BackupSettings | null>(null);
@@ -44,7 +44,7 @@
 		const mine = ++seq;
 		error = null;
 		try {
-			const [l, s] = await Promise.all([api.listBackups(id), role === 'admin' ? api.getBackupSettings(id).catch(() => null) : Promise.resolve(null)]);
+			const [l, s] = await Promise.all([api.listBackups(id), owns ? api.getBackupSettings(id).catch(() => null) : Promise.resolve(null)]);
 			if (mine !== seq) return;
 			list = l;
 			settings = s;
@@ -104,7 +104,7 @@
 		const op = can.on(instance, 'backups', 'operator');
 		// Una copia lleva dentro el servidor entero: bajarla pide además Archivos.
 		const down = op.ok ? can.on(instance, 'files') : op;
-		const ad = need(role, 'admin');
+		const ad = need(instance.access, 'owner');
 		const ready = b.status === 'ready';
 		const lock = lockedByRestore ? deny(t('backups.restoringNow')) : busyTask ? deny(t('backups.otherTask')) : op;
 		return [
@@ -147,7 +147,7 @@
 {#if !createPerm.ok}<p class="note perm" role="note">{createPerm.reason}</p>{/if}
 {#if instance.state === 'running' && !tpl?.saves_before_backup}<p class="note perm" role="note">{t('backups.hotNoteNo')}</p>{/if}
 
-<TaskStrip {tasks} oncancel={cancel} ondismiss={(x) => (hidden = new Set([...hidden, x.id]))} />
+<TaskStrip {tasks} access={instance.access} oncancel={cancel} ondismiss={(x) => (hidden = new Set([...hidden, x.id]))} />
 
 {#if lastFailedNoSpace || failedTask}
 	<p class="note bad perm" role="alert"><strong>{t('backups.noSpaceTitle')}</strong> {t('backups.noSpaceBody')}</p>
@@ -222,7 +222,7 @@
 				{#each cloud.backups as c (c.id)}
 					<li>
 						<span>{formatDateTime(c.created_at)} <span class="muted mono">{formatBytes(c.size)}</span></span>
-						<button type="button" class="btn sm" disabled={!need(role, 'admin').ok || busyTask} title={need(role, 'admin').ok ? '' : need(role, 'admin').reason} onclick={() => simple(async () => watcher?.apply(await api.fetchCloud(id, c.id)))}>{t('cloud.fetch')}</button>
+						<button type="button" class="btn sm" disabled={!need(instance.access, 'owner').ok || busyTask} title={need(instance.access, 'owner').ok ? '' : need(instance.access, 'owner').reason} onclick={() => simple(async () => watcher?.apply(await api.fetchCloud(id, c.id)))}>{t('cloud.fetch')}</button>
 					</li>
 				{/each}
 			</ul>
@@ -232,7 +232,7 @@
 
 <section class="settings" aria-labelledby="bk-set">
 	<h2 id="bk-set">{t('backups.settings')}</h2>
-	{#if role !== 'admin'}
+	{#if !owns}
 		<p class="note" role="note">{t('backups.settingsAdmin')}</p>
 	{:else if settings}
 		{#key id}<BackupSettingsForm {id} {settings} backups={rows} onsaved={(s) => (settings = s)} />{/key}

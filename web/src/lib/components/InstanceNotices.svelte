@@ -3,7 +3,8 @@
 	import { t, tInstanceError, tInstanceWarning, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
-		import ShortNote from './ShortNote.svelte';
+	import SharedBy from './SharedBy.svelte';
+	import ShortNote from './ShortNote.svelte';
 
 	/** `noCrash`: el Resumen ya explica la caída en sus alertas; aquí no se repite. */
 		let { inst, restoringNow = false, noCrash = false }: { inst: Instance; restoringNow?: boolean; noCrash?: boolean } = $props();
@@ -18,6 +19,7 @@
 	}
 </script>
 
+<SharedBy {inst} />
 {#if installing || inst.install.status === 'failed'}
 	<section class="notice" class:bad={inst.install.status === 'failed'} role={inst.install.status === 'failed' ? 'alert' : 'status'}>
 		<div>
@@ -25,7 +27,7 @@
 			<p class="muted">{inst.install.status === 'failed' ? tSavedError(inst.install) || t('install.failedBody') : tTaskStep(inst.install) || t('install.wait')}</p>
 		</div>
 		{#if installing}<span class="indet" aria-hidden="true"></span>{/if}
-		{#if inst.install.status === 'failed' && can.admin}<button class="btn" onclick={retryInstall}>{t('install.retry')}</button>{/if}
+		{#if inst.install.status === 'failed' && can.owns(inst)}<button class="btn" onclick={retryInstall}>{t('install.retry')}</button>{/if}
 	</section>
 {/if}
 {#if !noCrash && inst.state === 'crashed' && (inst.last_error || inst.exit_code !== null)}

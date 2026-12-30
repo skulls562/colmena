@@ -27,7 +27,7 @@
 	let sureOpen = $state(false);
 
 	const shown = $derived(all ? requests : requests.slice(0, SHOWN));
-	const viewer = $derived(session.user?.role === 'viewer');
+	const viewer = $derived(!can.on(inst, 'players', 'operator').ok);
 
 	async function decide(r: AccessRequest, allow: boolean) {
 		busy = r.id;
