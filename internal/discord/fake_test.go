@@ -209,6 +209,7 @@ func testBot(t *testing.T, f *fakeDiscord, panel Panel, links *Links) (*Bot, *sy
 	b.api = f.srv.URL
 	b.gatewayAllowed = func(u string) bool { return strings.HasPrefix(u, f.wsURL("/")) }
 	b.minBackoff, b.maxBackoff, b.identifyGap = 5*time.Millisecond, 20*time.Millisecond, 0
+	b.minHeartbeat = 10 * time.Millisecond
 	return b, logs
 }
 

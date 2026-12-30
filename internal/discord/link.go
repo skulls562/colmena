@@ -17,11 +17,13 @@ import (
 // escribe en Discord: así demuestra las dos cosas a la vez, sin que el bot vea nunca su contraseña.
 
 const (
-	settingLinks = "discord.links"
-	codeTTL      = 10 * time.Minute
-	codeLength   = 10 // en base32 son 50 bits
-	tryWindow    = 10 * time.Minute
-	maxTries     = 5
+	settingLinks   = "discord.links"
+	codeTTL        = 10 * time.Minute
+	codeLength     = 10 // en base32 son 50 bits
+	tryWindow      = 10 * time.Minute
+	maxTries       = 5
+	maxCodeInput   = 64
+	maxDiscordName = 64
 	// maxAllTries frena a quien pruebe códigos desde muchas cuentas de Discord.
 	maxAllTries = 200
 )
@@ -109,22 +111,32 @@ func (l *Links) allowTry(discordID string) bool {
 
 // Redeem gasta un código y une a esa persona de Discord con la cuenta que lo pidió.
 func (l *Links) Redeem(ctx context.Context, code, discordID, discordName string) (string, error) {
+	if discordID == "" {
+		return "", ErrCode
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !l.allowTry(discordID) {
 		return "", ErrTries
 	}
+	if len(code) > maxCodeInput {
+		return "", ErrCode
+	}
 	key := normalize(code)
 	p, ok := l.codes[key]
 	if !ok || !l.now().Before(p.expires) {
+		if ok {
+			delete(l.codes, key)
+		}
 		return "", ErrCode
 	}
 	all, err := l.load(ctx)
 	if err != nil {
 		return "", err
 	}
+	cleanName := clip(strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(discordName)), maxDiscordName)
 	maps.DeleteFunc(all, func(_ string, x Link) bool { return x.AccountID == p.account })
-	all[discordID] = Link{AccountID: p.account, DiscordName: discordName, LinkedAt: l.now().UTC()}
+	all[discordID] = Link{AccountID: p.account, DiscordName: cleanName, LinkedAt: l.now().UTC()}
 	if err := l.save(ctx, all); err != nil {
 		return "", err
 	}

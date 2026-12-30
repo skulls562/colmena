@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"net/url"
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,9 +30,12 @@ const (
 	opHeartbeatAck   = 11
 
 	// maxEvent sobra para el READY de un bot en muchos servidores de Discord.
-	maxEvent     = 4 << 20
-	helloTimeout = 30 * time.Second
-	writeTimeout = 10 * time.Second
+	maxEvent        = 4 << 20
+	maxSessionID    = 256
+	helloTimeout    = 30 * time.Second
+	writeTimeout    = 10 * time.Second
+	maxHeartbeat    = 5 * time.Minute
+	maxSessionReset = 24 * time.Hour
 )
 
 // event es un mensaje que llega por el Gateway.
@@ -48,11 +53,11 @@ type command struct {
 
 // gatewaySession es lo que hace falta para reanudar sin perder órdenes.
 type gatewaySession struct {
-	id, resumeURL string
-	seq           atomic.Int64
-	identifiedAt  time.Time
-	// healthy es que la última conexión llegó a funcionar: la siguiente no espera de más.
-	healthy bool
+	id, resumeURL, appID string
+	seq                  atomic.Int64
+	identifiedAt         time.Time
+	// readyAt indica desde cuándo funcionó la última conexión: evita reiniciar el backoff en cortes seguidos.
+	readyAt time.Time
 }
 
 func (g *gatewaySession) forget() {
@@ -69,7 +74,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	s := &gatewaySession{}
 	wait := b.minBackoff
 	for {
-		s.healthy = false
+		s.readyAt = time.Time{}
 		err := b.connect(ctx, s)
 		b.setStatus(func(st *Status) { st.Connected = false })
 		if ctx.Err() != nil {
@@ -80,7 +85,7 @@ func (b *Bot) Run(ctx context.Context) error {
 			b.log.Error("el bot de Discord se detuvo", "error", err)
 			return err
 		}
-		if s.healthy {
+		if !s.readyAt.IsZero() && time.Since(s.readyAt) >= b.healthyAfter {
 			wait = b.minBackoff
 		}
 		b.setStatus(func(st *Status) { st.Problem = err.Error() })
@@ -113,11 +118,17 @@ func (b *Bot) gatewayURL(ctx context.Context) (string, error) {
 	if err := b.request(ctx, "GET", "/gateway/bot", "pedir el Gateway", true, nil, &out); err != nil {
 		return "", err
 	}
-	if out.Limit.Remaining != nil && *out.Limit.Remaining == 0 {
-		b.log.Warn("Discord no admite más inicios de sesión del bot por ahora", "milisegundos", out.Limit.ResetAfter)
-		if !sleep(ctx, time.Duration(out.Limit.ResetAfter)*time.Millisecond) {
+	if out.Limit.Remaining != nil && *out.Limit.Remaining <= 0 {
+		wait := b.maxBackoff
+		if out.Limit.ResetAfter > 0 {
+			ms := min(out.Limit.ResetAfter, int64(maxSessionReset/time.Millisecond))
+			wait = time.Duration(ms) * time.Millisecond
+		}
+		b.log.Warn("Discord no admite más inicios de sesión del bot por ahora", "espera", wait)
+		if !sleep(ctx, wait) {
 			return "", ctx.Err()
 		}
+		return "", errors.New("Discord agotó el cupo diario de inicios de sesión")
 	}
 	return out.URL, nil
 }
@@ -126,7 +137,7 @@ func (b *Bot) gatewayURL(ctx context.Context) (string, error) {
 func (b *Bot) connect(ctx context.Context, s *gatewaySession) error {
 	address, resume := s.resumeURL, s.id != ""
 	if !resume {
-		if !sleep(ctx, time.Until(s.identifiedAt.Add(b.identifyGap))) {
+		if d := time.Until(s.identifiedAt.Add(b.identifyGap)); d > 0 && !sleep(ctx, d) {
 			return ctx.Err()
 		}
 		var err error
@@ -140,16 +151,26 @@ func (b *Bot) connect(ctx context.Context, s *gatewaySession) error {
 		return errors.New("la dirección del Gateway no es de Discord")
 	}
 	u.RawQuery = "v=10&encoding=json"
+	u.Fragment = ""
 
 	dial, cancelDial := context.WithTimeout(ctx, helloTimeout)
 	defer cancelDial()
-	conn, _, err := websocket.Dial(dial, u.String(), nil)
+	conn, _, err := websocket.Dial(dial, u.String(), &websocket.DialOptions{
+		HTTPClient: b.wsClient,
+		HTTPHeader: http.Header{"User-Agent": {b.agent}},
+	})
 	if err != nil {
 		if resume {
 			s.forget() // si la dirección de reanudar no responde, se empieza de nuevo
 		}
+		var withURL *url.Error
+		if errors.As(err, &withURL) {
+			err = withURL.Err
+		}
 		return fmt.Errorf("conectar con el Gateway de Discord: %w", err)
 	}
+	var beatWG sync.WaitGroup
+	defer beatWG.Wait()
 	defer func() { _ = conn.CloseNow() }() // cortar sin cerrar deja la sesión viva para reanudarla
 	conn.SetReadLimit(maxEvent)
 
@@ -168,13 +189,11 @@ func (b *Bot) connect(ctx context.Context, s *gatewaySession) error {
 	if err := wsjson.Read(first, conn, &in); err != nil {
 		return s.closed(err)
 	}
-	if in.Op != opHello || json.Unmarshal(in.D, &hello) != nil || hello.Interval <= 0 {
+	minBeat := max(b.minHeartbeat.Milliseconds(), 1)
+	if in.Op != opHello || json.Unmarshal(in.D, &hello) != nil ||
+		hello.Interval < minBeat || hello.Interval > maxHeartbeat.Milliseconds() {
 		return errors.New("Discord no saludó como se esperaba")
 	}
-
-	var acked atomic.Bool
-	acked.Store(true)
-	go b.heartbeat(life, conn, s, time.Duration(hello.Interval)*time.Millisecond, &acked)
 
 	// Sin intents: las órdenes de barra llegan igual y el bot no lee los mensajes de nadie.
 	login := command{opIdentify, map[string]any{"token": b.token.reveal(), "intents": 0,
@@ -187,6 +206,11 @@ func (b *Bot) connect(ctx context.Context, s *gatewaySession) error {
 	if err := write(life, conn, login); err != nil {
 		return errors.New("no se pudo iniciar la sesión en Discord")
 	}
+
+	var acked atomic.Bool
+	acked.Store(true)
+	every := time.Duration(hello.Interval) * time.Millisecond
+	beatWG.Go(func() { b.heartbeat(life, conn, s, every, &acked) })
 
 	for {
 		var in event
@@ -225,7 +249,7 @@ func (g *gatewaySession) closed(err error) error {
 		return ErrToken
 	case 4010, 4011, 4012, 4013, 4014: // no se reintenta
 		return fmt.Errorf("%w (código %d)", ErrRefused, code)
-	case 4007, 4009: // la sesión ya no sirve
+	case 4003, 4007, 4009: // la sesión ya no sirve
 		g.forget()
 	case -1:
 		return errors.New("se cortó la conexión con Discord")
@@ -276,20 +300,29 @@ func (b *Bot) dispatch(ctx context.Context, s *gatewaySession, in event) {
 			b.log.Warn("Discord mandó un READY que no se entiende")
 			return
 		}
-		s.id, s.resumeURL, s.healthy = ready.SessionID, ready.ResumeURL, true
+		s.appID, s.readyAt = ready.App.ID, time.Now()
+		if ready.SessionID != "" && len(ready.SessionID) <= maxSessionID && b.gatewayAllowed(ready.ResumeURL) {
+			s.id, s.resumeURL = ready.SessionID, ready.ResumeURL
+		} else {
+			s.forget()
+		}
 		b.setStatus(func(st *Status) {
-			*st = Status{Connected: true, Name: ready.User.Username, ApplicationID: ready.App.ID}
+			*st = Status{Connected: true, Name: clip(ready.User.Username, maxChoice), ApplicationID: ready.App.ID}
 		})
-		if !b.registered.Load() {
+		if b.registerState.CompareAndSwap(0, 1) {
 			b.handles.Go(func() { b.register(ctx, ready.App.ID) })
 		}
 	case "RESUMED":
-		s.healthy = true
+		s.readyAt = time.Now()
 		b.setStatus(func(st *Status) { st.Connected, st.Problem = true, "" })
 	case "INTERACTION_CREATE":
 		var i interaction
 		if err := json.Unmarshal(in.D, &i); err != nil {
 			b.log.Warn("Discord mandó una orden que no se entiende")
+			return
+		}
+		if s.appID == "" || i.ApplicationID != s.appID {
+			b.log.Warn("Discord mandó una orden para otra aplicación")
 			return
 		}
 		select {

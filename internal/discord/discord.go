@@ -117,16 +117,17 @@ type Status struct {
 
 // Bot es una conexión con Discord. Run se llama una sola vez.
 type Bot struct {
-	token   Token
-	panel   Panel
-	links   *Links
-	log     *slog.Logger
-	agent   string
-	client  *http.Client
-	handles sync.WaitGroup
-	busy    chan struct{}
+	token    Token
+	panel    Panel
+	links    *Links
+	log      *slog.Logger
+	agent    string
+	client   *http.Client
+	wsClient *http.Client
+	handles  sync.WaitGroup
+	busy     chan struct{}
 
-	registered atomic.Bool
+	registerState atomic.Int32
 
 	mu     sync.Mutex
 	status Status
@@ -137,6 +138,8 @@ type Bot struct {
 	minBackoff     time.Duration
 	maxBackoff     time.Duration
 	identifyGap    time.Duration
+	minHeartbeat   time.Duration
+	healthyAfter   time.Duration
 }
 
 const (
@@ -156,26 +159,66 @@ func New(c Config) (*Bot, error) {
 	if c.Log == nil {
 		c.Log = slog.Default()
 	}
+	// La API y el Gateway no redirigen: seguir una redirección podría llevar el token a otra parte.
+	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	version := cleanHeader(c.Version)
 	return &Bot{
 		token: c.Token, panel: c.Panel, links: c.Links, log: c.Log,
-		agent: "DiscordBot (" + projectURL + ", " + c.Version + ")",
+		agent: "DiscordBot (" + projectURL + ", " + version + ")",
 		client: &http.Client{
-			Timeout: 15 * time.Second,
-			// La API no redirige: seguir una redirección sería llevar el token a otra parte.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Timeout:       15 * time.Second,
+			CheckRedirect: noRedirect,
 		},
-		busy: make(chan struct{}, maxConcurrent),
-		api:  apiBase, gatewayAllowed: discordGateway,
+		// El Gateway usa el timeout del contexto al conectar; Client.Timeout cortaría la conexión viva.
+		wsClient: &http.Client{CheckRedirect: noRedirect},
+		busy:     make(chan struct{}, maxConcurrent),
+		api:      apiBase, gatewayAllowed: discordGateway,
 		minBackoff: time.Second, maxBackoff: 2 * time.Minute,
 		// Discord admite un identify cada 5 s y 1000 al día.
-		identifyGap: 5 * time.Second,
+		identifyGap:  5 * time.Second,
+		minHeartbeat: time.Second,
+		healthyAfter: 30 * time.Second,
 	}, nil
+}
+
+func cleanHeader(s string) string {
+	var out strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		if r >= ' ' && r <= '~' {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }
 
 // discordGateway indica si a esa dirección se le puede mandar el token.
 func discordGateway(address string) bool {
 	u, err := url.Parse(address)
-	return err == nil && u.Scheme == "wss" && u.User == nil && strings.HasSuffix(u.Hostname(), ".discord.gg")
+	if err != nil || u.Scheme != "wss" || u.Opaque != "" || u.User != nil || u.Fragment != "" {
+		return false
+	}
+	if port := u.Port(); port != "" && port != "443" {
+		return false
+	}
+	if u.Path != "" && u.Path != "/" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	sub, ok := strings.CutSuffix(host, ".discord.gg")
+	if !ok || sub == "" {
+		return false
+	}
+	for label := range strings.SplitSeq(sub, ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		if strings.ContainsFunc(label, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 // InviteURL es el enlace para añadir el bot a un servidor de Discord. No pide ningún permiso en él.

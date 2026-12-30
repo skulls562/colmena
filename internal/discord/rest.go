@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -80,10 +82,27 @@ func retryAfter(h http.Header, body []byte) time.Duration {
 		RetryAfter float64 `json:"retry_after"`
 	}
 	_ = json.Unmarshal(body, &in)
-	header, _ := strconv.ParseFloat(h.Get("Retry-After"), 64)
-	seconds := max(in.RetryAfter, header)
+	bodySec := in.RetryAfter
+	if math.IsNaN(bodySec) || bodySec <= 0 {
+		bodySec = 0
+	} else if math.IsInf(bodySec, 1) {
+		bodySec = 86400
+	}
+	headerSec := parseRetrySeconds(h.Get("Retry-After"))
+	seconds := max(bodySec, headerSec)
 	if seconds <= 0 {
 		seconds = 1
 	}
 	return time.Duration(min(seconds, 86400) * float64(time.Second))
+}
+
+func parseRetrySeconds(s string) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil || math.IsNaN(v) || v <= 0 {
+		return 0
+	}
+	if math.IsInf(v, 1) {
+		return 86400
+	}
+	return v
 }

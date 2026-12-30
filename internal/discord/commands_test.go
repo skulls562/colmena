@@ -13,12 +13,13 @@ import (
 )
 
 type fakePanel struct {
-	mu      sync.Mutex
-	names   map[string]string
-	servers []Server
-	rights  map[string][]Need // "cuenta/servidor"
-	power   []string
-	err     error
+	mu       sync.Mutex
+	names    map[string]string
+	servers  []Server
+	rights   map[string][]Need // "cuenta/servidor"
+	power    []string
+	zeroNeed bool
+	err      error
 }
 
 func newPanel() *fakePanel {
@@ -46,6 +47,11 @@ func (p *fakePanel) AccountName(_ context.Context, id string) (string, error) {
 func (p *fakePanel) Servers(context.Context) ([]Server, error) { return p.servers, p.err }
 
 func (p *fakePanel) Permit(_ context.Context, account, server string, need Need) error {
+	if need == 0 {
+		p.mu.Lock()
+		p.zeroNeed = true
+		p.mu.Unlock()
+	}
 	r := p.rights[account+"/"+server]
 	switch {
 	case !slices.Contains(r, NeedView):
@@ -294,4 +300,65 @@ func TestLongAnswersFitInAMessage(t *testing.T) {
 	if n := len([]rune(s.command("d1", "estado", nil))); n > 2000 {
 		t.Fatalf("%d caracteres", n)
 	}
+}
+
+func TestRejectsUnsafeInteractionTokensAndForeignAppID(t *testing.T) {
+	links := NewLinks(memSettings{})
+	s := connect(t, newPanel(), links)
+	link(t, links, "ana", "d1")
+
+	bad := []map[string]any{
+		{"id": "i10", "application_id": "app1", "type": 2, "token": "..",
+			"member": map[string]any{"user": map[string]any{"id": "d1", "username": "ana"}},
+			"data":   map[string]any{"name": "estado"}},
+		{"id": "i11", "application_id": "app1", "type": 2, "token": ".",
+			"member": map[string]any{"user": map[string]any{"id": "d1", "username": "ana"}},
+			"data":   map[string]any{"name": "estado"}},
+		{"id": "i12", "application_id": "app1", "type": 2, "token": "a/b",
+			"member": map[string]any{"user": map[string]any{"id": "d1", "username": "ana"}},
+			"data":   map[string]any{"name": "estado"}},
+		{"id": "i13", "application_id": "app1", "type": 2, "token": strings.Repeat("a", 600),
+			"member": map[string]any{"user": map[string]any{"id": "d1", "username": "ana"}},
+			"data":   map[string]any{"name": "estado"}},
+		{"id": "i14", "application_id": "otraapp", "type": 2, "token": "tokok",
+			"member": map[string]any{"user": map[string]any{"id": "d1", "username": "ana"}},
+			"data":   map[string]any{"name": "estado"}},
+	}
+	for _, d := range bad {
+		s.seq++
+		s.c.send(t, map[string]any{"op": 0, "s": s.seq, "t": "INTERACTION_CREATE", "d": d})
+	}
+	// Una orden válida detrás demuestra que ninguna de las malas generó llamadas REST.
+	text := s.command("d1", "estado", nil)
+	has(t, text, "Supervivencia")
+}
+
+func TestAutocompleteRejectsUnknownCommandWithoutCallingPermit(t *testing.T) {
+	p, links := newPanel(), NewLinks(memSettings{})
+	s := connect(t, p, links)
+	link(t, links, "ana", "d1")
+	for _, cmd := range []string{"desconocida", "vincular"} {
+		s.interaction(4, "d1", cmd, map[string]string{"servidor": ""}, "servidor")
+		got := s.f.nextCall("/callback")
+		if !strings.Contains(got.Raw, `"choices":[]`) {
+			t.Fatalf("%s devolvió sugerencias: %s", cmd, got.Raw)
+		}
+	}
+	p.mu.Lock()
+	zero := p.zeroNeed
+	p.mu.Unlock()
+	if zero {
+		t.Fatal("se llamó a Permit con need=0")
+	}
+}
+
+func TestStatusEscapesUnknownState(t *testing.T) {
+	p, links := newPanel(), NewLinks(memSettings{})
+	p.servers = []Server{{ID: "s1", Name: "S1", State: "**mal**\r\n<@123>"}}
+	p.rights["ana/s1"] = []Need{NeedView}
+	s := connect(t, p, links)
+	link(t, links, "ana", "d1")
+	text := s.command("d1", "estado", nil)
+	has(t, text, `\*\*mal\*\*`, `<@123\>`)
+	lacks(t, text, "\r", "\n<@")
 }

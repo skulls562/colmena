@@ -89,3 +89,32 @@ func TestGuessingCodesIsLimited(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRedeemRejectsOversizedCodeEmptyIDAndSanitizesName(t *testing.T) {
+	ctx, store := context.Background(), memSettings{}
+	l := NewLinks(store)
+	if _, err := l.Redeem(ctx, "ABCDE-FGHIJ", "", "nadie"); !errors.Is(err, ErrCode) {
+		t.Fatalf("discordID vacío: %v", err)
+	}
+	huge := strings.Repeat("A", 10000)
+	for range maxTries {
+		if _, err := l.Redeem(ctx, huge, "d1", "x"); !errors.Is(err, ErrCode) {
+			t.Fatalf("código enorme: %v", err)
+		}
+	}
+	if _, err := l.Redeem(ctx, huge, "d1", "x"); !errors.Is(err, ErrTries) {
+		t.Fatalf("código enorme no contó en el límite: %v", err)
+	}
+	code, _ := l.NewCode("ana")
+	dirty := strings.Repeat("ñ", 100) + "\r\nadmin"
+	if _, err := l.Redeem(ctx, code, "d2", dirty); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := l.Of(ctx, "ana")
+	if err != nil || !ok {
+		t.Fatal(got, ok, err)
+	}
+	if len([]rune(got.DiscordName)) > maxDiscordName || strings.ContainsAny(got.DiscordName, "\r\n") {
+		t.Fatalf("nombre sin sanear: %q", got.DiscordName)
+	}
+}

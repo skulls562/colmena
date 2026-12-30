@@ -22,9 +22,10 @@ const (
 
 	optionString = 3
 
-	maxChoices = 25
-	maxChoice  = 100
-	maxContent = 2000
+	maxChoices          = 25
+	maxChoice           = 100
+	maxContent          = 2000
+	maxInteractionToken = 512
 
 	commandTimeout = 30 * time.Second
 )
@@ -69,11 +70,12 @@ func definitions() []definition {
 func (b *Bot) register(ctx context.Context, applicationID string) {
 	err := b.request(ctx, "PUT", "/applications/"+applicationID+"/commands", "registrar las órdenes", true, definitions(), nil)
 	if err != nil {
+		b.registerState.Store(0)
 		b.log.Warn("registrar las órdenes de Discord", "error", err)
 		b.setStatus(func(st *Status) { st.Problem = err.Error() })
 		return
 	}
-	b.registered.Store(true)
+	b.registerState.Store(2)
 }
 
 type discordUser struct {
@@ -128,12 +130,23 @@ func safeID(id string) bool {
 	})
 }
 
+// safeToken evita rutas raras (como «..») o enormes al contestar una orden.
+func safeToken(tok string) bool {
+	if tok == "" || len(tok) > maxInteractionToken || tok == "." || tok == ".." {
+		return false
+	}
+	return !strings.ContainsFunc(tok, func(r rune) bool {
+		return (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') &&
+			r != '-' && r != '_' && r != '.' && r != '='
+	})
+}
+
 // handle contesta una orden. Primero la admite (Discord da 3 s) y solo si la admite actúa: así tampoco se repite.
 func (b *Bot) handle(ctx context.Context, i interaction) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	who := i.who()
-	if !safeID(i.ID) || !safeID(i.ApplicationID) || !safeID(who.ID) || i.Token == "" {
+	if !safeID(i.ID) || !safeID(i.ApplicationID) || !safeID(who.ID) || !safeToken(i.Token) {
 		return
 	}
 	callback := "/interactions/" + i.ID + "/" + url.PathEscape(i.Token) + "/callback"
@@ -244,6 +257,11 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 	if err != nil {
 		return "", err
 	}
+	switch i.Data.Name {
+	case "estado", "jugadores", "encender", "apagar":
+	default:
+		return "", &Refusal{"No conozco esa orden."}
+	}
 	list, err := b.visible(ctx, account)
 	if err != nil {
 		return "", err
@@ -298,7 +316,7 @@ func (b *Bot) statusText(ctx context.Context, account string, list []Server) str
 	for _, s := range list {
 		state := states[s.State]
 		if state == "" {
-			state = s.State
+			state = escape(s.State)
 		}
 		fmt.Fprintf(&out, "**%s**: %s", escape(s.Name), state)
 		if s.State == "running" && b.panel.Permit(ctx, account, s.ID, NeedPlayers) == nil {
@@ -346,6 +364,14 @@ type choice struct {
 // choices sugiere los servidores sobre los que la cuenta puede usar esa orden.
 func (b *Bot) choices(ctx context.Context, who discordUser, i interaction) []choice {
 	out := []choice{}
+	need, ok := map[string]Need{"estado": NeedView, "jugadores": NeedPlayers, "encender": NeedPower, "apagar": NeedPower}[i.Data.Name]
+	if !ok {
+		return out
+	}
+	typed := strings.ToLower(i.option("servidor"))
+	if len([]rune(typed)) > maxChoice {
+		return out
+	}
 	account, _, err := b.account(ctx, who)
 	if err != nil {
 		return out
@@ -355,14 +381,19 @@ func (b *Bot) choices(ctx context.Context, who discordUser, i interaction) []cho
 		b.log.Warn("sugerir servidores a Discord", "error", err)
 		return out
 	}
-	need := map[string]Need{"estado": NeedView, "jugadores": NeedPlayers, "encender": NeedPower, "apagar": NeedPower}[i.Data.Name]
-	typed := strings.ToLower(i.option("servidor"))
 	for _, s := range list {
 		if len(out) == maxChoices {
 			break
 		}
+		if s.ID == "" || len([]rune(s.ID)) > maxChoice {
+			continue
+		}
 		if strings.Contains(strings.ToLower(s.Name), typed) && b.panel.Permit(ctx, account, s.ID, need) == nil {
-			out = append(out, choice{clip(s.Name, maxChoice), s.ID})
+			name := strings.TrimSpace(s.Name)
+			if name == "" {
+				name = s.ID
+			}
+			out = append(out, choice{clip(name, maxChoice), s.ID})
 		}
 	}
 	return out
@@ -370,7 +401,7 @@ func (b *Bot) choices(ctx context.Context, who discordUser, i interaction) []cho
 
 // escape evita que un nombre de servidor o de jugador cambie el formato del mensaje.
 var markdown = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, `~`, `\~`, "`", "\\`", `|`, `\|`, `>`, `\>`,
-	`[`, `\[`, `]`, `\]`, `#`, `\#`, "\n", " ")
+	`[`, `\[`, `]`, `\]`, `#`, `\#`, "\r", " ", "\n", " ")
 
 func escape(s string) string { return markdown.Replace(s) }
 
