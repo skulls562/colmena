@@ -3,14 +3,22 @@
 	import type { Snippet } from 'svelte';
 	import LanguageSelect from './LanguageSelect.svelte';
 	import Logo from './Logo.svelte';
+	import { t } from '#lib/i18n/index.ts';
 
-	let { title, lead, children, aside }: { title: string; lead: string; children: Snippet; aside?: Snippet } = $props();
+	/** Con `tab` salen las dos opciones, «Ya tengo cuenta» y «Crear cuenta». */
+	let { title, lead, children, aside, tab }: { title: string; lead: string; children: Snippet; aside?: Snippet; tab?: 'login' | 'register' } = $props();
 </script>
 
 <div class="auth">
 	<div class="bg"><Scene seed="claro" header /></div>
 	<div class="panel">
 		<div class="logo"><Logo word size={44} /></div>
+		{#if tab}
+			<nav class="choice" aria-label={t('signin.choice')}>
+				<a href="/login" aria-current={tab === 'login' ? 'page' : undefined}>{t('auth.register.back')}</a>
+				<a href="/registro" aria-current={tab === 'register' ? 'page' : undefined}>{t('auth.register.title')}</a>
+			</nav>
+		{/if}
 		<h1>{title}</h1>
 		<p class="muted lead">{lead}</p>
 		{@render children()}
@@ -51,6 +59,31 @@
 	}
 	.logo {
 		justify-self: center;
+	}
+	.choice {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 6px;
+		padding: 4px;
+		border: 2px solid var(--line-dark);
+		border-radius: var(--r-card);
+		background: var(--well);
+	}
+	.choice a {
+		display: grid;
+		place-items: center;
+		min-height: 44px;
+		padding: 4px 6px;
+		border-radius: var(--r-ctl);
+		color: var(--muted);
+		font-weight: 800;
+		text-align: center;
+		text-decoration: none;
+	}
+	.choice a[aria-current='page'] {
+		background: var(--card);
+		color: var(--text);
+		box-shadow: inset 0 -4px 0 var(--accent);
 	}
 	h1 {
 		text-align: center;

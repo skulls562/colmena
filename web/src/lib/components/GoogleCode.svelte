@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api.ts';
+	import { inApp } from '#lib/google.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { GoogleStart, GoogleStep } from '#lib/types.ts';
 	import QrCode from './QrCode.svelte';
 
-	/** El código que se escribe en Google, y las preguntas a Colmena hasta que deja de estar pendiente. */
+	/**
+	 * El código que se escribe en Google, o la espera mientras se elige la cuenta en el navegador (sin código), y las
+	 * preguntas a Colmena hasta que deja de estar pendiente.
+	 */
 	let {
 		start,
 		poll,
@@ -21,7 +25,7 @@
 
 	let error = $state('');
 	// Solo se enlaza la página de Google, aunque el servidor ya lo comprueba.
-	const url = $derived(['https://www.google.com/device', 'https://google.com/device'].includes(start.verification_url) ? start.verification_url : '');
+	const url = $derived(['https://www.google.com/device', 'https://google.com/device'].includes(start.verification_url ?? '') ? start.verification_url : '');
 	const until = $derived(new Date(start.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
 	$effect(() => {
@@ -53,7 +57,7 @@
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(start.user_code);
+			await navigator.clipboard.writeText(start.user_code ?? '');
 			toast(t('google.copied'));
 		} catch {
 			toast(t('console.copyFail'), 'error');
@@ -62,6 +66,9 @@
 </script>
 
 <div class="google">
+	{#if !start.user_code}
+		<p role="status">{t(inApp() ? 'signin.waitingApp' : 'signin.waiting')}</p>
+	{:else}
 	<p>{t('google.step')}</p>
 	<div class="row">
 		<output class="code mono" aria-label={t('google.codeLabel')}>{start.user_code}</output>
@@ -73,6 +80,7 @@
 	{/if}
 	<p class="hint">{t('google.until', { time: until })} {t('google.onlyYours')}</p>
 	<p class="muted" role="status">{t('google.waiting')}</p>
+	{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 	<button type="button" class="btn ghost" onclick={oncancel}>{t('common.cancel')}</button>
 </div>

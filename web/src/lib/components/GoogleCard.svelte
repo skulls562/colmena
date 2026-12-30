@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { inApp, openPicker } from '#lib/google.ts';
 	import { api, ApiError } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
@@ -21,6 +24,10 @@
 	let unlinked = $state(false);
 
 	onMount(async () => {
+		if (page.url.searchParams.get('google') === 'link') {
+			start = { interval: 1, expires_at: '' };
+			goto(page.url.pathname, { replace: true, reset: false });
+		}
 		try {
 			available = !!(await api.health()).google;
 			account = await api.googleAccount();
@@ -52,7 +59,8 @@
 	const begin = (e: Event) => (e.preventDefault(), run(async () => {
 		if (!password) return void (error = t('acct.pwCurrentEmpty'));
 		if (totp && !isSecondFactor(code)) return void (error = t('acct.codeInvalid'));
-		start = await api.googleLinkStart({ password, ...(totp ? { code: cleanCode(code) } : {}) });
+		start = await api.googleLinkStart({ password, app: inApp(), ...(totp ? { code: cleanCode(code) } : {}) });
+		openPicker(start);
 		asking = false;
 		password = code = '';
 	}));

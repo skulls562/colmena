@@ -174,6 +174,8 @@ sudo -u colmena colmena init --reset --username admin --data /var/lib/colmena
 Cambia la contraseña de esa cuenta y cierra sus sesiones. Hay que hacerlo en el propio equipo: quien puede escribir en la
 carpeta de datos ya es dueño de Colmena.
 
+Las cuentas creadas con un correo también la pueden recuperar desde la pantalla de entrada, si hay envío de correos configurado.
+
 ### Dónde guarda todo
 
 | Sistema | Carpeta de datos |
@@ -358,6 +360,21 @@ en <https://console.cloud.google.com> (gratis):
 
 Después cada persona vincula su cuenta en «Mi cuenta» y ya puede usar «Entrar con Google». Colmena no necesita ninguna dirección
 pública ni HTTPS para esto, pero sí salida a Internet y la hora del equipo bien puesta.
+
+### Elegir la cuenta sin escribir códigos
+
+Las versiones publicadas llevan además una segunda credencial, de tipo **«App de escritorio»**. Con ella, en el navegador del
+propio equipo de Colmena (o en la aplicación de Windows, que abre el navegador) basta con elegir la cuenta de Google. Desde
+otro equipo, el móvil o una dirección pública sigue saliendo el código. Si configuras tu propia credencial en el panel, se usa
+solo el código. Al compilar desde el código, las dos credenciales se pasan con `COLMENA_GOOGLE_CLIENT_ID` y `_SECRET`, y con
+`COLMENA_GOOGLE_DESKTOP_CLIENT_ID` y `_SECRET`.
+
+## Cuentas con correo (SMTP)
+
+Para que se puedan crear cuentas con un correo, y recuperar su contraseña, Colmena tiene que poder mandar un código. Se configura
+en «Administración» → «Seguridad» → «Envío de correos (SMTP)»: servidor, puerto (587 con STARTTLS o 465 con TLS), remitente y,
+si el servidor los pide, usuario y contraseña. Solo se envía cifrado. Con Gmail hace falta una «contraseña de aplicación». Sin
+esto, se crean cuentas con nombre de usuario o con Google.
 
 ## Actualizar
 

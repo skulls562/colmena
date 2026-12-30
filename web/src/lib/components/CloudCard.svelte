@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { focusFirst } from '#lib/focus.ts';
+	import { inApp, openPicker } from '#lib/google.ts';
 	import { api } from '#lib/api.ts';
 	import { formatBytes, formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -56,7 +59,17 @@
 			error = errorMessage(e);
 		}
 	}
-	onMount(load);
+	// Desde el aviso del inicio (conectar) o de vuelta de Google (google=drive).
+	onMount(async () => {
+		const wanted = page.url.searchParams.get('conectar');
+		const back = page.url.searchParams.get('google') === 'drive';
+		if (back) start = { interval: 1, expires_at: '' };
+		await load();
+		if (wanted === 'drive' && status?.google && status.drive !== 'ok') asking = true;
+		if (!wanted && !back) return;
+		document.getElementById(wanted === 'clave' ? 'h-key' : 'h-drive')?.scrollIntoView({ block: 'start' });
+		goto(page.url.pathname, { replace: true, reset: false });
+	});
 
 	function reset(message = '') {
 		asking = false;
@@ -79,7 +92,8 @@
 	const begin = (e: Event) => (e.preventDefault(), run(async () => {
 		if (!password) return void (error = t('acct.pwCurrentEmpty'));
 		if (totp && !isSecondFactor(code)) return void (error = t('acct.codeInvalid'));
-		start = await api.googleLinkStart({ password, drive: true, ...(totp ? { code: cleanCode(code) } : {}) });
+		start = await api.googleLinkStart({ password, drive: true, app: inApp(), ...(totp ? { code: cleanCode(code) } : {}) });
+		openPicker(start);
 		asking = false;
 		password = code = '';
 	}));
@@ -160,7 +174,7 @@
 			<p class="muted">{t('cloud.connectLead')}</p>
 			<div class="field">
 				<label for="cl-pw">{t('acct.pwCurrent')}</label>
-				<input id="cl-pw" class="input" type="password" autocomplete="current-password" bind:value={password} />
+				<input id="cl-pw" class="input" type="password" autocomplete="current-password" bind:value={password} {@attach focusFirst} />
 			</div>
 			{#if totp}
 				<div class="field">

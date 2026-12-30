@@ -4,14 +4,17 @@
 	import { onMount } from 'svelte';
 	import AuthCard from '#lib/components/AuthCard.svelte';
 	import GoogleLogin from '#lib/components/GoogleLogin.svelte';
+	import PasswordField from '#lib/components/PasswordField.svelte';
+	import RecoverForm from '#lib/components/RecoverForm.svelte';
+	import { focusFirst } from '#lib/focus.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { homePath } from '#lib/profile.ts';
 	import { errorMessage, loadSession, session } from '#lib/stores.svelte.ts';
 	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
+	import type { Health } from '#lib/types.ts';
 
 	let username = $state('');
 	let password = $state('');
-	let show = $state(false);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let userEl: HTMLInputElement | undefined = $state();
@@ -20,10 +23,12 @@
 	let code = $state('');
 	let codeEl: HTMLInputElement | undefined = $state();
 
-	let google = $state(false);
+	let health = $state<Health | null>(null);
 	let googleActive = $state(false);
+	let recovering = $state(false);
+	let forgot = $state(false);
 	onMount(async () => {
-		google = !!(await api.health().catch(() => null))?.google;
+		health = await api.health().catch(() => null);
 	});
 
 	async function submit(e: Event) {
@@ -63,18 +68,18 @@
 
 <svelte:head><title>{t('auth.login.title')} · Colmena</title></svelte:head>
 
-<AuthCard title={t('auth.login.title')} lead={t('auth.login.lead')}>
+<AuthCard tab="login" title={t('auth.login.title')} lead={t('auth.login.lead')}>
+	{#if recovering}
+		<RecoverForm onclose={() => (recovering = false)} />
+	{:else}
 	<form class="form" hidden={googleActive} onsubmit={submit} novalidate>
 		<div class="field">
 			<label for="user">{t('auth.userOrEmail')}</label>
-			<input id="user" class="input" bind:this={userEl} bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} />
+			<input id="user" class="input" bind:this={userEl} bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} {@attach focusFirst} />
 		</div>
 		<div class="field">
 			<label for="pw">{t('auth.password')}</label>
-			<div class="pw">
-				<input id="pw" class="input" type={show ? 'text' : 'password'} bind:value={password} autocomplete="current-password" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} />
-				<button type="button" class="btn sm ghost" aria-pressed={show} onclick={() => (show = !show)}>{show ? t('auth.hide') : t('auth.show')}</button>
-			</div>
+			<PasswordField id="pw" bind:value={password} invalid={!!error && !second} describedby={error ? 'login-err' : undefined} />
 		</div>
 		{#if second}
 			<div class="field">
@@ -87,8 +92,12 @@
 		<button class="btn primary" type="submit" disabled={busy}>{busy ? t('auth.entering') : second ? t('auth.verify') : t('auth.enter')}</button>
 		{#if second}<button class="btn ghost" type="button" onclick={() => { second = false; code = ''; error = null; }}>{t('auth.otherAccount')}</button>{/if}
 	</form>
-	{#if google}<GoogleLogin bind:active={googleActive} />{/if}
-	<a class="btn ghost" href="/registro">{t('auth.register.title')}</a>
+	{#if health?.google}<GoogleLogin {health} bind:active={googleActive} />{/if}
+	{#if !googleActive}
+		<button type="button" class="btn ghost" aria-expanded={forgot} onclick={() => (health?.email ? (recovering = true) : (forgot = !forgot))}>{t('signin.forgot')}</button>
+		{#if forgot}<p class="hint" role="status">{t('signin.forgotNoEmail')}</p>{/if}
+	{/if}
+	{/if}
 	{#snippet aside()}{t('auth.login.aside')}{/snippet}
 </AuthCard>
 
@@ -99,9 +108,5 @@
 	}
 	.form[hidden] {
 		display: none;
-	}
-	.pw {
-		display: flex;
-		gap: 6px;
 	}
 </style>

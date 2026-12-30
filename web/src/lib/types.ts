@@ -241,14 +241,22 @@ export interface Health {
 	status: string;
 	version: string;
 	setup_required: boolean;
-	/** Hay credencial de Google: sin ella no se enseña ningún botón. */
+	/** Se puede ofrecer Google: sin ello no se enseña ningún botón. */
 	google?: boolean;
+	/** Este navegador está en el equipo de Colmena: se elige la cuenta sin código. */
+	google_picker?: boolean;
+	/** Hay envío de correos: se puede crear y recuperar cuentas con correo. */
+	email?: boolean;
+	/** La nube de este equipo ya es de una cuenta. */
+	cloud_taken?: boolean;
 }
 
 /** El código que se escribe en Google. */
 export interface GoogleStart {
-	user_code: string;
-	verification_url: string;
+	/** Con `url` se elige la cuenta en el navegador; sin ella se escribe `user_code` en Google. */
+	url?: string;
+	user_code?: string;
+	verification_url?: string;
 	interval: number;
 	expires_at: string;
 }
@@ -264,6 +272,17 @@ export interface GoogleAccount {
 	email?: string;
 	drive?: 'off' | 'ok' | 'broken';
 }
+export interface SmtpSettings {
+	configured: boolean;
+	host: string;
+	port: number;
+	security: 'starttls' | 'tls' | '';
+	username: string;
+	from: string;
+	password_set: boolean;
+}
+export type SmtpInput = Pick<SmtpSettings, 'host' | 'port' | 'username' | 'from'> & { security: 'starttls' | 'tls'; password: string };
+
 export interface GoogleSettings {
 	source: 'builtin' | 'custom' | 'none';
 	client_id: string;
@@ -575,14 +594,21 @@ export interface Backend extends MinecraftBackend {
 	/* Google */
 	/* Crear cuenta: sin permisos hasta que un administrador los dé. */
 	register(c: Credentials): Promise<User>;
-	googleSignupStart(): Promise<GoogleStart>;
+	/** Manda el código con el que se crea una cuenta con correo. */
+	registerCode(c: Credentials): Promise<void>;
+	recoverCode(username: string): Promise<void>;
+	recover(b: { username: string; code: string; password: string }): Promise<void>;
+	getSmtp(): Promise<SmtpSettings>;
+	putSmtp(b: SmtpInput, proof: AdminProof): Promise<SmtpSettings>;
+	deleteSmtp(proof: AdminProof): Promise<SmtpSettings>;
+	googleSignupStart(b?: { app?: boolean; drive?: boolean }): Promise<GoogleStart>;
 	googleSignupPoll(): Promise<GoogleStep>;
 	googleSignupFinish(b: { password: string }): Promise<GoogleStep>;
-	googleLoginStart(): Promise<GoogleStart>;
+	googleLoginStart(b?: { app?: boolean }): Promise<GoogleStart>;
 	googleLoginPoll(): Promise<GoogleStep>;
 	googleLoginFinish(b: { password?: string; code?: string }): Promise<GoogleStep>;
 	googleAccount(): Promise<GoogleAccount>;
-	googleLinkStart(b: { password: string; code?: string; drive?: boolean }): Promise<GoogleStart>;
+	googleLinkStart(b: { password: string; code?: string; drive?: boolean; app?: boolean }): Promise<GoogleStart>;
 	googleLinkPoll(): Promise<GoogleStep>;
 	googleLinkConfirm(): Promise<GoogleAccount>;
 	googleUnlink(): Promise<void>;

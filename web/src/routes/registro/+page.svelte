@@ -8,12 +8,12 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { homePath } from '#lib/profile.ts';
 	import { session } from '#lib/stores.svelte.ts';
-	import type { Credentials } from '#lib/types.ts';
+	import type { Credentials, Health } from '#lib/types.ts';
 
-	let google = $state(false);
+	let health = $state<Health | null>(null);
 	let googleActive = $state(false);
 	onMount(async () => {
-		google = !!(await api.health().catch(() => null))?.google;
+		health = await api.health().catch(() => null);
 	});
 
 	async function create(c: Credentials) {
@@ -25,9 +25,8 @@
 
 <svelte:head><title>{t('auth.register.title')} · Colmena</title></svelte:head>
 
-<AuthCard title={t('auth.register.title')} lead={t('auth.register.lead')}>
-	<div hidden={googleActive}><NewAccountForm submitLabel={t('auth.register.title')} {create} /></div>
-	{#if google}<GoogleLogin signup bind:active={googleActive} />{/if}
-	<a class="btn ghost" href="/login">{t('auth.register.back')}</a>
+<AuthCard tab="register" title={t('auth.register.title')} lead={t('auth.register.lead')}>
+	<div hidden={googleActive}><NewAccountForm submitLabel={t('auth.register.title')} mail={!!health?.email} {create} /></div>
+	{#if health?.google}<GoogleLogin signup {health} bind:active={googleActive} />{/if}
 	{#snippet aside()}{t('auth.register.aside')}{/snippet}
 </AuthCard>

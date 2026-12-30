@@ -68,6 +68,8 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'cloud.too_big': 'The cloud sent more than the announced size of the backup',
 	'cloud.invalid_archive': 'What came from the cloud is not a valid Colmena backup',
 	'cloud.no_descriptor': 'That backup is missing the server description; a new server cannot be created from it',
+	'mail.off': 'This Colmena cannot send email: use a username or Google, or ask whoever installed it to set it up',
+	'mail.send': 'The email could not be sent; tell whoever manages this computer',
 	'google.off': '“Sign in with Google” is not set up on this Colmena',
 	'google.attempt': 'This Google attempt is no longer valid: start again',
 	'google.taken': 'That Google account is already linked to another user',
@@ -139,6 +141,18 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'ya hay usuarios': 'Users already exist',
 
 	// internal/auth
+	'el código no es correcto o ya caducó: pide otro': 'The code is wrong or has expired: ask for another one',
+	'escribe el código que te llegó al correo': 'Type the code you got by email',
+	'escribe un correo': 'Type an email',
+	'escribe el correo de tu cuenta': 'Type the email of your account',
+	'escribe la contraseña del correo': 'Type the email password',
+	'en el primer arranque no se puede comprobar un correo: usa un nombre de usuario o Google':
+		'An email cannot be checked on first run: use a username or Google',
+	'escribe el nombre del servidor de correo, sin «smtp://» ni espacios': 'Type the mail server name, without “smtp://” or spaces',
+	'el puerto debe estar entre 1 y 65535': 'The port must be between 1 and 65535',
+	'el cifrado debe ser STARTTLS o TLS': 'Encryption must be STARTTLS or TLS',
+	'la dirección del remitente no es un correo': 'The sender address is not an email',
+	'el usuario o la contraseña son demasiado largos': 'The username or password is too long',
 	'usuario o contraseña incorrectos': 'Incorrect username or password',
 	'inicia sesión para continuar': 'Sign in to continue',
 	'la contraseña no puede ser igual al usuario': 'Password cannot be the same as the username',

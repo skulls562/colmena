@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Block from '#lib/components/Block.svelte';
+	import CloudNotice from '#lib/components/CloudNotice.svelte';
 	import Hero from '#lib/hero/Hero.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import { onMount } from 'svelte';
@@ -137,6 +138,7 @@
 		</div>
 	{/if}
 	{#if session.user?.review_shares}<SharesReview />{/if}
+	{#if session.status === 'authed'}<CloudNotice />{/if}
 
 	{#if instances.loaded && instances.list.length}
 		<div class="toolbar">

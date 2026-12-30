@@ -1,6 +1,7 @@
 import account from './es.account';
 import cloud from './es.cloud';
 import google from './es.google';
+import signin from './es.signin';
 import extra from './es.extra';
 import mc from './es.mc';
 import misc from './es.misc';
@@ -63,7 +64,7 @@ const es = {
 	'auth.fill': 'Escribe tu usuario y contraseña.',
 	'auth.login.title': 'Entrar a Colmena',
 	'auth.login.lead': 'Gestiona tus servidores de juegos desde un solo lugar.',
-	'auth.login.aside': 'Si olvidaste la contraseña, restáurala desde la terminal del equipo donde corre Colmena.',
+	'auth.login.aside': 'Las cuentas creadas con correo recuperan la contraseña aquí; las demás, desde la terminal del equipo donde corre Colmena.',
 	'auth.enter': 'Entrar',
 	'auth.entering': 'Entrando...',
 	'auth.setup.title': 'Crea tu cuenta',
@@ -74,8 +75,8 @@ const es = {
 	'auth.userInvalid': 'Escribe un correo, o un usuario de 3 a 32 caracteres: letras, números, punto, guion y guion bajo.',
 	'auth.userOrEmail': 'Usuario o correo',
 	'auth.register.title': 'Crear cuenta',
-	'auth.register.lead': 'Elige un usuario o usa tu correo.',
-	'auth.register.aside': 'Podrás crear tus propios servidores; nadie más los ve en Colmena, tampoco la dueña de este equipo. Esa persona sí puede abrir sus archivos en el disco y, en Windows, un plugin instalado por otra cuenta también. Usa Colmena solo en equipos de gente de confianza. No se envía ningún correo.',
+	'auth.register.lead': 'Elige un usuario, usa tu correo o entra con Google.',
+	'auth.register.aside': 'Podrás crear tus propios servidores; nadie más los ve en Colmena, tampoco la dueña de este equipo. Esa persona sí puede abrir sus archivos en el disco y, en Windows, un plugin instalado por otra cuenta también. Usa Colmena solo en equipos de gente de confianza.',
 	'auth.register.back': 'Ya tengo cuenta',
 	'auth.pwShort': 'La contraseña debe tener entre {n} y 128 caracteres.',
 	'auth.pwHelp': 'De {n} a 128 caracteres. Una frase larga funciona bien.',
@@ -823,7 +824,8 @@ const es = {
 	...extra,
 	...account,
 	...cloud,
-	...google
+	...google,
+	...signin
 } as const;
 
 export default es as Record<keyof typeof es, string>;
