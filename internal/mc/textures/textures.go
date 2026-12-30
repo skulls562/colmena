@@ -18,7 +18,6 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -43,11 +42,14 @@ const (
 	maxEntry   = 8 << 20
 	maxEntries = 50000
 	maxSide    = 1024
+	maxVersion = 128
 	timeout    = 10 * time.Minute
 
 	blockDir    = "assets/minecraft/textures/block/"
 	panoramaDir = "assets/minecraft/textures/gui/title/background/"
 )
+
+var pngMagic = []byte("\x89PNG\r\n\x1a\n")
 
 // blocks son las texturas que usan la interfaz y el mapa. Las que una versión no traiga se saltan.
 var blocks = []string{
@@ -99,7 +101,12 @@ type Service struct {
 }
 
 // New crea un Service.
-func New(o Options) *Service { return &Service{o: o} }
+func New(o Options) *Service {
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	return &Service{o: o}
+}
 
 // Status es la situación de las texturas originales.
 type Status struct {
@@ -119,10 +126,39 @@ func (s *Service) statusLocked() Status {
 	if s.busy {
 		return Status{State: Downloading}
 	}
-	if v, err := os.ReadFile(filepath.Join(s.o.Dir, doneFile)); err == nil {
-		return Status{State: Ready, Version: string(v)}
+	if v, ok := readDone(s.o.Dir); ok {
+		return Status{State: Ready, Version: v}
 	}
 	return Status{State: Off, Error: s.problem}
+}
+
+func readDone(dir string) (string, bool) {
+	if dir == "" {
+		return "", false
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", false
+	}
+	defer root.Close()
+	info, err := root.Lstat(doneFile)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxVersion {
+		return "", false
+	}
+	f, err := root.Open(doneFile)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxVersion {
+		return "", false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxVersion+1))
+	if err != nil || len(data) > maxVersion {
+		return "", false
+	}
+	return string(data), true
 }
 
 // Enable las descarga en segundo plano. ctx corta la descarga al apagar Colmena.
@@ -190,6 +226,9 @@ func (s *Service) download(ctx context.Context) (err error) {
 		return err
 	}
 	info, err := jar.Stat()
+	if err == nil && (!info.Mode().IsRegular() || info.Size() > maxJar) {
+		err = errors.New("el client.jar no es válido o es demasiado grande")
+	}
 	if err == nil {
 		err = extract(root, jar, info.Size())
 	}
@@ -202,6 +241,9 @@ func (s *Service) download(ctx context.Context) (err error) {
 // extract saca del jar solo los archivos de la lista, con nombres propios: lo que diga el zip no
 // decide dónde se escribe nada.
 func extract(root *os.Root, jar io.ReaderAt, size int64) error {
+	if size < 0 || size > maxJar {
+		return errors.New("el client.jar es demasiado grande")
+	}
 	z, err := zip.NewReader(jar, size)
 	if err != nil {
 		return err
@@ -222,6 +264,9 @@ func extract(root *os.Root, jar io.ReaderAt, size int64) error {
 		name, ok := wanted[entry.Name]
 		if !ok || found[name] {
 			continue
+		}
+		if !entry.Mode().IsRegular() {
+			return fmt.Errorf("%s: no es un archivo normal", name)
 		}
 		data, err := convert(entry, name)
 		if err != nil {
@@ -328,7 +373,7 @@ func (s *Service) Open(name string) ([]byte, time.Time, error) {
 	if err != nil {
 		return nil, time.Time{}, err
 	}
-	if len(data) > maxEntry {
+	if len(data) > maxEntry || !bytes.HasPrefix(data, pngMagic) {
 		return nil, time.Time{}, missing
 	}
 	return data, fi.ModTime(), nil
@@ -370,16 +415,32 @@ func (s *Service) Palette() (map[string]color.RGBA, string) {
 		}
 		s.colors = colors
 	}
-	return s.colors, st.Version
+	return maps.Clone(s.colors), st.Version
 }
 
 func average(root *os.Root, name string) (color.RGBA, bool) {
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxEntry {
+		return color.RGBA{}, false
+	}
 	f, err := root.Open(name)
 	if err != nil {
 		return color.RGBA{}, false
 	}
 	defer f.Close()
-	img, err := png.Decode(io.LimitReader(f, maxEntry))
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() <= 0 || fi.Size() > maxEntry {
+		return color.RGBA{}, false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxEntry+1))
+	if err != nil || len(data) > maxEntry {
+		return color.RGBA{}, false
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width < 1 || cfg.Width > maxSide || cfg.Height < 1 || cfg.Height > maxSide {
+		return color.RGBA{}, false
+	}
+	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
 		return color.RGBA{}, false
 	}

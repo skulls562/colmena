@@ -83,3 +83,28 @@ func TestPlayerHeadsWithoutService(t *testing.T) {
 	h := setup(t, "")
 	h.admin().want(204, "GET", "/api/minecraft/heads/Jeb_", "")
 }
+
+func TestPlayerHeadsTraversalAndPerUserQuota(t *testing.T) {
+	h := setup(t, "")
+	mojang := &headsMojang{}
+	h.api.Heads = heads.New(heads.Options{Dir: filepath.Join(h.dir, "cache", "cabezas"), HTTP: &http.Client{Transport: mojang}})
+	adm := h.admin()
+	other := h.owner("otra")
+
+	for _, bad := range []string{"..%2f..%2fetc", "%2e%2e", "a%00b"} {
+		r := other.do("GET", "/api/minecraft/heads/"+bad, "")
+		if r.status != 400 && r.status != 404 {
+			t.Errorf("%s: código %d", bad, r.status)
+		}
+	}
+	if mojang.asked.Load() != 0 {
+		t.Fatal("nombres maliciosos no deben consultar a Mojang")
+	}
+
+	// Una cuenta agotando su cupo por minuto no impide que otra saque una cabeza.
+	for i := range 25 {
+		other.want(200, "GET", "/api/minecraft/heads/spam"+strings.Repeat("a", 3)+string(rune('a'+i%26))+string(rune('0'+i/10)), "")
+	}
+	other.want(204, "GET", "/api/minecraft/heads/spamExtra1", "")
+	adm.want(200, "GET", "/api/minecraft/heads/Jeb_", "")
+}

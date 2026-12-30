@@ -24,6 +24,9 @@ var (
 // compose saca la cabeza de una skin: la cara, el sombrero encima y ampliada sin suavizar. Las medidas se miran antes
 // de decodificar.
 func compose(data []byte) ([]byte, error) {
+	if len(data) > maxSkin {
+		return nil, errors.New("la skin es demasiado grande")
+	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err

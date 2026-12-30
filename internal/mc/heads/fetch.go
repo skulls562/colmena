@@ -33,6 +33,9 @@ var (
 
 // fetch recorre los tres pasos y compone la cabeza.
 func (s *Service) fetch(ctx context.Context, name string) ([]byte, error) {
+	if !ValidName(name) {
+		return nil, errNone
+	}
 	var player struct {
 		ID string `json:"id"`
 	}
@@ -85,7 +88,8 @@ func (s *Service) skinURL(ctx context.Context, id string) (string, error) {
 		}
 		u, err := url.Parse(v.Textures.Skin.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host != textureHost || u.User != nil ||
-			u.RawQuery != "" || !texturesPath.MatchString(u.EscapedPath()) {
+			u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" ||
+			u.Path != u.EscapedPath() || !texturesPath.MatchString(u.Path) {
 			return "", errors.New("la skin no está en el servidor de texturas de Mojang")
 		}
 		return "https://" + textureHost + u.Path, nil
@@ -121,6 +125,9 @@ func (s *Service) get(ctx context.Context, address string, max int64) ([]byte, e
 		return nil, errLimited
 	default:
 		return nil, fmt.Errorf("Mojang contestó %d", resp.StatusCode)
+	}
+	if resp.ContentLength > max {
+		return nil, errors.New("la respuesta de Mojang es demasiado grande")
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err == nil && int64(len(data)) > max {

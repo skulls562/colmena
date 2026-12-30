@@ -4,11 +4,15 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -192,5 +196,109 @@ func TestHardening(t *testing.T) {
 	_ = mz.Close()
 	if err := extract(root, bytes.NewReader(manyJar.Bytes()), int64(manyJar.Len())); err == nil {
 		t.Fatal("debe rechazar zip con demasiadas entradas")
+	}
+}
+
+func TestSecurityHardening(t *testing.T) {
+	// Rechaza entradas no regulares en el jar (por ejemplo, un enlace simbólico en la ruta de Steve).
+	var pic, symJar bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(&symJar)
+	for _, n := range required {
+		w, _ := z.Create(blockDir + n + ".png")
+		_, _ = w.Write(pic.Bytes())
+	}
+	hdr := &zip.FileHeader{Name: "assets/minecraft/textures/entity/steve.png"}
+	hdr.SetMode(fs.ModeSymlink | 0o777)
+	w, err := z.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write(pic.Bytes())
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "textures")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := extract(root, bytes.NewReader(symJar.Bytes()), int64(symJar.Len())); err == nil {
+		t.Fatal("debe rechazar una entrada enlace simbólico en el jar")
+	}
+	if err := extract(root, bytes.NewReader(symJar.Bytes()), maxJar+1); err == nil {
+		t.Fatal("debe rechazar un jar mayor a maxJar")
+	}
+
+	// Open rechaza contenido que no es PNG.
+	if err := os.WriteFile(filepath.Join(dir, doneFile), []byte("1.0"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stone.png"), []byte("no-soy-png"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{Dir: dir})
+	if _, _, err := s.Open("stone"); !fault.Is(err, fault.KindNotFound) {
+		t.Fatalf("no-PNG debe ser NotFound: %v", err)
+	}
+
+	// average (Palette) comprueba dimensiones antes de decodificar: un PNG bomba de 20000×20000 se ignora sin OOM.
+	var tiny bytes.Buffer
+	if err := png.Encode(&tiny, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	bomb := bytes.Clone(tiny.Bytes())
+	binary.BigEndian.PutUint32(bomb[16:20], 20000)
+	binary.BigEndian.PutUint32(bomb[20:24], 20000)
+	binary.BigEndian.PutUint32(bomb[29:33], crc32.ChecksumIEEE(bomb[12:29]))
+	if err := os.WriteFile(filepath.Join(dir, "dirt.png"), bomb, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.Palette(); p != nil {
+		t.Fatalf("Palette debía ignorar el PNG bomba y el no-PNG, devolvió %v", p)
+	}
+
+	// Status rechaza listo demasiado grande o no regular (y enlaces simbólicos si el SO los permite).
+	bigDoneDir := filepath.Join(t.TempDir(), "bigdone")
+	if err := os.MkdirAll(bigDoneDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bigDoneDir, doneFile), bytes.Repeat([]byte("a"), maxVersion+1), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if st := New(Options{Dir: bigDoneDir}).Status(); st.State != Off {
+		t.Fatalf("listo demasiado grande debe devolver Off: %+v", st)
+	}
+	outside := filepath.Join(t.TempDir(), "secreto.txt")
+	if err := os.WriteFile(outside, []byte("clave"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	symDoneDir := filepath.Join(t.TempDir(), "symdone")
+	if err := os.MkdirAll(symDoneDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(symDoneDir, doneFile)); err == nil {
+		if st := New(Options{Dir: symDoneDir}).Status(); st.State != Off || st.Version != "" {
+			t.Fatalf("listo como enlace simbólico filtró contenido: %+v", st)
+		}
+	}
+
+	// New sin Log no provoca pánico si falla la descarga.
+	noLog := New(Options{
+		Dir: filepath.Join(t.TempDir(), "nolog"),
+		Client: func(context.Context) (versions.File, string, error) {
+			return versions.File{}, "", errors.New("sin red")
+		},
+	})
+	noLog.Enable(context.Background())
+	noLog.Wait()
+	if st := noLog.Status(); st.State != Off || st.Error == "" {
+		t.Fatalf("estado tras error sin Log: %+v", st)
 	}
 }
