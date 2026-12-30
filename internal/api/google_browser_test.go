@@ -154,14 +154,31 @@ func TestGooglePickerNeverCreatesAccountsFromSignIn(t *testing.T) {
 func TestGooglePickerOnlyOnThisComputer(t *testing.T) {
 	lan := "192.168.1.20:8420"
 	for name, edit := range map[string]func(port string) func(*http.Request){
-		"detrás de un proxy":        func(string) func(*http.Request) { return from("10.0.0.9") },
-		"proxy sin X-Forwarded-For": func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("Forwarded", "for=10.0.0.9") } },
-		"Tailscale Serve":           func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "ana@ejemplo.com") } },
-		"Cloudflare Tunnel":         func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("CF-Connecting-IP", "203.0.113.1") } },
-		"otro puerto en loopback":   func(string) func(*http.Request) { return func(r *http.Request) { r.Host = "127.0.0.1:9999"; r.Header.Set("Origin", "http://127.0.0.1:9999") } },
-		"IPv4 en IPv6":              func(port string) func(*http.Request) { return func(r *http.Request) { r.Host = "[::ffff:127.0.0.1]:" + port; r.Header.Set("Origin", "http://[::ffff:127.0.0.1]:"+port) } },
-		"nombre de la red":          func(string) func(*http.Request) { return func(r *http.Request) { r.Host = lan; r.Header.Set("Origin", "http://"+lan) } },
-		"otro Origin":               func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Del("Origin"); r.Header.Set("Origin", "http://"+lan); r.Host = lan } },
+		"detrás de un proxy": func(string) func(*http.Request) { return from("10.0.0.9") },
+		"proxy sin X-Forwarded-For": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Header.Set("Forwarded", "for=10.0.0.9") }
+		},
+		"Tailscale Serve": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "ana@ejemplo.com") }
+		},
+		"Cloudflare Tunnel": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Header.Set("CF-Connecting-IP", "203.0.113.1") }
+		},
+		"otro puerto en loopback": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Host = "127.0.0.1:9999"; r.Header.Set("Origin", "http://127.0.0.1:9999") }
+		},
+		"IPv4 en IPv6": func(port string) func(*http.Request) {
+			return func(r *http.Request) {
+				r.Host = "[::ffff:127.0.0.1]:" + port
+				r.Header.Set("Origin", "http://[::ffff:127.0.0.1]:"+port)
+			}
+		},
+		"nombre de la red": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Host = lan; r.Header.Set("Origin", "http://"+lan) }
+		},
+		"otro Origin": func(string) func(*http.Request) {
+			return func(r *http.Request) { r.Header.Del("Origin"); r.Header.Set("Origin", "http://"+lan); r.Host = lan }
+		},
 	} {
 		h, _, _ := picker(t)
 		_, port, _ := strings.Cut(strings.TrimPrefix(h.server.URL, "http://"), ":")
