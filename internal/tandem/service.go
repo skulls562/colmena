@@ -290,7 +290,14 @@ func (s *Service) Holds(id string) bool {
 
 // holds dice si el turno es de este equipo y se comprobó hace poco. Llamar con mu.
 func (s *Service) holds(sv *server) bool {
-	return sv.let || sv.Held != nil && !sv.Behind && sv.Freeing == nil && !sv.Evicted && !sv.verified.IsZero() && s.Now().Sub(sv.verified) < trustFor
+	if sv.let {
+		return true
+	}
+	if sv.Held == nil || sv.Behind || sv.Freeing != nil || sv.Evicted || sv.verified.IsZero() {
+		return false
+	}
+	age := s.Now().Sub(sv.verified)
+	return age >= 0 && age < trustFor
 }
 
 // how es quién pide encender y qué ha confirmado.
@@ -437,6 +444,17 @@ func (s *Service) turnOn(ctx context.Context, sv *server, h how, p *task.Progres
 	if s.read(sv).Loose {
 		s.set(sv, func(sv *server) { sv.let = true })
 		defer s.set(sv, func(sv *server) { sv.let = false })
+	} else if !s.Holds(sv.id) {
+		// ready puede tardar varios minutos: se comprueba que el turno siga siendo de aquí.
+		remote, err := s.Cloud.Open(ctx, sv.owner)
+		if err != nil {
+			release()
+			return err
+		}
+		if err := j.mineStill(ctx, remote); err != nil {
+			release()
+			return err
+		}
 	}
 	return inst.StartHeld()
 }
@@ -496,6 +514,11 @@ func (s *Service) attach(ctx context.Context, inst *instance.Instance, l link) e
 	if s.servers[inst.ID()] != nil {
 		return fault.Conflict("ese servidor ya se sincroniza")
 	}
+	for _, other := range s.servers {
+		if other.owner == inst.Owner() && other.Server == l.Server {
+			return conflict("sync.already_here", "ese servidor ya está en este equipo", nil)
+		}
+	}
 	if err := s.Store.PutDoc(ctx, store.SyncServers, store.Doc{ID: inst.ID(), InstanceID: inst.ID(), Data: data, CreatedAt: s.Now()}); err != nil {
 		return err
 	}
@@ -520,25 +543,42 @@ func (s *Service) Disable(ctx context.Context, id string) error {
 		return err
 	}
 	defer sv.unlock()
-	held := s.read(sv).Held
+	s.mu.Lock()
+	gone, l := sv.gone, sv.link
+	s.mu.Unlock()
+	if gone {
+		return nil
+	}
 	if err := s.Store.DeleteDoc(ctx, store.SyncServers, id); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	last := readTable(s.work(id)).Point
+	last := releasePoint(l, readTable(s.work(id)).Point)
 	s.forget(sv)
-	if held == nil {
+	if l.Held == nil {
 		return nil
 	}
 	// Mejor soltar el turno, pero sin Internet también se puede dejar: a los cinco minutos otro equipo podrá tomarlo.
 	limited, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
 	if remote, err := s.Cloud.Open(limited, sv.owner); err == nil {
-		f := freed{held.Server, held.Epoch, held.Device, held.Nonce, last}
+		f := freed{l.Held.Server, l.Held.Epoch, l.Held.Device, l.Held.Nonce, last}
 		if err := s.mark(limited, remote, f.name()); err != nil {
 			s.Log.Warn("soltar el turno al dejar de sincronizar", "instance", id, "error", err)
 		}
 	}
 	return nil
+}
+
+// releasePoint elige el punto que se anuncia al soltar una toma: el propio si ya se subió alguno y estamos al día; si no,
+// la base de la toma, para no retroceder el servidor en la nube.
+func releasePoint(l link, have ref) ref {
+	if l.Held == nil {
+		return ref{}
+	}
+	if !l.Behind && !have.none() && have.Nonce == l.Held.Nonce {
+		return have
+	}
+	return l.Held.Base
 }
 
 // forget olvida un servidor en memoria y en el disco de trabajo.
@@ -644,7 +684,13 @@ func (s *Service) abandon(ctx context.Context, sv *server) {
 		return
 	}
 	defer sv.unlock()
-	l, last := s.read(sv), readTable(s.work(sv.id)).Point
+	s.mu.Lock()
+	gone, l := sv.gone, sv.link
+	s.mu.Unlock()
+	if gone {
+		return
+	}
+	last := releasePoint(l, readTable(s.work(sv.id)).Point)
 	s.forget(sv)
 	if l.Held == nil {
 		return

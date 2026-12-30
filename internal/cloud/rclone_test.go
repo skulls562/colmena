@@ -314,8 +314,10 @@ func TestRcloneSyncCommands(t *testing.T) {
 		remote.Delete(ctx, []string{"sync/a", "sync/b"}, false)); err != nil {
 		t.Fatal(err)
 	}
-	if remote.Delete(ctx, []string{"a\nb"}, false) == nil || remote.Delete(ctx, []string{""}, true) == nil {
-		t.Error("se admitió un nombre que borraría otra cosa")
+	for _, bad := range []string{"", "a\nb", "../otro", "sync/../otro", "/sync/a", ".", `sync\a`} {
+		if remote.Delete(ctx, []string{bad}, false) == nil {
+			t.Errorf("se admitió un nombre que borraría otra cosa: %q", bad)
+		}
 	}
 	want := []string{
 		"lsjson -R --files-only --drive-use-created-date colmena:sync/state", "about --json colmenabase:", "about --json colmenabase:",

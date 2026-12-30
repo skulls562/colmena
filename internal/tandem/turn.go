@@ -214,14 +214,29 @@ func (s state) holder(server string) (claim, bool) {
 	}), true
 }
 
-// freed dice si esa toma ya se soltó, y con qué último punto.
+// freed dice si esa toma ya se soltó, y con qué último punto. Si hubiera varias notas, manda la del punto más nuevo.
 func (s state) freed(c claim) (freed, bool) {
+	var best freed
+	found := false
 	for _, f := range s.frees {
-		if f.Server == c.Server && f.Epoch == c.Epoch && f.Nonce == c.Nonce {
-			return f, true
+		if f.Server != c.Server || f.Epoch != c.Epoch || f.Nonce != c.Nonce {
+			continue
+		}
+		if !found || compareRef(f.Last, best.Last) > 0 {
+			best, found = f, true
 		}
 	}
-	return freed{}, false
+	return best, found
+}
+
+func compareRef(a, b ref) int {
+	if a.none() != b.none() {
+		if a.none() {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(a.Epoch, b.Epoch), cmp.Compare(a.N, b.N), cmp.Compare(a.String(), b.String()))
 }
 
 // last es el último latido de un equipo.
@@ -265,8 +280,7 @@ type watch struct {
 }
 
 type sighting struct {
-	boot  string
-	n     int
+	sig   string    // huella de todos los latidos vistos de este equipo (por arranque)
 	since time.Time // del reloj de este equipo, que solo se compara consigo mismo
 	last  time.Time // la última vez que se miró
 }
@@ -275,14 +289,46 @@ type sighting struct {
 // comparar, lo que pasara entre dos miradas separadas no se sabe.
 const lookGap = 2 * time.Minute
 
+// beatSig resume el mayor latido de cada arranque de un equipo. Así, sin fechas de la nube, un arranque nuevo con N
+// más bajo que un latido viejo sigue contando como actividad.
+func (s state) beatSig(device string) string {
+	top := map[string]int{}
+	for _, b := range s.beats {
+		if b.Device != device {
+			continue
+		}
+		if prev, ok := top[b.Boot]; !ok || b.N > prev {
+			top[b.Boot] = b.N
+		}
+	}
+	if len(top) == 0 {
+		return ""
+	}
+	boots := make([]string, 0, len(top))
+	for boot := range top {
+		boots = append(boots, boot)
+	}
+	slices.Sort(boots)
+	var b strings.Builder
+	for i, boot := range boots {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(boot)
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(top[boot]))
+	}
+	return b.String()
+}
+
 // sight apunta lo que se ve de un equipo y devuelve desde cuándo está quieto.
-func (w *watch) sight(device string, b beat, now time.Time) time.Duration {
+func (w *watch) sight(device, sig string, now time.Time) time.Duration {
 	if w.seen == nil {
 		w.seen = map[string]sighting{}
 	}
 	old, ok := w.seen[device]
-	if !ok || old.boot != b.Boot || old.n != b.N || (b.Boot == "" && now.Sub(old.last) > lookGap) {
-		old = sighting{boot: b.Boot, n: b.N, since: now}
+	if !ok || old.sig != sig || (sig == "" && now.Sub(old.last) > lookGap) {
+		old = sighting{sig: sig, since: now}
 	}
 	old.last = now
 	w.seen[device] = old
@@ -291,19 +337,19 @@ func (w *watch) sight(device string, b beat, now time.Time) time.Duration {
 
 // note apunta los latidos de una lista. now es la hora de este equipo.
 func (w *watch) note(s state, now time.Time) {
+	seen := map[string]bool{}
 	for _, b := range s.beats {
-		last, _ := s.last(b.Device)
-		w.sight(b.Device, last, now)
+		if seen[b.Device] {
+			continue
+		}
+		seen[b.Device] = true
+		w.sight(b.Device, s.beatSig(b.Device), now)
 	}
 }
 
 // look dice si un equipo sigue. mine es el latido propio recién hecho, tal como lo fechó la nube.
 func (w *watch) look(s state, device string, mine beat, now time.Time) (life, time.Duration) {
 	last, ok := s.last(device)
-	if !ok {
-		// Tiene una toma pero ni un latido: se lo borraron o nunca llegó a latir. Se decide como sin fechas.
-		last = beat{Device: device}
-	}
 	if ok && !mine.At.IsZero() && !last.At.IsZero() {
 		age := max(0, mine.At.Sub(last.At))
 		if age > goneAfter {
@@ -311,7 +357,7 @@ func (w *watch) look(s state, device string, mine beat, now time.Time) (life, ti
 		}
 		return lifeOn, age
 	}
-	quiet := w.sight(device, last, now)
+	quiet := w.sight(device, s.beatSig(device), now)
 	if quiet > goneAfter {
 		return lifeGone, quiet
 	}

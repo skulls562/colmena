@@ -3,6 +3,7 @@ package tandem
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -73,7 +74,9 @@ func (s *Service) Status(id string) Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.Now()
-	if now.Sub(a.at) >= lookEvery && now.Sub(a.tried) >= lookEvery && !a.looking && !s.closed {
+	staleAt := now.Sub(a.at) >= lookEvery || now.Before(a.at)
+	staleTry := now.Sub(a.tried) >= lookEvery || now.Before(a.tried)
+	if staleAt && staleTry && !a.looking && !s.closed {
 		a.looking = true
 		s.wg.Go(func() { s.glance(a) })
 	}
@@ -236,7 +239,7 @@ type Found struct {
 func (s *Service) Servers(ctx context.Context, user string) ([]Found, error) {
 	a := s.account(user)
 	s.mu.Lock()
-	old := s.Now().Sub(a.at) >= lookEvery
+	old := s.Now().Sub(a.at) >= lookEvery || s.Now().Before(a.at)
 	s.mu.Unlock()
 	if old {
 		if err := s.pass(ctx, a); err != nil {
@@ -421,13 +424,16 @@ func (s *Service) Remove(ctx context.Context, owner, server string) error {
 	}
 	var names []string
 	for _, e := range entries {
+		if !fs.ValidPath(e.Path) || e.Path == "." || strings.ContainsAny(e.Path, "\r\n\\") {
+			continue
+		}
 		names = append(names, path.Join(dataDir, server, e.Path))
 	}
 	// El estado va después: si se corta, el servidor se sigue viendo y se puede volver a borrar.
 	var marks []string
 	for _, c := range st.claims {
 		if c.Server == server {
-			marks = append(marks, path.Join(stateDir, c.name()))
+			marks = append(marks, path.Join(stateDir, c.name()), path.Join(stateDir, c.stopName()))
 		}
 	}
 	for _, f := range st.frees {

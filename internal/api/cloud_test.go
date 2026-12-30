@@ -425,3 +425,42 @@ func TestUploadChecksDriveBeforePut(t *testing.T) {
 		t.Error("se subieron archivos tras desconectar Drive")
 	}
 }
+
+// Open no puede dar por buena una clave para otro Drive ni cachear una nube vacía donde luego otro subió con otra clave.
+func TestCloudOpenRechecksAfterEmptyOrDriveChange(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	uid := h.account("admin").ID
+
+	connectDriveAs(t, h, f, adm, "sub-vacio")
+	adm.want(200, "POST", "/api/cloud/key", proof)
+	if _, err := h.api.Cloud.Open(ctx, uid); err != nil {
+		t.Fatalf("Drive vacío debía abrir: %v", err)
+	}
+	// Otro equipo sube a ese Drive con otra clave mientras estaba vacío.
+	h.cloud.mu.Lock()
+	h.cloud.files["sub-vacio/OTRACLAVEAAAAAAAAAAAAAAAAA/srv/copia.tar.zst"] = []byte("cifrado")
+	h.cloud.mu.Unlock()
+	if _, err := h.api.Cloud.Open(ctx, uid); err == nil || !strings.Contains(err.Error(), "no es la de las copias") {
+		t.Fatalf("debía rechazar la clave tras aparecer copias con otra: %v", err)
+	}
+
+	// Incluso si antes se comprobó un Drive con archivos propios, al cambiar a otro Drive con otra clave debe fallar.
+	var shown cloudKeyView
+	adm.want(200, "POST", "/api/cloud/key/show", proof).into(t, &shown)
+	plainKey := strings.ReplaceAll(shown.Key, "-", "")
+	h.cloud.mu.Lock()
+	delete(h.cloud.files, "sub-vacio/OTRACLAVEAAAAAAAAAAAAAAAAA/srv/copia.tar.zst")
+	h.cloud.files["sub-vacio/"+plainKey+"/srv/mia.tar.zst"] = []byte("mia")
+	h.cloud.files["sub-otro/OTRACLAVEAAAAAAAAAAAAAAAAA/srv/otra.tar.zst"] = []byte("ajena")
+	h.cloud.mu.Unlock()
+	if _, err := h.api.Cloud.Open(ctx, uid); err != nil {
+		t.Fatalf("con archivo propio debía abrir: %v", err)
+	}
+	adm.want(204, "DELETE", "/api/me/google", "")
+	connectDriveAs(t, h, f, adm, "sub-otro")
+	if _, err := h.api.Cloud.Open(ctx, uid); err == nil || !strings.Contains(err.Error(), "no es la de las copias") {
+		t.Fatalf("al cambiar a otro Drive con otra clave debía fallar: %v", err)
+	}
+}

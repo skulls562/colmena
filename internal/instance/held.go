@@ -78,6 +78,15 @@ const halfCopied = "la copia no llegó a terminar; borra esta instancia y crea o
 // y sin portería, arranque automático ni reintentos. Quien llama la llena y avisa con done; hasta entonces
 // no se puede encender ni borrar. Es del mismo dueño y la ven los mismos. in.Name es obligatorio; in.Ports elige puertos concretos.
 func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied *Instance, done func(error), err error) {
+	return m.duplicate(ctx, from, in, true)
+}
+
+// DuplicatePrivate es Duplicate sin copiar los permisos compartidos: la copia es solo de su dueño.
+func (m *Manager) DuplicatePrivate(ctx context.Context, from string, in Input) (copied *Instance, done func(error), err error) {
+	return m.duplicate(ctx, from, in, false)
+}
+
+func (m *Manager) duplicate(ctx context.Context, from string, in Input, copyShares bool) (copied *Instance, done func(error), err error) {
 	if m.closing.Load() {
 		return nil, nil, conflict("Colmena se está cerrando")
 	}
@@ -113,9 +122,11 @@ func (m *Manager) Duplicate(ctx context.Context, from string, in Input) (copied 
 	if err != nil {
 		return nil, nil, err
 	}
-	// Antes de que se vea: la siguen viendo los mismos que la original.
-	if err := m.opts.Store.CopyShares(ctx, from, i.id); err != nil {
-		return nil, nil, errors.Join(fmt.Errorf("copiar los permisos: %w", err), m.opts.Store.DeleteInstance(context.WithoutCancel(ctx), i.id), undo())
+	if copyShares {
+		// Antes de que se vea: la siguen viendo los mismos que la original.
+		if err := m.opts.Store.CopyShares(ctx, from, i.id); err != nil {
+			return nil, nil, errors.Join(fmt.Errorf("copiar los permisos: %w", err), m.opts.Store.DeleteInstance(context.WithoutCancel(ctx), i.id), undo())
+		}
 	}
 	// Solo en memoria: si Colmena se cierra ahora, lo guardado dice que no terminó y no se instala encima.
 	i.cfg.Install = Install{Status: InstallInstalling, Step: "Copiando «" + base.Name + "»"}

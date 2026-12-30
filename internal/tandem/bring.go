@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,7 +40,7 @@ func (j *job) bring(ctx context.Context, remote cloud.Remote, target ref) error 
 		return err
 	}
 	j.step(PhaseReading, "Comparando los archivos", "sync.step.compare", 0)
-	local, err := snapshot(ctx, j.inst.Dir(), cmpExclude(t.Exclude, p.Exclude))
+	local, err := snapshot(ctx, j.inst.Dir(), cmpExclude(t.Exclude, j.inst.Template().Backup.Exclude))
 	if err != nil {
 		return files.Explain(err)
 	}
@@ -113,8 +114,9 @@ func settled(ctx context.Context, dir string, p point) (table, error) {
 // fits comprueba que los nombres de un punto quepan en este sistema sin pisarse: Windows no distingue mayúsculas.
 func fits(p point) error {
 	seen := map[string]bool{}
-	for name := range p.Files {
-		bad := !utf8.ValidString(name) || !filepath.IsLocal(filepath.FromSlash(name)) || (runtime.GOOS == "windows" && strings.ContainsAny(name, `<>:"|?*\`))
+	check := func(name string) error {
+		bad := !utf8.ValidString(name) || name == "." || !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) ||
+			(runtime.GOOS == "windows" && strings.ContainsAny(name, `<>:"|?*\`))
 		key := name
 		if runtime.GOOS == "windows" {
 			key = strings.ToLower(name)
@@ -123,6 +125,17 @@ func fits(p point) error {
 			return conflict("sync.names", "hay archivos con nombres que este sistema no admite; no se tocó nada", map[string]string{"name": strings.ToValidUTF8(name, "?")})
 		}
 		seen[key] = true
+		return nil
+	}
+	for name := range p.Files {
+		if err := check(name); err != nil {
+			return err
+		}
+	}
+	for _, name := range p.Dirs {
+		if err := check(name); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -157,7 +170,7 @@ func (j *job) separate(ctx context.Context) (SeparateCopy, error) {
 	device := s.deviceName(s.account(j.sv.owner))
 	tail := " (copia de «" + shorten(device, 20) + "» del " + now.Local().Format("02/01 15:04") + ")"
 	name := shorten(j.inst.View().Name, max(1, maxServerName-utf8.RuneCountInString(tail))) + tail
-	made, done, err := s.Manager.Duplicate(ctx, j.sv.id, instance.Input{Name: &name})
+	made, done, err := s.Manager.DuplicatePrivate(ctx, j.sv.id, instance.Input{Name: &name})
 	if err != nil {
 		return SeparateCopy{}, err
 	}
@@ -203,7 +216,7 @@ func (j *job) place(ctx context.Context, remote cloud.Remote, p point, local tab
 	}
 	defer os.RemoveAll(dir)
 	// La copia montada, la admitida, lo extraído y lo de antes: se mira al principio para no quedarse a la mitad.
-	if err := files.Room(dir, 3*p.size(), files.MinFree); err != nil {
+	if err := files.Room(dir, max(3*p.size(), p.packsSize()), files.MinFree); err != nil {
 		return err
 	}
 	name := filepath.Join(dir, "copia.tar.zst")
@@ -304,11 +317,19 @@ func (j *job) unpack(ctx context.Context, remote cloud.Remote, dir, id string, i
 	for _, x := range pieces {
 		byItem[strconv.Itoa(x.Item)] = x
 	}
-	left := len(pieces)
+	left, entries, contentLeft := len(pieces), 0, info.Content
 	err = archive.Read(ctx, archive.TarZst, f, info.Size, func(int64) {}, func(e archive.Entry, r io.Reader) error {
+		entries++
+		if e.Dir || e.Special || e.Size < 0 || e.Size > contentLeft || entries > maxFiles {
+			return errPoint
+		}
+		contentLeft -= e.Size
 		x, ok := byItem[e.Name]
 		if !ok {
 			return nil
+		}
+		if e.Size != x.Size {
+			return errPoint
 		}
 		delete(byItem, e.Name)
 		left--

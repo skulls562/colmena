@@ -82,3 +82,25 @@ func TestSyncStartTaskIsForWhoCanStart(t *testing.T) {
 		t.Error("quien puede encender debe ver por qué no enciende")
 	}
 }
+
+func TestSeparateCopyIsNotSharedWithGuests(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	id := adm.instance()
+	guest := h.owner("invitada")
+	if err := h.api.Store.SaveShare(ctx, id, "id-invitada", store.Grant{Caps: store.CapsAll, Level: store.LevelOperator}); err != nil {
+		t.Fatal(err)
+	}
+	guest.want(200, "GET", "/api/instances/"+id, "")
+	name := "Mundo (copia de «PC secreto» del 29/12 14:05)"
+	copied, done, err := h.api.Manager.DuplicatePrivate(ctx, id, instance.Input{Name: &name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done(nil)
+	adm.want(200, "GET", "/api/instances/"+copied.ID(), "")
+	guest.want(404, "GET", "/api/instances/"+copied.ID(), "")
+	if r := guest.want(200, "GET", "/api/instances", ""); strings.Contains(r.body, copied.ID()) || strings.Contains(r.body, "PC secreto") {
+		t.Errorf("la invitada vio la copia aparte: %s", r.body)
+	}
+}

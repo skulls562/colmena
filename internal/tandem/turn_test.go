@@ -119,6 +119,28 @@ func TestLifeNeverComparesClocks(t *testing.T) {
 	if got, _ := w.look(moved, "otro", mine, wrong.Add(2*goneAfter)); got != lifeUnknown {
 		t.Error("se movió: vuelve a contar")
 	}
+	// Sin fechas y tras reiniciar el otro equipo: un arranque nuevo con N bajo no queda tapado por un latido viejo con N alto.
+	w = watch{}
+	restarted := state{beats: []beat{{"otro", "boot1", 50, time.Time{}}}}
+	w.look(restarted, "otro", mine, wrong)
+	for n := 1; n <= 4; n++ {
+		restarted.beats = append(restarted.beats, beat{"otro", "boot2", n, time.Time{}})
+		if got, _ := w.look(restarted, "otro", mine, wrong.Add(time.Duration(n)*2*time.Minute)); got != lifeUnknown {
+			t.Fatalf("reiniciado con N=%d: %v", n, got)
+		}
+	}
+}
+
+func TestFreedPrefersNewestPoint(t *testing.T) {
+	c := claim{Server: "s", Epoch: 2, Device: "d", Nonce: "n"}
+	p := ref{Epoch: 2, N: 3, Nonce: "n", ID: "ok"}
+	st := parseState([]cloud.Entry{
+		{Path: freed{c.Server, c.Epoch, c.Device, c.Nonce, ref{}}.name(), At: t0},
+		{Path: freed{c.Server, c.Epoch, c.Device, c.Nonce, p}.name(), At: t0},
+	})
+	if f, ok := st.freed(c); !ok || f.Last != p {
+		t.Fatalf("debía elegir %v, dio %+v (%v)", p, f, ok)
+	}
 }
 
 // modelPC es un equipo del modelo: sigue los pasos del diseño, de uno en uno, sobre una lista que ve con retraso.
