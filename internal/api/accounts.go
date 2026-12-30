@@ -134,7 +134,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	picker := false
-	if loopbackRedirect(r) != "" {
+	if s.loopbackRedirect(r) != "" {
 		if picker, err = s.Auth.GooglePicker(r.Context()); err != nil {
 			return err
 		}

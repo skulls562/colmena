@@ -40,3 +40,22 @@ func TestJudgeOnlyLetsThePanelIn(t *testing.T) {
 		}
 	}
 }
+
+func TestIsGoogleStepOnlyAcceptsCleanTicket(t *testing.T) {
+	const panel = "http://127.0.0.1:8420"
+	for target, want := range map[string]bool{
+		"http://127.0.0.1:8420/api/google/go?k=ABC123":         true,
+		"http://127.0.0.1:8420/api/google/go":                  false,
+		"http://127.0.0.1:8420/api/google/go?k=":               false,
+		"http://127.0.0.1:8420/api/google/go?k=ABC&otro=1":     false,
+		"http://127.0.0.1:8420/api/google/go?k=ABC#frag":       false,
+		"http://127.0.0.1:8420/api/google/go?k=ABC%20--flag":   false,
+		"http://127.0.0.1:8420/%61pi/google/go?k=ABC":          false,
+		"http://127.0.0.1:8421/api/google/go?k=ABC":            false,
+		"https://evil.example/api/google/go?k=ABC":             false,
+	} {
+		if got := isGoogleStep(panel, target); got != want {
+			t.Errorf("isGoogleStep(%q) = %v, se esperaba %v", target, got, want)
+		}
+	}
+}

@@ -133,21 +133,45 @@ func (s *Server) openFolder(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// sameDesk indica que quien pide está en este equipo: por aquí y sin un proxy en medio, que también llega desde aquí.
-func sameDesk(r *http.Request) bool {
-	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Real-IP", "Forwarded", "Via", "Tailscale-User-Login"} {
+// proxyHeaders delatan un proxy inverso o túnel delante: nunca conceden «mismo equipo», solo lo niegan.
+var proxyHeaders = []string{
+	"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port",
+	"X-Forwarded-Scheme", "X-Forwarded-Server", "X-Original-Forwarded-For", "X-Real-IP", "X-Client-IP",
+	"Via", "Tailscale-User-Login", "CF-Connecting-IP", "CF-Ray", "CF-Visitor", "True-Client-IP",
+	"Fly-Client-IP", "Fastly-Client-IP",
+}
+
+func hasProxyHeader(r *http.Request) bool {
+	for _, h := range proxyHeaders {
 		if r.Header.Get(h) != "" {
-			return false
+			return true
 		}
 	}
+	return false
+}
+
+// sameDesk indica que quien pide está en este equipo: por aquí y sin un proxy en medio, que también llega desde aquí.
+func sameDesk(r *http.Request) bool {
+	if hasProxyHeader(r) || !loopback(remoteIP(r)) {
+		return false
+	}
 	host := r.Host
-	if h, _, err := net.SplitHostPort(host); err == nil {
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		p, ok := validPort(port)
+		if !ok || !matchesLocalPort(r, p) {
+			return false
+		}
 		host = h
 	}
-	return loopback(remoteIP(r)) && (strings.EqualFold(host, "localhost") || loopback(strings.Trim(host, "[]")))
+	return strings.EqualFold(host, "localhost") || loopback(strings.Trim(host, "[]"))
 }
 
 func loopback(ip string) bool {
 	addr, err := netip.ParseAddr(ip)
 	return err == nil && addr.Unmap().IsLoopback()
+}
+
+func matchesLocalPort(r *http.Request, port int) bool {
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	return !ok || local.Port == 0 || local.Port == port
 }

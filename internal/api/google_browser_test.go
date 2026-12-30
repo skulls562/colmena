@@ -152,21 +152,34 @@ func TestGooglePickerNeverCreatesAccountsFromSignIn(t *testing.T) {
 }
 
 func TestGooglePickerOnlyOnThisComputer(t *testing.T) {
-	h, _, _ := picker(t)
 	lan := "192.168.1.20:8420"
-	for name, edit := range map[string]func(*http.Request){
-		"detrás de un proxy":        from("10.0.0.9"),
-		"proxy sin X-Forwarded-For": func(r *http.Request) { r.Header.Set("Forwarded", "for=10.0.0.9") },
-		"nombre de la red":          func(r *http.Request) { r.Host = lan; r.Header.Set("Origin", "http://"+lan) },
-		"otro Origin":               func(r *http.Request) { r.Header.Del("Origin"); r.Header.Set("Origin", "http://"+lan); r.Host = lan },
+	for name, edit := range map[string]func(port string) func(*http.Request){
+		"detrás de un proxy":        func(string) func(*http.Request) { return from("10.0.0.9") },
+		"proxy sin X-Forwarded-For": func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("Forwarded", "for=10.0.0.9") } },
+		"Tailscale Serve":           func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("Tailscale-User-Login", "ana@ejemplo.com") } },
+		"Cloudflare Tunnel":         func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Set("CF-Connecting-IP", "203.0.113.1") } },
+		"otro puerto en loopback":   func(string) func(*http.Request) { return func(r *http.Request) { r.Host = "127.0.0.1:9999"; r.Header.Set("Origin", "http://127.0.0.1:9999") } },
+		"IPv4 en IPv6":              func(port string) func(*http.Request) { return func(r *http.Request) { r.Host = "[::ffff:127.0.0.1]:" + port; r.Header.Set("Origin", "http://[::ffff:127.0.0.1]:"+port) } },
+		"nombre de la red":          func(string) func(*http.Request) { return func(r *http.Request) { r.Host = lan; r.Header.Set("Origin", "http://"+lan) } },
+		"otro Origin":               func(string) func(*http.Request) { return func(r *http.Request) { r.Header.Del("Origin"); r.Header.Set("Origin", "http://"+lan); r.Host = lan } },
 	} {
-		r := (&client{h: h}).request("POST", "/api/login/google", "", edit)
+		h, _, _ := picker(t)
+		_, port, _ := strings.Cut(strings.TrimPrefix(h.server.URL, "http://"), ":")
+		r := (&client{h: h}).request("POST", "/api/login/google", "", edit(port))
 		if r.status != 200 || !strings.Contains(r.body, `"user_code"`) || strings.Contains(r.body, `"url"`) {
 			t.Errorf("%s = %d %s", name, r.status, r.body)
 		}
-		r = (&client{h: h}).request("GET", "/api/health", "", edit)
+		r = (&client{h: h}).request("GET", "/api/health", "", edit(port))
 		if !strings.Contains(r.body, `"google_picker":false`) {
 			t.Errorf("%s = %s", name, r.body)
+		}
+	}
+	// Un puerto que no es numérico se rechaza ya en Host (421).
+	h, _, _ := picker(t)
+	for _, bad := range []string{"127.0.0.1:abc", "127.0.0.1:8420;x", "localhost:08420", "127.0.0.1:99999"} {
+		r := (&client{h: h}).request("GET", "/api/health", "", func(r *http.Request) { r.Host = bad })
+		if r.status != http.StatusMisdirectedRequest {
+			t.Errorf("Host %q = %d %s", bad, r.status, r.body)
 		}
 	}
 }
@@ -181,8 +194,12 @@ func TestGoogleCallbackIsBoundAndSingleUse(t *testing.T) {
 	if r := other.open(start.URL); r.header.Get("Location") != "/login?google=invalid" {
 		t.Fatalf("otro navegador: %d %s", r.status, r.header.Get("Location"))
 	}
+	_, port, _ := strings.Cut(strings.TrimPrefix(h.server.URL, "http://"), ":")
 	for _, edit := range []func(*http.Request){
 		func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") },
+		func(r *http.Request) { r.Header.Set("Sec-Fetch-Mode", "no-cors") },
+		func(r *http.Request) { r.Header.Set("Sec-Fetch-Dest", "image") },
+		func(r *http.Request) { r.Host = "localhost:" + port }, // empezó en 127.0.0.1
 		from("10.0.0.9"),
 	} {
 		if r := b.open(start.URL, edit); r.header.Get("Location") != "/login?google=invalid" {
@@ -207,9 +224,11 @@ func TestGoogleCallbackIsBoundAndSingleUse(t *testing.T) {
 	other.jar["colmena_google_cb"] = "inventada"
 	invalid("cookie ajena", other.callback(q, "code=codigo-secreto"))
 	invalid("state ajeno", b.open("/api/google/callback?state=otro&code=codigo-secreto"))
+	invalid("otro host", b.open("/api/google/callback?state="+url.QueryEscape(q.Get("state"))+"&code=codigo-secreto", func(r *http.Request) { r.Host = "localhost:" + port }))
+	invalid("subrecurso", b.open("/api/google/callback?state="+url.QueryEscape(q.Get("state"))+"&code=codigo-secreto", func(r *http.Request) { r.Header.Set("Sec-Fetch-Dest", "image") }))
 
-	if r := b.callback(q, "code=codigo-secreto"); r.header.Get("Location") != "/login?google=back" {
-		t.Fatal(r.header.Get("Location"))
+	if r := b.callback(q, "code=codigo-secreto"); r.header.Get("Location") != "/login?google=back" || !strings.Contains(r.header.Get("Set-Cookie"), "Max-Age=0") {
+		t.Fatal(r.header.Get("Location"), r.header.Get("Set-Cookie"))
 	}
 	f.exchanged = ""
 	if r := b.callback(q, "code=codigo-secreto"); r.header.Get("Location") != "/login?google=invalid" || f.exchanged != "" {
