@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -50,6 +51,17 @@ func TestReopenKeepsDataAndRejectsNewerSchema(t *testing.T) {
 	s.Close()
 	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "más nueva") {
 		t.Errorf("debía rechazar una base más nueva: %v", err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec("PRAGMA user_version = -1"); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	if _, err := Open(path); err == nil || !strings.Contains(err.Error(), "dañada") {
+		t.Errorf("debía rechazar una versión negativa: %v", err)
 	}
 }
 

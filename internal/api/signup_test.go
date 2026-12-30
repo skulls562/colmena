@@ -46,6 +46,8 @@ func TestSignupIsClosedFromOutside(t *testing.T) {
 		"tailscale serve":  header("Tailscale-User-Login", "ana@ejemplo.com"),
 		"cloudflare":       header("CF-Connecting-IP", "203.0.113.7"),
 		"nginx o caddy":    header("X-Forwarded-For", "203.0.113.7"),
+		"vacía delante":    func(r *http.Request) { r.Header["X-Forwarded-For"] = []string{"", "203.0.113.7"} },
+		"vía sin decir":    func(r *http.Request) { r.Header["Via"] = []string{""} },
 		"se hace local":    header("X-Forwarded-For", "127.0.0.1"),
 		"túnel sin rastro": host("192.168.1.20:8420"),
 		"puerto cambiado":  host("127.0.0.1:1"),

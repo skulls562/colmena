@@ -141,9 +141,10 @@ var proxyHeaders = []string{
 	"Fly-Client-IP", "Fastly-Client-IP",
 }
 
+// hasProxyHeader mira si está, no lo que dice: quien llama puede mandarla vacía, y el proxy añade la suya detrás.
 func hasProxyHeader(r *http.Request) bool {
 	for _, h := range proxyHeaders {
-		if r.Header.Get(h) != "" {
+		if len(r.Header.Values(h)) > 0 {
 			return true
 		}
 	}

@@ -146,7 +146,7 @@ func (s *Server) clientIP(r *http.Request) string {
 // noticeProxy detecta un proxy de este equipo cuando falta --trust-proxy. Lo anota una vez; el aviso
 // queda para la dueña del equipo hasta que se reinicie Colmena.
 func (s *Server) noticeProxy(r *http.Request) {
-	if s.TrustProxy || r.Header.Get("X-Forwarded-For") == "" || s.untrustedProxy.Load() {
+	if s.TrustProxy || len(r.Header.Values("X-Forwarded-For")) == 0 || s.untrustedProxy.Load() {
 		return
 	}
 	if addr, err := netip.ParseAddr(remoteIP(r)); err != nil || !addr.Unmap().IsLoopback() {

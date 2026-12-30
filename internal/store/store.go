@@ -407,6 +407,9 @@ func (s *Store) migrate(path string) error {
 	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
+	if version < 0 {
+		return fmt.Errorf("la base está dañada: dice ser de la versión %d", version)
+	}
 	if version > len(migrations) {
 		return fmt.Errorf("la base es de una versión más nueva de Colmena (%d)", version)
 	}

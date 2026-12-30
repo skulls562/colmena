@@ -893,6 +893,14 @@ func TestProxyWarningOnlyWhenItIsOne(t *testing.T) {
 			t.Errorf("%+v: %v", c, got)
 		}
 	}
+	// Un proxy que añade su línea detrás de la que mandó, vacía, quien llama.
+	s := &Server{Options: Options{Log: slog.New(slog.DiscardHandler)}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:1"
+	r.Header["X-Forwarded-For"] = []string{"", "8.8.8.8"}
+	if s.noticeProxy(r); !s.untrustedProxy.Load() {
+		t.Error("la cabecera vacía delante tapó al proxy")
+	}
 }
 
 // TestOwnHTTPSIsNotAProxy: con HTTPS propio y un nombre en --public-url no hay proxy del que avisar.
