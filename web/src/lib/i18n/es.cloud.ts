@@ -1,7 +1,7 @@
 // Copias en la nube: «Mi cuenta» y la pestaña Copias. Se mezcla en es.ts.
 const cloud = {
 	'cloud.lead': 'Guarda copias cifradas en tu Google Drive. Colmena solo ve los archivos que ella misma sube.',
-	'cloud.noGoogle': 'Falta la credencial de Google: configúrala en «Seguridad».',
+	'cloud.noGoogle': 'Falta la credencial de Google: añádela en Administración, en «Conexiones».',
 	'cloud.connect': 'Conectar Google Drive',
 	'cloud.reconnect': 'Volver a conectar',
 	'cloud.connectLead': 'Escribe tu contraseña de Colmena. Luego aprobarás el permiso en Google.',

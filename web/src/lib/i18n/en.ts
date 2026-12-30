@@ -1,5 +1,6 @@
 import type es from './es';
 import account from './en.account';
+import hive from './en.hive';
 import cloud from './en.cloud';
 import google from './en.google';
 import signin from './en.signin';
@@ -32,6 +33,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...power,
 	...extra,
 	...account,
+	...hive,
 	...cloud,
 	...google,
 	...signin

@@ -2,7 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { ApiError } from '#lib/api.ts';
 	import { disablePush, enablePush, readPushState, testPush, type PushState } from '#lib/pwa/push.ts';
-	import { errorMessage, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 
 	let { userId }: { userId: string } = $props();
 	const GUIDE = 'https://github.com/skulls562/colmena/blob/main/docs/INSTALAR-IPHONE.md';
@@ -36,7 +36,9 @@
 </script>
 
 <p class="muted">{t('push.lead')}</p>
-{#if status === 'insecure' || status === 'worker'}
+{#if (status === 'insecure' || status === 'worker') && !can.machine}
+	<p class="note">{t('push.askOwner')}</p>
+{:else if status === 'insecure' || status === 'worker'}
 	<div class="note warn how">
 		<p>{t(status === 'insecure' ? 'push.insecure' : 'push.worker')}</p>
 		<pre class="mono">{COMMANDS}</pre>
@@ -57,11 +59,6 @@
 <p class="hint">{t('push.privacy')} <a href={GUIDE} target="_blank" rel="noopener noreferrer">{t('push.guide')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a></p>
 
 <style>
-	.acts {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
 	.how {
 		display: grid;
 		gap: 8px;

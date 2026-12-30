@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import CloudArrowUp from 'phosphor-svelte/lib/CloudArrowUp';
+	import Archive from 'phosphor-svelte/lib/Archive';
+	import Key from 'phosphor-svelte/lib/Key';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { focusFirst } from '#lib/focus.ts';
 	import { inApp, openPicker } from '#lib/google.ts';
-	import { api } from '#lib/api.ts';
+	import { api, ApiError } from '#lib/api.ts';
 	import { formatBytes, formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
@@ -13,6 +16,9 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import FormDialog from './FormDialog.svelte';
 	import GoogleCode from './GoogleCode.svelte';
+	import Panel from './Panel.svelte';
+	import { can } from '#lib/stores.svelte.ts';
+	import { cloudParts } from '#lib/visibility.ts';
 	import ProofAsk from './ProofAsk.svelte';
 
 	const totp = $derived(!!session.user?.totp.enabled);
@@ -20,7 +26,11 @@
 	let copies = $state<CloudCopy[] | null>(null);
 	let error = $state('');
 	let listError = $state('');
-	const ready = $derived(status?.drive === 'ok' && status.key === 'ready');
+	/** La nube es de otra cuenta: no hay nada que ofrecer. */
+	let taken = $state(false);
+	/** Este navegador está en el equipo y se elige la cuenta sin código. */
+	let picker = $state(false);
+	const parts = $derived(status ? cloudParts(status, picker) : null);
 
 	/* Conectar Drive */
 	let asking = $state(false);
@@ -54,9 +64,11 @@
 	async function load() {
 		error = '';
 		try {
+			picker = !!(await api.health()).google_picker;
 			await show(await api.cloudStatus());
 		} catch (e) {
-			error = errorMessage(e);
+			if (e instanceof ApiError && e.status === 409) taken = true;
+			else error = errorMessage(e);
 		}
 	}
 	// Desde el aviso del inicio (conectar) o de vuelta de Google (google=drive).
@@ -65,7 +77,7 @@
 		const back = page.url.searchParams.get('google') === 'drive';
 		if (back) start = { interval: 1, expires_at: '' };
 		await load();
-		if (wanted === 'drive' && status?.google && status.drive !== 'ok') asking = true;
+		if (wanted === 'drive' && parts?.connect && status?.drive !== 'ok') asking = true;
 		if (!wanted && !back) return;
 		document.getElementById(wanted === 'clave' ? 'h-key' : 'h-drive')?.scrollIntoView({ block: 'start' });
 		goto(page.url.pathname, { replace: true, reset: false });
@@ -156,9 +168,12 @@
 	}
 </script>
 
-<section class="blk" aria-labelledby="h-drive">
-	<h2 id="h-drive">Google Drive</h2>
-	<p class="muted">{t('cloud.lead')}</p>
+{#if taken}
+	<Panel id="h-drive" title="Google Drive" icon={CloudArrowUp} hue="sky" badge={t('hive.unavailable')} wide>
+		<p class="muted">{t('signin.cloudTaken')}</p>
+	</Panel>
+{:else}
+	<Panel id="h-drive" title="Google Drive" lead={t('cloud.lead')} icon={CloudArrowUp} hue="sky" badge={status ? t(status.drive === 'ok' ? 'hive.connected' : status.drive === 'broken' ? 'hive.broken' : parts?.connect ? 'hive.disconnected' : 'hive.unavailable') : ''} badgeHue={status?.drive === 'ok' ? 'leaf' : status?.drive === 'broken' ? 'clay' : 'dim'}>
 	{#if !status}
 		{#if !error}<div class="skeleton" style="height:80px" aria-busy="true"></div>{/if}
 	{:else if start}
@@ -193,20 +208,23 @@
 			<div class="acts"><button type="button" class="btn danger" disabled={busy} onclick={() => (disconnectOpen = true)}>{t('cloud.disconnect')}</button></div>
 		{:else}
 			{#if status.drive === 'broken'}<p class="note bad" role="alert">{t('cloud.broken')}</p>{/if}
-			{#if !status.google}<p class="note">{t('cloud.noGoogle')}</p>{/if}
-			<div class="acts">
-				<button type="button" class="btn primary" disabled={!status.google} onclick={() => ((asking = true), (error = ''))}>{t(status.drive === 'broken' ? 'cloud.reconnect' : 'cloud.connect')}</button>
-			</div>
+			{#if parts?.connect}
+				<div class="acts">
+					<button type="button" class="btn primary" onclick={() => ((asking = true), (error = ''))}>{t(status.drive === 'broken' ? 'cloud.reconnect' : 'cloud.connect')}</button>
+				</div>
+			{:else}
+				<p class="muted">{t(can.machine ? 'cloud.noGoogle' : 'cloud.noGoogleOther')}</p>
+				{#if can.machine}<div class="acts"><a class="btn" href="/admin?seccion=conexiones">{t('hive.goConnections')}</a></div>{/if}
+			{/if}
 		{/if}
-		<p class="hint">{t('google.permissions')} <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{t('google.permissionsLink')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>.</p>
+		{#if parts && !parts.copies && (parts.connect || status.drive === 'ok')}<p class="hint">{t('cloud.listNotReady')}</p>{/if}
+		{#if status.drive !== 'off'}<p class="hint">{t('google.permissions')} <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{t('google.permissionsLink')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>.</p>{/if}
 	{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
-</section>
+	</Panel>
 
-{#if status}
-	<section class="blk" aria-labelledby="h-key">
-		<h2 id="h-key">{t('cloud.key')}</h2>
-		<p class="muted">{t('cloud.keyLead')}</p>
+	{#if status && parts?.key}
+		<Panel id="h-key" title={t('cloud.key')} lead={t('cloud.keyLead')} icon={Key} hue="wax" badge={t(status.key === 'ready' ? 'hive.ready' : status.key === 'none' ? 'hive.missing' : 'hive.broken')} badgeHue={status.key === 'ready' ? 'leaf' : status.key === 'none' ? 'dim' : 'clay'}>
 		{#if shown}
 			<p>{t('cloud.keyNow')}</p>
 			<output class="key mono">{shown}</output>
@@ -233,14 +251,12 @@
 				<button type="button" class="btn ghost" onclick={() => (writing = true)}>{t('cloud.keyWrite')}</button>
 			</div>
 		{/if}
-	</section>
+		</Panel>
+	{/if}
 
-	<section class="blk" aria-labelledby="h-copies">
-		<h2 id="h-copies">{t('cloud.list')}</h2>
-		<p class="muted">{t('cloud.note')} {t('cloud.otherComputer')}</p>
-		{#if !ready}
-			<p>{t('cloud.listNotReady')}</p>
-		{:else if listError}
+	{#if parts?.copies}
+		<Panel id="h-copies" title={t('cloud.list')} lead={`${t('cloud.note')} ${t('cloud.otherComputer')}`} icon={Archive} hue="pollen" wide>
+		{#if listError}
 			<p class="err" role="alert">{listError}</p>
 			<div class="acts"><button type="button" class="btn" onclick={load}>{t('common.retry')}</button></div>
 		{:else if !copies}
@@ -260,7 +276,8 @@
 				{/each}
 			</ul>
 		{/if}
-	</section>
+		</Panel>
+	{/if}
 {/if}
 
 <ProofAsk bind:this={proof} />
@@ -275,25 +292,10 @@
 />
 
 <style>
-	.blk {
-		display: grid;
-		gap: 12px;
-		margin-bottom: 16px;
-		padding: 20px;
-		border: 2px solid var(--rule);
-		border-radius: var(--r-card);
-		background: var(--card);
-		max-width: 720px;
-	}
 	.form {
 		display: grid;
 		gap: 14px;
 		max-width: 460px;
-	}
-	.acts {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
 	}
 	.key {
 		justify-self: start;

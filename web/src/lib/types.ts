@@ -215,6 +215,8 @@ export interface User {
 	warning?: string;
 	/** Tras actualizar: conviene mirar quién entra en sus servidores; solo en la cuenta propia. */
 	review_shares?: boolean;
+	/** El usuario es un correo comprobado; solo en la cuenta propia. */
+	email_verified?: boolean;
 	profile?: Profile;
 }
 

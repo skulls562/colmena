@@ -10,6 +10,7 @@ const account = {
 	'profile.photoRemove': 'Quitar foto',
 	'profile.photoSaved': 'Foto guardada.',
 	'profile.accent': 'Color de acento',
+	'profile.accent.miel': 'Miel',
 	'profile.accent.cesped': 'Césped',
 	'profile.accent.agua': 'Agua',
 	'profile.accent.lava': 'Lava',

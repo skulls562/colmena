@@ -29,7 +29,7 @@
 
 <div class="head">
 	<p class="muted lead">{t('admin.hooksLead')}</p>
-	<button class="btn primary" onclick={() => (create = true)}>{t('admin.newHook')}</button>
+	{#if list?.length}<button class="btn primary" onclick={() => (create = true)}>{t('admin.newHook')}</button>{/if}
 </div>
 
 {#if error}
@@ -39,7 +39,7 @@
 {:else if !list.length}
 	<EmptyState title={t('admin.hooksEmpty')} body={t('admin.hooksEmptyBody')}><button class="btn primary" onclick={() => (create = true)}>{t('admin.newHook')}</button></EmptyState>
 {:else}
-	<div class="card">
+	<div class="card scroll">
 		<table class="tbl">
 			<caption class="sr-only">{t('admin.webhooks')}</caption>
 			<thead><tr><th>{t('admin.hookName')}</th><th>{t('admin.hookHost')}</th><th class="since">{t('admin.created')}</th><th><span class="sr-only">{t('files.actions')}</span></th></tr></thead>
@@ -107,11 +107,13 @@
 		align-items: flex-start;
 		gap: 12px;
 		flex-wrap: wrap;
-		margin-bottom: 14px;
 	}
 	.lead {
 		font-size: 14px;
 		max-width: 64ch;
+	}
+	.scroll {
+		overflow-x: auto;
 	}
 	.r {
 		text-align: right;

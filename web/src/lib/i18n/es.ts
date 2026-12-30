@@ -1,6 +1,7 @@
 import account from './es.account';
 import cloud from './es.cloud';
 import google from './es.google';
+import hive from './es.hive';
 import signin from './es.signin';
 import extra from './es.extra';
 import mc from './es.mc';
@@ -115,7 +116,6 @@ const es = {
 	'palette.open': 'abrir',
 	'palette.groupInstances': 'Instancias',
 	'palette.groupActions': 'Acciones',
-	'welcome.result': 'Lista para iniciar',
 
 	'detail.title': 'Instancia',
 	'detail.actions': 'Acciones de la instancia',
@@ -823,6 +823,7 @@ const es = {
 	...power,
 	...extra,
 	...account,
+	...hive,
 	...cloud,
 	...google,
 	...signin

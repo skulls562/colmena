@@ -1,5 +1,10 @@
 <script lang="ts">
-	import Block from '#lib/components/Block.svelte';
+	import Users from 'phosphor-svelte/lib/Users';
+	import Archive from 'phosphor-svelte/lib/Archive';
+	import PuzzlePiece from 'phosphor-svelte/lib/PuzzlePiece';
+	import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
+	import HardDrives from 'phosphor-svelte/lib/HardDrives';
+	import Plus from 'phosphor-svelte/lib/Plus';
 	import CloudNotice from '#lib/components/CloudNotice.svelte';
 	import Hero from '#lib/hero/Hero.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
@@ -9,8 +14,6 @@
 	import InstanceRow from '#lib/components/InstanceRow.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import SharesReview from '#lib/components/SharesReview.svelte';
-	import Welcome from '#lib/components/Welcome.svelte';
-	import { type Icono } from '#lib/iconos.ts';
 	import Cover from '#lib/components/Cover.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Playbar from '#lib/components/Playbar.svelte';
@@ -54,10 +57,10 @@
 		if (x === 'kill' || (x !== 'start' && i.players > 0)) confirm = { id: i.id, action: x, open: true, n: i.players };
 		else runAction(i.id, x);
 	}
-	const shortcuts = $derived<{ tab: string; label: string; art: Icono }[]>([
-		{ tab: 'jugadores', label: t('tab.players'), art: 'cabeza' },
-		{ tab: 'copias', label: t('tab.backups'), art: 'cofre' },
-		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), art: 'mesa' } : { tab: 'archivos', label: t('tab.files'), art: 'libro' }
+	const shortcuts = $derived<{ tab: string; label: string; icon: typeof Users }[]>([
+		{ tab: 'jugadores', label: t('tab.players'), icon: Users },
+		{ tab: 'copias', label: t('tab.backups'), icon: Archive },
+		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), icon: PuzzlePiece } : { tab: 'archivos', label: t('tab.files'), icon: FolderOpen }
 	]);
 
 	const sum = $derived(summarize(instances.list));
@@ -110,7 +113,7 @@
 	<div class="shortcuts">
 		{#each shortcuts as c (c.tab)}
 			<a href="/i/{main.id}?tab={c.tab}">
-				<span class="pic"><Block name={c.art} width={80} /></span>
+				<span class="pic" aria-hidden="true"><c.icon size={40} weight="duotone" /></span>
 				<span class="cap">{c.label}</span>
 			</a>
 		{/each}
@@ -180,7 +183,9 @@
 				<button class="btn" onclick={refreshInstances}>{t('common.retry')}</button>
 			</EmptyState>
 		{:else if !instances.list.length}
-			<Welcome />
+			<EmptyState icon={HardDrives} title={t('lib.emptyTitle')} body={t('lib.emptyBody')}>
+				<a class="btn primary" href="/nuevo"><Plus size={16} />{t('nav.new')}</a>
+			</EmptyState>
 		{:else if !filtered.length}
 			<EmptyState title={t('lib.noneTitle')} body={t('lib.noneBody')}>
 				<button class="btn" onclick={reset}>{t('lib.clear')}</button>
@@ -261,12 +266,9 @@
 	.pic {
 		display: grid;
 		place-items: center;
-		height: 110px;
+		height: 96px;
 		background: var(--well);
-	}
-	.pic :global(canvas) {
-		width: 68px;
-		height: auto;
+		color: var(--honey);
 	}
 	.cap {
 		display: block;
@@ -286,9 +288,6 @@
 		}
 		.pic {
 			height: 70px;
-		}
-		.pic :global(canvas) {
-			width: 44px;
 		}
 		.cap {
 			padding: 8px 4px;

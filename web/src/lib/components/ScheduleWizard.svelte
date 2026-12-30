@@ -236,7 +236,7 @@
 							{#if !(template?.commands.length)}<p class="note warn">{t('sched.noCommands')}</p>{/if}
 						{:else if s.action === 'notify'}
 							{#if !webhooks.length}
-								<p class="note warn">{t('sched.noWebhooks')} <a href="/cuenta#avisos">{t('sched.createWebhook')}</a></p>
+								<p class="note warn">{t('sched.noWebhooks')} <a href="/cuenta?seccion=avisos">{t('sched.createWebhook')}</a></p>
 							{:else}
 								<div class="field">
 									<label for="sw-n-{s.uid}">{t('sched.webhook')}</label>

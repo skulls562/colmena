@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
+	import Panel from '#lib/components/Panel.svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { ROLE_KEY } from '#lib/perms.ts';
@@ -71,9 +73,9 @@
 {:else if !saved}
 	<div class="skeleton" style="height:180px" aria-busy="true"></div>
 {:else}
+	<Panel id="h-sec" title={t('admin.secTitle')} icon={ShieldCheck} hue="leaf">
 	<form class="form" onsubmit={save}>
-		<fieldset>
-			<legend>{t('admin.secTitle')}</legend>
+		<fieldset aria-labelledby="h-sec">
 			<p class="muted lead">{t('admin.secLead')}</p>
 			{#each ROLES as r (r)}
 				<label class="check"><input type="checkbox" checked={chosen.includes(r)} onchange={() => toggle(r)} />{t(ROLE_KEY[r])}</label>
@@ -98,26 +100,26 @@
 			<button class="btn primary" disabled={!dirty || busy || selfBlock}>{busy ? t('common.saving') : t('common.save')}</button>
 		</div>
 	</form>
+	</Panel>
 {/if}
 <ProofAsk bind:this={proof} />
 
 <style>
 	.form {
 		display: grid;
-		gap: 14px;
-		max-width: 520px;
+		gap: 12px;
 	}
 	fieldset {
-		border: 1px solid var(--rule);
-		border-radius: var(--r-card);
-		padding: 16px 18px;
+		border: 0;
+		padding: 0;
 		display: grid;
 		gap: 4px;
 		margin: 0;
+		min-width: 0;
 	}
 	legend {
-		padding: 0 6px;
-		font-weight: 500;
+		padding: 0;
+		font-weight: 700;
 	}
 	summary {
 		cursor: pointer;

@@ -1,52 +1,66 @@
-/* Tokens y reglas: docs/DISENO.md. Ambiente de lanzador de juego: gris carbón (principal), botones con relieve, fuente de
-   píxel en títulos y botones. El claro sigue al sistema. Recetas copiadas de Refero (solo colores y tipografías): IFTTT
-   5b6fe855-d622-4ed8-a989-5062996487dd (tarjetas) y Lightdash afd725f0-1182-48bc-be7a-7e643412f1a9 (trama diagonal). */
+/* Tokens y reglas: docs/DISENO.md. Una colmena de noche: marrones de propóleo, miel como acento, cera y polen; botones con
+   relieve y fuente de píxel en títulos y botones. El claro (cera) sigue al sistema. Recetas copiadas de Refero (solo colores
+   y tipografías): IFTTT 5b6fe855-d622-4ed8-a989-5062996487dd (tarjetas), Lightdash afd725f0-1182-48bc-be7a-7e643412f1a9
+   (trama diagonal) y Bee 7ec275d0-6462-433f-a068-c4ce248ccf0f (color por bloques enteros, no salpicado). */
 :root {
 	color-scheme: light dark;
-	--canvas: #1a1918;
-	--side: #2f2d2c;
-	--head: #252322;
-	--well: #151413;
-	--card: #2a2827;
-	--control: #43403e;
-	--rule: #45423f;
-	--edge: #6b6764;
-	--edge-hover: #989390;
-	--line-dark: #0d0c0c;
-	--text: #f5f4f3;
-	--muted: #cbc8c5;
-	--dim: #aca8a5;
+	--canvas: #17120d;
+	--side: #231c12;
+	--head: #1e180f;
+	--well: #120e09;
+	--card: #241d14;
+	--control: #3c3122;
+	--rule: #463a29;
+	--edge: #7a6a4f;
+	--edge-hover: #a8977a;
+	--line-dark: #0b0805;
+	--text: #fbf5e9;
+	--muted: #dbd0bb;
+	--dim: #b9ac93;
 	/* Paleta única: la de los botones de encender, apagar, dormir y reiniciar. Aclarada lo justo para que anillos e iconos se vean sobre oscuro (3:1). */
-		--c-green: #46992f;
-		--c-red: #d63a53;
-		--c-blue: #2d7fbe;
-		--c-amber: #bd6f06;
-		--accent: #52a83a;
-	--accent-fill: #3a7f26;
-	--accent-hover: #44922d;
-	--on-accent: #ffffff;
-	--accent-text: #96dd76;
+	--c-green: #46992f;
+	--c-red: #d63a53;
+	--c-blue: #2d7fbe;
+	--c-amber: #bd6f06;
+	/* Colores de la colmena: cada uno da nombre a una sección (hexágonos, filetes), nunca es el único aviso de un estado. */
+	--honey: #ffc23d;
+	--pollen: #ff9f4a;
+	--wax: #f4dc9c;
+	--leaf: #8bd05a;
+	--sky: #62c6ee;
+	--orchid: #c9a2f7;
+	--clay: #ff8d82;
+	/* Acento de siempre: miel con letra oscura. */
+	--accent: #ffc23d;
+	--accent-fill: #ffc23d;
+	--accent-hover: #ffd168;
+	--on-accent: #241700;
+	--accent-shadow: none;
+	--accent-text: #ffd573;
 	--sun: #ffc93c;
 	--lava: #ff8147;
-	--sky: #54c8f2;
 	--berry: #ff6478;
 	--ready: #ffc93c;
 	--ok: #5cb544;
 	--ok-text: #96dd76;
 	--bad: var(--c-red);
-	--bad-text: #ff96a3;
-	--warn-text: #f0b552;
+	--bad-text: #ff9ba7;
+	--warn-text: #ffa45c;
 	/* Relieve de bloque: luz arriba, sombra abajo. */
 	--bevel: inset 0 2px 0 rgb(255 255 255 / 0.18), inset 0 -4px 0 rgb(0 0 0 / 0.32);
+	/* Panal: hexágonos de línea fina, dibujados en el propio CSS. */
+	--hex: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
 
-	--r-ctl: 2px;
-	--r-card: 4px;
-	--r-tile: 3px;
-	--r-frame: 4px;
+	--r-ctl: 4px;
+	--r-card: 8px;
+	--r-tile: 4px;
+	--r-frame: 8px;
 
 	/* Refero afd725f0-1182-48bc-be7a-7e643412f1a9 – Lightdash: transiciones de botón, 150 ms cubic-bezier(.4,0,.2,1). */
 	--ease: cubic-bezier(0.4, 0, 0.2, 1);
 	--ease-out: cubic-bezier(0, 0, 0.2, 1);
+	/* Refero 7ec275d0-6462-433f-a068-c4ce248ccf0f – Bee: la navegación se mueve con 420 ms cubic-bezier(.22,1,.36,1). */
+	--ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 	--t: 150ms var(--ease);
 	--t-card: 200ms var(--ease);
 	--ctl-h: 40px;
@@ -61,64 +75,88 @@
 	--mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 
 	--side-w: 232px;
-	--tint: color-mix(in srgb, var(--accent) 14%, var(--card));
+	--tint: color-mix(in srgb, var(--accent) 16%, var(--card));
 	--z-nav: 20;
 	--z-pop: 40;
 	--z-toast: 60;
 }
 
-/* Claro, sencillo: grises piedra, sin blancos puros. */
+/* Claro: cera y papel de panal, sin blancos puros. */
 @media (prefers-color-scheme: light) {
 	:root {
-		--canvas: #dcdbd7;
-		--side: #cbcac5;
-		--head: #d3d2ce;
-		--well: #d2d1cd;
-		--card: #e9e8e4;
-		--control: #d8d7d2;
-		--rule: #b6b4ae;
-		--edge: #7d7a74;
-		--edge-hover: #55524d;
-		--line-dark: #97948d;
-		--text: #181716;
-		--muted: #383633;
-		--dim: #45433f;
+		--canvas: #efe5cf;
+		--side: #e5d5b0;
+		--head: #eadcbb;
+		--well: #e8dbbd;
+		--card: #faf3e1;
+		--control: #ecdfbf;
+		--rule: #cbb78c;
+		--edge: #86714a;
+		--edge-hover: #5c4a28;
+		--line-dark: #a08b60;
+		--text: #1f1707;
+		--muted: #433615;
+		--dim: #54461f;
 		--c-green: #3a7f26;
-				--c-red: #b4233a;
-				--c-blue: #1d5f91;
-				--c-amber: #8a4b00;
-				--accent: #2d6a1d;
-		--accent-text: #215214;
+		--c-red: #b4233a;
+		--c-blue: #1d5f91;
+		--c-amber: #8a4b00;
+		--honey: #855400;
+		--pollen: #a34a00;
+		--wax: #73590f;
+		--leaf: #2f6b1b;
+		--sky: #155f86;
+		--orchid: #6a3da6;
+		--clay: #a82a24;
+		--accent: #8a5a00;
+		--accent-text: #6e4600;
 		--ready: #7a4f00;
 		--ok: #2d6a1d;
 		--ok-text: #215214;
 		--bad: var(--c-red);
 		--bad-text: #94162a;
-		--warn-text: #754100;
+		--warn-text: #8c3d00;
 		--bevel: inset 0 2px 0 rgb(255 255 255 / 0.4), inset 0 -4px 0 rgb(0 0 0 / 0.18);
 	}
 }
 
-/* Acento elegido en el perfil. Los colores de estado no cambian. */
+/* Acento elegido en el perfil (vacío: miel). Los colores de estado no cambian. */
+:root[data-accent='cesped'],
+:root[data-accent='agua'],
+:root[data-accent='lava'],
+:root[data-accent='amatista'] {
+	--on-accent: #ffffff;
+	--accent-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+}
+:root[data-accent='cesped'] {
+	--accent-fill: #3a7f26;
+	--accent-hover: #3e8528;
+	--accent: #52a83a;
+	--accent-text: #96dd76;
+}
 :root[data-accent='agua'] {
 	--accent-fill: #1f6f9e;
-	--accent-hover: #2478aa;
+	--accent-hover: #2175a6;
 	--accent: #2f8fc4;
 	--accent-text: #7fcdf5;
 }
 :root[data-accent='lava'] {
 	--accent-fill: #a8451a;
-	--accent-hover: #bd5122;
+	--accent-hover: #b44a1d;
 	--accent: #d9632b;
 	--accent-text: #ffab82;
 }
 :root[data-accent='amatista'] {
 	--accent-fill: #7a4bb8;
-	--accent-hover: #8a5bc8;
+	--accent-hover: #8455c2;
 	--accent: #9a6bd6;
 	--accent-text: #cdaef5;
 }
 @media (prefers-color-scheme: light) {
+	:root[data-accent='cesped'] {
+		--accent: #2d6a1d;
+		--accent-text: #215214;
+	}
 	:root[data-accent='agua'] {
 		--accent: #1f6f9e;
 		--accent-text: #17567b;
@@ -279,7 +317,7 @@ ul {
 .btn.primary {
 	background: var(--accent-fill);
 	color: var(--on-accent);
-	text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
+	text-shadow: var(--accent-shadow);
 }
 .btn.primary:hover:not(:disabled) {
 	background: var(--accent-hover);
@@ -296,7 +334,7 @@ ul {
 .btn.halt,
 .btn.again,
 .btn.nap {
-	color: var(--on-accent);
+	color: #fff;
 	text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
 }
 .btn.halt {
@@ -481,22 +519,6 @@ a.card:hover,
 .card.hover:hover {
 	border-color: var(--edge-hover);
 }
-.frame {
-	padding: 6px;
-	border-radius: var(--r-frame);
-	border: 2px solid var(--rule);
-	background: var(--card);
-	box-shadow: var(--shadow-halo);
-}
-.frame > * {
-	border-radius: var(--r-card);
-}
-.well {
-	background: var(--well);
-	border: 1px solid var(--rule);
-	border-radius: var(--r-card);
-	overflow: hidden;
-}
 /* Refero afd725f0-1182-48bc-be7a-7e643412f1a9 – Lightdash: «Pixel seams»: costura de cuadros que corta un bloque de color. */
 .pixels {
 	position: relative;
@@ -515,28 +537,6 @@ a.card:hover,
 		repeating-linear-gradient(90deg, transparent 0 32px, var(--canvas) 32px 38px, transparent 38px 88px) 0 0 / 100% 6px no-repeat;
 }
 
-/* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Scene dissolve». Disolución inferior (to top) y de borde derecho
-   hacia el color del lienzo; pertenece a la escena, nunca al texto. */
-.dissolve {
-	position: relative;
-}
-.dissolve::after {
-	content: '';
-	position: absolute;
-	inset: auto 0 0 0;
-	height: var(--dissolve-h, 38%);
-	background: linear-gradient(to top, var(--dissolve-to, var(--canvas)) 0%, rgba(0, 0, 0, 0) 100%);
-	pointer-events: none;
-}
-.dissolve.dissolve-r::before {
-	content: '';
-	position: absolute;
-	inset: 0 0 0 auto;
-	width: var(--dissolve-w, 18%);
-	background: linear-gradient(to left, var(--dissolve-to, var(--canvas)) 0%, rgba(0, 0, 0, 0) 100%);
-	pointer-events: none;
-	z-index: 1;
-}
 /* Refero 39f9e47d-d764-4326-b9e6-0dea27b9c2e0 – Axiom: «Shared border matrix». Fondo rule, borde 1 px, radio 8,
    gap 1 px, celdas de color tarjeta: un solo marco con divisores finos en vez de muchas tarjetas. */
 .matrix {
@@ -620,28 +620,14 @@ a.card:hover,
 	}
 }
 
-/* Cabecera de lanzador: una escena de bloques a todo el ancho y el título encima, sobre un velo oscuro. */
+/* Cabecera compacta de un servidor: volver, portada pequeña y nombre. */
 .banner {
-	position: relative;
-	height: clamp(170px, 28vh, 280px);
-	overflow: hidden;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: 10px 14px;
+	padding: 12px 16px;
 	background: var(--side);
-}
-.banner::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(transparent 20%, rgb(8 10 9 / 0.8));
-	pointer-events: none;
-}
-.banner h1 {
-	position: absolute;
-	z-index: 1;
-	inset: auto 16px 18px;
-	text-align: center;
-	color: #fff;
-	text-shadow: 0 4px 0 rgb(0 0 0 / 0.55);
-	text-transform: uppercase;
 }
 
 /* Pestañas en línea con subrayado verde. */
@@ -876,4 +862,205 @@ textarea.input {
 }
 .shead > .end {
 	margin-left: auto;
+}
+
+/* ---------- Panel de abejas: cabeceras, paneles con su hexágono y estado en una palabra ---------- */
+[data-hue='dim'] {
+	--hue: var(--dim);
+}
+[data-hue='honey'] {
+	--hue: var(--honey);
+}
+[data-hue='pollen'] {
+	--hue: var(--pollen);
+}
+[data-hue='wax'] {
+	--hue: var(--wax);
+}
+[data-hue='leaf'] {
+	--hue: var(--leaf);
+}
+[data-hue='sky'] {
+	--hue: var(--sky);
+}
+[data-hue='orchid'] {
+	--hue: var(--orchid);
+}
+[data-hue='clay'] {
+	--hue: var(--clay);
+}
+/* Cabecera compacta: un bloque de miel que se apaga hacia la derecha; el texto va sobre la tarjeta. */
+.hive-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px 18px;
+	margin-bottom: 16px;
+	padding: 18px 20px;
+	border: 1px solid color-mix(in srgb, var(--honey) 45%, var(--rule));
+	border-radius: var(--r-card);
+	background: linear-gradient(100deg, color-mix(in srgb, var(--honey) 20%, var(--card)), var(--card) 70%);
+}
+.hive-head h1 {
+	font-size: clamp(32px, 4.5vw, 40px);
+	line-height: 1;
+}
+.panels {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+	gap: 12px;
+	align-items: start;
+}
+.panels > .wide {
+	grid-column: 1 / -1;
+}
+.comb-panel {
+	display: grid;
+	gap: 12px;
+	align-content: start;
+	min-width: 0;
+	padding: 16px;
+	border: 1px solid var(--rule);
+	border-top: 3px solid var(--hue, var(--honey));
+	border-radius: var(--r-card);
+	background: var(--card);
+	box-shadow: var(--shadow-card);
+}
+.comb-panel > header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+}
+.comb-panel > header > div {
+	flex: 1 1 140px;
+	min-width: 0;
+}
+.comb-panel h2 {
+	font-size: 23px;
+}
+.comb-panel > header p {
+	font-size: 13px;
+	color: var(--dim);
+	overflow-wrap: anywhere;
+}
+/* Celda de panal con el icono de la sección. */
+.hex {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 40px;
+	clip-path: var(--hex);
+	background: color-mix(in srgb, var(--hue, var(--honey)) 24%, var(--card));
+	color: var(--hue, var(--honey));
+}
+/* El estado es una palabra con su color, sin puntitos. */
+.comb-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 8px;
+	border: 1px solid color-mix(in srgb, var(--hue, var(--dim)) 50%, transparent);
+	border-radius: var(--r-ctl);
+	background: color-mix(in srgb, var(--hue, var(--dim)) 12%, transparent);
+	color: var(--hue, var(--dim));
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+.comb-panel .acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.formgrid {
+	display: grid;
+	gap: 12px;
+}
+/* Menú de secciones: columna a la izquierda; en el teléfono, celdas en una fila. */
+.split {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+.comb-rail[role='tablist'] {
+	display: grid;
+	grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+	gap: 4px;
+	padding: 4px;
+	border: 1px solid var(--rule);
+	border-radius: var(--r-card);
+	background: var(--well);
+}
+.comb-rail > [role='tab'] {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-height: 56px;
+	min-width: 0;
+	padding: 6px 4px;
+	border: 0;
+	border-radius: var(--r-ctl);
+	background: transparent;
+	color: var(--muted);
+	font-family: var(--display);
+	font-size: 18px;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		background-color 420ms var(--ease-glide),
+		color var(--t);
+}
+.comb-rail > [role='tab']:hover {
+	background: var(--card);
+	color: var(--text);
+}
+.comb-rail > [role='tab'][aria-selected='true'] {
+	background: color-mix(in srgb, var(--hue, var(--honey)) 18%, var(--card));
+	box-shadow: inset 0 -3px 0 var(--hue, var(--honey));
+	color: var(--text);
+}
+@media (min-width: 1100px) {
+	.split {
+		grid-template-columns: 196px minmax(0, 1fr);
+	}
+	.comb-rail[role='tablist'] {
+		position: sticky;
+		top: 88px;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.comb-rail > [role='tab'] {
+		flex-direction: row;
+		justify-content: flex-start;
+		gap: 10px;
+		min-height: 52px;
+		padding: 6px 8px;
+		font-size: 20px;
+		text-align: left;
+	}
+	.comb-rail > [role='tab'][aria-selected='true'] {
+		box-shadow: inset 3px 0 0 var(--hue, var(--honey));
+	}
+}
+@media (max-width: 1099px) {
+	.comb-rail .hex {
+		width: 24px;
+		height: 26px;
+		background: transparent;
+	}
+}
+
+/* Dentro de un panel, el hueco vacío no dibuja otra tarjeta. */
+.comb-panel .empty {
+	padding: 20px 8px;
+	border: 1px dashed var(--rule);
+	background: transparent;
+}
+.comb-panel .empty h2 {
+	font-size: 21px;
 }

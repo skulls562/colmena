@@ -239,7 +239,7 @@
 	.season[aria-pressed='true'] {
 		background: var(--accent-fill);
 		box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.3);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	@media (pointer: coarse) {
 		.season {

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Panel from '#lib/components/Panel.svelte';
+	import GoogleG from '#lib/components/GoogleG.svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import ProofAsk from '#lib/components/ProofAsk.svelte';
@@ -54,40 +56,39 @@
 	}
 </script>
 
-<details>
-	<summary>{t('google.admin.title')}</summary>
-	<form onsubmit={save} novalidate>
-		<p class="muted">{t('google.admin.lead')}</p>
-		{#if info}<p>{t(`google.admin.${state_}`)}</p>{/if}
-		<div class="field">
-			<label for="ag-id">{t('google.admin.id')}</label>
-			<input id="ag-id" class="input mono" autocomplete="off" spellcheck="false" bind:value={clientId} />
-		</div>
-		<div class="field">
-			<label for="ag-secret">{t('google.admin.secret')}</label>
-			<input id="ag-secret" class="input mono" type="password" autocomplete="off" bind:value={secret} />
-		</div>
-		{#if error}<p class="err" role="alert">{error}</p>{/if}
-		<div class="acts">
-			{#if info?.source === 'custom'}<button type="button" class="btn danger" onclick={remove}>{t('google.admin.remove')}</button>{/if}
-			<button class="btn primary">{t('google.admin.save')}</button>
-		</div>
-	</form>
-</details>
+<Panel id="h-ag" title="Google" icon={GoogleG} hue="sky" badge={info ? t(state_ === 'builtin' ? 'hive.builtin' : state_ === 'custom' ? 'hive.custom' : state_ === 'broken' ? 'hive.broken' : 'hive.unconfigured') : ''} badgeHue={state_ === 'none' ? 'dim' : state_ === 'broken' ? 'clay' : 'leaf'}>
+	{#if info}<p>{t(`google.admin.${state_}`)}</p>{/if}
+	<details open={state_ === 'broken'}>
+		<summary>{t('admin.googleOwn')}</summary>
+		<p class="hint">{t('google.admin.lead')}</p>
+		<form onsubmit={save} novalidate>
+			<div class="field">
+				<label for="ag-id">{t('google.admin.id')}</label>
+				<input id="ag-id" class="input mono" autocomplete="off" spellcheck="false" bind:value={clientId} />
+			</div>
+			<div class="field">
+				<label for="ag-secret">{t('google.admin.secret')}</label>
+				<input id="ag-secret" class="input mono" type="password" autocomplete="off" bind:value={secret} />
+			</div>
+			{#if error}<p class="err" role="alert">{error}</p>{/if}
+			<div class="acts">
+				{#if info?.source === 'custom'}<button type="button" class="btn danger" onclick={remove}>{t('google.admin.remove')}</button>{/if}
+				<button class="btn primary">{t('google.admin.save')}</button>
+			</div>
+		</form>
+	</details>
+	{#if error && !info}<p class="err" role="alert">{error}</p>{/if}
+</Panel>
 <ProofAsk bind:this={proof} />
 
 <style>
-	details {
-		border: 1px solid var(--rule);
-		border-radius: var(--r-card);
-		padding: 12px 18px;
-		margin: 0 0 16px;
-		max-width: 520px;
-	}
 	summary {
 		cursor: pointer;
-		min-height: 32px;
-		font-weight: 500;
+		min-height: var(--ctl-h);
+		display: flex;
+		align-items: center;
+		font-weight: 700;
+		color: var(--accent-text);
 	}
 	form {
 		display: grid;

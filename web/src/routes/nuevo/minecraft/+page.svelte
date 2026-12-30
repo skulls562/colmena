@@ -1,6 +1,8 @@
 <script lang="ts">
-	import Block from '#lib/components/Block.svelte';
-	import Scene from '#lib/components/Scene.svelte';
+	import Package from 'phosphor-svelte/lib/Package';
+	import Wrench from 'phosphor-svelte/lib/Wrench';
+	import PuzzlePiece from 'phosphor-svelte/lib/PuzzlePiece';
+	import Cube from 'phosphor-svelte/lib/Cube';
 	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import ArrowSquareOut from 'phosphor-svelte/lib/ArrowSquareOut';
 	import Check from 'phosphor-svelte/lib/Check';
@@ -17,7 +19,6 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import RateLimitNote from '#lib/components/RateLimitNote.svelte';
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
-	import { type Bloque } from '#lib/bloques.ts';
 	import { formatMb } from '#lib/format.ts';
 	import { t, tModpackWarning, tPlanSummary, tSavedError, tSoftware, tTaskMessage, tTaskStep, type MessageKey } from '#lib/i18n/index.ts';
 	import {
@@ -467,7 +468,6 @@
 	]);
 	/** Nombres de lo que el plan instalará (para la revisión). */
 	const planNames = $derived(plan ? plan.draft.items.filter((i) => plan!.picked.includes(i.id)).map((i) => i.name) : []);
-	const KIND_ART: Record<McCreateKind, Bloque> = { vanilla: 'cesped', plugins: 'oro', mods: 'diamante', modpack: 'tronco' };
 </script>
 
 {#snippet verdict()}
@@ -493,10 +493,7 @@
 
 <div class="page">
 	<a class="btn sm ghost back" href="/nuevo"><ArrowLeft size={16} />{t('mc.cr.otherGames')}</a>
-	<div class="hero">
-		<Scene seed="claro" header />
-		<h1>{t('mc.cr.title')}</h1>
-	</div>
+	<h1 class="cr-title">{t('mc.cr.title')}</h1>
 
 	{#if softwareError && !software.length}
 		<div class="gap"><EmptyState tone="error" title={t('mc.cr.loadError')} body={softwareError}><button class="btn" onclick={() => location.reload()}>{t('common.retry')}</button></EmptyState></div>
@@ -554,8 +551,8 @@
 						{#each KINDS as o (o.k)}
 							<label class="tile" class:on={d.kind === o.k}>
 								<input type="radio" class="sr-only" name="kind" checked={d.kind === o.k} onchange={() => pickKind(o.k)} />
-								<Block class="bk" name={KIND_ART[o.k]} width={56} />
-									<span class="tn">{t(o.name)}</span>
+								<span class="bk" aria-hidden="true">{#if o.k === 'vanilla'}<Cube size={32} weight="duotone" />{:else if o.k === 'plugins'}<PuzzlePiece size={32} weight="duotone" />{:else if o.k === 'mods'}<Wrench size={32} weight="duotone" />{:else}<Package size={32} weight="duotone" />{/if}</span>
+								<span class="tn">{t(o.name)}</span>
 								<span class="tl">{t(o.line)}</span>
 							</label>
 						{/each}
@@ -851,6 +848,11 @@
 </div>
 
 <style>
+	.cr-title {
+		margin: 10px 0 14px;
+		font-size: clamp(30px, 6vw, 40px);
+		line-height: 1.1;
+	}
 	.back {
 		margin-left: -10px;
 		margin-bottom: 4px;
@@ -914,44 +916,6 @@
 		}
 		.steps li:not([aria-current='step']) {
 			padding: 0 6px;
-		}
-	}
-	.hero {
-		position: relative;
-		display: flex;
-		align-items: flex-end;
-		min-height: 200px;
-		margin-top: 6px;
-		padding: 18px 24px;
-		border: 2px solid var(--line-dark);
-		border-bottom: 4px solid var(--accent);
-		overflow: hidden;
-		background: #7fdff7;
-	}
-	.hero :global(canvas) {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		object-position: 50% 45%;
-	}
-	.hero::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: linear-gradient(to top right, rgb(8 10 9 / 0.88) 0%, rgb(8 10 9 / 0.5) 40%, transparent 68%);
-	}
-	.hero h1 {
-		position: relative;
-		z-index: 1;
-		color: #fff;
-		text-shadow: 0 3px 0 rgb(0 0 0 / 0.5);
-	}
-	@media (max-width: 640px) {
-		.hero {
-			min-height: 150px;
-			padding: 12px 14px;
 		}
 	}
 	.layout {
@@ -1032,8 +996,10 @@
 	:global(.bk) {
 		grid-row: span 2;
 		align-self: center;
+		display: grid;
+		place-items: center;
 		width: 64px;
-		height: auto;
+		color: var(--honey);
 	}
 	.tile:has(input:focus-visible),
 	.opt:has(input:focus-visible),

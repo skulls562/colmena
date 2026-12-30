@@ -2,7 +2,7 @@ import type es from './es.cloud';
 
 const cloud: Record<keyof typeof es, string> = {
 	'cloud.lead': 'Keep encrypted backups in your Google Drive. Colmena only sees the files it uploads itself.',
-	'cloud.noGoogle': 'The Google credential is missing: set it up under “Security”.',
+	'cloud.noGoogle': 'The Google credential is missing: add it in Administration, under “Connections”.',
 	'cloud.connect': 'Connect Google Drive',
 	'cloud.reconnect': 'Connect again',
 	'cloud.connectLead': 'Enter your Colmena password. Then you will approve the permission in Google.',

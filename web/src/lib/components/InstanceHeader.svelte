@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Cabecera de un servidor: su mapa (o paisaje) a todo el ancho, el nombre encima y la franja de lanzador.
+	// Cabecera compacta de un servidor (volver, portada pequeña y nombre) y la franja de lanzador.
 	import type { Snippet } from 'svelte';
 	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
 	import Cover from './Cover.svelte';
@@ -32,8 +32,8 @@
 </script>
 
 <header class="banner">
-	<div class="scene"><Cover instance={inst} /></div>
-	<a class="btn sm glass back" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
+	<a class="btn sm ghost back" href="/"><ArrowLeft size={16} />{t('nav.library')}</a>
+	<span class="tile"><Cover instance={inst} /></span>
 	<h1>{inst.name}</h1>
 </header>
 
@@ -44,21 +44,20 @@
 </Playbar>
 
 <style>
-	.scene {
-		position: absolute;
-		inset: 0;
-	}
 	.back {
-		position: absolute;
-		z-index: 1;
-		top: 12px;
-		left: 12px;
+		grid-column: 1 / -1;
+		justify-self: start;
+	}
+	.tile {
+		width: 56px;
+		height: 56px;
+		border-radius: var(--r-card);
+		overflow: hidden;
 	}
 	h1 {
-		position: absolute;
-		z-index: 1;
-		inset: auto 16px 48px;
-		text-align: center;
+		min-width: 0;
+		font-size: clamp(26px, 5vw, 36px);
+		line-height: 1.1;
 		overflow-wrap: anywhere;
 	}
 	.info {

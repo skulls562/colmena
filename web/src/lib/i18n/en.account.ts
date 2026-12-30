@@ -11,6 +11,7 @@ const account: Record<keyof typeof es, string> = {
 	'profile.photoRemove': 'Remove picture',
 	'profile.photoSaved': 'Picture saved.',
 	'profile.accent': 'Accent color',
+	'profile.accent.miel': 'Honey',
 	'profile.accent.cesped': 'Grass',
 	'profile.accent.agua': 'Water',
 	'profile.accent.lava': 'Magma',

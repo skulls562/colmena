@@ -1,12 +1,14 @@
 <script lang="ts">
-	import Block from './Block.svelte';
-	import type { Snippet } from 'svelte';
+	import Tray from 'phosphor-svelte/lib/Tray';
+	import Warning from 'phosphor-svelte/lib/Warning';
+	import type { Component, Snippet } from 'svelte';
 
-	let { title, body, children, tone = 'neutral' }: { title: string; body?: string; children?: Snippet; tone?: 'neutral' | 'error' } = $props();
+	let { title, body, children, tone = 'neutral', icon }: { title: string; body?: string; children?: Snippet; tone?: 'neutral' | 'error'; icon?: Component<any> } = $props();
+	const Icon = $derived(icon ?? (tone === 'error' ? Warning : Tray));
 </script>
 
 <div class="empty" data-tone={tone} role={tone === 'error' ? 'alert' : undefined}>
-	<Block class="art" name={tone === 'error' ? 'rubi' : 'piedra'} width={72} />
+	<span class="art" aria-hidden="true"><Icon size={28} weight="duotone" /></span>
 	<h2>{title}</h2>
 	{#if body}<p class="muted">{body}</p>{/if}
 	{#if children}<div class="actions">{@render children()}</div>{/if}
@@ -18,17 +20,26 @@
 		justify-items: center;
 		gap: 10px;
 		text-align: center;
-		padding: 48px 20px;
-		border: 2px solid var(--rule);
+		padding: 40px 20px;
+		border: 1px solid var(--rule);
 		border-radius: var(--r-card);
 		background: var(--card);
 	}
 	.empty p {
 		max-width: 46ch;
 	}
-	.empty :global(.art) {
-		height: auto;
-		margin-bottom: 4px;
+	.art {
+		display: grid;
+		place-items: center;
+		width: 56px;
+		height: 56px;
+		border-radius: var(--r-card);
+		background: color-mix(in srgb, var(--honey) 16%, var(--card));
+		color: var(--honey);
+	}
+	[data-tone='error'] .art {
+		background: color-mix(in srgb, var(--clay) 16%, var(--card));
+		color: var(--clay);
 	}
 	.actions {
 		display: flex;

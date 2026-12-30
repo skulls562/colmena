@@ -44,7 +44,7 @@
 {:else if !list}
 	<div class="skeleton" style="height:200px" aria-busy="true"></div>
 {:else}
-	<div class="card">
+	<div class="card scroll">
 		<table class="tbl">
 			<caption class="sr-only">{t('admin.users')}</caption>
 			<thead><tr><th>{t('auth.username')}</th><th>{t('admin.role')}</th><th>{t('admin.usage')}</th><th class="tw">{t('acct.totp')}</th><th class="since">{t('admin.created')}</th><th><span class="sr-only">{t('files.actions')}</span></th></tr></thead>
@@ -102,6 +102,9 @@
 		max-width: 64ch;
 		margin-bottom: 14px;
 	}
+	.scroll {
+		overflow-x: auto;
+	}
 	.lead,
 	.use {
 		font-size: 14px;
@@ -122,6 +125,9 @@
 		.since,
 		.tw {
 			display: none;
+		}
+		.scroll :global(:is(th, td)) {
+			padding-inline: 6px;
 		}
 	}
 </style>

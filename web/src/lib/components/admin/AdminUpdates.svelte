@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ArrowsClockwise from 'phosphor-svelte/lib/ArrowsClockwise';
+	import Panel from '#lib/components/Panel.svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, toast } from '#lib/stores.svelte.ts';
@@ -53,15 +55,14 @@
 	</div>
 {/if}
 {#if settings && (info || error)}
-	<fieldset>
-		<legend>{t('admin.upTitle')}</legend>
+	<Panel id="h-up" title={t('admin.upTitle')} icon={ArrowsClockwise} hue="wax">
 		<p class="muted lead">{t('admin.upLead')}</p>
 		{#if info}
 			{#if info.check && !info.latest && !info.installed}<p class="hint">{t(info.failed ? 'admin.upFailed' : 'admin.upNone', { current: info.current })}</p>{/if}
 			<label class="check"><input type="checkbox" checked={info.check} disabled={busy} onchange={toggle} />{t('admin.upCheck')}</label>
 		{/if}
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
-	</fieldset>
+	</Panel>
 {/if}
 
 <style>
@@ -73,19 +74,6 @@
 	code {
 		overflow-wrap: anywhere;
 		user-select: all;
-	}
-	fieldset {
-		border: 1px solid var(--rule);
-		border-radius: var(--r-card);
-		padding: 16px 18px;
-		display: grid;
-		gap: 4px;
-		margin: 0 0 16px;
-		max-width: 520px;
-	}
-	legend {
-		padding: 0 6px;
-		font-weight: 500;
 	}
 	.lead {
 		font-size: 14px;

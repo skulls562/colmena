@@ -125,6 +125,10 @@
 		justify-items: center;
 		margin-top: -34px;
 	}
+	/* Bajo la cabecera compacta de un servidor no hay paisaje sobre el que montar. */
+	:global(.banner) + .playbar .mid {
+		margin-top: 0;
+	}
 	.power {
 		display: flex;
 		flex-wrap: wrap;
@@ -171,6 +175,9 @@
 			justify-items: stretch;
 			gap: 10px;
 			padding: 0 12px 12px;
+		}
+		:global(.banner) + .playbar {
+			padding-top: 12px;
 		}
 		.mid {
 			grid-row: 1;

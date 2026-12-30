@@ -9,10 +9,15 @@
 	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
 	import type { GoogleAccount, GoogleStart, GoogleStep } from '#lib/types.ts';
 	import GoogleCode from './GoogleCode.svelte';
+	import GoogleG from './GoogleG.svelte';
+	import Panel from './Panel.svelte';
+	import { can } from '#lib/stores.svelte.ts';
+	import { googleView } from '#lib/visibility.ts';
 
-	/** La tarjeta «Google» de «Mi cuenta». Sin credencial y sin vínculo no se enseña. */
+	/** La tarjeta «Google» de «Mi cuenta»: según haya credencial y vínculo (docs/DISENO.md). */
 	const totp = $derived(!!session.user?.totp.enabled);
 	let available = $state(false);
+	let picker = $state(false);
 	let account = $state<GoogleAccount | null>(null);
 	let asking = $state(false);
 	let start = $state<GoogleStart | null>(null);
@@ -29,7 +34,9 @@
 			goto(page.url.pathname, { replace: true, reset: false });
 		}
 		try {
-			available = !!(await api.health()).google;
+			const health = await api.health();
+			available = !!health.google;
+			picker = !!health.google_picker;
 			account = await api.googleAccount();
 		} catch (e) {
 			error = errorMessage(e);
@@ -55,6 +62,8 @@
 			busy = false;
 		}
 	}
+
+	const view = $derived(account ? googleView(available, account.linked) : null);
 
 	const begin = (e: Event) => (e.preventDefault(), run(async () => {
 		if (!password) return void (error = t('acct.pwCurrentEmpty'));
@@ -84,9 +93,8 @@
 	});
 </script>
 
-{#if account && (available || account.linked)}
-	<section aria-labelledby="h-google" class="blk">
-		<h2 id="h-google">{t('google.title')}</h2>
+{#if account && view}
+	<Panel id="h-google" title={t('google.title')} icon={GoogleG} hue="sky" badge={t(view === 'off' ? 'hive.unavailable' : account.linked ? 'hive.linked' : 'hive.unlinked')} badgeHue={view === 'linked' ? 'leaf' : view === 'linked-off' ? 'pollen' : 'dim'}>
 		{#if start}
 			<GoogleCode {start} poll={() => api.googleLinkPoll()} onstep={step} oncancel={() => reset()} />
 		{:else if email}
@@ -97,7 +105,11 @@
 			</div>
 		{:else if account.linked}
 			<p>{t('google.linkedAs', { email: account.email ?? '' })}</p>
+			{#if view === 'linked-off'}<p class="hint">{t('google.offLinked')}</p>{/if}
 			<div class="acts"><button type="button" class="btn danger" disabled={busy} onclick={unlink}>{t('google.unlink')}</button></div>
+		{:else if view === 'off'}
+			<p class="muted">{t(can.machine ? 'google.offOwner' : 'google.offOther')}</p>
+			{#if can.machine}<div class="acts"><a class="btn" href="/admin?seccion=conexiones">{t('hive.goConnections')}</a></div>{/if}
 		{:else if asking}
 			<form class="form" onsubmit={begin} novalidate>
 				<p class="muted">{t('google.linkLead')}</p>
@@ -118,33 +130,19 @@
 			</form>
 		{:else}
 			<p class="muted">{t('google.lead')}</p>
+			<p class="hint">{t(picker ? 'google.howPicker' : 'google.howCode')}</p>
 			<div class="acts"><button type="button" class="btn" onclick={() => ((asking = true), (error = ''))}>{t('google.link')}</button></div>
 		{/if}
 		{#if unlinked}
 			<p class="hint">{t('google.permissions')} <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{t('google.permissionsLink')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>.</p>
 		{/if}
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
-	</section>
+	</Panel>
 {/if}
 
 <style>
-	.blk {
-		display: grid;
-		gap: 12px;
-		margin-bottom: 16px;
-		padding: 20px;
-		border: 2px solid var(--rule);
-		border-radius: var(--r-card);
-		background: var(--card);
-	}
 	.form {
 		display: grid;
-		gap: 14px;
-		max-width: 460px;
-	}
-	.acts {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
+		gap: 12px;
 	}
 </style>

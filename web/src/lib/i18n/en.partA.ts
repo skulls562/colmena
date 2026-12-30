@@ -101,7 +101,6 @@ const part: Record<string, string> = {
 	'palette.open': 'open',
 	'palette.groupInstances': 'Instances',
 	'palette.groupActions': 'Actions',
-	'welcome.result': 'Ready to start',
 
 	'detail.title': 'Instance',
 	'detail.actions': 'Instance actions',
