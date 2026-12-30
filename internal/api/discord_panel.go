@@ -9,6 +9,7 @@ import (
 	"github.com/skulls562/colmena/internal/discord"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/java"
+	"github.com/skulls562/colmena/internal/mc/versions"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -153,8 +154,12 @@ func (p *discordPanel) Details(ctx context.Context, accountID, serverID string) 
 	}
 	view := inst.View()
 	out.RAMMaxMB = view.Limits.RAMMB
+	if view.State == instance.StateRunning && view.StartedAt != nil {
+		out.StartedAt = *view.StartedAt
+	}
 	if view.Metrics != nil {
 		out.RAMMB, out.RAMMaxMB = view.Metrics.RAMMB, view.Metrics.RAMMaxMB
+		out.PlayersMax = view.Metrics.PlayersMax
 	}
 	if s.Minecraft == nil {
 		return out, nil
@@ -171,15 +176,28 @@ func (p *discordPanel) Details(ctx context.Context, accountID, serverID string) 
 	if now.LimitMB > 0 {
 		out.RAMMaxMB = now.LimitMB
 	}
+	software, version := sum.Installed.Software, sum.Installed.MCVersion
+	if software == "" { // sin instalar, lo elegido, como en el resumen de la web
+		software, version = now.Software, now.Version
+	}
+	out.Software, out.MCVersion = software, version
+	if known, ok := versions.Find(software); ok {
+		out.Software = known.Name
+	}
 	out.TPS = s.ticks.Read(inst, sum.Installed.Software, sum.Installed.MCVersion).TPS
 	addresses, err := s.joinAddresses(ctx, u, serverID, now.Port, sum.Address)
 	if err != nil {
 		return out, err
 	}
-	// La primera que sirva desde más lejos.
-	for _, kind := range []string{"playit", "tunnel", "tailscale", "java"} {
-		if out.Address = addresses[kind]; out.Address != "" {
-			break
+	// java es la de casa, salvo que el equipo tenga una pública. De las de fuera, la primera que sirva desde más lejos.
+	if java := addresses["java"]; java != "" && externalAddress(java) {
+		out.Address = java
+	} else {
+		out.LocalAddress = java
+	}
+	for _, kind := range []string{"tailscale", "tunnel", "playit"} {
+		if a := addresses[kind]; a != "" {
+			out.Address = a
 		}
 	}
 	return out, nil

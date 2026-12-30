@@ -202,6 +202,36 @@ func TestPanelShowsOnlyWhatTheAccountMaySee(t *testing.T) {
 	has(t, s.panel("d9").raw, "/vincular")
 }
 
+func TestPanelSaysWhereToConnectAndWhatRuns(t *testing.T) {
+	s, _, _ := panelSession(t)
+	v := s.panel("d1")
+	has(t, v.raw, "Para tus amigos: `colmena.playit.gg:1234`", "En tu red: `10.0.0.5:25565`", "Paper 1.21.4",
+		"2 / 20 conectados", "En marcha desde \\u003ct:1700000000:R\\u003e")
+	if strings.Index(v.raw, "Para tus amigos") > strings.Index(v.raw, "En tu red") {
+		t.Errorf("la de fuera va primero: %s", v.raw)
+	}
+	if n := strings.Count(v.raw, "En marcha desde"); n != 1 { // el apagado no la enseña
+		t.Errorf("tiempo en marcha = %d veces", n)
+	}
+	lacks(t, s.panel("d2").raw, "/ 20") // sin ver jugadores, tampoco cuántos caben
+}
+
+func TestAddressLines(t *testing.T) {
+	for _, c := range []struct {
+		d    Details
+		want []string
+	}{
+		{Details{}, nil},
+		{Details{LocalAddress: "localhost:25565"}, []string{"🏠 En este equipo: `localhost:25565`"}},
+		{Details{LocalAddress: "127.0.0.1:25565"}, []string{"🏠 En este equipo: `127.0.0.1:25565`"}},
+		{Details{Address: "a.example:1"}, []string{"🔗 Para tus amigos: `a.example:1`"}},
+	} {
+		if got := addressLines(c.d); !slices.Equal(got, c.want) {
+			t.Errorf("%+v = %q", c.d, got)
+		}
+	}
+}
+
 func TestPanelButtonsAskForPermissionAgain(t *testing.T) {
 	s, p, _ := panelSession(t)
 	for _, id := range []string{"p:stop:s1", "p:restart:s1", "p:start:s1", "y:stop:s1:inventado"} {

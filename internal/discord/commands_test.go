@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type fakePanel struct {
@@ -75,7 +76,8 @@ func (p *fakePanel) Power(_ context.Context, account, server string, action Acti
 
 func (p *fakePanel) Details(context.Context, string, string) (Details, error) {
 	tps := 20.0
-	return Details{Address: "10.0.0.5:25565", RAMMB: 1200, RAMMaxMB: 4096, TPS: &tps}, nil
+	return Details{Address: "colmena.playit.gg:1234", LocalAddress: "10.0.0.5:25565", Software: "Paper", MCVersion: "1.21.4",
+		PlayersMax: 20, StartedAt: time.Unix(1700000000, 0), RAMMB: 1200, RAMMaxMB: 4096, TPS: &tps}, nil
 }
 
 func (p *fakePanel) change(server string, f func(*Server)) {

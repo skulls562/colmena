@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"unicode"
@@ -55,10 +56,20 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		state = clip(escape(s.State), 100)
 	}
 	lines := []string{state}
+	d, err := b.panel.Details(ctx, v.account, s.ID) // no todos los servidores tienen más que contar
+	if err != nil {
+		d = Details{}
+	}
+	if what := strings.TrimSpace(d.Software + " " + d.MCVersion); what != "" {
+		lines = append(lines, "📦 "+clip(escape(what), 100))
+	}
 	if s.State == "running" && b.panel.Permit(ctx, v.account, s.ID, NeedPlayers) == nil {
 		line := fmt.Sprintf("👥 %d conectados", len(s.Players))
 		if n := len(s.Players); n == 1 {
 			line = "👥 1 conectado"
+		}
+		if d.PlayersMax > 0 {
+			line = fmt.Sprintf("👥 %d / %d conectados", len(s.Players), d.PlayersMax)
 		}
 		if len(s.Players) > 0 && !v.shared {
 			names := make([]string, len(s.Players))
@@ -69,14 +80,11 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		}
 		lines = append(lines, line)
 	}
-	d, err := b.panel.Details(ctx, v.account, s.ID)
-	if err != nil {
-		return strings.Join(lines, "\n") // no todos los servidores tienen más que contar
-	}
-	if d.Address != "" {
-		lines = append(lines, "🔗 "+code(d.Address))
-	}
+	lines = append(lines, addressLines(d)...)
 	if s.State == "running" {
+		if !d.StartedAt.IsZero() {
+			lines = append(lines, fmt.Sprintf("⏱️ En marcha desde <t:%d:R>", d.StartedAt.Unix()))
+		}
 		var health []string
 		if d.RAMMB > 0 && d.RAMMaxMB > 0 {
 			health = append(health, fmt.Sprintf("🧠 %.1f / %.1f GB", float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
@@ -89,6 +97,23 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// addressLines dice para quién sirve cada dirección; la de fuera va primero.
+func addressLines(d Details) []string {
+	var out []string
+	if d.Address != "" {
+		out = append(out, "🔗 Para tus amigos: "+code(d.Address))
+	}
+	if d.LocalAddress != "" {
+		label := "🏠 En tu red: "
+		host, _, err := net.SplitHostPort(d.LocalAddress)
+		if ip := net.ParseIP(host); err == nil && (strings.EqualFold(host, "localhost") || ip.IsLoopback()) {
+			label = "🏠 En este equipo: "
+		}
+		out = append(out, label+code(d.LocalAddress))
+	}
+	return out
 }
 
 // render pinta el panel tal como está ahora. notice es una línea sobre lo último que se pidió.

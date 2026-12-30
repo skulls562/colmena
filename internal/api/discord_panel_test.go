@@ -28,14 +28,17 @@ func TestDiscordPanelDetailsHideWhatTheAPIHides(t *testing.T) {
 	if err != nil || full.Address != "colmena.playit.gg:25565" {
 		t.Fatalf("con la entrada: %+v %v", full, err)
 	}
+	if full.LocalAddress == "" || externalAddress(full.LocalAddress) || full.Software == "" || full.MCVersion == "" {
+		t.Fatalf("red de casa y versión: %+v", full)
+	}
 	// Sin la parte de jugadores no salen las direcciones de fuera, como en el resumen de la web.
 	var web overviewView
 	adm.want(200, "GET", "/api/instances/"+id+"/minecraft/overview", "").into(t, &web)
 	less, err := d.panel.Details(ctx, "id-mirona", id)
-	if err != nil || strings.Contains(less.Address, "playit") || (less.Address != "" && externalAddress(less.Address)) {
+	if err != nil || less.Address != "" || (less.LocalAddress != "" && externalAddress(less.LocalAddress)) {
 		t.Fatalf("sin la entrada: %+v %v", less, err)
 	}
-	if web.Address["playit"] == "" || full.RAMMaxMB != web.Health.RAMMaxMB {
+	if web.Address["playit"] == "" || web.Software.MCVersion != full.MCVersion || full.RAMMaxMB != web.Health.RAMMaxMB {
 		t.Errorf("no coincide con la web: %+v / %+v", full, web)
 	}
 	var refusal *discord.Refusal

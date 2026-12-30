@@ -48,7 +48,12 @@ const (
 
 // Details es lo que el panel enseña de más de un servidor, ya recortado a lo que puede ver la cuenta.
 type Details struct {
-	Address         string // para entrar a jugar; vacía si no se puede enseñar
+	Address         string // para entrar desde fuera de casa; vacía si no la hay o no se puede enseñar
+	LocalAddress    string // para entrar desde la misma red; vacía si no se puede enseñar
+	Software        string // nombre del tipo de servidor (Paper, Forge…); vacío si no es de Minecraft
+	MCVersion       string
+	PlayersMax      int       // 0 si no se sabe
+	StartedAt       time.Time // desde cuándo está en marcha; cero si no lo está
 	RAMMB, RAMMaxMB int
 	TPS             *float64
 }
