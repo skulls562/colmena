@@ -97,9 +97,9 @@ type Service struct {
 	// Mail envía los correos con el SMTP del panel.
 	Mail  mail.Sender
 	codes mailCodes
-	// drive guarda el último token de acceso a Drive, solo en memoria.
+	// drive guarda el último token de acceso a Drive de cada cuenta, solo en memoria.
 	driveMu sync.Mutex
-	drive   cachedDrive
+	drive   map[string]cachedDrive
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).

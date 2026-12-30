@@ -52,13 +52,13 @@ func TestDisconnectAndCredentialChangeRaceConfirm(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			if err := s.DisconnectDrive(ctx); err != nil {
+			if err := s.DisconnectDrive(ctx, u.ID); err != nil {
 				t.Errorf("DisconnectDrive: %v", err)
 			}
 		}()
 		close(start)
 		wg.Wait()
-		if state, _, err := s.Drive(ctx); err != nil || state != store.DriveOff {
+		if state, _, err := s.Drive(ctx, u.ID); err != nil || state != store.DriveOff {
 			t.Fatalf("iter %d: tras desconectar Drive quedó en %q (%v)", i, state, err)
 		}
 	}
@@ -69,7 +69,7 @@ func TestDisconnectAndCredentialChangeRaceConfirm(t *testing.T) {
 		id := "cred-" + string(rune('a'+i))
 		seedDriveAttempt(s, id, u, cookie)
 		s.driveMu.Lock()
-		s.drive = cachedDrive{sealed: "viejo", access: DriveAccess{Access: "acceso"}}
+		s.drive = map[string]cachedDrive{u.ID: {sealed: "viejo", access: DriveAccess{Access: "acceso"}}}
 		s.driveMu.Unlock()
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -88,13 +88,13 @@ func TestDisconnectAndCredentialChangeRaceConfirm(t *testing.T) {
 		}()
 		close(start)
 		wg.Wait()
-		if state, _, err := s.Drive(ctx); err != nil || state == store.DriveOK {
+		if state, _, err := s.Drive(ctx, u.ID); err != nil || state == store.DriveOK {
 			t.Fatalf("iter %d: tras cambiar la credencial Drive quedó en %q (%v)", i, state, err)
 		}
 		s.driveMu.Lock()
-		cached := s.drive.sealed
+		cached := len(s.drive)
 		s.driveMu.Unlock()
-		if cached != "" {
+		if cached != 0 {
 			t.Fatalf("iter %d: quedó el token de Drive en memoria", i)
 		}
 	}

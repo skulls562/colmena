@@ -8,13 +8,12 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	"github.com/skulls562/colmena/internal/fault"
+	"github.com/skulls562/colmena/internal/store"
 )
-
-// keySetting es el nombre con el que se guarda, cifrada, la clave de recuperación.
-const keySetting = "cloud.key"
 
 // keyLength son caracteres en base32: 130 bits.
 const keyLength = 26
@@ -23,7 +22,7 @@ const keyLength = 26
 // abrir las copias en otro equipo. Nunca se registra ni se audita.
 type Key string
 
-// KeyState dice si este equipo tiene la clave.
+// KeyState dice si este equipo tiene la clave de una cuenta.
 type KeyState string
 
 // Estados de la clave. Unreadable es que cambió session.key: hay que volver a escribirla.
@@ -69,45 +68,100 @@ func (k Key) salt() string {
 }
 
 var (
-	errNoKey      = fault.WithCode(fault.Conflict("falta la clave de recuperación: créala o escribe la que ya tienes"), "cloud.no_key", nil)
-	errKeyExists  = fault.WithCode(fault.Conflict("ya hay una clave de recuperación; con otra no se podrían abrir las copias subidas"), "cloud.key_exists", nil)
-	errKeyUnknown = fault.WithCode(fault.Conflict("la clave guardada no se puede leer: vuelve a escribirla"), "cloud.key_unreadable", nil)
+	errNoKey        = fault.WithCode(fault.Conflict("falta la clave de recuperación: créala o escribe la que ya tienes"), "cloud.no_key", nil)
+	errKeyExists    = fault.WithCode(fault.Conflict("ya hay una clave de recuperación; con otra no se podrían abrir las copias subidas"), "cloud.key_exists", nil)
+	errKeyUnknown   = fault.WithCode(fault.Conflict("la clave guardada no se puede leer: vuelve a escribirla"), "cloud.key_unreadable", nil)
+	errKeyElsewhere = fault.WithCode(fault.Conflict("en ese Drive ya hay copias de Colmena: escribe la clave con la que se subieron"), "cloud.key_elsewhere", nil)
+	errWrongKey     = fault.WithCode(fault.Conflict("esa clave no es la de las copias que hay en tu Drive"), "cloud.wrong_key", nil)
 )
 
-func (s *Service) key(ctx context.Context) (Key, KeyState, error) {
-	sealed, err := s.Store.Setting(ctx, keySetting)
+func (s *Service) key(ctx context.Context, user string) (Key, KeyState, error) {
+	name := store.CloudKeySetting(user)
+	sealed, err := s.Store.Setting(ctx, name)
 	if err != nil || sealed == "" {
 		return "", KeyNone, err
 	}
-	text, err := s.Sealer.OpenSecret(keySetting, sealed)
+	text, err := s.Sealer.OpenSecret(name, sealed)
 	if err != nil {
 		return "", KeyUnreadable, nil
 	}
 	return Key(text), KeyReady, nil
 }
 
-func (s *Service) saveKey(ctx context.Context, k Key) error {
-	return s.Store.SetSetting(ctx, keySetting, s.Sealer.SealSecret(keySetting, string(k)))
+func (s *Service) saveKey(ctx context.Context, user string, k Key) error {
+	return s.Store.SaveCloudKey(ctx, user, s.Sealer.SealSecret(store.CloudKeySetting(user), string(k)))
 }
 
-// CreateKey genera la clave de recuperación y la devuelve para enseñarla. No reemplaza una que ya haya.
-func (s *Service) CreateKey(ctx context.Context) (Key, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, state, err := s.key(ctx)
+// moveLegacyKey pasa la clave única de antes a la cuenta que la tenía. Va cifrada con su nombre: hay que abrirla y
+// volver a cifrarla. Si no se puede abrir (cambió session.key) se mueve igual y su cuenta tendrá que escribirla.
+func (s *Service) moveLegacyKey(ctx context.Context) error {
+	user, sealed, err := s.Store.LegacyCloudKey(ctx)
+	if err != nil || user == "" {
+		return err
+	}
+	if text, err := s.Sealer.OpenSecret("cloud.key", sealed); err == nil {
+		sealed = s.Sealer.SealSecret(store.CloudKeySetting(user), text)
+	}
+	return s.Store.MoveLegacyCloudKey(ctx, user, sealed)
+}
+
+// checkFolder comprueba que en el Drive de la cuenta no haya copias antes de darle una clave nueva: quedarían
+// mezcladas dos claves. Sin Drive conectado no hay qué mirar; entries lo dirá al listar.
+func (s *Service) checkFolder(ctx context.Context, user string, k Key) error {
+	remote, err := s.connected(ctx, user, k)
+	if err != nil || remote == nil {
+		return err
+	}
+	n, err := remote.Stored(ctx)
 	if err != nil {
+		return s.failure(ctx, err)
+	}
+	if n > 0 {
+		return errKeyElsewhere
+	}
+	return nil
+}
+
+// connected abre la nube de la cuenta con k, o nil si no tiene Drive en marcha.
+func (s *Service) connected(ctx context.Context, user string, k Key) (Remote, error) {
+	state, _, err := s.Accounts.Drive(ctx, user)
+	if err != nil || state != store.DriveOK {
+		return nil, err
+	}
+	remote, err := s.Connect(ctx, user, k)
+	if err != nil {
+		return nil, s.failure(ctx, err)
+	}
+	return remote, nil
+}
+
+// CreateKey genera la clave de recuperación de una cuenta y la devuelve para enseñarla. No reemplaza una que ya haya.
+func (s *Service) CreateKey(ctx context.Context, user string) (Key, error) {
+	free := func() error {
+		_, state, err := s.key(ctx, user)
+		if err == nil && state != KeyNone {
+			err = errKeyExists
+		}
+		return err
+	}
+	if err := free(); err != nil {
 		return "", err
 	}
-	if state != KeyNone {
-		return "", errKeyExists
-	}
 	k := newKey()
-	return k, s.saveKey(ctx, k)
+	if err := s.checkFolder(ctx, user, k); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := free(); err != nil {
+		return "", err
+	}
+	return k, s.saveKey(ctx, user, k)
 }
 
-// RevealKey devuelve la clave guardada para volver a apuntarla.
-func (s *Service) RevealKey(ctx context.Context) (Key, error) {
-	k, state, err := s.key(ctx)
+// RevealKey devuelve la clave guardada de una cuenta para volver a apuntarla.
+func (s *Service) RevealKey(ctx context.Context, user string) (Key, error) {
+	k, state, err := s.key(ctx, user)
 	switch {
 	case err != nil:
 		return "", err
@@ -119,13 +173,19 @@ func (s *Service) RevealKey(ctx context.Context) (Key, error) {
 	return k, nil
 }
 
-// ImportKey guarda la clave que trae la persona, por ejemplo al restaurar en otro equipo.
-func (s *Service) ImportKey(ctx context.Context, text string) error {
+// ImportKey guarda la clave que trae la persona, por ejemplo al restaurar en otro equipo. Si en su Drive hay copias
+// que esa clave no abre, no se guarda; si no se puede mirar, se dirá al listar.
+func (s *Service) ImportKey(ctx context.Context, user, text string) error {
 	k, err := ParseKey(text)
 	if err != nil {
 		return err
 	}
+	if remote, err := s.connected(ctx, user, k); err == nil && remote != nil {
+		if _, err := s.entries(ctx, remote); errors.Is(err, errWrongKey) {
+			return err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveKey(ctx, k)
+	return s.saveKey(ctx, user, k)
 }

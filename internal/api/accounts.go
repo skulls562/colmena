@@ -148,12 +148,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	cloudOwner, err := s.Store.CloudOwner(r.Context())
-	if err != nil {
-		return err
-	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has,
-		"google": google || picker, "google_picker": picker, "email": email, "cloud_taken": cloudOwner != ""})
+		"google": google || picker, "google_picker": picker, "email": email})
 	return nil
 }
 

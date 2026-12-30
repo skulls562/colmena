@@ -45,7 +45,7 @@ func (f *fakeFetch) Fetch(_ context.Context, root *os.Root, spec install.File) e
 
 const testKey = Key("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
-func testBackend(context.Context) (map[string]string, []string, error) {
+func testBackend(context.Context, string) (map[string]string, []string, error) {
 	return map[string]string{"type": "drive", "token": `{"access_token":"acceso-secreto"}`, "client_secret": "secreto-cliente"},
 		[]string{"acceso-secreto", "secreto-cliente"}, nil
 }
@@ -70,7 +70,7 @@ func TestRcloneKeepsSecretsOutOfArguments(t *testing.T) {
 		}
 		return nil
 	}
-	remote, err := r.Connect(context.Background(), testKey)
+	remote, err := r.Connect(context.Background(), "u1", testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestRcloneRefusesATamperedDownload(t *testing.T) {
 	dir := t.TempDir()
 	r := &Rclone{Dir: dir, Fetch: install.New(&http.Client{Transport: answer("no es rclone")}, "prueba"), Backend: testBackend,
 		run: func(context.Context, string, []string, []string, io.Reader, io.Writer) error { ran = true; return nil }}
-	if _, err := r.Connect(context.Background(), testKey); err == nil || !strings.Contains(err.Error(), "huella") {
+	if _, err := r.Connect(context.Background(), "u1", testKey); err == nil || !strings.Contains(err.Error(), "huella") {
 		t.Fatalf("%v", err)
 	}
 	if entries, _ := os.ReadDir(dir); ran || len(entries) != 0 {
@@ -172,7 +172,7 @@ func TestOnlyColmenaNamesAreListed(t *testing.T) {
 func TestRcloneRestoresTamperedBinaryAndScrubsLongestFirst(t *testing.T) {
 	dir := t.TempDir()
 	fetch := &fakeFetch{}
-	backend := func(context.Context) (map[string]string, []string, error) {
+	backend := func(context.Context, string) (map[string]string, []string, error) {
 		return map[string]string{"type": "drive"}, []string{"tok", "tok-largo-secreto"}, nil
 	}
 	r := &Rclone{Dir: dir, Fetch: fetch, Backend: backend}
@@ -189,14 +189,14 @@ func TestRcloneRestoresTamperedBinaryAndScrubsLongestFirst(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := r.Connect(context.Background(), testKey); err != nil {
+	if _, err := r.Connect(context.Background(), "u1", testKey); err != nil {
 		t.Fatal(err)
 	}
 	// Se reemplaza el binario ya extraído: Connect debe reponer el del zip comprobado.
 	if err := os.WriteFile(gotBin, []byte("binario-falso"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	remote, err := r.Connect(context.Background(), testKey)
+	remote, err := r.Connect(context.Background(), "u1", testKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,5 +214,37 @@ func TestRcloneRestoresTamperedBinaryAndScrubsLongestFirst(t *testing.T) {
 	err = remote.Put(context.Background(), "local", "a/b.tar.zst")
 	if err == nil || strings.Contains(err.Error(), "largo") || strings.Contains(err.Error(), "secreto") || strings.Contains(err.Error(), "tok") {
 		t.Errorf("quedó parte de un secreto en stderr: %v", err)
+	}
+}
+
+// Lo que hay guardado se cuenta sin descifrar, y cada cuenta se conecta con su propio acceso.
+func TestRcloneCountsWhatIsStoredWithoutTheKey(t *testing.T) {
+	var asked []string
+	var listed []string
+	backend := func(_ context.Context, user string) (map[string]string, []string, error) {
+		asked = append(asked, user)
+		return map[string]string{"type": "drive"}, nil, nil
+	}
+	r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: backend}
+	r.run = func(_ context.Context, _ string, a, _ []string, stdin io.Reader, stdout io.Writer) error {
+		switch a[0] {
+		case "obscure":
+			plain, err := io.ReadAll(stdin)
+			_, werr := io.WriteString(stdout, "ofuscado-"+string(plain)+"\n")
+			return errors.Join(err, werr)
+		case "lsjson":
+			listed = append(listed, a[len(a)-8])
+			_, err := io.WriteString(stdout, `[{"Path":"x/y","Size":1},{"Path":"x/z","Size":2}]`)
+			return err
+		}
+		return nil
+	}
+	remote, err := r.Connect(context.Background(), "ana", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := remote.Stored(context.Background())
+	if err != nil || n != 2 || !slices.Equal(asked, []string{"ana"}) || !slices.Equal(listed, []string{"colmenabase:Colmena"}) {
+		t.Fatalf("%d %v %v %v", n, err, asked, listed)
 	}
 }

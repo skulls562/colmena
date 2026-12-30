@@ -137,7 +137,7 @@ func (s *Service) SetGoogleCredential(ctx context.Context, c google.Credential) 
 	}
 	s.pending.clear()
 	s.driveMu.Lock()
-	s.drive = cachedDrive{}
+	s.drive = nil
 	s.driveMu.Unlock()
 	return s.store.BreakDrive(ctx)
 }
@@ -242,17 +242,12 @@ func (s *Service) StartGoogleLogin(ctx context.Context, ip, old string, o Google
 }
 
 // StartGoogleLink abre un intento de vincular la cuenta de quien tiene la sesión; o.Drive pide además las
-// copias, que son de quien las conecta primero. Vuelve a exigir su contraseña y su segundo factor.
+// copias, en su Drive. Vuelve a exigir su contraseña y su segundo factor.
 func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.User, cookie, password, code string, o GoogleOptions) (GoogleStart, error) {
 	drive := o.Drive
 	if drive {
 		if err := s.Enforce(ctx, u); err != nil {
 			return GoogleStart{}, err
-		}
-		if owner, err := s.store.CloudOwner(ctx); err != nil {
-			return GoogleStart{}, err
-		} else if owner != "" && owner != u.ID {
-			return GoogleStart{}, store.ErrDriveTaken
 		}
 	}
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {

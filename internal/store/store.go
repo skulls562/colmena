@@ -32,8 +32,6 @@ var (
 	ErrOwnsServers = errors.New("esa cuenta todavía tiene servidores")
 	// ErrGoogleLinked indica que esa cuenta de Google ya es de otro usuario.
 	ErrGoogleLinked = errors.New("esa cuenta de Google ya tiene usuario")
-	// ErrDriveTaken indica que otra cuenta ya usa la nube de este equipo.
-	ErrDriveTaken = errors.New("la nube de este equipo es de otra cuenta; todavía solo se puede conectar una")
 	// ErrAlreadySetup indica que ya hay usuarios.
 	ErrAlreadySetup = errors.New("ya hay usuarios")
 )

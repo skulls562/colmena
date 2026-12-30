@@ -204,28 +204,6 @@ func TestUpdatesCountOthersServers(t *testing.T) {
 	}
 }
 
-// La nube del equipo es de quien la conectó: ni otra cuenta ni la dueña del equipo ven sus copias.
-func TestCloudBelongsToWhoConnectedIt(t *testing.T) {
-	h := setup(t, "")
-	adm := h.admin()
-	f := newFakeGoogle(t, h, adm)
-	ana, other := h.owner("ana"), h.owner("otra")
-	connectDrive(t, h, f, ana)
-	ana.want(200, "POST", "/api/cloud/key", proof)
-	for _, who := range []*client{adm, other} {
-		for _, c := range [][2]string{{"GET", "/api/cloud"}, {"POST", "/api/cloud/key"}, {"POST", "/api/cloud/key/show"}} {
-			if r := who.want(409, c[0], c[1], proof); !strings.Contains(r.body, "cloud.taken") {
-				t.Errorf("%v: %s", c, r.body)
-			}
-		}
-	}
-	id := other.instance()
-	copyID := makeBackup(other, id)
-	if r := other.want(409, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", ""); !strings.Contains(r.body, "cloud.no_drive") {
-		t.Error(r.body)
-	}
-}
-
 // Los modpacks subidos o preparados pertenecen a quien los subió: otra cuenta no puede verlos ni instalarlos con su token.
 func TestModpackTokensBelongToTheirUploader(t *testing.T) {
 	h := setup(t, "")
@@ -258,43 +236,29 @@ func TestModpackTokensBelongToTheirUploader(t *testing.T) {
 		fmt.Sprintf(`{"kind":"modpack","token":%q,"dry_run":true}`, pack.Token))
 }
 
-// Otra cuenta no puede conectar su Drive por encima ni quedarse la clave tras desconectar Drive; al quitar la cuenta
-// dueña de la nube, la clave se va con ella.
-func TestCloudKeyCannotBeTakenOverByAnotherAccount(t *testing.T) {
+// Otra cuenta conecta su propio Drive sin pisar el de nadie, y ni desconectar ni quitar la cuenta dejan la clave a su
+// alcance.
+func TestAnotherAccountCannotTakeOverACloud(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
 	ana, other := h.owner("ana"), h.owner("otra")
-	connectDrive(t, h, f, ana)
-	var made cloudKeyView
-	ana.want(200, "POST", "/api/cloud/key", proof).into(t, &made)
-
-	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
-		t.Fatalf("pudo iniciar vínculo Drive: %s", r.body)
-	}
-	if err := h.api.Store.LinkGoogle(ctx, store.GoogleAccount{
-		UserID: h.account("otra").ID, Subject: "sub-otra", Email: "otra@ejemplo.com",
-		SealedRefresh: "cifrado", DriveState: store.DriveOK, LinkedAt: time.Now(),
-	}); !errors.Is(err, store.ErrDriveTaken) {
-		t.Fatalf("LinkGoogle debía dar ErrDriveTaken: %v", err)
+	connectDriveAs(t, h, f, ana, "sub-ana")
+	ana.want(200, "POST", "/api/cloud/key", proof)
+	connectDriveAs(t, h, f, other, "sub-otra")
+	if g, err := h.api.Store.GoogleByUser(ctx, h.account("ana").ID); err != nil || g.DriveState != store.DriveOK {
+		t.Fatalf("le quitaron el Drive: %+v %v", g, err)
 	}
 
-	// Aunque su dueña desconecte Drive, la clave sigue protegida.
 	ana.want(200, "DELETE", "/api/cloud/drive", "")
-	if r := other.want(409, "POST", "/api/cloud/key/show", proof); !strings.Contains(r.body, "cloud.taken") {
-		t.Fatalf("pudo ver la clave tras desconectar Drive: %s", r.body)
+	fails(t, other, 409, "cloud.no_key", "POST", "/api/cloud/key/show", proof)
+	if g, err := h.api.Store.GoogleByUser(ctx, h.account("otra").ID); err != nil || g.DriveState != store.DriveOK {
+		t.Fatalf("desconectar lo suyo desconectó a otra: %+v %v", g, err)
 	}
-	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
-		t.Fatalf("pudo tomar Drive con clave ajena: %s", r.body)
-	}
-	connectDrive(t, h, f, ana)
 
 	adm.want(204, "DELETE", "/api/users/"+h.account("ana").ID, body(m{"servers": 0, "admin_password": password}))
-	other.want(409, "POST", "/api/cloud/key/show", proof)
-	if sealed, err := h.api.Store.Setting(ctx, "cloud.key"); err != nil || sealed != "" {
-		t.Fatalf("quedó cloud.key tras quitar a su dueña: %q %v", sealed, err)
-	}
-	connectDrive(t, h, f, other)
+	fails(t, other, 409, "cloud.no_key", "POST", "/api/cloud/key/show", proof)
+	fails(t, adm, 409, "cloud.no_key", "POST", "/api/cloud/key/show", proof)
 }
 
 // Registrar una cuenta con un nombre igual al id de una instancia ajena no oculta su auditoría ni la filtra a esa instancia.

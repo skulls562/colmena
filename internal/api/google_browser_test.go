@@ -307,19 +307,19 @@ func TestFirstAccountWithGoogle(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 	u := h.account("sub-primera@ejemplo.com")
-	if owner, err := h.api.Store.CloudOwner(ctx); err != nil || owner != u.ID {
-		t.Fatal("la nube no quedó conectada", owner, err)
+	if g, err := h.api.Store.GoogleByUser(ctx, u.ID); err != nil || g.DriveState != store.DriveOK {
+		t.Fatal("la nube no quedó conectada", g.DriveState, err)
 	}
-	access, err := h.api.Auth.DriveToken(ctx)
+	access, err := h.api.Auth.DriveToken(ctx, u.ID)
 	if err != nil || access.Refresh != "renovar-secreto" || f.refreshedBy != desktopID {
 		t.Fatal("el permiso de Drive se renueva con otro cliente", f.refreshedBy, err)
 	}
 
-	// La nube ya es de alguien: a la segunda cuenta ni se le pide Drive, y la cuenta se crea igual.
+	// La nube es de cada cuenta: a la segunda también se le pide la suya.
 	second := h.local()
 	start = second.startPicker("/api/register/google", body(m{"drive": true}))
 	q = second.toGoogle(f, start)
-	if strings.Contains(q.Get("scope"), "drive") {
+	if !strings.Contains(q.Get("scope"), google.ScopeDrive) {
 		t.Fatal(q)
 	}
 	f.browserSub = "sub-segunda"
@@ -328,7 +328,11 @@ func TestFirstAccountWithGoogle(t *testing.T) {
 	if v.Status != "done" || v.User.Role != store.RoleMember {
 		t.Fatalf("%+v", v)
 	}
-	if h := second.do("GET", "/api/health", "").body; !strings.Contains(h, `"cloud_taken":true`) {
-		t.Fatal(h)
+	two := h.account("sub-segunda@ejemplo.com")
+	if g, err := h.api.Store.GoogleByUser(ctx, two.ID); err != nil || g.DriveState != store.DriveOK {
+		t.Fatalf("la segunda no quedó con su Drive: %+v %v", g, err)
+	}
+	if g, err := h.api.Store.GoogleByUser(ctx, u.ID); err != nil || g.DriveState != store.DriveOK {
+		t.Fatalf("la primera perdió el suyo: %+v %v", g, err)
 	}
 }

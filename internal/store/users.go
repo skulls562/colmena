@@ -138,16 +138,8 @@ func (s *Store) CreateFirstUser(ctx context.Context, u User, g ...*GoogleAccount
 	})
 }
 
-// insertGoogle vincula una cuenta recién creada. Si trae Drive y la nube ya es de otra, se vincula sin él.
+// insertGoogle vincula una cuenta recién creada.
 func insertGoogle(ctx context.Context, tx *sql.Tx, userID string, g GoogleAccount) error {
-	if g.DriveState == DriveOK {
-		switch err := claimCloudTx(ctx, tx, userID); {
-		case errors.Is(err, ErrDriveTaken):
-			g.SealedRefresh, g.DriveState = "", DriveOff
-		case err != nil:
-			return err
-		}
-	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, userID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli())
 	return mapError(err)
@@ -284,7 +276,7 @@ func (s *Store) SetRemoving(ctx context.Context, id string, removing bool) error
 	})
 }
 
-// DeleteUser borra una cuenta, sus sesiones y sus avisos. Da ErrOwnsServers si le queda algún servidor.
+// DeleteUser borra una cuenta, sus sesiones, sus avisos, su permiso de Drive y su clave de la nube. Da ErrOwnsServers si le queda algún servidor.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		if err := keepTheOwner(ctx, tx, id); err != nil {
@@ -300,19 +292,8 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM webhooks WHERE json_extract(data, '$.owner') = ?", id); err != nil {
 			return err
 		}
-		var ownsCloud int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM settings WHERE key = ? AND value = ?", SettingCloudOwner, id).Scan(&ownsCloud); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", CloudKeySetting(id)); err != nil {
 			return err
-		}
-		if ownsCloud == 0 {
-			if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE user_id = ? AND drive_state != ?", id, DriveOff).Scan(&ownsCloud); err != nil {
-				return err
-			}
-		}
-		if ownsCloud > 0 {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM settings WHERE key IN ('cloud.key', ?)", SettingCloudOwner); err != nil {
-				return err
-			}
 		}
 		return needRow(tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id))
 	})

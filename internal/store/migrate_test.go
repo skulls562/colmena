@@ -193,7 +193,7 @@ INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, l
 	('normal', 'sub-normal', 'n@e.com', 'viejo', 'ok', 100);
 INSERT INTO settings (key, value) VALUES ('cloud.key', 'cifrada');`
 	s := openAt(t, oldBase(t, beforeNoAdmin, seed))
-	if owner, err := s.CloudOwner(ctx); err != nil || owner != "jefa" {
+	if owner, err := s.Setting(ctx, "cloud.owner"); err != nil || owner != "jefa" {
 		t.Fatalf("cloud.owner = %q %v; quería jefa", owner, err)
 	}
 	if g, err := s.GoogleByUser(ctx, "normal"); err != nil || g.DriveState != DriveOff || g.SealedRefresh != "" {
@@ -211,7 +211,7 @@ INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, l
 	if g, err := s2.GoogleByUser(ctx, "normal"); err != nil || g.DriveState != DriveOff || g.SealedRefresh != "" {
 		t.Fatalf("Drive viejo sin cloud.owner no limpiado: %+v %v", g, err)
 	}
-	if owner, err := s2.CloudOwner(ctx); err != nil || owner != "" {
+	if owner, err := s2.Setting(ctx, "cloud.owner"); err != nil || owner != "" {
 		t.Fatalf("cloud.owner = %q %v; quería vacío", owner, err)
 	}
 }

@@ -54,9 +54,9 @@ type Fetcher interface {
 	Fetch(ctx context.Context, root *os.Root, f install.File) error
 }
 
-// Backend da las variables que definen la conexión base y, aparte, lo que en ellas es secreto. Es la costura
-// por proveedor: hoy solo Google Drive.
-type Backend func(ctx context.Context) (env map[string]string, secrets []string, err error)
+// Backend da las variables que definen la conexión base de una cuenta y, aparte, lo que en ellas es secreto. Es la
+// costura por proveedor: hoy solo Google Drive.
+type Backend func(ctx context.Context, user string) (env map[string]string, secrets []string, err error)
 
 // run ejecuta rclone; las pruebas lo cambian.
 type run func(ctx context.Context, bin string, args, env []string, stdin io.Reader, stdout io.Writer) error
@@ -190,9 +190,9 @@ func execRun(ctx context.Context, bin string, args, env []string, stdin io.Reade
 	return err
 }
 
-// Connect prepara la conexión cifrada con la clave k.
-func (r *Rclone) Connect(ctx context.Context, k Key) (Remote, error) {
-	base, secrets, err := r.Backend(ctx)
+// Connect prepara la conexión cifrada de una cuenta con su clave k.
+func (r *Rclone) Connect(ctx context.Context, user string, k Key) (Remote, error) {
+	base, secrets, err := r.Backend(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -264,9 +264,17 @@ func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, 
 	return err
 }
 
-func (c *connection) List(ctx context.Context) ([]Entry, error) {
+func (c *connection) List(ctx context.Context) ([]Entry, error) { return c.list(ctx, cryptRemote+":") }
+
+// Stored mira la carpeta sin descifrar.
+func (c *connection) Stored(ctx context.Context) (int, error) {
+	list, err := c.list(ctx, baseRemote+":"+cloudFolder)
+	return len(list), err
+}
+
+func (c *connection) list(ctx context.Context, dir string) ([]Entry, error) {
 	out := &limited{limit: maxListing}
-	err := c.do(ctx, nil, out, "lsjson", "-R", "--files-only", cryptRemote+":")
+	err := c.do(ctx, nil, out, "lsjson", "-R", "--files-only", dir)
 	var exit *exitError
 	if errors.As(err, &exit) && exit.code == exitNotFound {
 		return []Entry{}, nil // todavía no se ha subido nada

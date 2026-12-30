@@ -25,7 +25,7 @@ func TestTheOldestAdminBecomesTheMachineOwner(t *testing.T) {
 	if !byID(t, s, "segundo").Owns("a") || !byID(t, s, "ana").Owns("b") || byID(t, s, "ana").CapsOn("a") != CapView {
 		t.Error("alguien perdió un servidor o lo que le compartían")
 	}
-	if id, err := s.CloudOwner(ctx); err != nil || id != "segundo" {
+	if id, err := s.Setting(ctx, "cloud.owner"); err != nil || id != "segundo" {
 		t.Errorf("la nube: %q %v", id, err)
 	}
 	if g, err := s.GoogleByUser(ctx, "primero"); err != nil || g.DriveState != DriveOff || g.SealedRefresh != "" {
@@ -42,7 +42,7 @@ func TestALooseCloudKeyGoesToTheMachineOwner(t *testing.T) {
 	s := openAt(t, oldBase(t, beforeEquals, `
 		INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('1', 'yo', 'h', 'admin', 1);
 		INSERT INTO settings (key, value) VALUES ('cloud.key', 'sellada')`))
-	if id, err := s.CloudOwner(ctx); err != nil || id != "1" {
+	if id, err := s.Setting(ctx, "cloud.owner"); err != nil || id != "1" {
 		t.Errorf("%q %v", id, err)
 	}
 }

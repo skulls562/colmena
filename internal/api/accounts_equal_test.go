@@ -117,18 +117,3 @@ func TestMassSignupIsStopped(t *testing.T) {
 		t.Errorf("%d %s", r.status, r.body)
 	}
 }
-
-// La nube es de quien la conecta primero, sea cual sea la cuenta.
-func TestAnyAccountClaimsTheCloud(t *testing.T) {
-	h := setup(t, "")
-	adm := h.admin()
-	google := newFakeGoogle(t, h, adm)
-	ana := h.owner("ana")
-	connectDrive(t, h, google, ana)
-	ana.want(200, "POST", "/api/cloud/key", proof)
-	for _, c := range [][2]string{{"GET", "/api/cloud"}, {"POST", "/api/cloud/key/show"}} {
-		if r := adm.want(409, c[0], c[1], proof); !strings.Contains(r.body, "cloud.taken") {
-			t.Errorf("%v: %s", c, r.body)
-		}
-	}
-}

@@ -123,8 +123,6 @@ func toAPIError(err error) *apiError {
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.machine_owner"}
 	case errors.Is(err, store.ErrOwnsServers):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.owns_servers"}
-	case errors.Is(err, store.ErrDriveTaken):
-		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "cloud.taken"}
 	case errors.Is(err, store.ErrAlreadySetup):
 		return &apiError{Status: http.StatusConflict, Code: "conflict", Message: err.Error(), MessageCode: "store.already_setup"}
 	}

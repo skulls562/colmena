@@ -103,13 +103,6 @@ func (s *Service) StartGoogleSignup(ctx context.Context, ip, old string, o Googl
 			return GoogleStart{}, err
 		}
 	}
-	if o.Drive { // la nube es una por equipo: si ya es de alguien, no se pide un permiso que no se va a usar
-		owner, err := s.store.CloudOwner(ctx)
-		if err != nil {
-			return GoogleStart{}, err
-		}
-		o.Drive = owner == ""
-	}
 	return s.startGoogle(ctx, ip, old, &googleAttempt{signup: true, first: !has, owner: !has}, o)
 }
 

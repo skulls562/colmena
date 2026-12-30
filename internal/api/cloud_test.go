@@ -18,30 +18,53 @@ import (
 	"github.com/skulls562/colmena/internal/task"
 )
 
-// fakeCloud es la nube cifrada en memoria: con otra clave no se ve nada, como con rclone crypt.
+// fakeCloud es la nube cifrada en memoria: cada cuenta de Google tiene la suya y con otra clave no se ve nada, como
+// con rclone crypt.
 type fakeCloud struct {
 	mu    sync.Mutex
-	files map[string][]byte // "clave/ruta"
+	files map[string][]byte // "drive/clave/ruta"
+	// drive dice qué cuenta de Google usa una cuenta de Colmena.
+	drive func(ctx context.Context, user string) (string, error)
 	// extra añade bytes a lo que se baja, para probar que no se admite más de lo anunciado.
 	extra     int
-	onConnect func(ctx context.Context, k cloud.Key) error
+	onConnect func(ctx context.Context, user string, k cloud.Key) error
 }
 
 type fakeRemote struct {
-	f   *fakeCloud
-	key cloud.Key
+	f     *fakeCloud
+	drive string
+	key   cloud.Key
 }
 
-func (f *fakeCloud) connect(ctx context.Context, k cloud.Key) (cloud.Remote, error) {
+func (r fakeRemote) prefix() string { return r.drive + "/" + string(r.key) + "/" }
+
+func (f *fakeCloud) connect(ctx context.Context, user string, k cloud.Key) (cloud.Remote, error) {
+	// Como rclone: primero el acceso y luego lo demás.
+	drive, err := f.drive(ctx, user)
+	if err != nil {
+		return nil, err
+	}
 	f.mu.Lock()
 	hook := f.onConnect
 	f.mu.Unlock()
 	if hook != nil {
-		if err := hook(ctx, k); err != nil {
+		if err := hook(ctx, user, k); err != nil {
 			return nil, err
 		}
 	}
-	return fakeRemote{f, k}, nil
+	return fakeRemote{f, drive, k}, nil
+}
+
+func (r fakeRemote) Stored(context.Context) (int, error) {
+	r.f.mu.Lock()
+	defer r.f.mu.Unlock()
+	n := 0
+	for name := range r.f.files {
+		if strings.HasPrefix(name, r.drive+"/") {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (r fakeRemote) List(context.Context) ([]cloud.Entry, error) {
@@ -49,7 +72,7 @@ func (r fakeRemote) List(context.Context) ([]cloud.Entry, error) {
 	defer r.f.mu.Unlock()
 	out := []cloud.Entry{}
 	for _, name := range slices.Sorted(maps.Keys(r.f.files)) {
-		if path, ok := strings.CutPrefix(name, string(r.key)+"/"); ok {
+		if path, ok := strings.CutPrefix(name, r.prefix()); ok {
 			out = append(out, cloud.Entry{Path: path, Size: int64(len(r.f.files[name]))})
 		}
 	}
@@ -60,13 +83,13 @@ func (r fakeRemote) Put(_ context.Context, file, name string) error {
 	data, err := os.ReadFile(file)
 	r.f.mu.Lock()
 	defer r.f.mu.Unlock()
-	r.f.files[string(r.key)+"/"+name] = data
+	r.f.files[r.prefix()+name] = data
 	return err
 }
 
 func (r fakeRemote) Get(_ context.Context, name string, w io.Writer) error {
 	r.f.mu.Lock()
-	data := slices.Clone(r.f.files[string(r.key)+"/"+name])
+	data := slices.Clone(r.f.files[r.prefix()+name])
 	data = append(data, make([]byte, r.f.extra)...)
 	r.f.mu.Unlock()
 	_, err := w.Write(data)
@@ -100,8 +123,14 @@ func (c *client) done(id string, r reply) task.Task {
 
 var proof = body(m{"admin_password": password})
 
-// connectDrive vincula la cuenta del administrador con permiso de Drive.
+// connectDrive vincula la cuenta con permiso de Drive.
 func connectDrive(t *testing.T, h *harness, f *fakeGoogle, adm *client) {
+	t.Helper()
+	connectDriveAs(t, h, f, adm, "sub-admin")
+}
+
+// connectDriveAs vincula la cuenta con el Drive de la cuenta de Google subject.
+func connectDriveAs(t *testing.T, h *harness, f *fakeGoogle, adm *client, subject string) {
 	t.Helper()
 	b := h.browser()
 	b.jar[cookieName] = adm.cookie
@@ -109,7 +138,7 @@ func connectDrive(t *testing.T, h *harness, f *fakeGoogle, adm *client) {
 	if r := b.do("POST", "/api/me/google", body(m{"password": password, "drive": true})); r.status != 200 {
 		t.Fatal(r.body)
 	}
-	f.approve("sub-admin")
+	f.approve(subject)
 	f.wait()
 	if v := b.step(200, "/api/me/google/poll", ""); v.Status != "confirm" {
 		t.Fatalf("%+v", v)
@@ -123,8 +152,8 @@ func uploaded(h *harness) string {
 	h.cloud.mu.Lock()
 	defer h.cloud.mu.Unlock()
 	out := ""
-	for name, data := range h.cloud.files {
-		out += name + string(data)
+	for _, name := range slices.Sorted(maps.Keys(h.cloud.files)) {
+		out += name + string(h.cloud.files[name])
 	}
 	return out
 }
@@ -160,7 +189,7 @@ func TestCloudUploadFetchAndRecover(t *testing.T) {
 	adm.want(200, "POST", "/api/cloud/key/show", proof).into(t, &shown)
 	status := adm.want(200, "GET", "/api/cloud", "").body
 	audit := adm.audit().body
-	sealed, _ := h.api.Store.Setting(ctx, "cloud.key")
+	sealed, _ := h.api.Store.Setting(ctx, store.CloudKeySetting(h.account("admin").ID))
 	plain := strings.ReplaceAll(made.Key, "-", "")
 	for _, where := range []string{status, audit, sealed, h.log.String()} {
 		if strings.Contains(where, made.Key) || strings.Contains(where, plain) {
@@ -212,10 +241,13 @@ func TestCloudUploadFetchAndRecover(t *testing.T) {
 		t.Error(r.body)
 	}
 
-	// Con otra clave no se ve nada.
-	adm.want(200, "PUT", "/api/cloud/key", body(m{"key": "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-A", "admin_password": password}))
-	if r := adm.want(200, "GET", "/api/cloud/backups", ""); strings.TrimSpace(r.body) != "[]" {
+	// Una clave que no abre lo que hay no sustituye a la buena.
+	if r := adm.want(409, "PUT", "/api/cloud/key", body(m{"key": "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA-A", "admin_password": password})); !strings.Contains(r.body, "cloud.wrong_key") {
 		t.Error(r.body)
+	}
+	adm.want(200, "POST", "/api/cloud/key/show", proof).into(t, &shown)
+	if shown.Key != made.Key {
+		t.Errorf("la clave cambió: %q", shown.Key)
 	}
 	adm.want(400, "PUT", "/api/cloud/key", body(m{"key": "corta", "admin_password": password}))
 }
@@ -271,12 +303,12 @@ func TestDriveTokenFollowsTheAccount(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
 	f := newFakeGoogle(t, h, adm)
-	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+	if _, err := h.api.Auth.DriveToken(ctx, h.account("admin").ID); err == nil {
 		t.Fatal("sin conectar no hay acceso")
 	}
 	connectDrive(t, h, f, adm)
 	for range 2 {
-		a, err := h.api.Auth.DriveToken(ctx)
+		a, err := h.api.Auth.DriveToken(ctx, h.account("admin").ID)
 		if err != nil || a.Access != "acceso-secreto" || a.Refresh != "renovar-secreto" {
 			t.Fatalf("%v", err)
 		}
@@ -286,7 +318,7 @@ func TestDriveTokenFollowsTheAccount(t *testing.T) {
 	}
 	// Desconectar vale al instante, también con el token en memoria.
 	adm.want(200, "DELETE", "/api/cloud/drive", "")
-	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+	if _, err := h.api.Auth.DriveToken(ctx, h.account("admin").ID); err == nil {
 		t.Fatal("desconectado y sigue dando acceso")
 	}
 	g, err := h.api.Store.GoogleByUser(ctx, h.account("admin").ID)
@@ -296,7 +328,7 @@ func TestDriveTokenFollowsTheAccount(t *testing.T) {
 	// Google deja de aceptarlo: queda para volver a conectar.
 	connectDrive(t, h, f, adm)
 	f.revoked = true
-	if _, err := h.api.Auth.DriveToken(ctx); err == nil {
+	if _, err := h.api.Auth.DriveToken(ctx, h.account("admin").ID); err == nil {
 		t.Fatal("permiso revocado y sigue dando acceso")
 	}
 	if r := adm.want(200, "GET", "/api/cloud", ""); !strings.Contains(r.body, `"drive":"broken"`) {
@@ -329,7 +361,7 @@ func TestCloudIsForTheRightPeople(t *testing.T) {
 	adm := h.admin()
 	id := adm.instance()
 	op := h.member(adm, "opera", store.LevelOperator)
-	// La nube del equipo la toma cualquier cuenta; las copias de un servidor, solo su dueña.
+	// Cada cuenta tiene su nube; en un servidor compartido manda lo que su dueña deja hacer.
 	op.want(200, "GET", "/api/cloud", "")
 	op.want(403, "POST", "/api/instances/"+id+"/cloud/abc/fetch", "")
 	h.areas("opera", store.CapView, nil)
@@ -348,13 +380,13 @@ func TestUploadChecksDriveBeforePut(t *testing.T) {
 	copyID := makeBackup(adm, id)
 
 	calls := 0
-	h.cloud.onConnect = func(c context.Context, _ cloud.Key) error {
+	h.cloud.onConnect = func(c context.Context, user string, _ cloud.Key) error {
 		calls++
-		if _, err := h.api.Auth.DriveToken(c); err != nil {
+		if _, err := h.api.Auth.DriveToken(c, user); err != nil {
 			return err
 		}
 		if calls == 1 {
-			return h.api.Auth.DisconnectDrive(c)
+			return h.api.Auth.DisconnectDrive(c, user)
 		}
 		return nil
 	}

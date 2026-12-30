@@ -31,9 +31,12 @@ type Entry struct {
 	Size int64
 }
 
-// Remote es la nube cifrada.
+// Remote es la nube cifrada de una cuenta.
 type Remote interface {
+	// List da lo que la clave sabe descifrar; lo demás lo salta.
 	List(ctx context.Context) ([]Entry, error)
+	// Stored cuenta los archivos guardados, los abra la clave o no.
+	Stored(ctx context.Context) (int, error)
 	Put(ctx context.Context, file, name string) error
 	Get(ctx context.Context, name string, w io.Writer) error
 }
@@ -86,8 +89,8 @@ type Sealer interface {
 
 // Accounts sabe de la conexión con Drive (auth.Service).
 type Accounts interface {
-	Drive(ctx context.Context) (state, email string, err error)
-	DisconnectDrive(ctx context.Context) error
+	Drive(ctx context.Context, user string) (state, email string, err error)
+	DisconnectDrive(ctx context.Context, user string) error
 }
 
 // Options configura el servicio.
@@ -103,8 +106,8 @@ type Options struct {
 	Dir string
 	// Audit anota cómo acabó un trabajo.
 	Audit func(user, action, target, detail string, err error)
-	// Connect abre la nube cifrada con una clave (Rclone.Connect).
-	Connect func(ctx context.Context, k Key) (Remote, error)
+	// Connect abre la nube cifrada de una cuenta con su clave (Rclone.Connect).
+	Connect func(ctx context.Context, user string, k Key) (Remote, error)
 }
 
 // Service sube, lista y trae las copias de la nube.
@@ -113,10 +116,13 @@ type Service struct {
 	mu sync.Mutex // para crear y cambiar la clave
 }
 
-// New prepara el servicio y borra lo que quedara a medias.
+// New prepara el servicio, borra lo que quedara a medias y reparte la clave única de antes.
 func New(o Options) (*Service, error) {
 	s := &Service{Options: o}
 	if err := os.RemoveAll(s.tmp()); err != nil {
+		return nil, err
+	}
+	if err := s.moveLegacyKey(context.Background()); err != nil {
 		return nil, err
 	}
 	return s, os.MkdirAll(s.tmp(), 0o700)
@@ -124,7 +130,7 @@ func New(o Options) (*Service, error) {
 
 func (s *Service) tmp() string { return filepath.Join(s.Dir, "tmp") }
 
-// Status es cómo está la nube.
+// Status es cómo está la nube de una cuenta.
 type Status struct {
 	Drive string   `json:"drive"`
 	Email string   `json:"email"`
@@ -134,25 +140,27 @@ type Status struct {
 // Ready indica si se puede subir y traer.
 func (s Status) Ready() bool { return s.Drive == store.DriveOK && s.Key == KeyReady }
 
-// Status dice cómo está la conexión y la clave.
-func (s *Service) Status(ctx context.Context) (Status, error) {
-	state, email, err := s.Accounts.Drive(ctx)
+// Status dice cómo está la conexión y la clave de una cuenta.
+func (s *Service) Status(ctx context.Context, user string) (Status, error) {
+	state, email, err := s.Accounts.Drive(ctx, user)
 	if err != nil {
 		return Status{}, err
 	}
-	_, key, err := s.key(ctx)
+	_, key, err := s.key(ctx, user)
 	return Status{state, email, key}, err
 }
 
-// Disconnect olvida el permiso de Drive. La clave se conserva.
-func (s *Service) Disconnect(ctx context.Context) error { return s.Accounts.DisconnectDrive(ctx) }
+// Disconnect olvida el permiso de Drive de una cuenta. La clave se conserva.
+func (s *Service) Disconnect(ctx context.Context, user string) error {
+	return s.Accounts.DisconnectDrive(ctx, user)
+}
 
-func (s *Service) connect(ctx context.Context) (Remote, error) {
-	k, err := s.RevealKey(ctx)
+func (s *Service) connect(ctx context.Context, user string) (Remote, error) {
+	k, err := s.RevealKey(ctx, user)
 	if err != nil {
 		return nil, err
 	}
-	remote, err := s.Connect(ctx, k)
+	remote, err := s.Connect(ctx, user, k)
 	if err != nil {
 		return nil, s.failure(ctx, err)
 	}
@@ -173,19 +181,38 @@ func (s *Service) failure(ctx context.Context, err error) error {
 	return errRemote
 }
 
-// List devuelve las copias de un servidor ("" las de todos), la más nueva primero.
-func (s *Service) List(ctx context.Context, server string) ([]Copy, error) {
-	remote, err := s.connect(ctx)
+// List devuelve las copias de un servidor ("" las de todos) en la nube de owner, la más nueva primero.
+func (s *Service) List(ctx context.Context, owner, server string) ([]Copy, error) {
+	remote, err := s.connect(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
 	return s.list(ctx, remote, server)
 }
 
-func (s *Service) list(ctx context.Context, remote Remote, server string) ([]Copy, error) {
+// entries lista lo que la clave abre. Si no abre nada y hay archivos, no es la de esas copias: crypt se salta en
+// silencio lo que no descifra y parecería que no hay ninguna.
+func (s *Service) entries(ctx context.Context, remote Remote) ([]Entry, error) {
 	entries, err := remote.List(ctx)
 	if err != nil {
 		return nil, s.failure(ctx, err)
+	}
+	if len(entries) == 0 {
+		n, err := remote.Stored(ctx)
+		if err != nil {
+			return nil, s.failure(ctx, err)
+		}
+		if n > 0 {
+			return nil, errWrongKey
+		}
+	}
+	return entries, nil
+}
+
+func (s *Service) list(ctx context.Context, remote Remote, server string) ([]Copy, error) {
+	entries, err := s.entries(ctx, remote)
+	if err != nil {
+		return nil, err
 	}
 	out := []Copy{}
 	for _, e := range entries {
@@ -199,8 +226,8 @@ func (s *Service) list(ctx context.Context, remote Remote, server string) ([]Cop
 
 var errNoCopy = fault.WithCode(fault.NotFound("esa copia no está en la nube"), "cloud.not_found", nil)
 
-func (s *Service) find(ctx context.Context, server, id string) (Remote, Copy, error) {
-	remote, err := s.connect(ctx)
+func (s *Service) find(ctx context.Context, owner, server, id string) (Remote, Copy, error) {
+	remote, err := s.connect(ctx, owner)
 	if err != nil {
 		return nil, Copy{}, err
 	}
@@ -241,7 +268,7 @@ func (s *Service) temp() (*os.File, func(), error) {
 	}, nil
 }
 
-// Upload sube en segundo plano una copia terminada, después de comprobarla.
+// Upload sube en segundo plano una copia terminada a la nube de la dueña del servidor, después de comprobarla.
 func (s *Service) Upload(ctx context.Context, instanceID, backupID, user string) (task.Task, error) {
 	b, err := s.Backups.Get(ctx, instanceID, backupID)
 	if err != nil {
@@ -254,14 +281,15 @@ func (s *Service) Upload(ctx context.Context, instanceID, backupID, user string)
 	if err != nil {
 		return task.Task{}, err
 	}
-	if _, err := s.connect(ctx); err != nil {
+	owner := inst.Owner()
+	if _, err := s.connect(ctx, owner); err != nil {
 		return task.Task{}, err
 	}
 	name := inst.View().Name
 	release := s.Backups.Hold(backupID)
 	t, err := s.Tasks.Start(task.Spec{Instance: instanceID, Kind: "backup_upload", User: user, Ref: backupID, Network: true,
 		Run: func(ctx context.Context, p *task.Progress) error {
-			return s.upload(ctx, instanceID, backupID, name, p)
+			return s.upload(ctx, owner, instanceID, backupID, name, p)
 		},
 		After: func(err error) {
 			release()
@@ -273,7 +301,7 @@ func (s *Service) Upload(ctx context.Context, instanceID, backupID, user string)
 	return t, err
 }
 
-func (s *Service) upload(ctx context.Context, instanceID, backupID, name string, p *task.Progress) error {
+func (s *Service) upload(ctx context.Context, owner, instanceID, backupID, name string, p *task.Progress) error {
 	b, err := s.Backups.Get(ctx, instanceID, backupID)
 	if err != nil {
 		return err
@@ -305,8 +333,12 @@ func (s *Service) upload(ctx context.Context, instanceID, backupID, name string,
 		return files.Explain(err)
 	}
 	// Se vuelve a pedir el acceso justo antes de subir: Export tarda y mientras tanto pudo desconectarse Drive o cambiar la clave.
-	remote, err := s.connect(ctx)
+	remote, err := s.connect(ctx, owner)
 	if err != nil {
+		return err
+	}
+	// Con una clave que no abre lo que hay no se sube: quedarían dos mezcladas.
+	if _, err := s.entries(ctx, remote); err != nil {
 		return err
 	}
 	p.StepCoded("Subiendo a Google Drive", "backup.step.cloud_upload", nil, 0)
@@ -367,13 +399,14 @@ func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.P
 
 func copyName(c Copy) string { return "Google Drive " + c.CreatedAt.Format("2006-01-02 15:04") }
 
-// Fetch trae en segundo plano una copia de la nube y la añade a las del servidor, para restaurarla como
+// Fetch trae en segundo plano una copia de la nube de la dueña del servidor y la añade a las del servidor, para restaurarla como
 // cualquier otra.
 func (s *Service) Fetch(ctx context.Context, instanceID, id, user string) (task.Task, error) {
-	if _, err := s.Manager.Get(instanceID); err != nil {
+	inst, err := s.Manager.Get(instanceID)
+	if err != nil {
 		return task.Task{}, err
 	}
-	remote, c, err := s.find(ctx, instanceID, id)
+	remote, c, err := s.find(ctx, inst.Owner(), instanceID, id)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -414,9 +447,9 @@ type Recovering struct {
 	Task     task.Task `json:"task"`
 }
 
-// Recover crea un servidor nuevo de la cuenta owner con una copia de la nube: para otro equipo o para uno que se borró.
+// Recover crea un servidor nuevo de la cuenta owner con una copia de su nube: para otro equipo o para uno que se borró.
 func (s *Service) Recover(ctx context.Context, owner, server, id, name, user string) (Recovering, error) {
-	remote, c, err := s.find(ctx, server, id)
+	remote, c, err := s.find(ctx, owner, server, id)
 	if err != nil {
 		return Recovering{}, err
 	}
@@ -478,10 +511,10 @@ func truncate(s string, n int) string {
 	return string(r[:min(n, len(r))])
 }
 
-// DriveBackend es la conexión base con Google Drive, limitada a lo que la propia Colmena crea (drive.file).
-func DriveBackend(token func(context.Context) (auth.DriveAccess, error)) Backend {
-	return func(ctx context.Context) (map[string]string, []string, error) {
-		a, err := token(ctx)
+// DriveBackend es la conexión base con el Google Drive de una cuenta, limitada a lo que la propia Colmena crea (drive.file).
+func DriveBackend(token func(context.Context, string) (auth.DriveAccess, error)) Backend {
+	return func(ctx context.Context, user string) (map[string]string, []string, error) {
+		a, err := token(ctx, user)
 		if err != nil {
 			return nil, nil, err
 		}

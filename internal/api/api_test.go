@@ -148,6 +148,13 @@ func setup(t *testing.T, publicURL string) *harness {
 		t.Fatal(err)
 	}
 	clouds := &fakeCloud{files: map[string][]byte{}}
+	clouds.drive = func(ctx context.Context, user string) (string, error) {
+		if _, err := accounts.DriveToken(ctx, user); err != nil {
+			return "", err
+		}
+		g, err := db.GoogleByUser(ctx, user)
+		return g.Subject, err
+	}
 	copies, err := cloud.New(cloud.Options{Store: db, Sealer: accounts, Accounts: accounts, Backups: backups, Manager: m,
 		Tasks: tasks, Log: log, Dir: filepath.Join(dir, "nube"), Audit: audit, Connect: clouds.connect})
 	if err != nil {
