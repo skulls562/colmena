@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cloudParts, googleView, recovery, tabFromUrl } from '../src/lib/visibility';
+import { cloudNotice, cloudParts, googleView, recovery, tabFromUrl } from '../src/lib/visibility';
 import type { CloudStatus } from '../src/lib/types';
 
 const cloud = (o: Partial<CloudStatus> = {}): CloudStatus => ({ google: false, drive: 'off', email: '', key: 'none', ...o });
@@ -33,5 +33,12 @@ describe('qué se enseña en Mi cuenta', () => {
 		expect(cloudParts(cloud({ google: true }), false)).toEqual({ connect: true, key: true, copies: false });
 		expect(cloudParts(cloud({ key: 'ready' }), false).key).toBe(true);
 		expect(cloudParts(cloud({ drive: 'ok', key: 'ready' }), false).copies).toBe(true);
+	});
+	it('el aviso del inicio pide lo que le falta a la nube propia', () => {
+		expect(cloudNotice(cloud({ google: true }))).toBe('connect');
+		expect(cloudNotice(cloud())).toBe('nogoogle');
+		expect(cloudNotice(cloud({ drive: 'broken', google: true }))).toBe('connect');
+		expect(cloudNotice(cloud({ drive: 'ok' }))).toBe('key');
+		expect(cloudNotice(cloud({ drive: 'ok', key: 'ready' }))).toBe('hidden');
 	});
 });

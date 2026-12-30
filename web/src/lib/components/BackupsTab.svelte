@@ -110,7 +110,7 @@
 		return [
 			{ key: 'pin', label: b.pinned ? t('backups.unpin') : t('backups.pin'), disabled: !op.ok || (b.pinned && !ad.ok), reason: !op.ok ? op.reason : t('backups.unpinAdmin') },
 			{ key: 'verify', label: t('backups.verify'), disabled: !ready || !lock.ok, reason: !ready ? t('backups.notReady') : lock.reason },
-			{ key: 'upload', label: t('cloud.upload'), disabled: !ready || !cloud?.ready || !lock.ok, reason: !ready ? t('backups.notReady') : !cloud?.ready ? t('cloud.uploadOff') : lock.reason },
+			{ key: 'upload', label: t('cloud.upload'), disabled: !ready || !cloud?.ready || !lock.ok, reason: !ready ? t('backups.notReady') : !cloud?.ready ? t(owns ? 'cloud.uploadOff' : 'cloud.uploadOffShared') : lock.reason },
 			{ key: 'download', label: t('files.download'), disabled: !ready || !down.ok, reason: !ready ? t('backups.notReady') : down.reason },
 			{ key: 'restore', label: t('backups.restore'), disabled: !ready || !ad.ok || lockedByRestore || busyTask, reason: !ready ? t('backups.notReady') : !ad.ok ? ad.reason : lockedByRestore ? t('backups.restoringNow') : t('backups.otherTask'), separator: true },
 			{ key: 'delete', label: t('backups.delete'), disabled: !ad.ok || b.status === 'running', reason: !ad.ok ? ad.reason : t('backups.notReady'), danger: true }

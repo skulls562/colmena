@@ -39,6 +39,7 @@ const cloud = {
 	'cloud.recoverStarted': 'Se está trayendo el servidor.',
 	'cloud.upload': 'Subir a la nube',
 	'cloud.uploadOff': 'Conecta Google Drive en «Mi cuenta».',
+	'cloud.uploadOffShared': 'Quien es dueño del servidor tiene que conectar su Google Drive.',
 	'cloud.fetch': 'Traer a este equipo',
 	'cloud.note': 'Van cifradas. Colmena quita las contraseñas y claves que reconoce, pero un plugin puede guardar otras.',
 	'cloud.otherComputer': 'En otro equipo hace falta la misma credencial de Google y la clave de recuperación.',

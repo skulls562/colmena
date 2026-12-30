@@ -40,6 +40,7 @@ const cloud: Record<keyof typeof es, string> = {
 	'cloud.recoverStarted': 'The server is being brought back.',
 	'cloud.upload': 'Upload to the cloud',
 	'cloud.uploadOff': 'Connect Google Drive under “My account”.',
+	'cloud.uploadOffShared': 'The owner of the server has to connect their Google Drive.',
 	'cloud.fetch': 'Bring to this computer',
 	'cloud.note': 'They are encrypted. Colmena removes the passwords and keys it recognizes, but a plugin may keep others.',
 	'cloud.otherComputer': 'Another computer needs the same Google credential and the recovery key.',

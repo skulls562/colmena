@@ -216,7 +216,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	const authed = !!me;
 	const user = me ? meView(me) : { id: '', username: '', role: 'member', created_at: iso(), totp: { enabled: false, required: false, recovery_codes_left: 0 } };
 
-	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true, google_picker: false, email: false, cloud_taken: false });
+	if (path === '/api/health') return json(200, { status: 'ok', version: '0.1.0-maqueta', setup_required: !admin, google: true, google_picker: false, email: false });
 	// Crear cuenta: puede crear sus servidores y no ve los de nadie.
 	const signUp = (name: string, password: string) => {
 		const u = ensureUsers(admin ?? '');

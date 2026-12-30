@@ -55,7 +55,7 @@
 		reset();
 		try {
 			const app = inApp();
-			start = await (signup ? api.googleSignupStart({ app, drive: drive && !health.cloud_taken }) : api.googleLoginStart({ app }));
+			start = await (signup ? api.googleSignupStart({ app, drive }) : api.googleLoginStart({ app }));
 			openPicker(start);
 		} catch (e) {
 			error = errorMessage(e);
@@ -134,11 +134,7 @@
 	{:else}
 		<button type="button" class="btn with-g" disabled={busy} onclick={begin}><GoogleG />{t(signup ? 'google.signUp' : 'google.signIn')}</button>
 		{#if signup}
-			{#if health.cloud_taken}
-				<p class="hint">{t('signin.driveTaken')}</p>
-			{:else}
-				<label class="drive"><input type="checkbox" bind:checked={drive} /> <span>{t('signin.driveToo')}</span></label>
-			{/if}
+			<label class="drive"><input type="checkbox" bind:checked={drive} /> <span>{t('signin.driveToo')}</span></label>
 		{/if}
 		{#if !health.google_picker}<p class="hint">{t('signin.withCode')}</p>{/if}
 	{/if}

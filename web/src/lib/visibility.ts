@@ -32,6 +32,12 @@ export function googleView(available: boolean, linked: boolean): GoogleView {
 	return available ? 'link' : 'off';
 }
 
+/** Qué pide el aviso del inicio sobre la nube propia. */
+export function cloudNotice(s: CloudStatus): 'hidden' | 'connect' | 'nogoogle' | 'key' {
+	if (s.drive !== 'ok') return s.google ? 'connect' : 'nogoogle';
+	return s.key === 'ready' ? 'hidden' : 'key';
+}
+
 /** `picker`: este navegador está en el equipo y se puede elegir la cuenta sin credencial de código. */
 export function cloudParts(s: CloudStatus, picker: boolean) {
 	const connect = s.google || picker;

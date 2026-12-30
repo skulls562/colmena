@@ -249,8 +249,6 @@ export interface Health {
 	google_picker?: boolean;
 	/** Hay envío de correos: se puede crear y recuperar cuentas con correo. */
 	email?: boolean;
-	/** La nube de este equipo ya es de una cuenta. */
-	cloud_taken?: boolean;
 }
 
 /** El código que se escribe en Google. */
