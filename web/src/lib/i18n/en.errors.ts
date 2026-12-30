@@ -11,6 +11,7 @@ export type ApiErrorTextFn = string | ((p: Record<string, string>) => string | u
 
 export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.forbidden': 'Your role does not allow this',
+	'api.signup_closed': 'Accounts are created on the computer where Colmena runs; to create them from here, its owner has to allow it in Administration, Security',
 	'api.no_modify': 'Your account does not have permission to install content or change files on this server; its owner can grant it',
 	'api.view_only': 'The owner of this server only lets you view it',
 	'api.owner_only': 'Only the owner of the server can do this',

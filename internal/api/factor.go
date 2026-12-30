@@ -157,10 +157,16 @@ type securityView struct {
 	TOTPRequiredRoles  []store.Role        `json:"totp_required_roles"`
 	RequireConfinement bool                `json:"require_confinement"`
 	Confinement        isolate.Confinement `json:"confinement"`
+	// SignupOpen: se pueden crear cuentas también desde fuera de este equipo.
+	SignupOpen bool `json:"signup_open"`
 }
 
-func (s *Server) getSecurity(w http.ResponseWriter, _ *http.Request) error {
-	s.writeJSON(w, http.StatusOK, securityView{append([]store.Role{}, s.Auth.RequiredRoles()...), s.RequireConfined.Load(), s.Confinement})
+func (s *Server) getSecurity(w http.ResponseWriter, r *http.Request) error {
+	open, err := s.SignupOpen(r.Context())
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, securityView{append([]store.Role{}, s.Auth.RequiredRoles()...), s.RequireConfined.Load(), s.Confinement, open})
 	return nil
 }
 
@@ -168,6 +174,7 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		TOTPRequiredRoles  []store.Role `json:"totp_required_roles"`
 		RequireConfinement *bool        `json:"require_confinement"` // sin él, se queda como está
+		SignupOpen         *bool        `json:"signup_open"`         // igual
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
@@ -184,8 +191,16 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 	if err := s.checkRequireConfined(confined); err != nil {
 		return err
 	}
+	wasOpen, err := s.SignupOpen(r.Context())
+	if err != nil {
+		return err
+	}
+	open := wasOpen
+	if in.SignupOpen != nil {
+		open = *in.SignupOpen
+	}
 	// Exigir más solo suma protección; dejar de exigir algo es lo que abre la puerta.
-	if (before && !confined) || slices.ContainsFunc(s.Auth.RequiredRoles(), func(role store.Role) bool { return !slices.Contains(in.TOTPRequiredRoles, role) }) {
+	if (before && !confined) || (open && !wasOpen) || slices.ContainsFunc(s.Auth.RequiredRoles(), func(role store.Role) bool { return !slices.Contains(in.TOTPRequiredRoles, role) }) {
 		if err := s.confirmActor(r, in.adminProof, "settings.security", ""); err != nil {
 			return err
 		}
@@ -199,16 +214,24 @@ func (s *Server) putSecurity(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if open != wasOpen {
+		if err := s.setSignupOpen(r.Context(), open); err != nil {
+			return err
+		}
+	}
 	names := []string{}
 	for _, role := range s.Auth.RequiredRoles() {
 		names = append(names, string(role))
 	}
 	detail := "verificación en dos pasos obligatoria: " + strings.Join(names, ", ") + "; exigir juegos confinados: "
-	if confined {
-		detail += "sí"
-	} else {
-		detail += "no"
-	}
+	detail += yesNo(confined) + "; crear cuentas desde fuera del equipo: " + yesNo(open)
 	s.audited(r, "settings.security", "", detail, nil)
 	return s.getSecurity(w, r)
+}
+
+func yesNo(v bool) string {
+	if v {
+		return "sí"
+	}
+	return "no"
 }

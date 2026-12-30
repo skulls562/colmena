@@ -51,6 +51,7 @@ func (s *Server) secure(csp string, next http.Handler) http.Handler {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		s.noticeRelay(r) // también si se rechaza: lo que cuenta es que alguien lo trajo hasta aquí
 		if !s.hostAllowed(r.Host) {
 			s.writeError(w, &apiError{
 				Status:      http.StatusMisdirectedRequest,

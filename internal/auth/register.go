@@ -10,7 +10,7 @@ import (
 	"github.com/skulls562/colmena/internal/store"
 )
 
-// Registro abierto: cualquiera que llegue a la página puede crear una cuenta, que nace sin servidores
+// Registro sin revisión: quien puede llegar aquí (lo decide api/signup.go) crea una cuenta, que nace sin servidores
 // de nadie y puede crear los suyos. Si el nombre es un correo, se comprueba con un código (email.go).
 
 const (

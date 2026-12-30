@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -77,6 +78,8 @@ type selfBody struct {
 	Warning string `json:"warning,omitempty"`
 	// ReviewShares: al pasar a servidores con dueño quedó gente con acceso a los suyos y no lo ha mirado todavía.
 	ReviewShares bool `json:"review_shares,omitempty"`
+	// ReviewAccounts son las cuentas que antes de actualizar no podían crear servidores y ahora sí; solo para la dueña.
+	ReviewAccounts []string `json:"review_accounts,omitempty"`
 	// EmailVerified: el nombre es un correo comprobado con un código, y sirve para recuperar la contraseña.
 	EmailVerified bool `json:"email_verified,omitempty"`
 }
@@ -98,8 +101,35 @@ func (s *Server) selfView(ctx context.Context, u store.User) (selfBody, error) {
 		return selfBody{}, err
 	}
 	review, err := s.Store.Setting(ctx, settingReviewShares)
+	if err != nil {
+		return selfBody{}, err
+	}
 	self.ReviewShares = review == u.ID
+	if u.Role == store.RoleOwner {
+		self.ReviewAccounts, err = s.accountsToReview(ctx)
+	}
 	return self, err
+}
+
+// accountsToReview da los nombres de las cuentas heredadas que siguen y que la dueña del equipo no ha revisado.
+func (s *Server) accountsToReview(ctx context.Context) ([]string, error) {
+	text, err := s.Store.Setting(ctx, settingReviewAccounts)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	var ids, names []string
+	if err := json.Unmarshal([]byte(text), &ids); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		switch u, err := s.Store.UserByID(ctx, id); {
+		case err == nil:
+			names = append(names, u.Username)
+		case !errors.Is(err, store.ErrNotFound): // ya se quitó
+			return nil, err
+		}
+	}
+	return names, nil
 }
 
 // record añade una entrada a la auditoría. detail no debe llevar secretos. Se guarda
@@ -148,7 +178,11 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has,
+	signup, err := s.signupAllowed(r)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version, "setup_required": !has, "signup": signup,
 		"google": google || picker, "google_picker": picker, "email": email})
 	return nil
 }

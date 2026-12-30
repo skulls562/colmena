@@ -15,6 +15,9 @@ func (s *Server) registered(w http.ResponseWriter, r *http.Request, e auth.Entry
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
+	if err := s.checkSignup(r); err != nil {
+		return err
+	}
 	var in struct {
 		credentials
 		Code string `json:"code"`
@@ -31,6 +34,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) registerCode(w http.ResponseWriter, r *http.Request) error {
+	if err := s.checkSignup(r); err != nil {
+		return err
+	}
 	var in credentials
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -88,6 +94,9 @@ func (s *Server) recoverPassword(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) startGoogleSignup(w http.ResponseWriter, r *http.Request) error {
+	if err := s.checkSignup(r); err != nil {
+		return err
+	}
 	o, err := s.googleOptions(w, r)
 	if err != nil {
 		return err
@@ -110,6 +119,9 @@ func (s *Server) pollGoogleSignup(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (s *Server) finishGoogleSignup(w http.ResponseWriter, r *http.Request) error {
+	if err := s.checkSignup(r); err != nil {
+		return err
+	}
 	var in struct {
 		Password string `json:"password"`
 	}

@@ -104,6 +104,7 @@ func TestEveryAccountHasTheSamePowersOverItsServers(t *testing.T) {
 func TestMassSignupIsStopped(t *testing.T) {
 	h := setup(t, "")
 	h.admin()
+	h.openSignup()
 	h.api.TrustProxy = true
 	try := func(i int) reply {
 		t.Helper()

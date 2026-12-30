@@ -46,3 +46,41 @@ func TestALooseCloudKeyGoesToTheMachineOwner(t *testing.T) {
 		t.Errorf("%q %v", id, err)
 	}
 }
+
+// Quien administraba con verificación en dos pasos obligatoria la sigue teniendo aunque ya no administre: conserva el
+// acceso total a los servidores.
+func TestSecondAdminsKeepTheRequiredFactor(t *testing.T) {
+	for name, c := range map[string]struct{ admins, before, after string }{
+		"dos administradoras":    {`('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'admin', 2)`, "admin", "admin,member"},
+		"con otros roles":        {`('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'admin', 2)`, "operator,admin", "operator,admin,member"},
+		"no se exigía":           {`('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'admin', 2)`, "", ""},
+		"una sola":               {`('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'viewer', 2)`, "admin", "admin"},
+		"solo a quien no lo era": {`('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'admin', 2)`, "viewer", "viewer"},
+	} {
+		for _, version := range []int{8, beforeOwnership, beforeEquals} {
+			s := openAt(t, oldBase(t, version, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES `+c.admins+`;
+				INSERT INTO settings (key, value) VALUES ('totp_required_roles', '`+c.before+`')`))
+			if got, err := s.Setting(ctx, "totp_required_roles"); err != nil || got != c.after {
+				t.Errorf("%s desde %d: %q %v", name, version, got, err)
+			}
+		}
+	}
+}
+
+// Las cuentas que no administraban ahora pueden crear servidores: se apuntan, también sin nada compartido.
+func TestInheritedAccountsAreNoted(t *testing.T) {
+	for _, version := range []int{8, beforeOwnership, beforeEquals} {
+		s := openAt(t, oldBase(t, version, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES
+			('a', 'a', 'h', 'admin', 1), ('b', 'b', 'h', 'admin', 2), ('c', 'c', 'h', 'viewer', 3)`))
+		if got, err := s.Setting(ctx, "accounts.review"); err != nil || got != `["c"]` {
+			t.Errorf("desde %d: %q %v", version, got, err)
+		}
+	}
+	alone := openAt(t, oldBase(t, beforeOwnership, `INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('a', 'a', 'h', 'admin', 1)`))
+	if got, err := alone.Setting(ctx, "accounts.review"); err != nil || got != "" {
+		t.Errorf("sin nadie más no hay aviso: %q %v", got, err)
+	}
+	if got, err := openAt(t, t.TempDir()+"/nueva.db").Setting(ctx, "accounts.review"); err != nil || got != "" {
+		t.Errorf("una nueva no tiene nada que revisar: %q %v", got, err)
+	}
+}

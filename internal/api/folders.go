@@ -162,6 +162,8 @@ func sameDesk(r *http.Request) bool {
 			return false
 		}
 		host = h
+	} else if !matchesLocalPort(r, 80) && !matchesLocalPort(r, 443) {
+		return false // un navegador diría el puerto: esto lo cambió alguien por el camino
 	}
 	return strings.EqualFold(host, "localhost") || loopback(strings.Trim(host, "[]"))
 }

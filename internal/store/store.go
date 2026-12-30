@@ -356,6 +356,21 @@ CREATE TABLE sync_servers (
 ) STRICT;
 `}
 
+// firstNote son datos que una migración borra y que hace falta apuntar justo antes de aplicarla. La clave es su índice.
+// Las bases que ya la habían pasado no los tienen: no se inventan.
+var firstNote = map[int]string{
+	// La 14 deja a las demás administradoras como cuentas normales, con acceso total a los servidores de antes. Si a quien
+	// administraba se le exigía la verificación en dos pasos, se sigue exigiendo: ahora, a todas las cuentas.
+	// Y las que no administraban pasan a poder crear servidores: la dueña del equipo lo ve hasta que lo revise.
+	13: `
+UPDATE settings SET value = value || ',member' WHERE key = 'totp_required_roles' AND instr(',' || value || ',', ',admin,') > 0
+	AND (SELECT count(*) FROM users WHERE role = 'admin') > 1;
+INSERT OR IGNORE INTO settings (key, value)
+	SELECT 'accounts.review', json_group_array(id) FROM users
+	WHERE role <> 'admin' AND EXISTS (SELECT 1 FROM users WHERE role = 'admin') HAVING count(*) > 0;
+`,
+}
+
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.
 func Open(path string) (*Store, error) {
 	db, err := openRaw(path)
@@ -402,7 +417,7 @@ func (s *Store) migrate(path string) error {
 	}
 	for i := version; i < len(migrations); i++ {
 		err := s.tx(context.Background(), func(tx *sql.Tx) error {
-			if _, err := tx.Exec(migrations[i]); err != nil {
+			if _, err := tx.Exec(firstNote[i] + migrations[i]); err != nil {
 				return err
 			}
 			_, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1))

@@ -18,7 +18,7 @@ const seal = {
 	'admin.deleteProofTitle': 'Confirm to delete {name}',
 	'admin.deleteProofLead': 'The account stops existing and its sessions are closed. This cannot be undone. Confirm with your password.',
 	'admin.secProofTitle': 'Confirm that you are removing a protection',
-	'admin.secProofLead': 'No longer requiring two-step verification or confined games lowers the protection of Colmena. Confirm with your password.',
+	'admin.secProofLead': 'No longer requiring two-step verification or confined games, or allowing accounts to be created from outside, lowers the protection of Colmena. Confirm with your password.',
 	'files.secretHint': 'May hold secrets: view-only accounts cannot open it.',
 	'files.secretTitle': 'This file may hold secrets',
 	'files.secretBody': 'The owner of this server gave you view-only access, so the server does not show it to you.'

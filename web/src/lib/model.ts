@@ -16,6 +16,7 @@ import type {
 	RestartPolicy,
 	Run,
 	Schedule,
+	BackupReason,
 	Security,
 	Role,
 	Task,
@@ -89,6 +90,7 @@ export function fromApiInstance(r: Raw): Instance {
 		players: num(m?.players),
 		players_max: num(m?.players_max),
 		timezone: str(r.timezone),
+		zone: str(r.zone) || str(r.timezone),
 		cpu: num(m?.cpu),
 		ram_mb: num(m?.ram_mb),
 		ram_max_mb: m ? num(m.ram_max_mb) : limits.ram_mb,
@@ -148,6 +150,7 @@ export function fromApiUser(r: Raw): User {
 		usage: { servers: num(r.usage?.servers), running: num(r.usage?.running), ram_mb: num(r.usage?.ram_mb) },
 		warning: str(r.warning),
 		review_shares: !!r.review_shares,
+		review_accounts: arr<string>(r.review_accounts),
 		...(r.profile ? { profile: { display_name: str(r.profile.display_name), accent: str(r.profile.accent) as Accent, lang: str(r.profile.lang) as Profile['lang'], home: str(r.profile.home), avatar: num(r.profile.avatar) } } : {})
 	};
 }
@@ -157,6 +160,7 @@ export function fromApiSecurity(r: Raw): Security {
 	return {
 		totp_required_roles: arr<unknown>(r.totp_required_roles).map(toRole),
 		require_confinement: !!r.require_confinement,
+		signup_open: !!r.signup_open,
 		confinement: { level: ['full', 'partial', 'missing', 'off'].includes(level) ? level : 'unsupported', detail: str(r.confinement?.detail) }
 	};
 }
@@ -229,6 +233,8 @@ export function fromApiTask(r: Raw): Task {
 	};
 }
 
+const BACKUP_REASONS: readonly string[] = ['manual', 'scheduled', 'pre_restore', 'cloud', 'sync', 'pre_sync', 'pre_update', 'pre_world', 'staging'] satisfies BackupReason[];
+
 export function fromApiBackup(r: Raw): Backup {
 	const v: Raw | null = r.verified && typeof r.verified === 'object' ? r.verified : null;
 	const warningCodes = codedListOpt(r.warning_codes);
@@ -240,7 +246,7 @@ export function fromApiBackup(r: Raw): Backup {
 		id: str(r.id),
 		name: str(r.name),
 		status: ['running', 'ready', 'failed'].includes(r.status) ? r.status : 'ready',
-		reason: ['manual', 'scheduled', 'pre_restore'].includes(r.reason) ? r.reason : 'manual',
+		reason: BACKUP_REASONS.includes(r.reason) ? r.reason : 'manual',
 		format: str(r.format),
 		hot: !!r.hot,
 		pinned: !!r.pinned,

@@ -140,7 +140,7 @@
 			<p lang={getLocale() === 'es' ? undefined : 'es'}>{session.user.warning}</p>
 		</div>
 	{/if}
-	{#if session.user?.review_shares}<SharesReview />{/if}
+	{#if session.user?.review_shares || session.user?.review_accounts?.length}<SharesReview />{/if}
 	{#if session.status === 'authed'}<CloudNotice />{/if}
 
 	{#if instances.loaded && instances.list.length}

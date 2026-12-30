@@ -12,9 +12,14 @@
 
 	let health = $state<Health | null>(null);
 	let googleActive = $state(false);
+	// Hasta saberlo no se enseña el formulario: quien no puede crear la cuenta lo rellenaría para nada.
+	let failed = $state(false);
 	onMount(async () => {
 		health = await api.health().catch(() => null);
+		failed = !health;
 	});
+
+	const closed = $derived(!!health && !health.signup);
 
 	async function create(c: Credentials) {
 		session.user = await api.register(c);
@@ -25,8 +30,12 @@
 
 <svelte:head><title>{t('auth.register.title')} · Colmena</title></svelte:head>
 
-<AuthCard tab="register" title={t('auth.register.title')} lead={t(health?.email ? 'auth.register.lead' : health?.google ? 'auth.register.leadNoMail' : 'auth.register.leadPlain')}>
+<AuthCard tab="register" title={t('auth.register.title')} lead={t(closed ? 'signin.closedLead' : health?.email ? 'auth.register.lead' : health?.google ? 'auth.register.leadNoMail' : 'auth.register.leadPlain')}>
+	{#if closed}
+		<p class="note" role="status">{t('signin.closed')}</p>
+	{:else if health || failed}
 	<div hidden={googleActive}><NewAccountForm submitLabel={t('auth.register.title')} mail={!!health?.email} {create} /></div>
 	{#if health?.google}<GoogleLogin signup {health} bind:active={googleActive} />{/if}
-	{#snippet aside()}{t('auth.register.aside')}{/snippet}
+	{/if}
+	{#snippet aside()}{#if !closed}{t('auth.register.aside')}{/if}{/snippet}
 </AuthCard>

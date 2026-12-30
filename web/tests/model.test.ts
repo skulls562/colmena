@@ -114,10 +114,10 @@ describe('fromApiUpdates', () => {
 describe('fromApiSecurity', () => {
 	it('lee hasta dónde se confina a los juegos y si se exige', () => {
 		const s = fromApiSecurity({ totp_required_roles: ['owner'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
-		expect(s).toEqual({ totp_required_roles: ['owner'], require_confinement: true, confinement: { level: 'missing', detail: 'núcleo viejo' } });
+		expect(s).toEqual({ totp_required_roles: ['owner'], require_confinement: true, signup_open: false, confinement: { level: 'missing', detail: 'núcleo viejo' } });
 	});
 	it('ante un servidor anterior o un nivel desconocido no presume de protección', () => {
-		expect(fromApiSecurity({ totp_required_roles: [] })).toEqual({ totp_required_roles: [], require_confinement: false, confinement: { level: 'unsupported', detail: '' } });
+		expect(fromApiSecurity({ totp_required_roles: [] })).toEqual({ totp_required_roles: [], require_confinement: false, signup_open: false, confinement: { level: 'unsupported', detail: '' } });
 		expect(fromApiSecurity({ confinement: { level: 'otro' } }).confinement.level).toBe('unsupported');
 	});
 });

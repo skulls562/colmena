@@ -127,7 +127,8 @@
 		warnings: [],
 		player_names: [],
 		dir: '',
-		timezone: ''
+		timezone: '',
+		zone: ''
 	});
 
 	async function create() {

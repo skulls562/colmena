@@ -83,6 +83,8 @@ export interface Instance {
 	players_max: number;
 	/** Zona horaria IANA de las tareas programadas; `''` = la del sistema. */
 	timezone: string;
+	/** Zona con la que de verdad corren: la suya o, sin ella, la del equipo de Colmena, que puede no ser la de este navegador. */
+	zone: string;
 	cpu: number;
 	ram_mb: number;
 	/** 0 = sin límite configurado. */
@@ -168,7 +170,7 @@ export interface CreateInstanceBody {
 	/** Carpeta propia (solo Windows); sin ella, una nueva en la de los servidores. */
 	dir?: string;
 }
-export type PatchInstanceBody = Partial<Omit<CreateInstanceBody, 'template' | 'dir'>>;
+export type PatchInstanceBody = Partial<Omit<CreateInstanceBody, 'template' | 'dir'> & { timezone: string }>;
 
 export interface MetricPoint {
 	ts: number;
@@ -216,6 +218,8 @@ export interface User {
 	warning?: string;
 	/** Tras actualizar: conviene mirar quién entra en sus servidores; solo en la cuenta propia. */
 	review_shares?: boolean;
+	/** Cuentas que antes solo miraban o manejaban servidores ajenos y ahora pueden crear los suyos; solo para la dueña del equipo. */
+	review_accounts?: string[];
 	/** El usuario es un correo comprobado; solo en la cuenta propia. */
 	email_verified?: boolean;
 	profile?: Profile;
@@ -244,6 +248,8 @@ export interface Health {
 	status: string;
 	version: string;
 	setup_required: boolean;
+	/** Desde aquí se puede crear una cuenta. */
+	signup?: boolean;
 	/** Se puede ofrecer Google: sin ello no se enseña ningún botón. */
 	google?: boolean;
 	/** Este navegador está en el equipo de Colmena: se elige la cuenta sin código. */
@@ -301,11 +307,15 @@ export interface SecurityInput {
 	totp_required_roles: Role[];
 	/** Sin él, el servidor lo deja como está. */
 	require_confinement?: boolean;
+	/** Igual. */
+	signup_open?: boolean;
 }
 export interface Security {
 	totp_required_roles: Role[];
 	require_confinement: boolean;
 	confinement: { level: ConfinementLevel; detail: string };
+	/** Se pueden crear cuentas también desde fuera del equipo. */
+	signup_open: boolean;
 }
 /** Aviso de versión nueva de Colmena. `latest` vacía: no hay. */
 /** Texturas originales de Minecraft bajadas de Mojang por el propio servidor. */
@@ -455,7 +465,7 @@ export interface UploadHandle {
 }
 
 /* ---------- Copias ---------- */
-export type BackupReason = 'manual' | 'scheduled' | 'pre_restore' | 'cloud' | 'sync' | 'pre_sync';
+export type BackupReason = 'manual' | 'scheduled' | 'pre_restore' | 'cloud' | 'sync' | 'pre_sync' | 'pre_update' | 'pre_world' | 'staging';
 /* ---------- Sincronización entre equipos ---------- */
 export type SyncWhere = 'none' | 'here' | 'elsewhere' | 'stale' | 'unknown';
 export interface SyncStatus {

@@ -84,6 +84,7 @@ func TestWithoutSMTPThereIsNoEmailSignup(t *testing.T) {
 
 func TestEmailSignupNeedsTheCode(t *testing.T) {
 	h, admin, s := mailer(t)
+	h.openSignup()
 	h.api.TrustProxy = true
 	c := &client{h: h}
 	if r := c.want(200, "GET", "/api/health", ""); !strings.Contains(r.body, `"email":true`) {
@@ -134,6 +135,7 @@ func TestEmailSignupNeedsTheCode(t *testing.T) {
 
 func TestEmailRecovery(t *testing.T) {
 	h, admin, s := mailer(t)
+	h.openSignup()
 	h.api.TrustProxy = true
 	ana := &client{h: h}
 	ana.want(202, "POST", "/api/register/code", emailBody("ana@ejemplo.com", password, ""))

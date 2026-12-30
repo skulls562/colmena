@@ -20,6 +20,8 @@ const (
 	sharesPerMinute = 10
 	// settingReviewShares guarda qué cuenta tiene sin mirar quién entraba a sus servidores antes de tener dueño.
 	settingReviewShares = "shares.review"
+	// settingReviewAccounts guarda, en JSON, las cuentas que al actualizar pasaron a poder crear servidores.
+	settingReviewAccounts = "accounts.review"
 )
 
 type shareView struct {
@@ -142,11 +144,15 @@ func (s *Server) leaveShare(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// reviewShares apaga el aviso de quién entraba a los servidores antes de que tuvieran dueño.
+// reviewShares apaga los avisos de después de actualizar: quién entraba a los servidores antes de que tuvieran dueño y, a
+// la dueña del equipo, qué cuentas pueden ahora crear los suyos.
 func (s *Server) reviewShares(w http.ResponseWriter, r *http.Request) error {
 	owner, err := s.Store.Setting(r.Context(), settingReviewShares)
 	if err == nil && owner != "" && owner == currentUser(r).ID {
 		err = s.Store.SetSetting(r.Context(), settingReviewShares, "")
+	}
+	if err == nil && currentUser(r).Role == store.RoleOwner {
+		err = s.Store.SetSetting(r.Context(), settingReviewAccounts, "")
 	}
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ const seal = {
 	'admin.deleteProofTitle': 'Confirma para eliminar a {name}',
 	'admin.deleteProofLead': 'La cuenta deja de existir y se cierran sus sesiones. No se puede deshacer. Confirma con tu contraseña.',
 	'admin.secProofTitle': 'Confirma que quitas una protección',
-	'admin.secProofLead': 'Dejar de exigir la verificación en dos pasos o los juegos confinados baja la protección de Colmena. Confirma con tu contraseña.',
+	'admin.secProofLead': 'Dejar de exigir la verificación en dos pasos o los juegos confinados, o permitir crear cuentas desde fuera, baja la protección de Colmena. Confirma con tu contraseña.',
 	'files.secretHint': 'Puede tener claves: quien solo mira no puede abrirlo.',
 	'files.secretTitle': 'Este archivo puede tener claves',
 	'files.secretBody': 'El dueño de este servidor te dejó solo mirar, y así el servidor no te lo enseña.'

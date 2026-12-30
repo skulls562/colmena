@@ -61,6 +61,7 @@ func newFakeGoogleAlone(t *testing.T, h *harness) *fakeGoogle {
 		defer f.mu.Unlock()
 		return time.Now().Add(f.ahead)
 	}
+	h.openSignup()
 	h.api.TrustProxy = true // cada navegador de la prueba entra desde su dirección
 	return f
 }

@@ -5,8 +5,8 @@
 	import Logo from './Logo.svelte';
 	import { getLocale, t } from '#lib/i18n/index.ts';
 
-	/** Con `tab`, bajo el formulario sale el paso a la otra pantalla («Crear cuenta» o «Entrar»). */
-	let { title, lead, children, aside, tab }: { title: string; lead: string; children: Snippet; aside?: Snippet; tab?: 'login' | 'register' } = $props();
+	/** Con `tab`, bajo el formulario sale el paso a la otra pantalla («Crear cuenta», si desde aquí se puede, o «Entrar»). */
+	let { title, lead, children, aside, tab, signup = false }: { title: string; lead: string; children: Snippet; aside?: Snippet; tab?: 'login' | 'register'; signup?: boolean } = $props();
 </script>
 
 <!-- Disposición de Refero, pantalla 9d91ab67-f630-4959-9d2b-8cc0c53108d3 (alta de Marathon): columna estrecha con la marca
@@ -20,7 +20,7 @@
 				<p class="lead">{lead}</p>
 			</header>
 			{@render children()}
-			{#if tab}
+			{#if tab === 'register' || (tab && signup)}
 				<p class="switch">
 					{t(tab === 'login' ? 'signin.noAccount' : 'signin.hasAccount')}
 					<a href={tab === 'login' ? '/registro' : '/login'}>{t(tab === 'login' ? 'auth.register.title' : 'auth.enter')}</a>

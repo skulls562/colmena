@@ -2,6 +2,8 @@
 const signin = {
 	'signin.noAccount': '¿No tienes cuenta?',
 	'signin.hasAccount': '¿Ya tienes cuenta?',
+	'signin.closedLead': 'Desde aquí no se puede.',
+	'signin.closed': 'Las cuentas se crean en el mismo equipo donde está Colmena. Desde otro, o si hay un proxy o un túnel por medio, su dueña tiene que permitirlo en Administración, Seguridad.',
 	'signin.withCode': 'Desde este equipo de la red, Google te pedirá escribir un código.',
 	'signin.waiting': 'Abriendo Google para que elijas tu cuenta...',
 	'signin.waitingApp': 'Elige tu cuenta en el navegador que se abrió y vuelve a esta ventana. Si no se abrió, cancela y vuelve a intentarlo.',

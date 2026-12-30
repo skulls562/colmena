@@ -56,6 +56,7 @@ func TestRegisterCreatesAPlainAccount(t *testing.T) {
 func TestRegisterRefuses(t *testing.T) {
 	h := setup(t, "")
 	h.admin()
+	h.openSignup()
 	h.api.TrustProxy = true
 	try := func(ip, payload string) reply {
 		t.Helper()
@@ -100,6 +101,7 @@ func TestRegisterRefuses(t *testing.T) {
 func TestRegisterIsLimitedPerAddress(t *testing.T) {
 	h := setup(t, "")
 	h.admin()
+	h.openSignup()
 	h.api.TrustProxy = true
 	c := &client{h: h}
 	for i := range 5 {
@@ -120,6 +122,7 @@ func TestRegisterIsLimitedPerAddress(t *testing.T) {
 func TestRegisterWithGoogle(t *testing.T) {
 	h := setup(t, "")
 	adm := h.admin()
+	h.openSignup()
 	if r := h.browser().do("POST", "/api/register/google", ""); r.status != 409 {
 		t.Fatal("sin credencial de Google:", r.status, r.body)
 	}

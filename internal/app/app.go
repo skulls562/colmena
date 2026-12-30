@@ -334,6 +334,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Closed {
 		server.Handler = http.NotFoundHandler()
 	}
+	if open, err := handler.SignupOpen(ctx); err != nil {
+		return err
+	} else if open && (public != nil || !addr.IP.IsLoopback()) {
+		cfg.Log.Warn("cualquiera que llegue a la página puede crear una cuenta y ejecutar servidores en este equipo; se cierra en Administración, Seguridad", "listen", addr.String())
+	}
 	hasUsers, err := c.store.HasUsers(ctx)
 	if err != nil {
 		return err

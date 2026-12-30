@@ -3,6 +3,8 @@ import type es from './es.signin';
 const signin: Record<keyof typeof es, string> = {
 	'signin.noAccount': 'No account yet?',
 	'signin.hasAccount': 'Already have an account?',
+	'signin.closedLead': 'Not possible from here.',
+	'signin.closed': 'Accounts are created on the computer where Colmena runs. From another one, or through a proxy or a tunnel, its owner has to allow it in Administration, Security.',
 	'signin.withCode': 'From this computer on the network, Google will ask you to type a code.',
 	'signin.waiting': 'Opening Google so you can pick your account...',
 	'signin.waitingApp': 'Pick your account in the browser that just opened, then come back to this window. If it did not open, cancel and try again.',

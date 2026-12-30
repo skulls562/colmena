@@ -57,6 +57,7 @@ export function findUser(name: string) {
 }
 let securityRoles: string[] = [];
 let requireConfinement = false;
+let signupOpen = false;
 let updateCheck = true;
 let updateAsked = 0;
 let playerHeads = true;
@@ -78,7 +79,7 @@ export function userView(u: MUser) {
 /** Lo que solo se dice de la cuenta propia. `?revisar` en la dirección enseña el aviso de quién entra en tus servidores. */
 export function meView(u: MUser) {
 	const review = u.role === 'owner' && !u.reviewed && /[?&]revisar\b/.test(globalThis.location?.search ?? '');
-	return { ...userView(u), ...(review ? { review_shares: true } : {}) };
+	return { ...userView(u), ...(review ? { review_shares: true, review_accounts: ['leo'] } : {}) };
 }
 export const totpBlocked = (u: { username: string }) => {
 	const m = findUser(u.username);
@@ -452,15 +453,16 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			if (me && roles.includes(me.role) && !me.totp) return c.fail(409, 'conflict', 'activa primero tu verificación en dos pasos: el cambio también te afecta a ti');
 			// Quitar roles de la lista pide la prueba de quien actúa.
 			const strict: boolean = body.require_confinement ?? requireConfinement;
-			if (securityRoles.some((r) => !roles.includes(r)) || (requireConfinement && !strict)) {
+			if (securityRoles.some((r) => !roles.includes(r)) || (requireConfinement && !strict) || (body.signup_open && !signupOpen)) {
 				const denied = checkProof(c, me!, 'settings.security', 'settings.security');
 				if (denied) return denied;
 			}
 			securityRoles = roles;
 			requireConfinement = strict;
+			signupOpen = body.signup_open ?? signupOpen;
 			audit(user.username, 'settings.security', '', roles.join(','));
 		}
-		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, confinement: { level: 'full' } });
+		return c.json(200, { totp_required_roles: securityRoles, require_confinement: requireConfinement, signup_open: signupOpen, confinement: { level: 'full' } });
 	}
 	if (path === '/api/settings/folders') {
 		const f = machine('elegir carpetas');

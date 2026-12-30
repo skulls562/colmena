@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Tras actualizar una Colmena con varias cuentas: quién sigue entrando en los servidores que ahora son de esta.
+	// Tras actualizar una Colmena con varias cuentas: quién sigue entrando en los servidores que ahora son de esta, y qué cuentas
+	// ganaron poder crear los suyos.
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -9,9 +10,12 @@
 	let rows = $state<{ id: string; name: string; share: Share }[] | null>(null);
 	let error = $state('');
 	let busy = $state(false);
+	const shares = $derived(!!session.user?.review_shares);
+	const accounts = $derived(session.user?.review_accounts ?? []);
 
 	async function load() {
 		error = '';
+		if (!shares) return void (rows = []);
 		try {
 			if (!instances.loaded) await refreshInstances();
 			const mine = instances.list.filter((i) => can.owns(i));
@@ -37,7 +41,7 @@
 		busy = true;
 		try {
 			await api.sharesReviewed();
-			if (session.user) session.user = { ...session.user, review_shares: false };
+			if (session.user) session.user = { ...session.user, review_shares: false, review_accounts: [] };
 		} catch (e) {
 			toast(errorMessage(e), 'error');
 		} finally {
@@ -48,13 +52,16 @@
 
 {#if error || rows}
 	<section class="note review" aria-labelledby="rv-h">
-		<h3 id="rv-h">{t('share.reviewTitle')}</h3>
-		<p>{t('share.reviewBody')}</p>
+		<h3 id="rv-h">{t(shares ? 'share.reviewTitle' : 'share.reviewAccountsTitle')}</h3>
+		{#if accounts.length}
+			<p>{t('share.reviewAccounts', { names: accounts.join(', ') })} <a href="/admin">{t('share.reviewAccountsLink')}</a></p>
+		{/if}
+		{#if shares}<p>{t('share.reviewBody')}</p>{/if}
 		{#if error}
 			<p class="err" role="alert">{error}</p>
 			<div><button class="btn sm" onclick={load}>{t('common.retry')}</button></div>
 		{:else}
-			<ul>
+			{#if shares}<ul>
 				{#each rows ?? [] as r (r.id + r.share.user_id)}
 					<li>
 						<span><strong class="mono">{r.share.username}</strong> · {r.name} <span class="muted">· {t(`share.level.${r.share.level}`)}{#if r.share.modify}, {t('share.modifyShort')}{/if}</span></span>
@@ -63,7 +70,7 @@
 				{:else}
 					<li class="muted">{t('share.reviewNone')}</li>
 				{/each}
-			</ul>
+			</ul>{/if}
 			<div><button class="btn sm primary" disabled={busy} onclick={done}>{t('share.reviewDone')}</button></div>
 		{/if}
 	</section>

@@ -130,6 +130,8 @@ type Server struct {
 	pushTests perUserLimit
 	// untrustedProxy indica que hay un proxy delante y falta --trust-proxy.
 	untrustedProxy atomic.Bool
+	// relayed indica que algo de este equipo trajo peticiones de fuera; ver noticeRelay.
+	relayed atomic.Bool
 	// preflights limita las comprobaciones completas, que preguntan a Internet.
 	preflights perUserLimit
 	// shareTries limita cuántas veces se comparte.

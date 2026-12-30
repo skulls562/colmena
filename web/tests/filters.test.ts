@@ -8,7 +8,7 @@ const mk = (o: Partial<Instance> & { id: string; port?: number }): Instance => {
 		name: o.id, template: 'minecraft-paper', template_name: 'Minecraft Java (Paper)', cover: 'x', art: 'x:' + o.id, state: 'stopped', asleep: false, can_sleep: false, port,
 		ports: [{ key: 'game', label: 'Puerto del juego', protocol: 'tcp', port }], tags: [], players: 0, players_max: 10, cpu: 0, ram_mb: 0, ram_max_mb: 2048,
 		limits: { ram_mb: 2048, cpu_percent: 0 }, restart: { enabled: false, max_attempts: 3, delay_s: 5 }, autostart: false, variables: {}, secrets_set: [],
-		install: { status: 'ready', step: '', error: '' }, last_error: '', exit_code: null, warnings: [], player_names: [], timezone: '', dir: '', ...rest
+		install: { status: 'ready', step: '', error: '' }, last_error: '', exit_code: null, warnings: [], player_names: [], timezone: '', zone: '', dir: '', ...rest
 	};
 };
 const list = [

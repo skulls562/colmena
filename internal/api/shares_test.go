@@ -371,3 +371,27 @@ func TestOnlyTheMachineOwnerReachesThePrivateNetwork(t *testing.T) {
 		t.Fatalf("debía bloquearse: %v", err)
 	}
 }
+
+// Tras actualizar, la dueña del equipo ve qué cuentas pueden ahora crear servidores, también si no comparten nada.
+func TestReviewAccountsNotice(t *testing.T) {
+	h := setup(t, "")
+	adm, ana := h.admin(), h.owner("ana")
+	h.owner("beto")
+	if err := h.api.Store.SetSetting(ctx, settingReviewAccounts, `["id-ana","borrada","id-beto"]`); err != nil {
+		t.Fatal(err)
+	}
+	notice := func(c *client) bool {
+		return strings.Contains(c.want(200, "GET", "/api/me", "").body, `"review_accounts":["ana","beto"]`)
+	}
+	if !notice(adm) || strings.Contains(ana.want(200, "GET", "/api/me", "").body, "review_accounts") {
+		t.Error("el aviso es solo para la dueña del equipo, con las cuentas que siguen")
+	}
+	ana.want(204, "POST", "/api/me/shares/reviewed", "")
+	if !notice(adm) {
+		t.Error("lo apagó otra cuenta")
+	}
+	adm.want(204, "POST", "/api/me/shares/reviewed", "")
+	if notice(adm) {
+		t.Error("sigue tras revisarlo")
+	}
+}

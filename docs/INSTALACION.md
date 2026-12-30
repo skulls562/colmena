@@ -257,6 +257,8 @@ Cosas que tienes que saber antes:
    compartida (universidad, oficina, coworking) **no lo hagas**.
 2. **Crea tu cuenta primero.** Mientras no exista, cualquiera que llegue a la página puede crearlo y quedarse con
    el panel. Créalo antes de usar `--listen`, o con `colmena init`.
+   Las demás cuentas solo se crean desde este equipo: para permitirlo desde la red, actívalo en Administración › Seguridad
+   ([qué implica](SEGURIDAD.md#desde-dónde-se-crean-cuentas)).
 3. **Entra por la dirección IP**, p. ej. `http://192.168.1.20:8420`. Si entras por un nombre (`http://servidor:8420`)
    Colmena responde `bad_host`: es una defensa contra ataques desde páginas web ajenas. Si quieres usar un nombre, ponlo
    con `--public-url`.
@@ -336,7 +338,8 @@ COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
 
 - `--public-url` es la dirección que ve el navegador. Hace que Colmena acepte ese nombre en `Host`/`Origin`, marque la
   cookie de sesión como `Secure` si es `https`. El alta de la primera cuenta por la web no pide ningún código,
-  así que con un proxy **crea la primera cuenta antes con `colmena init`**.
+  así que con un proxy **crea la primera cuenta antes con `colmena init`**. Las demás no se pueden crear por la web mientras no lo
+  permitas en Administración › Seguridad, tampoco desde el propio equipo.
 - `--trust-proxy` hace que Colmena crea el `X-Forwarded-For` que añade el proxy, **solo si el proxy está en este mismo
   equipo**. Sirve para que el límite de intentos y la auditoría vean la IP real de cada persona y no la del proxy.
   Nunca lo actives si Colmena es alcanzable directamente por otros equipos.

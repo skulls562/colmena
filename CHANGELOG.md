@@ -20,12 +20,15 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Compartir un servidor** con otra cuenta del equipo: qué partes ve, si solo mira o lo usa, y si puede instalar y cambiar archivos. Se quita cuando quieras, y quien lo recibe puede salirse.
 - **Todas las cuentas son iguales:** cada una crea los servidores que quiera, sin topes, y los comparte con quien quiera. La primera es la **dueña del equipo**: además maneja lo que vale para toda la máquina (actualizar, red, correo, Google, carpeta de datos) y puede quitar cuentas, diciendo cuántos servidores se van con ellas. No ve ni toca los servidores de nadie.
 - **Auditoría de cada servidor**, para su dueño.
-- **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. Como mucho 20 cuentas nuevas al día, contra las altas en masa.
+- **Crear cuenta desde la entrada:** con un usuario o un correo y una contraseña, o con Google. Sin código desde el propio equipo; desde la red, un túnel o un proxy está cerrado hasta que la dueña del equipo lo permita en Administración › Seguridad, con su contraseña. Como mucho 20 cuentas nuevas al día, contra las altas en masa.
 - **Copias en la nube:** sube a tu Google Drive las copias comprobadas, cifradas, y tráelas de vuelta en este equipo o en otro (crea el servidor de nuevo). Con una clave de recuperación que solo tú tienes. Sin contraseñas ni claves conocidas dentro. Cada cuenta conecta su propio Drive y tiene su propia clave; la que hubiera pasa a la cuenta que la usaba.
 - **El mismo servidor en varios equipos tuyos (en pruebas, apagado por defecto):** actívalo en la pestaña Copias de un servidor y úsalo en otro equipo desde «Tus servidores en la nube». Solo se enciende en uno a la vez; si está en otro, Colmena lo dice. Si el otro lleva más de 5 minutos sin dar señales, su dueño puede tomar el control confirmándolo. Nunca se pisa un mundo: lo que no coincide queda aparte, como otro servidor. No sustituye a las copias.
 
 ### Seguridad
 - **Probar una versión nueva ya no deja una puerta abierta:** mientras `colmena update` comprobaba que arranca, esa Colmena de un momento, sin cuentas y con los permisos de quien actualizaba, atendía en un puerto del equipo. Ahora no atiende a nadie.
+- **Al actualizar no se baja la guardia:** si exigías la verificación en dos pasos a varios administradores, se sigue exigiendo a esas cuentas (ahora, a todas), y un aviso nombra a las que antes no podían crear servidores y ahora sí.
+- **Sincronizar entre equipos:** lo que Colmena guarda en el disco para comparar, con las variables secretas, va cifrado y queda fuera de las copias.
+- **Borrar es borrar:** quitar un servidor suelta su turno en la nube, y quitar una cuenta o desvincular su Google borra su permiso de Drive y lo que quedaba de la sincronización. Traer un servidor de la nube sin ser la dueña del equipo ya no arrastra variables que cambian el programa.
 
 ### Cambiado
 - **Los cubos ya no se ven aplastados:** tienen las proporciones de un bloque del inventario y se dibujan a la resolución de la pantalla.
@@ -47,7 +50,12 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - Sin envío de correos, el registro y la entrada ya no ofrecen cuentas con correo.
 - Nombres con barras y rutas absolutas en Archivos se explican con su propio mensaje.
 - Los errores empiezan con mayúscula y la consola anuncia «1 aviso» y no «1 avisos».
-- Colmena toma el candado de la carpeta de datos antes de abrir y migrar la base.
+- Colmena toma el candado de la carpeta de datos antes de abrir y migrar la base, también en `colmena init` y `colmena init --reset`: piden cerrar Colmena antes.
+- Al apagar, Colmena deja de atender la web antes de cerrar los juegos y la sincronización: ya no se puede encender un servidor a medio cierre.
+- Sincronizar: este equipo ya no sale como «el otro equipo que no da señales» justo después de activarlo, encender o apagar, y una primera toma sin confirmar ya no se queda sin poder encender.
+- **Horas de las tareas:** si el equipo de Colmena está en otra zona que tu navegador, se enseñaban horas que no eran las de ejecución. Ahora se dice en qué zona van, y cuánto es en la tuya, con un botón para pasar el servidor a tu hora. Ninguna tarea guardada cambia sola.
+- Compartir con «Mirar» ya no dice que esa persona puede encender.
+- Copias: las que hace Colmena se nombran en el idioma de la interfaz, el botón dice «Restaurar» si el servidor ya está apagado, y las traídas de la nube dicen que su hora va en UTC.
 
 ## [1.0.0] - 2026-12-26
 

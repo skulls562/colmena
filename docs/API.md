@@ -96,7 +96,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/health` | público | global | `200` Health |
 | `POST /api/setup` | público, solo sin usuarios | global | `201` User + cookie |
 | `POST /api/login` | público | global | `200` User + cookie |
-| `POST /api/register` | público, solo con la primera cuenta ya creada | global | `201` User + cookie (ver *Crear cuenta*) |
+| `POST /api/register` | público, desde este equipo o con el alta abierta; solo con la primera cuenta ya creada | global | `201` User + cookie (ver *Crear cuenta*) |
 | `POST /api/register/code` | público | global | `202` `{sent}`. Cuerpo `{username, password}` con un correo: le manda el código |
 | `POST /api/recover/code` | público | global | `202` `{sent}`, haya cuenta o no. Cuerpo `{username}` (ver *Correo*) |
 | `POST /api/recover` | público | global | `204`. Cuerpo `{username, code, password}` |
@@ -124,7 +124,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/me/avatar` | sesión | global | `200` PNG, o `404` |
 | `PUT /api/me/avatar` | sesión | global | `204`. Cuerpo: la imagen tal cual (PNG, JPG o GIF, 5 MB); 5 por minuto |
 | `DELETE /api/me/avatar` | sesión | global | `204` |
-| `POST /api/me/shares/reviewed` | sesión | global | `204`. Quita el aviso `review_shares` de la cuenta propia |
+| `POST /api/me/shares/reviewed` | sesión | global | `204`. Quita los avisos `review_shares` y `review_accounts` de la cuenta propia |
 | `GET /api/me/push` | sesión | global | `200` `{public_key}` (ver *Avisos push*) |
 | `PUT /api/me/push` | sesión | global | `204` (activa este navegador) |
 | `DELETE /api/me/push` | sesión | global | `204`, también si no estaba. Cuerpo `{endpoint}` |
@@ -223,7 +223,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/webhooks` | viewer | global | `201` Webhook |
 | `DELETE /api/webhooks/{webhook}` | viewer | global | `204` |
 | `GET /api/settings/security` | dueña del equipo | global | `200` Security |
-| `PUT /api/settings/security` | dueña del equipo | global | `200` Security (si quita algún rol de la lista o `require_confinement`, pide la prueba de identidad, ver *User*) |
+| `PUT /api/settings/security` | dueña del equipo | global | `200` Security (si quita algún rol de la lista o `require_confinement`, o activa `signup_open`, pide la prueba de identidad, ver *User*) |
 | `GET /api/settings/folders` | dueña del equipo | global | `200` FolderSettings (ver *Carpetas de los servidores*) |
 | `PUT /api/settings/folders` | dueña del equipo | global | `200` FolderSettings. Cuerpo `{"dir": "D:\\Servidores"}`; vacía vuelve a la de siempre |
 | `GET /api/folders?path=D:\` | dueña del equipo | global | `200` FolderList: las carpetas de una ruta de este equipo; sin `path`, los discos |
@@ -256,10 +256,11 @@ por el WebSocket o con un `GET` posterior.
 
 ### Health
 ```json
-{"status": "ok", "version": "0.1.0", "setup_required": false, "google": false, "google_picker": false, "email": false}
+{"status": "ok", "version": "0.1.0", "setup_required": false, "signup": true, "google": false, "google_picker": false, "email": false}
 ```
 `google` dice si se puede ofrecer Google; sin ello la interfaz no enseña ningún botón. `google_picker`: esta petición viene
 de este mismo equipo y se puede elegir la cuenta sin código. `email`: hay envío de correos configurado.
+`signup`: quien pregunta puede crear una cuenta desde donde está (ver *Crear cuenta*); si es `false`, la interfaz no lo ofrece.
 Si `setup_required` es `true`, la interfaz debe mostrar la creación de la primera cuenta, la dueña del equipo.
 
 ### Credenciales
@@ -285,6 +286,11 @@ servidores, y no ve los de nadie. Contra las altas en masa se admiten como mucho
 `message_code: store.too_many_users`); nadie tiene que revisar nada y el cupo se abre solo. Un nombre cogido responde `409` con
 `field: username`, sin más datos. Límite: 5 cada 15 minutos por dirección y 30 en total (`429`). Antes de que exista la primera
 cuenta responde `409`. Queda en la auditoría como `register`.
+
+**Solo desde este equipo**, salvo que `signup_open` (ver *Security*) lo abra: `register`, `register/code`, `register/google` y
+`register/google/finish` responden `403` con `message_code: api.signup_closed` a quien llega de la red, de un túnel o de un proxy. Un proxy de
+este mismo equipo tampoco cuenta: si se declaró con `--public-url` o `--trust-proxy`, o se vio pasar uno desde el arranque, no se cree a ninguna
+conexión local. La primera cuenta no pasa por aquí.
 
 Con Google (también para la primera cuenta, cuando no hay ninguna): `register/google` abre el intento y `register/google/poll` responde `need` (con `need: ["password"]` y el
 correo) cuando se aprueba, o `exists` si esa cuenta de Google ya tiene usuario. `register/google/finish` recibe
@@ -323,7 +329,7 @@ Códigos de 6 cifras cada 30 s (RFC 6238, SHA-1), con un paso de margen a cada l
 
 ### Security
 ```json
-{"totp_required_roles": ["owner"], "require_confinement": false, "confinement": {"level": "full"}}
+{"totp_required_roles": ["owner"], "require_confinement": false, "confinement": {"level": "full"}, "signup_open": false}
 ```
 `confinement` es de solo lectura: hasta dónde se [confina a los juegos](SEGURIDAD.md#juegos-confinados-linux) en este equipo. `level` es
 `full`, `partial` (el núcleo no impide vaciar archivos ajenos), `missing` (el núcleo no puede), `off` (`--no-confine`) o `unsupported`
@@ -395,7 +401,8 @@ En las respuestas sobre la cuenta propia (`GET /api/me`, `login` y `setup`), la 
 Colmena no pudo cerrar la carpeta de datos a las demás cuentas del equipo o si hay un proxy delante y falta `--trust-proxy`: un
 texto listo para mostrar. Sin problemas, no está. `email_verified` (solo en la cuenta propia y solo si es `true`): el usuario es un correo comprobado con un código, así que puede
 recuperar la contraseña si hay envío de correos. `review_shares` (solo tras actualizar una instalación con varias cuentas)
-avisa de que se quedó con los servidores que ya había y conviene mirar con quién se comparten.
+avisa de que se quedó con los servidores que ya había y conviene mirar con quién se comparten. `review_accounts` (igual, solo para la
+dueña del equipo) son los nombres de las cuentas que antes solo miraban o manejaban servidores y ahora pueden crear los suyos.
 
 `DELETE /api/users/{id}` quita la cuenta y también sus servidores (sus carpetas van a la papelera). Si tiene alguno, hay que decir
 cuántos con `servers`; si falta o no coincide, `409` con `field: servers`, `message_code: api.user_servers` y el número en
@@ -410,7 +417,7 @@ hace** y, si su cuenta tiene verificación en dos pasos, un código válido (de 
 
 - `DELETE /api/users/{id}`: siempre (quitar otra cuenta). Cuerpo `{servers?, admin_password, admin_code?}`.
 - `PUT /api/instances/{id}/shares`: cuando lo que se da incluye `files` o `modify`. Ahí los campos se llaman `password` y `code`, porque quien actúa es su dueño.
-- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`), o cuando apaga `require_confinement`; los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir exigencias no la pide.
+- `PUT /api/settings/security`: cuando la nueva lista deja de exigir la verificación en dos pasos a algún rol que hoy la exige (incluida `[]`), cuando apaga `require_confinement` o cuando activa `signup_open`; los campos `admin_password` y `admin_code?` van junto a `totp_required_roles`. Añadir exigencias no la pide.
 
 La prueba va en el cuerpo JSON, con estos campos aparte de los de la acción. `DELETE /api/users/{id}` sin cuerpo da `415`.
 
@@ -582,6 +589,7 @@ si este todavía lo sincroniza.
   "autostart": false,
   "tags": ["pruebas"],
   "timezone": "America/Bogota",
+  "zone": "America/Bogota",
   "variables": {"max_players": 8},
   "secrets_set": [],
   "dir": "C:\\...\\instances\\k3f9x2m7qa",
@@ -600,6 +608,8 @@ si este todavía lo sincroniza.
 - `metrics` es `null` si está apagada. `ram_max_mb` es el límite, o la RAM del equipo si no hay límite.
   `players_max` es `0` si no se conoce.
 - `timezone`: zona de las tareas programadas (nombre IANA); `""` usa la del sistema. Se puede dar al crear y al editar.
+- `zone`: zona con la que de verdad corren: `timezone` o, si está vacía, la del equipo de Colmena. Es la que hay que usar para enseñar horas. Si el
+  sistema no dice su nombre, se nombra por su diferencia con UTC (`Etc/GMT+5`, `+05:30`).
 - `started_at` y `exit_code` pueden ser `null`. `warnings` explica degradaciones (p. ej. sin permisos para cgroups).
 - `access` es el nivel de quien pregunta (`viewer`, `operator`, `editor` u `owner`); si no es suyo, `shared_by` dice de quién es.
 - `dir` solo se envía a su dueño, si además administra el equipo. Los valores de variables `secret` nunca se devuelven: su clave sale en `secrets_set`.
