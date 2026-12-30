@@ -477,6 +477,13 @@ func TestCacheSecurityHardening(t *testing.T) {
 		if got := service(t, &mojang{down: true}, symDir, nil).Head(context.Background(), "enlace"); got != nil {
 			t.Fatal("se leyó un enlace simbólico fuera de la caché")
 		}
+		// El intento sin red dejó anotado «no hay» y quitó el enlace: se vuelve al punto de partida.
+		if err := os.Remove(filepath.Join(symDir, "p-enlace.none")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
 		if head(t, service(t, &mojang{}, symDir, nil), "enlace") == nil {
 			t.Fatal("no se sustituyó el enlace al guardar")
 		}
