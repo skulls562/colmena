@@ -326,6 +326,10 @@ func hostile(ctx context.Context, err error) error {
 
 // Import admite como copia local de la instancia un archivo bajado de la nube, después de comprobarlo.
 func (s *Service) Import(ctx context.Context, instanceID, file, name, user string, p *task.Progress) (Backup, error) {
+	return s.admit(ctx, instanceID, file, name, user, ReasonCloud, p)
+}
+
+func (s *Service) admit(ctx context.Context, instanceID, file, name, user string, reason Reason, p *task.Progress) (Backup, error) {
 	inst, err := s.Manager.Get(instanceID)
 	if err != nil {
 		return Backup{}, err
@@ -342,7 +346,7 @@ func (s *Service) Import(ctx context.Context, instanceID, file, name, user strin
 	if name, err = cleanName(name); err != nil {
 		return Backup{}, err
 	}
-	r := s.newRecord(inst, set, name, false, ReasonCloud, user)
+	r := s.newRecord(inst, set, name, false, reason, user)
 	r.Key = strings.TrimSuffix(r.Key, "."+string(r.Format)) + "." + string(archive.TarZst)
 	r.Format = archive.TarZst
 	in, err := os.Open(file)

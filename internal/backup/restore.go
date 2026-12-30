@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -114,6 +115,9 @@ type restoration struct {
 	set  Settings
 	from record
 	user string
+	// reason y name son los de la copia de lo que había; vacíos, los de una restauración normal.
+	reason Reason
+	name   string
 	// dirty indica que los archivos pueden haber quedado a medias: no se debe encender.
 	dirty bool
 }
@@ -185,7 +189,7 @@ func (j *restoration) safetyCopy(ctx context.Context, root *os.Root, exclude []s
 		return err
 	}
 	s := j.s
-	r := s.newRecord(j.inst, j.set, "Antes de restaurar", false, ReasonPreRestore, j.user)
+	r := s.newRecord(j.inst, j.set, cmp.Or(j.name, "Antes de restaurar"), false, cmp.Or(j.reason, ReasonPreRestore), j.user)
 	if err := s.save(ctx, r, true); err != nil {
 		return err
 	}

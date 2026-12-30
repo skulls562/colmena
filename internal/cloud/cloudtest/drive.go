@@ -53,6 +53,13 @@ func (d *Drive) Advance(by time.Duration) {
 	d.now = d.now.Add(by)
 }
 
+// Now es la hora de la nube.
+func (d *Drive) Now() time.Time {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.now
+}
+
 // Set cambia cómo se porta la nube.
 func (d *Drive) Set(change func(*Drive)) {
 	d.mu.Lock()

@@ -52,6 +52,10 @@ const (
 	ReasonStaging Reason = "staging"
 	// ReasonCloud es una traída de la nube.
 	ReasonCloud Reason = "cloud"
+	// ReasonSync es una de paso, traída de otro equipo; se borra en cuanto se coloca.
+	ReasonSync Reason = "sync"
+	// ReasonPreSync es lo que había antes de poner lo de otro equipo.
+	ReasonPreSync Reason = "pre_sync"
 )
 
 const (
@@ -63,9 +67,11 @@ const (
 	keepFailed    = 5
 	// keepPreUpdate acota las previas a actualizar, que son del servidor entero y se hacen solas.
 	keepPreUpdate = 5
-	maxWarnings   = 100
-	storeTimeout  = 10 * time.Second
-	systemUser    = "(colmena)"
+	// keepPreSync: lo que guardan ya está también en la nube o en una copia aparte.
+	keepPreSync  = 2
+	maxWarnings  = 100
+	storeTimeout = 10 * time.Second
+	systemUser   = "(colmena)"
 )
 
 // CodedText guarda una clave de traducción y sus parámetros opcionales.
@@ -435,12 +441,14 @@ func (s *Service) prune(ctx context.Context, instanceID string, keep int, protec
 			if failed++; failed <= keepFailed {
 				continue
 			}
-		case r.Status != StatusReady || r.Pinned || keep == 0:
+		case r.Status != StatusReady || r.Pinned || (keep == 0 && r.Reason != ReasonPreSync):
 			continue
 		default:
 			limit := keep
 			if r.Reason == ReasonPreUpdate {
 				limit = min(keep, keepPreUpdate)
+			} else if r.Reason == ReasonPreSync {
+				limit = keepPreSync
 			}
 			if ready[r.Reason]++; ready[r.Reason] <= limit {
 				continue

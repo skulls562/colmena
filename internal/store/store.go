@@ -347,6 +347,14 @@ UPDATE users SET removing = 0;
 CREATE TABLE verified_emails (
 	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
+`, `
+-- Lo que sabe este equipo de cada servidor que se sincroniza con otros de la misma persona (paquete tandem).
+CREATE TABLE sync_servers (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
 `}
 
 // Open abre (o crea) la base de datos en path y aplica las migraciones pendientes.

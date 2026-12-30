@@ -67,6 +67,11 @@ func (s *Service) Take(ctx context.Context, inst *instance.Instance, req Request
 // true los archivos quedaron a medias: la instancia ya está bloqueada y no hay que soltarla; se ordena al
 // volver a abrir Colmena.
 func (s *Service) RestoreHeld(ctx context.Context, inst *instance.Instance, id, user string, p *task.Progress) (blocked bool, err error) {
+	return s.restoreHeld(ctx, &restoration{s: s, inst: inst, user: user}, id, p)
+}
+
+func (s *Service) restoreHeld(ctx context.Context, job *restoration, id string, p *task.Progress) (blocked bool, err error) {
+	inst := job.inst
 	r, err := s.ready(ctx, inst.ID(), id)
 	if err != nil {
 		return false, err
@@ -76,12 +81,12 @@ func (s *Service) RestoreHeld(ctx context.Context, inst *instance.Instance, id, 
 		return false, err
 	}
 	defer s.Hold(id)()
-	job := &restoration{s: s, inst: inst, set: set, from: r, user: user}
+	job.set, job.from = set, r
 	err = job.run(ctx, p)
 	if job.dirty {
 		inst.Block(halfRestored)
 	}
-	s.Audit(user, "backup.restore_end", inst.ID(), id, err)
+	s.Audit(job.user, "backup.restore_end", inst.ID(), id, err)
 	return job.dirty, err
 }
 

@@ -21,6 +21,8 @@ var (
 	MinecraftUpdates = Table{"minecraft_updates"}
 	// MinecraftStaging son las instancias de pruebas: cada ficha es de la propia copia, con su mismo id.
 	MinecraftStaging = Table{"minecraft_staging"}
+	// SyncServers son los servidores que se sincronizan con otros equipos: cada ficha es de la instancia con su mismo id.
+	SyncServers = Table{"sync_servers"}
 )
 
 // Doc es un documento guardado.
