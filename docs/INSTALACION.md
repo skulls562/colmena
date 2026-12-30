@@ -220,7 +220,10 @@ colmena serve --listen 0.0.0.0:8420          # toda la red; o una dirección con
 ```
 
 En Linux con el servicio, edita `/etc/default/colmena` (`COLMENA_LISTEN=0.0.0.0:8420`) y `sudo systemctl restart colmena`. En
-Windows, marca la opción del instalador; en la portable, `colmena-app.exe --listen 0.0.0.0:8420`.
+Windows, marca la opción del instalador (solo al instalar para todos los usuarios). En la portable, cierra Colmena y añade
+`--listen 0.0.0.0:8420` al final de la línea de `Abrir-Colmena.cmd`, para que siga usando su carpeta `datos`. Instalada solo para
+ti: `"%LOCALAPPDATA%\Programs\Colmena\colmena-app.exe" --listen 0.0.0.0:8420`. Estas dos últimas no crean la regla del Firewall
+del panel: si Windows pregunta, permite solo las redes privadas.
 
 Cosas que tienes que saber antes:
 
@@ -282,6 +285,10 @@ No lo juntes con un proxy o con `tailscale serve` que apunten a `http://127.0.0.
 Colmena.
 
 ## Usarlo desde el móvil como una app
+
+En la biblioteca, **Úsalo en el celular** guía paso a paso: abrir Colmena a la red de casa, el código QR con la dirección, qué
+hacer si no carga, el aviso del certificado, la pantalla de inicio y el uso fuera de casa. Por la wifi basta el navegador del
+teléfono.
 
 Con HTTPS (por ejemplo `tailscale serve`) puedes añadir Colmena a la pantalla de inicio del iPhone o de Android y usar la vista
 **Hoy**, y recibir avisos si un servidor se cae, alguien pide entrar o falla una copia: [Instalar en el iPhone](INSTALAR-IPHONE.md).
