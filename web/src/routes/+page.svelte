@@ -236,6 +236,7 @@
 		background: var(--card);
 		color: var(--text);
 		font-weight: 800;
+		text-overflow: ellipsis;
 		cursor: pointer;
 	}
 	.pickbox select:focus-visible {

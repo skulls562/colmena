@@ -1,4 +1,5 @@
 import type es from './es';
+import actions from './en.actions';
 import account from './en.account';
 import hive from './en.hive';
 import cloud from './en.cloud';
@@ -35,6 +36,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...seal,
 	...packs,
 	...guard,
+	...actions,
 	...discord,
 	...misc,
 	...power,

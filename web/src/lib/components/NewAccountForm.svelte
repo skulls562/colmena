@@ -32,10 +32,12 @@
 	let error = $state<string | null>(null);
 
 	const name = $derived(username.trim().toLowerCase());
+	// En el primer arranque o sin envío de correos no se ofrece el correo.
+	const offersMail = $derived(mail && !first);
 	const isMail = $derived(name.includes('@'));
 	const noMail = $derived(!isMail ? null : first ? t('signin.firstNoEmail') : !mail ? t('signin.noEmail') : null);
 	const sent = $derived(isMail && sentTo === name);
-	const userErr = $derived(validName(username) ? null : t('auth.userInvalid'));
+	const userErr = $derived(validName(username) ? null : t(offersMail ? 'auth.userInvalid' : 'auth.userInvalidNoMail'));
 	const pwErr = $derived(password.length < MIN || password.length > 128 ? t('auth.pwShort', { n: MIN }) : null);
 	const cfErr = $derived(confirm !== password ? t('auth.pwMismatch') : null);
 
@@ -78,7 +80,7 @@
 
 <form class="form" onsubmit={submit} novalidate>
 	<div class="field">
-		<label for="user">{t('auth.userOrEmail')}</label>
+		<label for="user">{t(offersMail ? 'auth.userOrEmail' : 'auth.username')}</label>
 		<input id="user" class="input" bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={(touched && userErr) || noMail ? 'true' : undefined} aria-describedby="user-e" {@attach focusFirst} />
 		<p class="err" id="user-e" aria-live="polite">{serverErrs.username ?? noMail ?? (touched ? (userErr ?? '') : '')}</p>
 	</div>

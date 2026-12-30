@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
-	import { actionGroups, auditUsers, filterAudit } from '#lib/audit.ts';
+	import { actionGroups, actionLabel, auditUsers, filterAudit, groupLabel } from '#lib/audit.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { intlLocale, t } from '#lib/i18n/index.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
@@ -63,7 +63,7 @@
 		<label for="au-a">{t('admin.auditAction')}</label>
 		<select id="au-a" class="input" bind:value={action}>
 			<option value="">{t('admin.all')}</option>
-			{#each actionGroups(list ?? []) as a (a)}<option value={a}>{a}</option>{/each}
+			{#each actionGroups(list ?? []) as a (a)}<option value={a}>{groupLabel(a)}</option>{/each}
 		</select>
 	</div>
 	<div class="field">
@@ -93,7 +93,7 @@
 					<tr class:fail={!e.ok}>
 						<td class="mono muted nw">{fmt(e.ts)}</td>
 						<td class="mono">{e.user || '—'}</td>
-						<td class="mono">{e.action}</td>
+						<td title={e.action}>{actionLabel(e.action)}</td>
 						<td class="det">{e.target}{#if e.target && e.detail}&nbsp;·&nbsp;{/if}<span class="muted">{e.detail}</span></td>
 						<td class="mono muted ip">{e.ip || '—'}</td>
 						<td>{#if e.ok}<span class="muted">{t('admin.ok')}</span>{:else}<span class="bad">{t('admin.failed')}</span>{/if}</td>

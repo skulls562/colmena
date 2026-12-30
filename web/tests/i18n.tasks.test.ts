@@ -25,7 +25,7 @@ describe('i18n tanda 5: pasos, mensajes y errores guardados', () => {
 		expect(tTaskMessage({ message: 'La copia terminó con 2 avisos', message_code: 'backup.msg.warnings', message_params: { n: '2' } })).toBe(
 			'La copia terminó con 2 avisos'
 		);
-		expect(tSavedError({ error: 'cancelada', error_code: 'task.canceled' })).toBe('cancelada');
+		expect(tSavedError({ error: 'cancelada', error_code: 'task.canceled' })).toBe('Cancelada');
 		expect(tBackupWarning('a: cambió mientras se copiaba', { code: 'backup.warn.changed', params: { path: 'a' } })).toBe('a: cambió mientras se copiaba');
 		expect(tSystemLine('El servidor se cerró solo')).toBe('El servidor se cerró solo');
 	});

@@ -45,7 +45,7 @@ export function extension(name: string): string {
 	return i <= 0 ? '' : base.slice(i + 1);
 }
 
-export type NameError = 'empty' | 'slash' | 'dots' | 'reserved' | 'long' | 'control' | 'internal';
+export type NameError = 'empty' | 'slash' | 'absolute' | 'dots' | 'reserved' | 'long' | 'control' | 'internal';
 
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
@@ -66,7 +66,7 @@ export function validName(name: string): NameError | null {
 export function validPath(p: string): NameError | null {
 	const t = p.trim().replace(/\\/g, '/');
 	if (!t || t === '.') return 'empty';
-	if (t.startsWith('/') || /^[a-z]:/i.test(t)) return 'slash';
+	if (t.startsWith('/') || /^[a-z]:/i.test(t)) return 'absolute';
 	for (const part of t.split('/').filter(Boolean)) {
 		const e = validName(part);
 		if (e) return e;

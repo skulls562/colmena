@@ -1,6 +1,6 @@
 import es from './es';
 import en from './en';
-import { PROPS_EN, SOFTWARE_EN, type PropCatalogField } from './en.catalog';
+import { PROPS_EN, SOFTWARE_EN, TEMPLATES_EN, type PropCatalogField } from './en.catalog';
 import { RECIPES_EN, RECIPE_DEP_WHY_EN, type RecipeCatalogField } from './en.recipes';
 import { DOCTOR_FIXES_EN, DOCTOR_RULES_EN, FIX_WARNINGS_EN, type DiagnosticTextFn } from './en.doctor';
 import { PREFLIGHT_BY_ID_EN, PREFLIGHT_CHECKS_EN } from './en.preflight';
@@ -158,6 +158,12 @@ export function tProp(key: string, field: PropCatalogField, fallback: string): s
 export function tSoftware(id: string, fallback: string): string {
 	if (!fallback || locale !== 'en') return fallback;
 	return SOFTWARE_EN[id] ?? fallback;
+}
+
+/** Traduce la descripción de una plantilla por su `id`; una propia o desconocida se deja como llega. */
+export function tTemplate(id: string, fallback: string): string {
+	if (!fallback || locale !== 'en') return fallback;
+	return TEMPLATES_EN[id] ?? fallback;
 }
 
 /**
@@ -493,9 +499,16 @@ export function tTaskMessage(
 	return translateTaskMessageEn(message);
 }
 
+/** Go escribe los errores en minúscula; en pantalla empiezan con mayúscula. «server.properties» y similares no se tocan. */
+export const sentence = (s: string): string => s.replace(/^\p{Ll}(?=\p{L}*(?:$|[\s,:;]))/u, (c) => c.toUpperCase());
+
 export function tSavedError(
 	input: string | { error?: string; error_code?: string; error_params?: Record<string, string> } | null | undefined
 ): string {
+	return sentence(savedError(input));
+}
+
+function savedError(input: Parameters<typeof tSavedError>[0]): string {
 	const error = typeof input === 'string' ? input : (input?.error ?? '');
 	if (!error || locale !== 'en') return error;
 	if (input && typeof input !== 'string' && input.error_code && CODED_ERRORS_EN[input.error_code]) {
@@ -524,6 +537,10 @@ export interface ApiErrorInput {
  * si llegaron, o el texto español como respaldo. En español o si no hay traducción, devuelve el texto tal cual.
  */
 export function tApiError(input: string | ApiErrorInput): string {
+	return sentence(apiErrorText(input));
+}
+
+function apiErrorText(input: string | ApiErrorInput): string {
 	const message = typeof input === 'string' ? input : input.message;
 	if (!message || locale !== 'en') return message;
 	if (typeof input !== 'string') {

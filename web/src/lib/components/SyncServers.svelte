@@ -7,7 +7,7 @@
 	import { formatBytes, relativeTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, refreshInstances, refreshSyncs, toast } from '#lib/stores.svelte.ts';
-	import { canDrop } from '#lib/sync.ts';
+	import { canDrop, noCloudYet } from '#lib/sync.ts';
 	import type { CloudServer, SyncDevice } from '#lib/types.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Panel from './Panel.svelte';
@@ -15,6 +15,7 @@
 	let list = $state<CloudServer[] | null>(null);
 	let device = $state<SyncDevice | null>(null);
 	let error = $state('');
+	let noCloud = $state(false);
 	let deviceError = $state('');
 	let busy = $state('');
 	let dropping = $state<CloudServer | null>(null);
@@ -22,10 +23,12 @@
 
 	async function load() {
 		error = '';
+		noCloud = false;
 		try {
 			list = await api.listCloudServers();
 		} catch (e) {
-			error = errorMessage(e);
+			if (noCloudYet(e)) noCloud = true;
+			else error = errorMessage(e);
 		}
 	}
 	onMount(() => {
@@ -74,11 +77,11 @@
 	{#if error}
 		<p class="err" role="alert">{error}</p>
 		<div class="acts"><button type="button" class="btn" onclick={load}>{t('common.retry')}</button></div>
-	{:else if !list}
+	{:else if !list && !noCloud}
 		<div class="skeleton" style="height:80px" aria-busy="true"></div>
-	{:else if !list.length}
+	{:else if list && !list.length}
 		<p>{t('sync.mineNone')}</p>
-	{:else}
+	{:else if list}
 		<ul class="list">
 			{#each list as s (s.server)}
 				<li>

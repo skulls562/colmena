@@ -54,7 +54,7 @@ describe('sincronización entre equipos', () => {
 	});
 	it('el motivo de no encender sale traducido por su código', () => {
 		const task = { error: 'ya está funcionando en otro equipo', error_code: 'sync.elsewhere' };
-		expect(tSavedError(task)).toBe('ya está funcionando en otro equipo');
+		expect(tSavedError(task)).toBe('Ya está funcionando en otro equipo');
 		setLocale('en');
 		expect(tSavedError(task)).toBe('It is already running on another computer');
 	});

@@ -26,7 +26,7 @@ describe('parseServerMessage', () => {
 		expect(normalizeLevel('SYSTEM')).toBe('system');
 	});
 	it('mensaje de error del servidor', () => {
-		expect(parseServerMessage('{"type":"error","code":"forbidden","message":"tu rol no puede"}', now)).toEqual({ type: 'error', code: 'forbidden', message: 'tu rol no puede' });
+		expect(parseServerMessage('{"type":"error","code":"forbidden","message":"tu rol no puede"}', now)).toEqual({ type: 'error', code: 'forbidden', message: 'Tu rol no puede' });
 		expect(parseServerMessage('{"type":"error"}', now)).toBeNull();
 	});
 	it('estado válido e inválido', () => {

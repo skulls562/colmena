@@ -10,7 +10,7 @@
 	import VariableField from '#lib/components/VariableField.svelte';
 	import { formatMb, parseTags } from '#lib/format.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
-	import { t, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
+	import { t, tSavedError, tTaskStep, tTemplate } from '#lib/i18n/index.ts';
 	import { can, errorMessage, instances, loadTemplates, templates, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import { coerceVariables, defaultsFor, validateVariable } from '#lib/variables.ts';
@@ -260,7 +260,7 @@
 									<span class="mk" aria-hidden="true"></span>
 									<span class="tt">
 										<span class="n">{x.name}</span>
-										<span class="d muted">{x.description}</span>
+										<span class="d muted">{tTemplate(x.id, x.description)}</span>
 										{#if !x.supported}<span class="d warn">{t('wizard.unsupported')}</span>{/if}
 									</span>
 									<span class="mono dim v">{x.version}</span>

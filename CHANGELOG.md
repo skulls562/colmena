@@ -40,6 +40,15 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - **Carpetas del equipo y opciones de Java:** elegirlas es solo de la dueña del equipo, porque con ellas se alcanzan los archivos de las demás cuentas.
 - **Gráficas de cada servidor:** sección nueva «Gráficas» en los de Minecraft (antes no se veía el historial), periodo de 1 hora además de 24 horas y 7 días, huecos cuando no hay datos (servidor apagado), promedio y máximo, y una frase que explica cada una.
 
+### Corregido
+- Copias sin Google Drive o sin clave ya no enseña un error con «Reintentar» bajo el aviso de la nube.
+- El nombre del servidor del selector de Inicio ya no se corta en pantallas medianas.
+- En inglés se traducen la descripción de las plantillas y las acciones de la auditoría; en español la auditoría enseña nombres en vez de códigos.
+- Sin envío de correos, el registro y la entrada ya no ofrecen cuentas con correo.
+- Nombres con barras y rutas absolutas en Archivos se explican con su propio mensaje.
+- Los errores empiezan con mayúscula y la consola anuncia «1 aviso» y no «1 avisos».
+- Colmena toma el candado de la carpeta de datos antes de abrir y migrar la base.
+
 ## [1.0.0] - 2026-12-26
 
 La primera versión estable: tu servidor de Minecraft Java en tu propio equipo, desde el navegador. Gratis y de código abierto.

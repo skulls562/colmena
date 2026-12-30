@@ -1,4 +1,5 @@
 /** Sincronización entre los equipos de una persona: qué se dice y qué se puede pedir (docs/API.md). */
+import { ApiError } from './errors';
 import type { MessageKey } from './i18n';
 import type { CloudServer, SyncStatus } from './types';
 
@@ -32,6 +33,9 @@ export function syncAsk(s: SyncStatus | undefined, online: boolean): 'takeover' 
 	if (s.offline_since) return 'offline';
 	return s.where === 'stale' ? 'takeover' : null;
 }
+
+/** Sin Drive o sin clave no hay servidores que listar: ya lo dice el aviso de la nube, no es un fallo que reintentar. */
+export const noCloudYet = (e: unknown) => e instanceof ApiError && (e.code === 'cloud.no_key' || e.code === 'cloud.no_drive');
 
 export const percent = (s: Pick<SyncStatus, 'done' | 'total'>) => (s.total > 0 ? Math.min(100, Math.round((s.done / s.total) * 100)) : null);
 

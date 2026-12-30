@@ -2,6 +2,11 @@
 // - `internal/mc/props/catalog.go` (Label, Description, Locked por Setting.Key)
 // - `internal/mc/versions/versions.go` (Software.Description por Software.ID)
 
+export const TEMPLATES_EN: Record<string, string> = {
+	'minecraft-java': 'Minecraft Java server: official, with plugins or with mods.',
+	testgame: 'A fake server to try Colmena without downloading anything.'
+};
+
 export type PropCatalogField = 'label' | 'description' | 'locked';
 
 export interface PropCatalogText {

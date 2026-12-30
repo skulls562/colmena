@@ -74,7 +74,7 @@
 	{:else}
 	<form class="form" hidden={googleActive} onsubmit={submit} novalidate>
 		<div class="field">
-			<label for="user">{t('auth.userOrEmail')}</label>
+			<label for="user">{t(health?.email ? 'auth.userOrEmail' : 'auth.username')}</label>
 			<input id="user" class="input" bind:this={userEl} bind:value={username} autocomplete="username" autocapitalize="off" spellcheck="false" aria-invalid={error && !second ? 'true' : undefined} aria-describedby={error ? 'login-err' : undefined} {@attach focusFirst} />
 		</div>
 		<div class="field">
@@ -98,7 +98,7 @@
 		{#if forgot}<p class="hint" role="status">{t('signin.forgotNoEmail')}</p>{/if}
 	{/if}
 	{/if}
-	{#snippet aside()}{t('auth.login.aside')}{/snippet}
+	{#snippet aside()}{t(health?.email ? 'auth.login.aside' : 'auth.login.asideNoMail')}{/snippet}
 </AuthCard>
 
 <style>

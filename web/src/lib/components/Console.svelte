@@ -5,7 +5,7 @@
 	import Broom from 'phosphor-svelte/lib/Broom';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { api } from '#lib/api.ts';
-	import { countLevels, filterLines, isNearBottom, LIVE_TTL_MS, MAX_BUFFER, summarizeNew, tailWindow, type MinLevel } from '#lib/consoleLogic.ts';
+	import { countLevels, filterLines, isNearBottom, LIVE_TTL_MS, MAX_BUFFER, announceText, summarizeNew, tailWindow, type MinLevel } from '#lib/consoleLogic.ts';
 	import { formatClock, formatMb, pushCapped } from '#lib/format.ts';
 	import { t, tSystemLine } from '#lib/i18n/index.ts';
 	import { createMatcher, splitByRanges } from '#lib/search.ts';
@@ -164,7 +164,7 @@
 			if (!live) return;
 			const s = summarizeNew(lines.slice(announced));
 			announced = lines.length;
-			announce = s.total ? t('console.announce', { n: s.total, w: s.warn, e: s.error }) : '';
+			announce = announceText(s);
 		}, 8000);
 		armExpiry();
 	});

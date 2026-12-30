@@ -25,7 +25,7 @@
 
 <svelte:head><title>{t('auth.register.title')} · Colmena</title></svelte:head>
 
-<AuthCard tab="register" title={t('auth.register.title')} lead={t('auth.register.lead')}>
+<AuthCard tab="register" title={t('auth.register.title')} lead={t(health?.email ? 'auth.register.lead' : health?.google ? 'auth.register.leadNoMail' : 'auth.register.leadPlain')}>
 	<div hidden={googleActive}><NewAccountForm submitLabel={t('auth.register.title')} mail={!!health?.email} {create} /></div>
 	{#if health?.google}<GoogleLogin signup {health} bind:active={googleActive} />{/if}
 	{#snippet aside()}{t('auth.register.aside')}{/snippet}

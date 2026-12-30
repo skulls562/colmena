@@ -46,7 +46,7 @@ describe('cliente HTTP', () => {
 		const api = createHttpBackend(mkFetch(res(409, { error: { code: 'conflict', message: 'el puerto ya lo usa otra instancia', field: 'ports.game' } })) as unknown as typeof fetch);
 		const e = await api.listInstances().catch((x) => x);
 		expect(e).toBeInstanceOf(ApiError);
-		expect(e).toMatchObject({ status: 409, code: 'conflict', field: 'ports.game', message: 'el puerto ya lo usa otra instancia' });
+		expect(e).toMatchObject({ status: 409, code: 'conflict', field: 'ports.game', message: 'El puerto ya lo usa otra instancia' });
 	});
 
 	it('un 401 avisa al manejador, salvo en /me y /login', async () => {
@@ -77,7 +77,7 @@ describe('cliente HTTP', () => {
 
 	it('el error legado en texto y las respuestas sin JSON siguen dando mensaje', async () => {
 		const api = createHttpBackend(mkFetch(res(400, { error: 'texto plano' })) as unknown as typeof fetch);
-		await expect(api.listInstances()).rejects.toMatchObject({ message: 'texto plano' });
+		await expect(api.listInstances()).rejects.toMatchObject({ message: 'Texto plano' });
 	});
 
 	it('instalar usa POST /install', async () => {

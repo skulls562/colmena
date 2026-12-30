@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Matcher } from './search';
 import type { LogLevel, LogLine } from './types';
 
@@ -45,4 +46,10 @@ export function summarizeNew(added: readonly LogLine[]): { total: number; warn: 
 		else if (l.level === 'error') error++;
 	}
 	return { total: added.length, warn, error };
+}
+
+/** Lo que se lee en voz alta de las líneas nuevas; cada cuenta lleva su propio singular. */
+export function announceText(s: ReturnType<typeof summarizeNew>): string {
+	if (!s.total) return '';
+	return t('console.announce', { lines: t('console.nLines', { n: s.total }), warnings: t('console.nWarnings', { n: s.warn }), errors: t('console.nErrors', { n: s.error }) });
 }

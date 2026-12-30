@@ -166,6 +166,16 @@
 		text-align: right;
 		overflow-wrap: anywhere;
 	}
+	/* Con la barra lateral, tres columnas dejan sin sitio al selector: el botón arriba y, debajo, selector y dirección. */
+	@media (min-width: 761px) and (max-width: 1100px) {
+		.playbar {
+			grid-template-columns: minmax(min(300px, 100%), 1fr) minmax(0, 1fr);
+		}
+		.mid {
+			grid-column: 1 / -1;
+			grid-row: 1;
+		}
+	}
 	@media (max-width: 760px) {
 		.where {
 			flex-basis: 100%;

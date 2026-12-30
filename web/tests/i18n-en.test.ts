@@ -48,7 +48,14 @@ const SAME_OK = new Set<string>([
 	'mc.cr.modsN',
 	'mc.cr.modsNOne',
 	'mc.cr.experimental',
-	'mc.cr.sum.software'
+	'mc.cr.sum.software',
+	'console.nErrorsOne',
+	'actg.discord',
+	'actg.google',
+	'actg.minecraft',
+	'actg.modpack',
+	'actg.playit',
+	'actg.webhook'
 ]);
 
 describe('inglés completo', () => {

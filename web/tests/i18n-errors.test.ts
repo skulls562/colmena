@@ -18,9 +18,9 @@ describe('traducción de errores de la API (tanda 6)', () => {
 	it('en español devuelve el mensaje original tal cual', () => {
 		setLocale('es');
 		expect(tApiError({ code: 'forbidden', message: 'tu rol no permite hacer esto', message_code: 'api.forbidden' })).toBe(
-			'tu rol no permite hacer esto'
+			'Tu rol no permite hacer esto'
 		);
-		expect(tApiError('usuario o contraseña incorrectos')).toBe('usuario o contraseña incorrectos');
+		expect(tApiError('usuario o contraseña incorrectos')).toBe('Usuario o contraseña incorrectos');
 	});
 
 	it('en inglés traduce por message_code + message_params y cae al español si no reconoce el mensaje', () => {
@@ -42,7 +42,7 @@ describe('traducción de errores de la API (tanda 6)', () => {
 				risks: [{ id: 'players_online', title: 'Hay gente jugando', detail: 'Hay gente.' }]
 			})
 		).toBe('Before continuing you must accept: Players are online');
-		expect(tApiError('mensaje desconocido de una versión futura')).toBe('mensaje desconocido de una versión futura');
+		expect(tApiError('mensaje desconocido de una versión futura')).toBe('Mensaje desconocido de una versión futura');
 	});
 
 	it('cubre errores de auth, tunnel, gate, files, template, netguard, safepath, store, java, tiendas, restart y players', () => {
@@ -88,7 +88,7 @@ describe('traducción de errores de la API (tanda 6)', () => {
 		setLocale('es');
 		const esErr = await api.listInstances().catch((e) => e);
 		expect(esErr).toBeInstanceOf(ApiError);
-		expect(esErr.message).toBe('tu rol no permite hacer esto');
+		expect(esErr.message).toBe('Tu rol no permite hacer esto');
 
 		setLocale('en');
 		const enErr = await api.listInstances().catch((e) => e);

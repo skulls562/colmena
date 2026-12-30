@@ -37,8 +37,8 @@ describe('rutas', () => {
 	});
 	it('valida rutas enteras', () => {
 		expect(validPath('mods/ok.jar')).toBeNull();
-		expect(validPath('/etc/passwd')).toBe('slash');
-		expect(validPath('C:\\x')).toBe('slash');
+		expect(validPath('/etc/passwd')).toBe('absolute');
+		expect(validPath('C:\\x')).toBe('absolute');
 		expect(validPath('a/.colmena/x')).toBe('internal');
 		expect(validPath('a/CON/x')).toBe('reserved');
 		expect(validPath('.')).toBe('empty');
