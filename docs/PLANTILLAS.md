@@ -53,8 +53,8 @@ Cada variable tiene `key` (minúsculas, números y `_`, empezando por letra), `l
 Un `bool` puede llevar `accept: true`: son unas condiciones que el usuario tiene que aceptar. Sin aceptarlas no se crea la
 instancia, no admite `default` y queda en la auditoría quién las aceptó.
 
-Un `int` puede llevar `memory: true`: es la memoria, en MB, que se da a un juego en Java, y cuenta para el límite de memoria
-de cada cuenta. Cualquier variable puede llevar `trusted: true`: cambia cómo se ejecuta el programa, así que solo la toca
+Un `int` puede llevar `memory: true`: es la memoria, en MB, que se da a un juego en Java, y se suma en el resumen de uso de
+cada cuenta. Cualquier variable puede llevar `trusted: true`: cambia cómo se ejecuta el programa, así que solo la toca
 la dueña del equipo.
 
 Además: `default` (se valida igual que cualquier valor) y `required: true`. Los textos no pueden tener saltos de línea ni
@@ -183,12 +183,14 @@ proveedor, `minecraft-server` (ejemplo completo: [`templates/minecraft-java.yaml
 |---|---|---|
 | `software` | sí | `vanilla`, `paper`, `purpur`, `folia`, `fabric`, `quilt`, `forge` o `neoforge` |
 | `mc_version` | sí | Una versión publicada (`1.21.11`) o `latest`. Al reinstalar, `latest` **no** cambia de versión: actualizar convierte el mundo para siempre y hay que pedirlo |
+| `loader_version` | no | Versión concreta del cargador de mods (Fabric, Quilt, Forge o NeoForge); vacía usa la estable más nueva |
 | `eula` | sí | Exactamente un hueco de una variable con `accept: true`. Una plantilla no puede dar el EULA por aceptado; sin aceptar no se descarga nada ni se escribe `eula.txt` |
 | `port` | sí | Exactamente un hueco de `ports`. Se escribe como `server-port` en cada encendido |
 | `ram_mb` | sí | Memoria del juego, desde 512. Con un límite de RAM en la instancia se recorta para que quepa |
 | `jvm_profile` | no | `recommended` (por defecto) o `advanced` |
 | `jvm_args` | no | Opciones de Java del perfil avanzado, de una lista cerrada de formas: sin agentes, rutas, archivos de opciones ni órdenes ante errores |
 | `motd`, `max_players`, `difficulty`, `gamemode`, `online_mode` | no | Se escriben en `server.properties` al instalar y cuando cambian; lo que se edite en el archivo se respeta |
+| `whitelist`, `view_distance`, `simulation_distance` | no | Opcionales: si llegan vacías se conserva el valor de Minecraft o el que ya hubiera en `server.properties` |
 
 Qué hace, en orden: busca la versión, consigue el Java que pide (uno del equipo de esa misma versión y de 64 bits, o
 Temurin en `runtimes/` dentro de los datos de Colmena), descarga el servidor, ejecuta el instalador de Fabric, Quilt,

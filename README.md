@@ -19,7 +19,7 @@
 </div>
 
 > [!NOTE]
-> **Descarga Colmena 1.0** en [Releases](https://github.com/skulls562/colmena/releases/latest). Se ha probado a mano en Windows
+> **Descarga Colmena 1.1** en [Releases](https://github.com/skulls562/colmena/releases/latest). Se ha probado a mano en Windows
 > y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet ni en un VPS**. Haz copias de los mundos
 > que te importen.
 
@@ -37,12 +37,15 @@
 |---|---|
 | **Servidores** | Vanilla, Paper y similares, Fabric, Forge y NeoForge. Crear uno con pocas preguntas; los que quieras, sin límites |
 | **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
-| **Panel** | Consola en vivo, jugadores y portería, archivos con papelera, medidores de CPU, memoria, disco y jugadores |
-| **Seguridad de tus datos** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, gestión de mundos |
-| **En varios equipos** (en pruebas) | El mismo servidor en tu PC y en tu portátil a través de tu Google Drive, cifrado; se enciende en uno a la vez |
+| **Panel** | Consola en vivo, jugadores (con la skin de cada uno en *Jugadores*), portería, archivos con papelera, medidores y gráficas de CPU, memoria y jugadores (1 h, 24 h y 7 días) |
+| **Cuentas y compartir** | Cada cuenta crea sus servidores privados (ni la dueña del equipo los ve en el panel), los comparte eligiendo áreas y permisos y ve su propia auditoría. Entrada con usuario, correo o Google |
+| **Tus datos y la nube** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, mundos y copias cifradas en tu Google Drive (con tu clave de recuperación) |
+| **En varios equipos** (en pruebas) | El mismo servidor en varios equipos tuyos a través de tu Google Drive, cifrado; solo se enciende en uno a la vez y nunca pisa un mundo |
+| **Bot de Discord** (opcional) | Tu propio bot sin abrir puertos: `/panel` con estado, jugadores, direcciones, memoria, TPS y botones (fijable en un canal) y avisos por mensaje directo |
 | **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio (se compila desde el código) |
-| **Sin estar pendiente** | Encender cuando alguien intenta entrar, avisos si algo se cae, app instalable en el móvil (PWA) |
-| **Aplicación de Windows** | Ventana propia e icono junto al reloj; tú eliges en qué carpeta o disco van los servidores |
+| **En el celular y sin estar pendiente** | Guía «Úsalo en el celular» con código QR, app instalable (PWA), encender cuando alguien intenta entrar y avisos en el navegador o por Discord |
+| **Actualizaciones** | Comprobación de firma minisign y actualización desde el menú en Windows y en Linux (`.deb` e `install.sh`, con vuelta atrás automática) |
+| **Aplicación de Windows** | Ventana propia e icono junto al reloj; la dueña del equipo elige en qué carpeta o disco van los servidores |
 | **Ayuda** | Diagnóstico de errores en lenguaje llano, con botones para arreglarlos |
 | **Idiomas** | Español; el inglés está en curso (la interfaz ya lo tiene, faltan algunos textos) |
 
@@ -50,11 +53,11 @@ Además:
 
 - **Dormir, Despertar y Reiniciar:** botones por servidor; al dormir se guarda el mundo y se apaga, y al despertar vuelve a encenderse.
 - **Reglas rápidas:** dificultad, PvP, inventario al morir, hora y clima, y un mensaje a todos, con su copia diaria.
-- **Decorar el servidor:** mensaje (MOTD) con colores y estilos, e icono para la lista de servidores.
-- **Portada propia:** cada servidor puede tener su propia imagen de portada, desde *Decorar servidor*.
-- **Tema navideño:** la portada se viste de Navidad; se activa, se desactiva o va sola según la fecha.
+- **Decorar el servidor:** mensaje (MOTD) con colores y estilos, icono y portada propia (sin ella, un color e icono por tipo).
+- **Skins y texturas:** cabezas con la skin de cada jugador en *Jugadores* (apagable en *Administración → Conexiones*) y texturas originales opcionales del juego (incluidos los cubos de Jugadores, Copias y Archivos) en *Administración → Contenido*.
+- **Tema navideño:** la portada del inicio se viste de Navidad; se activa, se desactiva o va sola según la fecha.
 
-**Gratis de verdad:** sin cuentas en la nube, suscripciones, funciones bloqueadas ni telemetría. Sin Docker.
+**Gratis de verdad:** sin cuentas obligatorias en la nube, suscripciones, funciones bloqueadas ni telemetría. Sin Docker.
 
 <sub>Capturas del modo maqueta: nombres, jugadores y direcciones son inventados.</sub>
 
@@ -71,9 +74,9 @@ Descarga de la [última versión](https://github.com/skulls562/colmena/releases/
 
 **macOS** no está probado y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
-**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu cuenta con un usuario y una contraseña. Hazlo nada más
-arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para saber si
-hay versión nueva, «Buscar actualizaciones» al pie del menú. Red local, HTTPS, comprobar la descarga y actualizar:
+**Primer arranque:** abre <http://127.0.0.1:8420> y crea la primera cuenta (la dueña del equipo) con un usuario y una contraseña, o con Google. Hazlo nada más
+arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para actualizar,
+«Buscar actualizaciones» al pie del menú (en Linux con `.deb` o `install.sh`, el paso a la 1.1.0 todavía es a mano con `sudo colmena update`; a partir de ahí se actualiza desde el menú). Red local, HTTPS, Google, Drive, Discord y más:
 [docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## Invitar a tus amigos
@@ -91,7 +94,7 @@ dirección lista para copiar. **Ninguna se ha probado todavía por internet.**
 <details>
 <summary><b>Playit, portería y relay propio</b></summary>
 
-- **Playit:** el botón es solo para la dueña del equipo (la primera cuenta). Colmena baja el agente oficial (versión fija, huella comprobada), lo
+- **Playit:** el botón lo tiene el dueño de cada servidor. Colmena baja el agente oficial (versión fija, huella comprobada), lo
   mantiene en marcha, te da el enlace para aprobarlo en **tu** cuenta y recoge la dirección. El túnel lo creas en playit.gg.
   Como Colmena no ve la dirección real de quien llega, usa `online-mode=true` y la lista blanca.
 - **Portería:** solo entra quien apruebes, por nombre y dirección.
@@ -109,16 +112,17 @@ Guía completa: [docs/RELAY.md](docs/RELAY.md).
 
 | Área | Estado |
 |---|---|
-| Instancias, consola, archivos, copias, tareas, cuentas con roles y 2FA | Funciona |
+| Instancias, consola, archivos, copias, tareas, cuentas con sus servidores, compartir y 2FA | Funciona |
 | Paper y un modpack Forge de CurseForge | Probados en Ubuntu con un jugador real en la red local |
 | Portería | Probada en Ubuntu desde otro equipo |
-| Mundos, reinicio con aviso, actualizaciones, recetas, TPS | Probado en local y a mano |
+| Mundos, reinicio con aviso, actualizaciones, recetas, TPS, gráficas | Probado en local y a mano |
+| Copias en Google Drive, bot de Discord (`/panel` y avisos), skins | Funcionan; sincronización entre equipos **en pruebas** |
 | Avisos en el dispositivo | Probados en Edge de escritorio; **sin probar en iPhone, Android ni Firefox** |
 | Instalador de Windows | **Sin probar** |
 | Encender al conectarse, texturas originales | **Sin probar con un Minecraft real** |
 | Playit, Tailscale, puerto abierto, relay | **Sin probar por internet** |
 | Juegos confinados en Linux (Landlock) | **Sin probar con un Paper ni un Forge reales** |
-| Bedrock, mapa en vivo, avisos por Discord, exportar un servidor | Llegan después |
+| Bedrock, mapa en vivo, exportar un servidor | Llegan después |
 
 Los ejecutables **no están firmados**: Windows SmartScreen puede avisar.
 

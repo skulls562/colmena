@@ -8,7 +8,7 @@ Node. Todo se descarga de la [última versión](https://github.com/skulls562/col
 | Usarlo en tu PC con Windows | [Instalador de Windows](#windows) |
 | Probarlo en Windows sin instalar nada ni ser administrador | [Versión portable](#versión-portable-windows) |
 | Tenerlo en Ubuntu o Debian, siempre encendido | [Paquete .deb](#ubuntu-y-debian-paquete-deb) |
-| Usarlo en otro Linux | [Programa suelto](#otros-linux-programa-suelto) |
+| Usarlo en otro Linux | [Instalador o programa suelto](#otros-linux-instalador-systemd-o-programa-suelto) |
 
 > [!IMPORTANT]
 > Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet ni en
@@ -125,17 +125,24 @@ Estado y registros: `systemctl status colmena` y `journalctl -u colmena -f`.
 
 Para quitarlo: `sudo apt remove colmena`. Se detiene el servicio, pero **nunca** se borran `/var/lib/colmena` ni el usuario.
 
-### Otros Linux: programa suelto
+### Otros Linux: instalador systemd o programa suelto
 
-No hay paquete ni servicio: es el programa y lo arrancas tú, con tu usuario.
+En cualquier Linux con systemd (amd64 o arm64), el instalador descarga el binario, comprueba su SHA-256 y crea el usuario
+`colmena`, `/var/lib/colmena`, el servicio y la unidad para actualizar desde el panel:
+
+```sh
+curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
+```
+
+Sin servicio, puedes bajar el programa suelto y arrancarlo tú con tu usuario:
 
 ```sh
 chmod +x colmena-linux-amd64          # o colmena-linux-arm64
 ./colmena-linux-amd64 serve
 ```
 
-Se apaga con `Ctrl+C` y no vuelve a arrancar solo. Si quieres un servicio, tendrás que crearlo tú (puedes partir de
-[`colmena.service`](../packaging/linux/colmena.service)).
+El programa suelto se apaga con `Ctrl+C` y no vuelve a arrancar solo. Si quieres un servicio propio, puedes partir de
+[`colmena.service`](../packaging/linux/colmena.service).
 
 ### Límites de RAM y CPU en Linux
 
@@ -145,14 +152,27 @@ los límites de RAM y CPU no se aplican»).
 
 ## Primer arranque
 
-1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «crear la primera cuenta».
-2. Escribe un usuario (3 a 32 caracteres: minúsculas, números, `.`, `_`, `-`; o un correo) y una contraseña de **10 a
-   128 caracteres** (no puede ser igual al usuario).
-3. Listo: entras directo y puedes crear tu primera instancia desde *Nueva instancia*.
+1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «Crea tu cuenta».
+2. Escribe un usuario (3 a 32 caracteres: minúsculas, números, `.`, `_`, `-`) y una contraseña de **10 a
+   128 caracteres** (no puede ser igual al usuario), o créala con Google si la versión trae credencial.
+3. Listo: esta primera cuenta es la **dueña del equipo** (además de sus servidores, maneja los ajustes de la máquina).
 
-**Hazlo nada más arrancar, y antes de abrirlo a la red.** No se pide ningún código: hasta que exista esa primera cuenta,
-el primero que llegue a la página (otra persona de tu red, de Internet si lo publicaste, u otra cuenta de tu PC) se queda
-con el panel. En un servidor remoto, créalo desde la terminal antes de publicarlo.
+**Hazlo nada más arrancar, y antes de abrirlo a la red.** No se pide ningún código (el `codigo-inicial.txt` de versiones
+anteriores se borra solo): hasta que exista esa primera cuenta, el primero que llegue a la página se queda con el panel. En un
+servidor remoto, créalo desde la terminal antes de publicarlo.
+
+### Cuentas, servidores propios y compartir
+
+- **Cada persona crea su cuenta** desde la pantalla de entrada, con usuario, con correo (si hay [envío de correos](#cuentas-con-correo-smtp))
+  o con Google (como mucho 20 altas al día).
+- **Cada servidor es de quien lo creó:** nadie más lo ve en Colmena, tampoco la dueña del equipo. No hay roles globales de
+  visor, operador ni administrador, ni topes por cuenta.
+- **Compartir:** el dueño de un servidor puede compartirlo en *Ajustes → Personas* (en Minecraft: *Ajustes → Instancia → Personas*),
+  eligiendo qué áreas ve, si solo mira o lo maneja y, aparte, si puede instalar contenido y cambiar archivos (pide contraseña).
+  También ve la *Actividad del servidor* (su auditoría propia). Quien recibe un servidor compartido puede dejar de verlo cuando quiera.
+- **Al actualizar desde 1.0:** la cuenta de administrador más antigua pasa a ser la dueña del equipo y se queda con los servidores
+  existentes; las demás cuentas conservan el acceso como servidores compartidos y un aviso invita a repasarlo. Antes se guarda
+  una copia `colmena.db.antes-de-actualizar`.
 
 ### Crear la primera cuenta desde la terminal
 
@@ -286,9 +306,9 @@ Colmena.
 
 ## Usarlo desde el móvil como una app
 
-En la biblioteca, **Úsalo en el celular** guía paso a paso: abrir Colmena a la red de casa, el código QR con la dirección, qué
-hacer si no carga, el aviso del certificado, la pantalla de inicio y el uso fuera de casa. Por la wifi basta el navegador del
-teléfono.
+En la biblioteca (arriba de la lista, o en la pantalla sin servidores), **Úsalo en el celular** abre una guía paso a paso:
+abrir Colmena a la red de casa, detectar o escribir la IP del equipo para sacar un código QR, qué hacer si no carga, el aviso
+del certificado, ponerla en la pantalla de inicio y el uso fuera de casa. Por la wifi basta el navegador del teléfono.
 
 Con HTTPS (por ejemplo `tailscale serve`) puedes añadir Colmena a la pantalla de inicio del iPhone o de Android y usar la vista
 **Hoy**, y recibir avisos si un servidor se cae, alguien pide entrar o falla una copia: [Instalar en el iPhone](INSTALAR-IPHONE.md).
@@ -363,9 +383,9 @@ en <https://console.cloud.google.com> (gratis):
    («En producción»). En modo de prueba solo entran los usuarios que apuntes a mano y los permisos caducan a los 7 días.
 3. En «Clientes», crea un cliente OAuth de tipo **«TV y dispositivos limitados»** (TVs and Limited Input devices). Los otros
    tipos no sirven.
-4. Copia el ID y el secreto en Colmena: «Administración» → «Seguridad» → «Avanzado: credencial de Google».
+4. Copia el ID y el secreto en Colmena: «Administración» → «Conexiones» → «Avanzado: credencial de Google».
 
-Después cada persona vincula su cuenta en «Mi cuenta» y ya puede usar «Entrar con Google». Colmena no necesita ninguna dirección
+Después cada persona vincula su cuenta en «Mi cuenta» → «Conexiones» y ya puede usar «Entrar con Google». Colmena no necesita ninguna dirección
 pública ni HTTPS para esto, pero sí salida a Internet y la hora del equipo bien puesta.
 
 ### Elegir la cuenta sin escribir códigos
@@ -376,12 +396,55 @@ otro equipo, el móvil o una dirección pública sigue saliendo el código. Si c
 solo el código. Al compilar desde el código, las dos credenciales se pasan con `COLMENA_GOOGLE_CLIENT_ID` y `_SECRET`, y con
 `COLMENA_GOOGLE_DESKTOP_CLIENT_ID` y `_SECRET`.
 
+## Copias en Google Drive y sincronización entre equipos
+
+Cada cuenta conecta su propio Google Drive en **Mi cuenta → Conexiones** (permiso `drive.file`: Colmena solo ve lo que ella misma
+sube) y crea una **clave de recuperación** de 26 caracteres. Apúntala fuera del equipo: sin ella no hay forma de abrir las copias.
+
+- **Copias en la nube:** desde la pestaña *Copias* de un servidor puedes subir cualquier copia comprobada (va cifrada, archivos y
+  nombres, y sin los archivos de claves ni contraseñas que Colmena reconoce), traerla de vuelta o recuperarla como servidor nuevo
+  en este u otro equipo (en otro equipo hace falta la misma credencial de Google y tu clave).
+- **Usarlo en varios equipos (en pruebas, apagado por defecto):** actívalo en la pestaña *Copias* de un servidor y tráelo en otro
+  equipo desde **Mi cuenta → Conexiones → Tus servidores en la nube** («Usar en este equipo»). Solo se enciende en un equipo a la
+  vez; si el otro lleva más de 5 minutos sin dar señales, su dueño puede «Tomar el control» confirmándolo (o encender sin conexión).
+  Nunca se pisa un mundo: lo que no coincide queda como copia aparte. Viajan archivos y ajustes (contraseñas incluidas), no los
+  puertos, la memoria, las tareas ni con quién se comparte. No sustituye a las copias.
+
 ## Cuentas con correo (SMTP)
 
 Para que se puedan crear cuentas con un correo, y recuperar su contraseña, Colmena tiene que poder mandar un código. Se configura
-en «Administración» → «Seguridad» → «Envío de correos (SMTP)»: servidor, puerto (587 con STARTTLS o 465 con TLS), remitente y,
+en «Administración» → «Conexiones» → «Envío de correos (SMTP)»: servidor, puerto (587 con STARTTLS o 465 con TLS), remitente y,
 si el servidor los pide, usuario y contraseña. Solo se envía cifrado. Con Gmail hace falta una «contraseña de aplicación». Sin
 esto, se crean cuentas con nombre de usuario o con Google.
+
+## Bot de Discord (opcional)
+
+Permite ver y manejar tus servidores desde Discord sin abrir puertos (Colmena se conecta hacia fuera). Cada instalación usa su
+propio bot, gratis:
+
+1. La dueña del equipo entra en el [portal de desarrolladores de Discord](https://discord.com/developers/applications), pulsa
+   **New Application**, va a **Bot**, pulsa **Reset Token** y copia el token.
+2. En Colmena, lo pega en **Administración → Conexiones → Bot de Discord** (pide contraseña) y pulsa **Añadir a mi servidor de
+   Discord** (el enlace no pide ningún permiso en tu servidor).
+3. Cada persona une su cuenta desde **Mi cuenta → Conexiones → Discord**: pulsa **Pedir un código** y escribe
+   `/vincular codigo:<código>` en Discord (el código vale una vez y 10 minutos). Se desvincula desde *Mi cuenta*, con
+   `/desvincular` o al cambiar la contraseña.
+
+Órdenes disponibles (con los mismos permisos que en la web): `/panel`, `/estado`, `/jugadores`, `/encender`, `/apagar`,
+`/vincular` y `/desvincular`. **`/panel`** muestra cada servidor con su estado, versión y tipo, jugadores conectados sobre el
+máximo, dirección («Para tus amigos» y «En tu red»), desde cuándo está en marcha, memoria y TPS, con menú y botones para
+encender, apagar y reiniciar (con confirmación) y **fijar** el panel en un canal (sin nombres de jugadores; cada botón comprueba
+los permisos de quien lo pulsa). Desde el mismo panel se activan o desactivan los **avisos por mensaje directo** (servidor listo,
+apagado o caído, y entradas o salidas de jugadores).
+
+## Skins de jugadores y texturas originales
+
+- **Cabezas con skin (Minecraft):** en la sección *Jugadores* del menú se muestra la cabeza de la skin de cada jugador, consultando
+  a Mojang. Viene encendido; la dueña del equipo puede apagarlo en **Administración → Conexiones → Cabezas de los jugadores** para
+  que ningún nombre salga del equipo (se ven cabezas dibujadas).
+- **Texturas originales:** apagadas por defecto; se activan en **Administración → Contenido** tras aceptar el EULA de Minecraft.
+  Cambian también los cubos de *Jugadores*, *Copias* y *Archivos* (cabeza de Steve, cofre y librería). Si las activaste antes de
+  la 1.1, apágalas y vuelve a activarlas para descargar las que faltan.
 
 ## Actualizar
 

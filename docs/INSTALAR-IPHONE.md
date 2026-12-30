@@ -2,6 +2,8 @@
 
 Colmena se puede añadir a la pantalla de inicio como una app más («PWA»). Abre a pantalla completa, con su icono, y trae
 la vista **Hoy** pensada para usarla con un dedo. No hace falta tienda de aplicaciones, cuenta de desarrollador ni pagar nada.
+Si solo quieres abrirla por la wifi de casa en el navegador, en la biblioteca tienes el botón **Úsalo en el celular** con los pasos
+y un código QR.
 
 ## Qué necesitas
 
@@ -45,7 +47,7 @@ cae**, si **alguien pide entrar** en la portería o si **falla una copia**.
 
 1. En el iPhone o el iPad (iOS 16.4 o posterior), abre Colmena **desde su icono**: en una pestaña de Safari no hay avisos. En
    Android y en el PC vale el navegador.
-2. Ve a **Cuenta → Avisos en este dispositivo**, pulsa **Activar avisos** y acepta el permiso.
+2. Ve a **Mi cuenta → Avisos → Avisos en este dispositivo**, pulsa **Activar avisos** y acepta el permiso.
 3. Pulsa **Enviar uno de prueba**. Si falta algo (HTTPS, un certificado de confianza, instalarla, el permiso), esa misma sección lo dice.
 
 - **Solo de lo que tu cuenta puede ver**, comprobado al mandar cada aviso.
@@ -58,14 +60,15 @@ cae**, si **alguien pide entrar** en la portería o si **falla una copia**.
 
 ## Qué verás
 
-- Abajo, una barra con **Instancias**, **Hoy**, **Administración** (si eres la dueña del equipo) y **Cuenta**.
+- Abajo, una barra con **Instancias**, **Hoy**, **Jugadores**, **Copias** y **Archivos**; arriba quedan la búsqueda, **Nueva
+  instancia**, **Administración** (si eres la dueña del equipo) y **Mi cuenta**.
 - **Hoy**: tus servidores con **Encender / Apagar** (si hay jugadores conectados pide confirmación), la cola de **solicitudes de
   entrada** de la portería con **Aceptar / Rechazar**, las últimas ~20 líneas de la consola de la instancia que elijas (solo
   lectura) y el estado de las copias.
 - Si pierdes la conexión con el servidor, una página dice «Sin conexión con el servidor» y reintenta sola.
 - Cuando hay una versión nueva de la interfaz aparece un aviso «Hay una versión nueva» con el botón **Recargar**. Nunca se
   recarga sola.
-- El idioma (español o inglés) se cambia en **Cuenta**.
+- El idioma (español o inglés) se cambia en **Mi cuenta → Perfil**.
 
 ## Qué guarda y qué no (privacidad)
 

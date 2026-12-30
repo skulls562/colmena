@@ -22,6 +22,9 @@
   incluir sus avisos y decir dónde está el código de yamux (https://github.com/hashicorp/yamux).
 - **El relay** (`colmena-relay`) es avanzado y opcional: solo para quien ya tiene su propio servidor. Lo instala y lo administra cada quien, bajo su responsabilidad; el proyecto no ofrece ninguno. [RELAY.md](RELAY.md) trae plantillas de términos y privacidad, que no son asesoramiento legal.
 - **Playit.gg, Tailscale y ZeroTier** son servicios ajenos con sus propias condiciones. Tailscale y ZeroTier solo se mencionan.
-- **Agente de Playit** ([playit-agent](https://github.com/playit-cloud/playit-agent), BSD-2-Clause, © Developed Methods LLC): no se reparte con Colmena. Si la dueña del equipo pulsa *Conectar con Playit*, su servidor baja el binario oficial desde GitHub y comprueba su huella. La cuenta y las condiciones de Playit son del usuario.
+- **Agente de Playit** ([playit-agent](https://github.com/playit-cloud/playit-agent), BSD-2-Clause, © Developed Methods LLC): no se reparte con Colmena. Si el dueño de un servidor pulsa *Conectar con Playit*, su equipo baja el binario oficial desde GitHub y comprueba su huella. La cuenta y las condiciones de Playit son del usuario.
+- **Texturas originales y skins de jugadores:** Colmena nunca incluye ni redistribuye archivos de Mojang. Las texturas originales se descargan solo si la dueña del equipo las activa tras aceptar el EULA (*Administración → Contenido*); las cabezas con skin se consultan directamente a Mojang desde tu equipo y se pueden apagar en *Administración → Conexiones*.
+- **rclone** ([rclone](https://rclone.org), MIT): no se empaqueta con Colmena. Si una cuenta usa copias en Google Drive o sincronización, Colmena descarga el binario oficial desde GitHub (versión fija y huella SHA-256 comprobada).
+- **Google, Google Drive y Discord** son servicios ajenos y opcionales con sus propias condiciones; las cuentas, credenciales propias y bots pertenecen a cada usuario.
 - **Licencias de dependencias:** ver [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
 - Pendiente antes de publicar: que una persona lea el texto vigente del EULA y las normas de uso de cada fuente.
