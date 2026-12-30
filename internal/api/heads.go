@@ -17,7 +17,10 @@ type headsView struct {
 
 func (s *Server) headsEnabled(ctx context.Context) (bool, error) {
 	text, err := s.Store.Setting(ctx, settingPlayerHeads)
-	return text != "false", err
+	if err != nil {
+		return false, err
+	}
+	return text != "false", nil
 }
 
 // playerHead contesta 204 cuando no hay cabeza: la web enseña la dibujada y el navegador no anota ningún error.
@@ -32,7 +35,7 @@ func (s *Server) playerHead(w http.ResponseWriter, r *http.Request) error {
 	}
 	var data []byte
 	if on && s.Heads != nil {
-		data = s.Heads.Head(r.Context(), name)
+		data = s.Heads.HeadFor(r.Context(), currentUser(r).ID, name)
 	}
 	if data == nil {
 		w.Header().Set("Cache-Control", "private, max-age=60")
@@ -68,9 +71,10 @@ func (s *Server) putHeads(w http.ResponseWriter, r *http.Request) error {
 	if !*in.Enabled {
 		text, detail = "false", "cabezas con la skin del jugador: no"
 	}
-	if err := s.Store.SetSetting(r.Context(), settingPlayerHeads, text); err != nil {
+	err := s.Store.SetSetting(r.Context(), settingPlayerHeads, text)
+	s.audited(r, "settings.player_heads", "", detail, err)
+	if err != nil {
 		return err
 	}
-	s.audited(r, "settings.player_heads", "", detail, nil)
 	return s.getHeads(w, r)
 }

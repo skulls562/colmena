@@ -10,11 +10,14 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -272,6 +275,9 @@ func TestOnlyTheOfficialTextureAddressIsFetched(t *testing.T) {
 		"https://textures.minecraft.net/otra/" + texture,
 		"https://textures.minecraft.net/texture/../x",
 		"https://textures.minecraft.net/texture/" + texture + "?x=1",
+		"https://textures.minecraft.net/texture/" + texture + "?",
+		"https://textures.minecraft.net/texture/" + texture + "#frag",
+		"https://textures.minecraft.net/texture/" + texture + "%2f..%2fx",
 		"https://127.0.0.1/texture/" + texture,
 	} {
 		m := &mojang{textureURL: bad}
@@ -389,3 +395,215 @@ func TestCacheHasACap(t *testing.T) {
 		}
 	}
 }
+
+func TestCacheSecurityHardening(t *testing.T) {
+	// Sin carpeta de caché no lee ni escribe en el directorio actual.
+	m := &mojang{}
+	noDir := New(Options{HTTP: &http.Client{Transport: m}})
+	if head(t, noDir, "Jeb_") == nil {
+		t.Fatal("sin Dir debe seguir funcionando")
+	}
+
+	// MaxEntries negativo no provoca pánico.
+	neg := New(Options{Dir: t.TempDir(), HTTP: &http.Client{Transport: &mojang{}}, MaxEntries: -5})
+	if head(t, neg, "Jeb_") == nil {
+		t.Fatal("MaxEntries negativo falló")
+	}
+
+	// La caché ignora entradas no regulares, demasiado grandes, que no son PNG o .none con datos.
+	dir := t.TempDir()
+	future := time.Now().Add(time.Hour)
+	for name, setup := range map[string]func(string){
+		"directorio": func(p string) {
+			if err := os.Mkdir(p, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no_png": func(p string) {
+			if err := os.WriteFile(p, []byte("secreto-no-png"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"enorme": func(p string) {
+			big := append(bytes.Clone(pngMagic), make([]byte, maxCachedHead)...)
+			if err := os.WriteFile(p, big, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		path := filepath.Join(dir, "p-"+name+".png")
+		setup(path)
+		_ = os.Chtimes(path, future, future)
+		s := service(t, &mojang{down: true}, dir, nil)
+		if got := s.Head(context.Background(), name); got != nil {
+			t.Errorf("%s: se sirvió contenido de caché no válido (%d bytes)", name, len(got))
+		}
+	}
+	badNone := filepath.Join(dir, "p-corrupto.none")
+	if err := os.WriteFile(badNone, []byte("basura"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chtimes(badNone, future, future)
+	m2 := &mojang{}
+	if head(t, service(t, m2, dir, nil), "corrupto") == nil || len(m2.urls()) != 3 {
+		t.Error("un .none con contenido no debe contar como caché válida")
+	}
+
+	// trim no borra archivos ajenos dentro de la carpeta.
+	trimDir := t.TempDir()
+	foreign := filepath.Join(trimDir, "ajeno.txt")
+	if err := os.WriteFile(foreign, []byte("no-tocar"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{time.Now()}
+	ts := New(Options{Dir: trimDir, HTTP: &http.Client{Transport: &mojang{}}, Now: c.now, MaxEntries: 2})
+	for i := range 4 {
+		c.at = c.at.Add(time.Second)
+		head(t, ts, fmt.Sprintf("user%d", i))
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Errorf("trim borró un archivo ajeno: %v", err)
+	}
+
+	// Enlace simbólico hacia fuera de la caché: ni se lee ni se sobrescribe al guardar.
+	symDir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "secreto.png")
+	secret := append(bytes.Clone(pngMagic), []byte("privado")...)
+	if err := os.WriteFile(outside, secret, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(symDir, "p-enlace.png")
+	if err := os.Symlink(outside, link); err == nil {
+		if got := service(t, &mojang{down: true}, symDir, nil).Head(context.Background(), "enlace"); got != nil {
+			t.Fatal("se leyó un enlace simbólico fuera de la caché")
+		}
+		if head(t, service(t, &mojang{}, symDir, nil), "enlace") == nil {
+			t.Fatal("no se sustituyó el enlace al guardar")
+		}
+		if after, err := os.ReadFile(outside); err != nil || !bytes.Equal(after, secret) {
+			t.Fatal("keep sobrescribió el destino del enlace simbólico")
+		}
+	}
+}
+
+func TestPerUserLimitAndConcurrency(t *testing.T) {
+	m, c := &mojang{}, &clock{time.Now()}
+	s := service(t, m, t.TempDir(), c)
+	for i := range lookupsPerUser {
+		if s.HeadFor(context.Background(), "usuarioA", fmt.Sprintf("usr%d", i)) == nil {
+			t.Fatalf("consulta %d de usuarioA falló", i)
+		}
+	}
+	if s.HeadFor(context.Background(), "usuarioA", "extraA") != nil {
+		t.Fatal("usuarioA superó su tope por minuto")
+	}
+	// Otro usuario sigue pudiendo consultar aunque usuarioA haya agotado su cupo.
+	if s.HeadFor(context.Background(), "usuarioB", "jugadorB") == nil {
+		t.Fatal("usuarioA bloqueó a usuarioB")
+	}
+
+	// La concurrencia hacia Mojang queda acotada a maxConcurrent.
+	var active, peak atomic.Int32
+	gate := make(chan struct{})
+	started := make(chan struct{}, 16)
+	tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "api.mojang.com" {
+			cur := active.Add(1)
+			for {
+				p := peak.Load()
+				if cur <= p || peak.CompareAndSwap(p, cur) {
+					break
+				}
+			}
+			started <- struct{}{}
+			<-gate
+			active.Add(-1)
+		}
+		return (&mojang{}).RoundTrip(r)
+	})
+	cs := New(Options{Dir: t.TempDir(), HTTP: &http.Client{Transport: tr}})
+	var wg sync.WaitGroup
+	for i := range maxConcurrent * 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cs.Head(context.Background(), fmt.Sprintf("conc%d", i))
+		}()
+	}
+	for range maxConcurrent {
+		<-started
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+	if p := peak.Load(); p > maxConcurrent {
+		t.Errorf("concurrencia pico = %d; máximo %d", p, maxConcurrent)
+	}
+}
+
+func TestShutdownDoesNotCacheErrorsAndLogsHideNames(t *testing.T) {
+	// Al cancelarse el contexto del servicio, no se guarda .none ni se registra el nombre del jugador.
+	dir := t.TempDir()
+	var logs bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	tr := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		cancel()
+		return nil, r.Context().Err()
+	})
+	s := New(Options{
+		Dir: dir, Context: ctx, HTTP: &http.Client{Transport: tr},
+		Log: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if got := s.Head(context.Background(), "Secreto123"); got != nil {
+		t.Fatal("esperaba nil al cancelar")
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Errorf("no debía escribir caché al apagarse: %v", entries)
+	}
+
+	// Si falla escribir en la caché, el registro nunca contiene el nombre del jugador.
+	badDir := filepath.Join(t.TempDir(), "archivo-no-dir")
+	if err := os.WriteFile(badDir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logs.Reset()
+	s2 := New(Options{
+		Dir: badDir, HTTP: &http.Client{Transport: &mojang{}},
+		Log: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	if s2.Head(context.Background(), "JugadorPrivado") == nil {
+		t.Fatal("debe devolver la cabeza aunque falle la caché")
+	}
+	if strings.Contains(strings.ToLower(logs.String()), "jugadorprivado") {
+		t.Errorf("el registro filtró el nombre del jugador: %s", logs.String())
+	}
+}
+
+func TestHeadReturnsIsolatedCopy(t *testing.T) {
+	m := &mojang{hold: make(chan struct{})}
+	s := service(t, m, t.TempDir(), nil)
+	var wg sync.WaitGroup
+	res := make([][]byte, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res[i] = s.Head(context.Background(), "Jeb_")
+		}()
+	}
+	for len(m.urls()) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	close(m.hold)
+	wg.Wait()
+	orig := bytes.Clone(res[1])
+	res[0][0] ^= 0xff
+	if !bytes.Equal(res[1], orig) {
+		t.Fatal("dos peticiones compartían el mismo slice")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
