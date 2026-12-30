@@ -10,6 +10,8 @@
 # Uso: scripts/build.sh [versión] [--paquetes]
 #   COLMENA_DIST=otra/carpeta   cambia dónde se deja la salida (por defecto dist/)
 #   COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET   credencial de Google que lleva colmena
+#   COLMENA_GOOGLE_DESKTOP_CLIENT_ID y COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET   la de «App de escritorio», para elegir la
+#   cuenta sin código en este mismo equipo
 #
 # Si web/build existe, la interfaz va incluida; si no, sale con la página de reserva.
 # El instalador de Windows (Inno Setup) solo se genera con scripts/build.ps1 -Instalador.
@@ -44,18 +46,28 @@ sha256_of() {
 	fi
 }
 
-# La credencial de Google solo va en colmena; sin ella compila igual y no habrá botón de Google.
+# Las credenciales de Google solo van en colmena; sin ellas compila igual y no habrá botón de Google.
 google=""
-id=${COLMENA_GOOGLE_CLIENT_ID:-} secret=${COLMENA_GOOGLE_CLIENT_SECRET:-}
-if [ -n "$id$secret" ]; then
-	bad="COLMENA_GOOGLE_CLIENT_ID o COLMENA_GOOGLE_CLIENT_SECRET no son válidos (van los dos o ninguno)"
+# add_google variables-de id-y-secreto, id, secreto, nombres en el paquete
+add_google() {
+	id=$2 secret=$3
+	bad="$1_ID o $1_SECRET no son válidos (van los dos o ninguno)"
 	case $id in *[!a-z0-9.-]*) die "$bad" ;; esac
 	printf '%s\n' "$id" | grep -Eq '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$' || die "$bad"
 	case $secret in *[!A-Za-z0-9_-]* | '') die "$bad" ;; esac
 	package=github.com/skulls562/colmena/internal/google
-	google=" -X $package.clientID=$id -X $package.clientSecret=$secret"
+	google="$google -X $package.$4=$id -X $package.$5=$secret"
+}
+if [ -n "${COLMENA_GOOGLE_CLIENT_ID:-}${COLMENA_GOOGLE_CLIENT_SECRET:-}" ]; then
+	add_google COLMENA_GOOGLE_CLIENT "${COLMENA_GOOGLE_CLIENT_ID:-}" "${COLMENA_GOOGLE_CLIENT_SECRET:-}" clientID clientSecret
 else
 	echo "Aviso: sin credencial de Google; «Entrar con Google» quedará oculto." >&2
+fi
+if [ -n "${COLMENA_GOOGLE_DESKTOP_CLIENT_ID:-}${COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET:-}" ]; then
+	add_google COLMENA_GOOGLE_DESKTOP_CLIENT "${COLMENA_GOOGLE_DESKTOP_CLIENT_ID:-}" "${COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET:-}" \
+		desktopClientID desktopClientSecret
+else
+	echo "Aviso: sin credencial de escritorio de Google; entrar con Google pedirá siempre un código." >&2
 fi
 
 # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.

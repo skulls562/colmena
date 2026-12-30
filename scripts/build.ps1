@@ -9,7 +9,8 @@
 #
 # Uso: scripts\build.ps1 [-Version 0.1.0] [-Instalador] [-Paquetes] [-Salida dist]
 # Si web\build existe, la interfaz va incluida; si no, sale con la página de reserva.
-# Con COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET, colmena lleva la credencial de Google.
+# Con COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET, colmena lleva la credencial de Google; con las
+# COLMENA_GOOGLE_DESKTOP_CLIENT_ID y _SECRET, además la de «App de escritorio».
 param(
     [ValidatePattern('^[A-Za-z0-9.+-]+$')][string]$Version = '0.1.0-dev',
     [switch]$Instalador,
@@ -26,17 +27,19 @@ try {
     $dist = (Resolve-Path $Salida).Path
     $producidos = [System.Collections.Generic.List[string]]::new()
 
-    # La credencial de Google solo va en colmena; sin ella compila igual y no habrá botón de Google.
+    # Las credenciales de Google solo van en colmena; sin ellas compila igual y no habrá botón de Google.
     $google = ''
-    $id, $secreto = $env:COLMENA_GOOGLE_CLIENT_ID, $env:COLMENA_GOOGLE_CLIENT_SECRET
-    if ($id -or $secreto) {
+    foreach ($c in @(
+            @{ Variable = 'COLMENA_GOOGLE_CLIENT'; Id = 'clientID'; Secreto = 'clientSecret'; Aviso = 'Sin credencial de Google; «Entrar con Google» quedará oculto.' },
+            @{ Variable = 'COLMENA_GOOGLE_DESKTOP_CLIENT'; Id = 'desktopClientID'; Secreto = 'desktopClientSecret'; Aviso = 'Sin credencial de escritorio de Google; entrar con Google pedirá siempre un código.' })) {
+        $id = [Environment]::GetEnvironmentVariable("$($c.Variable)_ID")
+        $secreto = [Environment]::GetEnvironmentVariable("$($c.Variable)_SECRET")
+        if (-not ($id -or $secreto)) { Write-Warning $c.Aviso; continue }
         if ($id -cnotmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com\z' -or $secreto -cnotmatch '^[A-Za-z0-9_-]+\z') {
-            throw 'COLMENA_GOOGLE_CLIENT_ID o COLMENA_GOOGLE_CLIENT_SECRET no son válidos (van los dos o ninguno)'
+            throw "$($c.Variable)_ID o $($c.Variable)_SECRET no son válidos (van los dos o ninguno)"
         }
         $paquete = 'github.com/skulls562/colmena/internal/google'
-        $google = " -X $paquete.clientID=$id -X $paquete.clientSecret=$secreto"
-    } else {
-        Write-Warning 'Sin credencial de Google; «Entrar con Google» quedará oculto.'
+        $google += " -X $paquete.$($c.Id)=$id -X $paquete.$($c.Secreto)=$secreto"
     }
 
     # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
