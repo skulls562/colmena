@@ -4,6 +4,9 @@
 |---|---|---|
 | Texturas de bloque (`pp/*.png`) | «Pixel-Perfection», de Hugh «XSSheep» Rutland y colaboradores (Toby109tt, tacotexmex, devurandom): https://github.com/minetest-texture-packs/Pixel-Perfection | **CC BY-SA 4.0** (`pp/LICENSE.txt`) |
 | Portada del inicio (escena y rótulo «COLMENA») | Dibujo propio en el navegador sobre esas texturas (`web/src/lib/hero/`) | el código es MIT |
+| Cubos de bloque de accesos, menú y servidores sin mapa (`web/src/lib/components/Block.svelte`) | Se dibujan en el navegador con esas texturas | el código es MIT; las texturas, CC BY-SA 4.0 |
+| Iconos en cubo (cabeza, cofre, mesa, estantería) | Dibujo propio (`web/src/lib/iconos.ts`) sobre la textura de tablones | el código es MIT; la textura, CC BY-SA 4.0 |
+| Cabezas de los jugadores | Dibujo propio a partir del nombre (`web/src/lib/sections.ts`): no son sus skins | el código es MIT |
 | Jersey 15 (títulos y botones) | paquete npm `@fontsource/jersey-15` | SIL OFL 1.1 |
 | Figtree (texto) | paquete npm `@fontsource-variable/figtree` | SIL OFL 1.1 |
 | Geist Mono (datos) | paquete npm `@fontsource-variable/geist-mono` | SIL OFL 1.1 |
