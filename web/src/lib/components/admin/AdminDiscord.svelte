@@ -29,19 +29,26 @@
 		return () => clearTimeout(timer);
 	});
 
-	function ask(run: Parameters<ProofAsk['ask']>[0]['run'], danger = false) {
-		proof?.ask({ title: t('discord.proofTitle'), lead: t('discord.proofLead'), danger, run });
+	function ask(run: Parameters<ProofAsk['ask']>[0]['run'], danger = false, cancel?: () => void) {
+		proof?.ask({ title: t('discord.proofTitle'), lead: t('discord.proofLead'), danger, run, cancel });
 	}
 	function save(e: Event) {
 		e.preventDefault();
 		error = '';
-		const value = token.trim();
+		let value = token.trim();
 		if (!value) return void (error = t('discord.tokenEmpty'));
-		ask(async (p) => {
-			info = await api.discordSaveToken(value, p);
-			token = '';
-			toast(t('settings.saved'));
-		});
+		ask(
+			async (p) => {
+				info = await api.discordSaveToken(value, p);
+				value = '';
+				token = '';
+				toast(t('settings.saved'));
+			},
+			false,
+			() => {
+				value = '';
+			}
+		);
 	}
 	const remove = () =>
 		ask(async (p) => {
@@ -73,7 +80,7 @@
 		<form onsubmit={save} novalidate>
 			<div class="field">
 				<label for="dc-token">{t('discord.token')}</label>
-				<input id="dc-token" class="input mono" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" bind:value={token} aria-describedby={info.token_set ? 'dc-token-h' : undefined} />
+				<input id="dc-token" class="input mono" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" bind:value={token} aria-describedby={info.token_set ? 'dc-token-h' : undefined} />
 				{#if info.token_set}<p class="hint" id="dc-token-h">{t('discord.tokenKeep')}</p>{/if}
 			</div>
 			{#if error}<p class="err" role="alert">{error}</p>{/if}

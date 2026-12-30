@@ -180,7 +180,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if u, err = c.auth.SetPassword(ctx, u.ID, password); err != nil {
 		return "", err
 	}
-	if err := discord.NewLinks(c.store).Unlink(ctx, u.ID); err != nil {
+	if err := discord.NewLinks(c.store).Unlink(context.WithoutCancel(ctx), u.ID); err != nil {
 		return "", err
 	}
 	if dropFactor {
@@ -337,6 +337,9 @@ func Run(ctx context.Context, cfg Config) error {
 	watcher.Start(live)
 	sync.Run()
 	manager.Boot()
+	if !cfg.Closed {
+		bot.Start(ctx)
+	}
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	go clean(live, c.store, cfg.Log)
@@ -344,7 +347,6 @@ func Run(ctx context.Context, cfg Config) error {
 		resume()
 	}
 	access.Tunnel.Start()
-	bot.Start(ctx)
 	views := manager.List()
 	ids := make([]string, len(views))
 	for i, v := range views {

@@ -318,6 +318,7 @@ func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, u store.U
 	if err := s.Store.SetRemoving(r.Context(), u.ID, true); err != nil {
 		return err // a la dueña del equipo no se la quita: no se toca nada suyo
 	}
+	s.unlinkDiscord(r.Context(), u.ID)
 	s.recheckAccounts()
 	defer func() {
 		if err != nil {
