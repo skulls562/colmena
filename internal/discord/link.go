@@ -301,8 +301,8 @@ const (
 
 // pinned es quién dejó un panel en un canal y con qué vínculo. Se guarda aquí porque lo que vuelve de Discord no es de fiar.
 type pinned struct {
-	Owner    string    `json:"owner"`              // id de Discord
-	Account  string    `json:"account,omitempty"`  // cuenta de Colmena con la que se fijó
+	Owner    string    `json:"owner"`             // id de Discord
+	Account  string    `json:"account,omitempty"` // cuenta de Colmena con la que se fijó
 	LinkedAt time.Time `json:"linked_at,omitempty"`
 	At       time.Time `json:"at"`
 }
