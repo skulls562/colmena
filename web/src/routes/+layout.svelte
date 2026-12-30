@@ -18,6 +18,7 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import Sidebar from '#lib/components/Sidebar.svelte';
+	import TexturesWelcome from '#lib/components/TexturesWelcome.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
 	import { SECTIONS } from '#lib/navSections.ts';
@@ -101,10 +102,31 @@
 	// Los avisos de este navegador son de quien los activó, no de quien entre después.
 	const userId = $derived(session.status === 'authed' ? session.user?.id : undefined);
 	// Si el administrador activó las texturas originales, la interfaz las usa.
+	let artAsked = $state(false);
+	let welcome = $state(false);
 	$effect(() => {
-		if (userId) void loadArt();
-		else art.state = 'off';
+		if (userId) void loadArt().finally(() => (artAsked = true));
+		else {
+			art.state = 'off';
+			art.ask = undefined;
+			artAsked = welcome = false;
+		}
 	});
+	// Mientras bajan, se pregunta cada poco.
+	$effect(() => {
+		if (art.state !== 'downloading') return;
+		const timer = setInterval(loadArt, 2000);
+		return () => clearInterval(timer);
+	});
+	// La primera pantalla de la dueña del equipo; se queda hasta que la cierra, aunque ya haya decidido.
+	$effect(() => {
+		if (art.ask) welcome = true;
+	});
+	const totpPending = $derived(!!session.user?.totp.required && !session.user.totp.enabled);
+	const welcoming = $derived(welcome && session.status === 'authed' && !authPage && !totpPending);
+	// Para que no asome la biblioteca antes de saber si toca.
+	const holding = $derived(session.status === 'authed' && !authPage && can.machine && !artAsked);
+	const chrome = $derived(session.status === 'authed' && !authPage && !welcoming && !holding);
 	$effect(() => {
 		if (userId) syncPush(userId);
 	});
@@ -118,7 +140,7 @@
 	}
 
 	function onKey(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && session.status === 'authed') {
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && session.status === 'authed' && !welcoming) {
 			e.preventDefault();
 			palette = !palette;
 		}
@@ -132,7 +154,7 @@
 <IconContext values={{ 'aria-hidden': 'true', weight: 'regular' }}>
 <a class="skip btn" href="#main">{t('nav.skip')}</a>
 
-{#if session.status === 'authed' && !authPage}
+{#if chrome}
 	<Sidebar onlogout={logout} />
 	<header class="top withSide">
 		<div class="in">
@@ -164,20 +186,22 @@
 	</header>
 {/if}
 
-<main id="main" tabindex="-1" class:withTabs={session.status === 'authed' && !authPage} class:withSide={session.status === 'authed' && !authPage}>
+<main id="main" tabindex="-1" class:withTabs={chrome} class:withSide={chrome}>
 	<UpdateBanner />
-	{#if session.status === 'authed' && !authPage && can.machine}<FirewallNotice />{/if}
-	{#if session.status === 'loading'}
+	{#if chrome && can.machine}<FirewallNotice />{/if}
+	{#if session.status === 'loading' || holding}
 		<div class="boot" role="status" aria-label={t('common.loading')}>
 			<Logo size={56} />
 		</div>
+	{:else if welcoming}
+		<TexturesWelcome onclose={() => (welcome = false)} />
 	{:else}
 		{@render children()}
 	{/if}
 </main>
 
-{#if session.status === 'authed'}<CommandPalette bind:open={palette} />{/if}
-{#if session.status === 'authed' && !authPage}<BottomNav />{/if}
+{#if session.status === 'authed' && !welcoming}<CommandPalette bind:open={palette} />{/if}
+{#if chrome}<BottomNav />{/if}
 <Toasts />
 </IconContext>
 

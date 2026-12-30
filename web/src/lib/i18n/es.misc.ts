@@ -187,5 +187,16 @@ const misc = {
 	'admin.tx.downloading': 'Descargando de Mojang…',
 	'admin.tx.ready': 'En uso las texturas originales de Minecraft {version}.',
 	'admin.tx.disable': 'Volver a las texturas libres',
+	'welcome.tx.title': '¿Usar las texturas de Minecraft?',
+	'welcome.tx.lead': 'La cabeza de Steve, el cofre, la librería y los bloques del juego en la interfaz y en los mapas.',
+	'welcome.tx.consent': 'Al pulsar «{button}» aceptas el EULA de Minecraft. Tu servidor las descarga de Mojang, solo para tu uso propio; Colmena no las incluye ni las reparte.',
+	'welcome.tx.accept': 'Aceptar y usar las originales',
+	'welcome.tx.later': 'Ahora no',
+	'welcome.tx.hint': 'Puedes cambiarlo cuando quieras en Administración, Contenido.',
+	'welcome.tx.meanwhile': 'Seguir mientras se descargan',
+	'welcome.tx.failed': 'No se pudieron descargar de Mojang. Revisa la conexión y vuelve a intentarlo.',
+	'welcome.tx.skip': 'Seguir sin ellas',
+	'welcome.tx.done': 'Listo: ya se usan las texturas originales.',
+	'welcome.tx.enter': 'Entrar a Colmena',
 };
 export default misc;
