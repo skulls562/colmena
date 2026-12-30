@@ -43,14 +43,29 @@ func (plainSealer) OpenSecret(name, sealed string) (string, error) {
 	return secret, nil
 }
 
+func freePorts(t *testing.T, n int) []int {
+	t.Helper()
+	listeners := make([]net.Listener, 0, n)
+	ports := make([]int, 0, n)
+	defer func() {
+		for _, l := range listeners {
+			l.Close()
+		}
+	}()
+	for range n {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listeners = append(listeners, l)
+		ports = append(ports, l.Addr().(*net.TCPAddr).Port)
+	}
+	return ports
+}
+
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	return freePorts(t, 1)[0]
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -72,25 +87,41 @@ type host struct {
 
 func newHost(t *testing.T, edit func(*relay.Config)) *host {
 	t.Helper()
-	h := &host{t: t, dir: filepath.Join(t.TempDir(), "relay"), cfg: relay.Defaults(domain)}
-	control := "127.0.0.1:" + strconv.Itoa(freePort(t))
-	h.cfg.Public, h.cfg.Control, h.cfg.Game, h.cfg.PerMinute = control, control, "127.0.0.1:"+strconv.Itoa(freePort(t)), 10_000
-	if edit != nil {
-		edit(&h.cfg)
+	var lastErr error
+	for range 5 {
+		ports := freePorts(t, 2)
+		h := &host{t: t, dir: filepath.Join(t.TempDir(), "relay"), cfg: relay.Defaults(domain)}
+		control := "127.0.0.1:" + strconv.Itoa(ports[0])
+		h.cfg.Public, h.cfg.Control, h.cfg.Game, h.cfg.PerMinute = control, control, "127.0.0.1:"+strconv.Itoa(ports[1]), 10_000
+		if edit != nil {
+			edit(&h.cfg)
+		}
+		if err := relay.Init(h.dir, h.cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.tryStart(); err != nil {
+			lastErr = err
+			continue
+		}
+		t.Cleanup(func() { h.stop() })
+		return h
 	}
-	if err := relay.Init(h.dir, h.cfg); err != nil {
-		t.Fatal(err)
-	}
-	h.start()
-	t.Cleanup(func() { h.stop() })
-	return h
+	t.Fatal(lastErr)
+	return nil
 }
 
 func (h *host) start() {
 	h.t.Helper()
+	if err := h.tryStart(); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *host) tryStart() error {
+	h.t.Helper()
 	r, err := relay.Open(h.dir)
 	if err != nil {
-		h.t.Fatal(err)
+		return err
 	}
 	c, cancel := context.WithCancel(ctx)
 	ready, done := make(chan struct{}), make(chan error, 1)
@@ -100,7 +131,9 @@ func (h *host) start() {
 	select {
 	case <-ready:
 	case err := <-done:
-		h.t.Fatal(err)
+		cancel()
+		_ = r.Close()
+		return err
 	}
 	h.stop = sync.OnceFunc(func() {
 		cancel()
@@ -108,6 +141,7 @@ func (h *host) start() {
 			h.t.Error(err)
 		}
 	})
+	return nil
 }
 
 // manage hace algo con el relay desde «otra terminal», con él en marcha.

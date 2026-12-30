@@ -130,7 +130,12 @@ type Service struct {
 	mu sync.Mutex // para crear y cambiar la clave
 
 	checkedMu sync.Mutex
-	checked   map[string]Key // la clave de cada cuenta que ya se vio que abre lo que hay en su nube
+	checked   map[string]checkedKey // la clave y cuenta de Drive que ya se vio que abre archivos en su nube
+}
+
+type checkedKey struct {
+	key   Key
+	email string
 }
 
 // New prepara el servicio, borra lo que quedara a medias y reparte la clave única de antes.
@@ -169,6 +174,9 @@ func (s *Service) Status(ctx context.Context, user string) (Status, error) {
 
 // Disconnect olvida el permiso de Drive de una cuenta. La clave se conserva.
 func (s *Service) Disconnect(ctx context.Context, user string) error {
+	s.checkedMu.Lock()
+	delete(s.checked, user)
+	s.checkedMu.Unlock()
 	return s.Accounts.DisconnectDrive(ctx, user)
 }
 
@@ -191,25 +199,35 @@ func (s *Service) Open(ctx context.Context, user string) (Remote, error) {
 	if err != nil {
 		return nil, err
 	}
+	var email string
+	if s.Accounts != nil {
+		if _, email, err = s.Accounts.Drive(ctx, user); err != nil {
+			return nil, err
+		}
+	}
 	remote, err := s.Connect(ctx, user, k)
 	if err != nil {
 		return nil, s.failure(ctx, err)
 	}
+	want := checkedKey{k, email}
 	s.checkedMu.Lock()
-	done := s.checked[user] == k
+	done := s.checked[user] == want
 	s.checkedMu.Unlock()
 	if done {
 		return remote, nil
 	}
-	if _, err := s.entries(ctx, remote); err != nil {
+	entries, err := s.entries(ctx, remote)
+	if err != nil {
 		return nil, err
 	}
-	s.checkedMu.Lock()
-	defer s.checkedMu.Unlock()
-	if s.checked == nil {
-		s.checked = map[string]Key{}
+	if len(entries) > 0 {
+		s.checkedMu.Lock()
+		if s.checked == nil {
+			s.checked = map[string]checkedKey{}
+		}
+		s.checked[user] = want
+		s.checkedMu.Unlock()
 	}
-	s.checked[user] = k
 	return remote, nil
 }
 

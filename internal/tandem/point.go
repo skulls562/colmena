@@ -20,10 +20,12 @@ import (
 )
 
 const (
-	pointSchema = 1
-	maxPoint    = 256 << 20 // descomprimido
-	maxFiles    = 500_000
-	maxLineage  = 2000
+	pointSchema   = 1
+	maxPoint      = 256 << 20 // descomprimido
+	maxFiles      = 500_000
+	maxExclude    = 1000
+	maxLineage    = 2000
+	maxPointBytes = 1 << 50 // evita desbordamientos al multiplicar tamaños de un punto ajeno
 )
 
 // packInfo es un paquete de archivos ya subido. Content es lo que ocupa descomprimido todo lo que llevaba al crearse.
@@ -64,7 +66,21 @@ type point struct {
 // size es lo que ocupan sus archivos.
 func (p point) size() (n int64) {
 	for _, f := range p.Files {
+		if f.Size > maxPointBytes-n {
+			return maxPointBytes
+		}
 		n += f.Size
+	}
+	return n
+}
+
+// packsSize es lo que ocupan sus paquetes comprimidos.
+func (p point) packsSize() (n int64) {
+	for _, k := range p.Packs {
+		if k.Size > maxPointBytes-n {
+			return maxPointBytes
+		}
+		n += k.Size
 	}
 	return n
 }
@@ -111,19 +127,23 @@ func decodePoint(data []byte, want ref) (point, error) {
 	if err != nil || len(text) > maxPoint || json.Unmarshal(text, &p) != nil {
 		return point{}, errPoint
 	}
-	if p.Schema != pointSchema || p.Ref != want || len(p.Files) > maxFiles || p.Server.Template == "" {
+	if p.Schema != pointSchema || p.Ref != want || len(p.Files) > maxFiles || len(p.Dirs) > maxFiles ||
+		len(p.Skipped) > maxFiles || len(p.Exclude) > maxExclude || p.Server.Template == "" {
 		return point{}, errPoint
 	}
+	var totalFiles, totalPacks int64
 	for _, f := range p.Files {
 		k, ok := p.Packs[f.Pack]
-		if !ok || f.Size < 0 || f.Item < 0 || !sumForm.MatchString(f.SHA256) || f.Size > k.Content {
+		if !ok || f.Size < 0 || f.Item < 0 || !sumForm.MatchString(f.SHA256) || f.Size > k.Content || f.Size > maxPointBytes-totalFiles {
 			return point{}, errPoint
 		}
+		totalFiles += f.Size
 	}
 	for id, k := range p.Packs {
-		if !idForm.MatchString(id) || k.Size <= 0 || k.Content < 0 || !sumForm.MatchString(k.SHA256) {
+		if !idForm.MatchString(id) || k.Size <= 0 || k.Content < 0 || k.Size > maxPointBytes-totalPacks || k.Content > maxPointBytes || !sumForm.MatchString(k.SHA256) {
 			return point{}, errPoint
 		}
+		totalPacks += k.Size
 	}
 	return p, nil
 }

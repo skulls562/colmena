@@ -119,6 +119,9 @@ func (j *job) cleanData(ctx context.Context, remote cloud.Remote, now time.Time)
 			packs = append(packs, packName(server, x.pack))
 		}
 	}
+	if err := j.mineStill(ctx, remote); err != nil {
+		return err
+	}
 	s.forgetPoints(sv, names)
 	// Primero los puntos: un corte a la mitad deja paquetes de más, nunca un punto al que le falten.
 	for _, list := range [][]string{points, packs} {

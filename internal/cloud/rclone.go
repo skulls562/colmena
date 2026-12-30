@@ -379,7 +379,7 @@ func (c *connection) Delete(ctx context.Context, names []string, trash bool) err
 		return nil
 	}
 	for _, n := range names {
-		if n == "" || strings.ContainsAny(n, "\r\n") {
+		if !fs.ValidPath(n) || n == "." || strings.ContainsAny(n, "\r\n\\") {
 			return errors.New("nombre no válido para borrar")
 		}
 	}

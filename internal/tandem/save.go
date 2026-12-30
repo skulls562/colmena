@@ -352,16 +352,26 @@ func (j *job) cold(ctx context.Context, force map[string]bool) (none, busy bool,
 	return none, false, err
 }
 
-// letGo suelta el turno, salvo que lo hayan vuelto a encender mientras se subía.
+// letGo suelta el turno, salvo que lo hayan vuelto a encender o modificado mientras se subía.
 func (j *job) letGo(ctx context.Context, remote cloud.Remote) error {
 	held := j.s.read(j.sv).Held
 	f := freed{held.Server, held.Epoch, held.Device, held.Nonce, readTable(j.s.work(j.sv.id)).Point}
 	if err := j.s.change(j.sv, func(l *link) { l.Freeing = &f }); err != nil {
 		return err
 	}
-	// Desde aquí Holds dice que no. Si alguien lo encendió justo antes, ahora se ve.
-	if !j.inst.Quiet() {
+	// Desde aquí Holds dice que no. Se reserva un instante para comprobar que no se encendió ni cambió nada mientras subía.
+	release, err := j.inst.Seize(savingWhy)
+	if err != nil {
 		return j.s.change(j.sv, func(l *link) { l.Freeing = nil })
+	}
+	dirty := j.inst.Online() || j.changed(ctx)
+	release()
+	if dirty {
+		if err := j.s.change(j.sv, func(l *link) { l.Freeing = nil }); err != nil {
+			return err
+		}
+		j.s.Poke()
+		return nil
 	}
 	if err := j.settle(ctx, remote); err != nil {
 		return err
@@ -370,6 +380,32 @@ func (j *job) letGo(ctx context.Context, remote cloud.Remote) error {
 		j.s.Log.Debug("quitar la nota de subida", "error", err)
 	}
 	return nil
+}
+
+// changed indica si la carpeta o los ajustes cambiaron desde la tabla guardada.
+func (j *job) changed(ctx context.Context) bool {
+	t := readTable(j.s.work(j.sv.id))
+	if t.Point.none() {
+		return true
+	}
+	exclude := j.inst.Template().Backup.Exclude
+	if exclude == nil {
+		exclude = []string{}
+	}
+	now, err := scan(ctx, j.inst.Dir(), exclude)
+	if err != nil {
+		return true
+	}
+	if len(now.files) != len(t.Files) || !slices.Equal(now.dirs, t.Dirs) || !sameTravel(j.inst.Travel(), t.Server) {
+		return true
+	}
+	for name, s := range now.files {
+		old, ok := t.Files[name]
+		if !ok || old.Size != s.size || old.MTime != s.mtime {
+			return true
+		}
+	}
+	return false
 }
 
 // mineStill vuelve a leer la nube y comprueba que el turno siga siendo de este equipo.
