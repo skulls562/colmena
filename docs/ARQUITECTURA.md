@@ -24,7 +24,7 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 ## Comandos
 
 `colmena serve` (por defecto) abre Colmena; `colmena init` crea la primera cuenta, la dueña del equipo, desde la terminal (`--reset` cambia la
-contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena folder --set <ruta>` elige la carpeta de los
+contraseña de un usuario y `--disable-2fa` quita además su segundo factor), con Colmena cerrada; `colmena folder --set <ruta>` elige la carpeta de los
 servidores nuevos en Windows con Colmena cerrada; `colmena update` pone la última versión publicada (`--service` es lo que ejecuta `colmena-update.service`, y `colmena database` copia o
 devuelve la base de datos para ella); `colmena version`
 (con `--check` prueba antes que arranca sin abrir ningún puerto: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,

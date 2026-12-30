@@ -72,9 +72,7 @@ func TestOpenWarnsAndWorks(t *testing.T) {
 		if closedToOthers(t, filepath.Join(dir, "fotos", "playa.jpg")) {
 			t.Error("se cambiaron archivos ajenos")
 		}
-		if err := c.store.Close(); err != nil {
-			t.Error(err)
-		}
+		c.close()
 	}
 }
 
@@ -99,9 +97,7 @@ func TestOpenProtects(t *testing.T) {
 				t.Errorf("%q queda abierto", name)
 			}
 		}
-		if err := c.store.Close(); err != nil {
-			t.Error(err)
-		}
+		c.close()
 	}
 	if text, err := os.ReadFile(jar); err != nil || string(text) != "jar" {
 		t.Errorf("el dueño perdió el acceso: %q, %v", text, err)
@@ -125,7 +121,7 @@ func TestOnlyOursAndOpenProtectNewDataDirs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.store.Close()
+	defer c.close()
 	if c.warning != "" || out.Len() != 0 {
 		t.Errorf("aviso %q, registro %s", c.warning, out.String())
 	}
@@ -144,7 +140,7 @@ func TestOpenDropsTheOldSetupCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.store.Close()
+	defer c.close()
 	if _, err := os.Stat(old); !os.IsNotExist(err) || c.warning != "" {
 		t.Errorf("%v, aviso %q", err, c.warning)
 	}

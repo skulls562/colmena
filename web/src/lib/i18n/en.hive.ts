@@ -31,7 +31,7 @@ const hive: Record<keyof typeof es, string> = {
 	'recover.noSmtp': 'This Colmena does not send e-mail, so it cannot send you a code.',
 	'recover.unverified': 'Your e-mail has not been checked: it cannot be used to recover it.',
 	'recover.noEmail': 'Your account does not use e-mail.',
-	'recover.terminalOwner': 'Reset it on this computer with: colmena init --reset.',
+	'recover.terminalOwner': 'Reset it on this computer, with Colmena closed: colmena init --reset.',
 	'recover.terminalOther': 'Ask whoever has the computer to reset it with colmena init --reset.',
 	'google.offOwner': 'To use Google, this computer needs a Google credential.',
 	'google.offOther': 'Google is not set up on this Colmena: the machine owner does that.',

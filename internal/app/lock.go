@@ -15,7 +15,7 @@ func lockDir(dir string) (unlock func(), err error) {
 	}
 	if err := lockFile(f); err != nil {
 		f.Close()
-		return nil, fmt.Errorf("otro Colmena ya está usando %s: %w", dir, err)
+		return nil, fmt.Errorf("otro Colmena ya está usando %s; ciérralo antes (con el servicio de Linux, «sudo systemctl stop colmena»): %w", dir, err)
 	}
 	return func() { f.Close() }, nil
 }

@@ -30,7 +30,7 @@ const hive = {
 	'recover.noSmtp': 'Esta Colmena no envía correos, así que no puede mandarte un código.',
 	'recover.unverified': 'Tu correo no está comprobado: no sirve para recuperarla.',
 	'recover.noEmail': 'Tu cuenta no usa correo.',
-	'recover.terminalOwner': 'Se restaura en este equipo con: colmena init --reset.',
+	'recover.terminalOwner': 'Se restaura en este equipo, con Colmena cerrada: colmena init --reset.',
 	'recover.terminalOther': 'Pide a quien tiene el equipo que la restaure con colmena init --reset.',
 	'google.offOwner': 'Para usar Google falta la credencial de este equipo.',
 	'google.offOther': 'Google no está configurado en esta Colmena: lo hace la dueña del equipo.',

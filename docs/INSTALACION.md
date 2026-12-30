@@ -179,19 +179,24 @@ servidor remoto, créalo desde la terminal antes de publicarlo.
 Útil en un servidor remoto, o cuando hay un proxy delante:
 
 ```sh
-sudo -u colmena colmena init --data /var/lib/colmena      # Linux con el .deb
+sudo systemctl stop colmena                               # Linux con el .deb: el servicio arranca solo al instalar
+sudo -u colmena colmena init --data /var/lib/colmena
+sudo systemctl start colmena
+
 ./colmena-linux-amd64 init --username admin               # programa suelto (en Windows, colmena.exe init)
 ```
 
-Pregunta la contraseña (sin mostrarla; la contraseña nunca va como opción para que no quede en el historial).
+**Con Colmena cerrada:** si está abierta, la orden no toca nada y lo dice. Pregunta la contraseña (sin mostrarla; la contraseña nunca va como opción para que no quede en el historial).
 
 ### Contraseña olvidada
 
 ```sh
+sudo systemctl stop colmena
 sudo -u colmena colmena init --reset --username admin --data /var/lib/colmena
+sudo systemctl start colmena
 ```
 
-Cambia la contraseña de esa cuenta y cierra sus sesiones. Hay que hacerlo en el propio equipo: quien puede escribir en la
+Cierra antes Colmena (se apagan los servidores encendidos). Cambia la contraseña de esa cuenta y cierra sus sesiones. Hay que hacerlo en el propio equipo: quien puede escribir en la
 carpeta de datos ya es dueño de Colmena.
 
 Las cuentas creadas con un correo también la pueden recuperar desde la pantalla de entrada, si hay envío de correos configurado.

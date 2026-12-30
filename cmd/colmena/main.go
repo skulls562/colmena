@@ -31,7 +31,7 @@ const usage = `Colmena, gestor de servidores de juegos
 
 Uso:
   colmena [serve] [opciones]   Abre Colmena en este equipo (por defecto)
-  colmena init [opciones]      Crea la primera cuenta, la dueña del equipo
+  colmena init [opciones]      Crea la primera cuenta, la dueña del equipo (con Colmena cerrada)
                              (--reset cambia la contraseña de un usuario existente)
   colmena folder --set <ruta>  Elige la carpeta de los servidores nuevos (solo en Windows y con Colmena cerrada)
   colmena update               Pone la última versión publicada, si su firma es correcta
@@ -156,7 +156,7 @@ func serve(ctx context.Context, args []string, out, errOut io.Writer) error {
 					"Si el navegador avisa de que no lo conoce, acéptalo solo si enseña esta misma huella.\n", fingerprint)
 			}
 			if needsAdmin {
-				fmt.Fprintf(out, "\nTodavía no hay ningún usuario: abre la página y crea tu cuenta, o usa «colmena init» en este equipo.\n"+
+				fmt.Fprintf(out, "\nTodavía no hay ningún usuario: abre la página y crea tu cuenta, o cierra Colmena y usa «colmena init» en este equipo.\n"+
 					"Hazlo ya: hasta entonces, el primero que llegue a la página se queda con el panel.\n")
 			}
 		},

@@ -23,18 +23,16 @@ func TestResetPasswordUnlinksDiscord(t *testing.T) {
 	}
 	u, err := c.store.UserByName(ctx, "admin")
 	if err != nil {
-		c.store.Close()
+		c.close()
 		t.Fatal(err)
 	}
 	links := discord.NewLinks(c.store)
 	code, _ := links.NewCode(u.ID)
 	if _, err := links.Redeem(ctx, code, "dc-admin", "Admin"); err != nil {
-		c.store.Close()
+		c.close()
 		t.Fatal(err)
 	}
-	if err := c.store.Close(); err != nil {
-		t.Fatal(err)
-	}
+	c.close()
 
 	if _, err := ResetPassword(ctx, dir, "admin", "otra clave distinta y larga", false); err != nil {
 		t.Fatal(err)
@@ -43,7 +41,7 @@ func TestResetPasswordUnlinksDiscord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.store.Close()
+	defer c.close()
 	if got, err := discord.NewLinks(c.store).Account(ctx, "dc-admin"); err != nil || got != "" {
 		t.Fatalf("el vínculo sobrevivió a ResetPassword: %q %v", got, err)
 	}
@@ -60,12 +58,10 @@ func TestRunClosedDoesNotStartDiscordAndShutsDownCleanly(t *testing.T) {
 	// Valor ilegible a propósito: si bot.Start llegara a ejecutarse en modo Closed, avisaría en el registro
 	// y nunca intentaría salir a Internet.
 	if err := c.store.SetSetting(ctx, "discord.token", "esto no es un secreto"); err != nil {
-		c.store.Close()
+		c.close()
 		t.Fatal(err)
 	}
-	if err := c.store.Close(); err != nil {
-		t.Fatal(err)
-	}
+	c.close()
 
 	var logs bytes.Buffer
 	ready := false

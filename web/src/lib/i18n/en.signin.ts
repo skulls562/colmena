@@ -17,7 +17,7 @@ const signin: Record<keyof typeof es, string> = {
 	'signin.writeCode': 'Type the 6 digits from the email.',
 	'signin.writeEmail': 'Type the email of your account.',
 	'signin.forgot': 'Forgot your password?',
-	'signin.forgotNoEmail': 'This Colmena cannot send email. Reset the password from a terminal on the computer: colmena init --reset.',
+	'signin.forgotNoEmail': 'This Colmena cannot send email. Reset the password from a terminal on the computer, with Colmena closed: colmena init --reset.',
 	'signin.recoverLead': 'We send a code to the email of your account. Only for accounts created with an email.',
 	'signin.recoverSent': 'If there is an account with that email, a code is on its way. Type it with your new password.',
 	'signin.newPassword': 'New password',

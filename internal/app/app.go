@@ -115,16 +115,12 @@ type core struct {
 
 func (c *core) close() {
 	c.store.Close()
-	if c.unlock != nil {
-		c.unlock()
-	}
+	c.unlock()
 }
 
-func open(dataDir string, log *slog.Logger) (*core, error) { return openDir(dataDir, log, false) }
-
-// openDir abre la carpeta de datos. Con exclusive toma antes su candado: abrir la base ya la migra, y no se puede
-// migrar bajo los pies de otro Colmena.
-func openDir(dataDir string, log *slog.Logger, exclusive bool) (_ *core, err error) {
+// open abre la carpeta de datos después de tomar su candado, siempre: abrir la base ya la migra, y no se puede migrar ni
+// cambiar bajo los pies de otro Colmena.
+func open(dataDir string, log *slog.Logger) (_ *core, err error) {
 	dir, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, err
@@ -137,17 +133,15 @@ func openDir(dataDir string, log *slog.Logger, exclusive bool) (_ *core, err err
 	_ = os.Remove(filepath.Join(dir, "codigo-inicial.txt"))
 	// Antes de crear nada dentro: los archivos nuevos heredan los permisos de la carpeta.
 	warning, reason := protectDataDir(dir)
-	var unlock func()
-	if exclusive {
-		if unlock, err = lockDir(dir); err != nil {
-			return nil, err
-		}
-		defer func() {
-			if err != nil {
-				unlock()
-			}
-		}()
+	unlock, err := lockDir(dir)
+	if err != nil {
+		return nil, err
 	}
+	defer func() {
+		if err != nil {
+			unlock()
+		}
+	}()
 	key, err := auth.LoadKey(filepath.Join(dir, "session.key"))
 	if err != nil {
 		return nil, err
@@ -173,18 +167,18 @@ func openDir(dataDir string, log *slog.Logger, exclusive bool) (_ *core, err err
 	return &core{dir, db, accounts, warning, unlock}, nil
 }
 
-// CreateAdmin crea la primera cuenta, la dueña del equipo («colmena init»).
+// CreateAdmin crea la primera cuenta, la dueña del equipo («colmena init»), con Colmena cerrada.
 func CreateAdmin(ctx context.Context, dataDir, username, password string) (string, error) {
 	c, err := open(dataDir, slog.Default())
 	if err != nil {
 		return "", err
 	}
-	defer c.store.Close()
+	defer c.close()
 	u, err := c.auth.Setup(ctx, username, password)
 	return u.Username, err
 }
 
-// ResetPassword cambia la contraseña de una cuenta y cierra sus sesiones; con dropFactor
+// ResetPassword cambia, con Colmena cerrada, la contraseña de una cuenta y cierra sus sesiones; con dropFactor
 // también quita su verificación en dos pasos. Solo se ofrece desde la terminal: quien puede
 // escribir en la carpeta de datos ya es el dueño.
 func ResetPassword(ctx context.Context, dataDir, username, password string, dropFactor bool) (string, error) {
@@ -192,7 +186,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if err != nil {
 		return "", err
 	}
-	defer c.store.Close()
+	defer c.close()
 	u, err := c.store.UserByName(ctx, strings.ToLower(strings.TrimSpace(username)))
 	if errors.Is(err, store.ErrNotFound) {
 		return "", errors.New("no hay ningún usuario con ese nombre")
@@ -218,7 +212,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 // comprobaciones que el panel. Lo usan los instaladores. Devuelve la que queda.
 func SetServersDir(ctx context.Context, dataDir, folder, version string) (string, error) {
 	log := slog.New(slog.DiscardHandler)
-	c, err := openDir(dataDir, log, true)
+	c, err := open(dataDir, log)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +240,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
 	}
 	defer listener.Close()
-	c, err := openDir(cfg.DataDir, cfg.Log, true)
+	c, err := open(cfg.DataDir, cfg.Log)
 	if err != nil {
 		return err
 	}

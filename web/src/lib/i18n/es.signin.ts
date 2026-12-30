@@ -16,7 +16,7 @@ const signin = {
 	'signin.writeCode': 'Escribe los 6 números que te llegaron al correo.',
 	'signin.writeEmail': 'Escribe el correo de tu cuenta.',
 	'signin.forgot': '¿Olvidaste tu contraseña?',
-	'signin.forgotNoEmail': 'Esta Colmena no tiene envío de correos. La contraseña se restaura desde la terminal del equipo: colmena init --reset.',
+	'signin.forgotNoEmail': 'Esta Colmena no tiene envío de correos. La contraseña se restaura desde la terminal del equipo, con Colmena cerrada: colmena init --reset.',
 	'signin.recoverLead': 'Te mandamos un código al correo de tu cuenta. Solo vale para cuentas creadas con correo.',
 	'signin.recoverSent': 'Si hay una cuenta con ese correo, te llegó un código. Escríbelo junto a la contraseña nueva.',
 	'signin.newPassword': 'Contraseña nueva',

@@ -277,7 +277,7 @@ contraseña (no admite un correo: todavía no hay cómo comprobarlo; con Google 
 quien llegue primero se queda con el panel. Lo protegen las comprobaciones de `Host` y `Origin` (otra web abierta en tu
 navegador no puede hacerlo). Vale una sola vez, también si llegan dos peticiones a la vez. Otra forma: `colmena init` en el
 equipo.
-Contraseña olvidada: `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
+Contraseña olvidada: con Colmena cerrada, `colmena init --reset --username <usuario>` (con `--disable-2fa` quita además la verificación en dos pasos).
 ### Crear cuenta
 `POST /api/register` recibe `{username, password, code?}`, con las mismas reglas que las demás cuentas. Si `username` es un
 correo hace falta el `code` que manda `register/code` (ver *Correo*). La cuenta nace con rol `member`, con los mismos poderes que cualquiera sobre sus
