@@ -43,7 +43,8 @@
 	let saving = $state(false);
 	let topError = $state('');
 	let now = $state(Date.now());
-	const tz = $derived(instance.timezone);
+	const tz = $derived(instance.zone);
+	const zoneText = $derived(t(instance.timezone ? 'sched.tz' : 'sched.tzSystem', { tz }));
 
 	$effect(() => {
 		if (!open) return;
@@ -160,7 +161,7 @@
 
 			{#if draft.kind === 'cron'}
 				<CronEditor bind:draft={draft.cron} {tz} {now} />
-				<p class="hint">{t('sched.tz', { tz: tz || t('sched.tzSystem') })}</p>
+				<p class="hint">{zoneText}</p>
 			{:else if draft.kind === 'interval'}
 				<div class="row">
 					<div class="field">
@@ -269,7 +270,7 @@
 		{:else}
 			<div class="sum">
 				<p><strong>{draft.name.trim() || t('sched.unnamed')}</strong></p>
-				<p class="muted">{triggerText}{#if draft.kind === 'cron'}&nbsp;·&nbsp;{t('sched.tz', { tz: tz || t('sched.tzSystem') })}{/if}</p>
+				<p class="muted">{triggerText}{#if draft.kind === 'cron'}&nbsp;·&nbsp;{zoneText}{/if}</p>
 				<ol class="plan">{#each summary as line, i (i)}<li>{line}</li>{/each}</ol>
 			</div>
 			<div class="row">

@@ -474,7 +474,10 @@ func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.P
 	return f.Name(), drop, nil
 }
 
-func copyName(c Copy) string { return "Google Drive " + c.CreatedAt.Format("2006-01-02 15:04") }
+// copyName lleva la hora en UTC y lo dice: quien la lee puede estar en otra zona que este equipo.
+func copyName(c Copy) string {
+	return "Google Drive " + c.CreatedAt.UTC().Format("2006-01-02 15:04 UTC")
+}
 
 // Fetch trae en segundo plano una copia de la nube de la dueña del servidor y la añade a las del servidor, para restaurarla como
 // cualquier otra.

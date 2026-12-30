@@ -1,5 +1,5 @@
 import { t, type MessageKey } from './i18n/index';
-import type { Access, Cap, Instance, Role, Step } from './types';
+import type { Access, Cap, Instance, Role, Share, Step } from './types';
 
 export interface Perm {
 	ok: boolean;
@@ -40,6 +40,9 @@ export function stepsCaps(steps: readonly Step[]): Cap[] {
 	const by: Record<Step['action'], readonly Cap[]> = { start: ['power'], stop: ['power'], restart: ['power'], backup: ['backups'], wait: [], command: ['console'], notify: CAPS };
 	return CAPS.filter((c) => steps.some((s) => (by[s.action] ?? CAPS).includes(c)));
 }
+
+/** Lo que de verdad puede hacer con quien se comparte: quien solo mira no enciende, aunque tenga esa parte marcada. */
+export const shareAreas = (s: Pick<Share, 'areas' | 'level'>): Cap[] => CAPS.filter((c) => s.areas.includes(c) && (c !== 'power' || s.level === 'operator'));
 
 /** Marcar cualquier área marca «ver»; quitar «ver» las quita todas. */
 export function toggleCap(list: readonly Cap[], area: Cap, on: boolean): Cap[] {

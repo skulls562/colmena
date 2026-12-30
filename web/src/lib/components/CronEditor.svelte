@@ -2,7 +2,7 @@
 	import { clock, cronToDraft, dayLetter, dayName, describeCron, draftError, draftToCron, type CronDraft, type CronMode } from '#lib/cron.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
-	import { nextRuns } from '#lib/weekGrid.ts';
+	import { browserZone, nextRuns, sameClock } from '#lib/weekGrid.ts';
 
 	let { draft = $bindable(), tz, now }: { draft: CronDraft; tz: string; now: number } = $props();
 
@@ -12,6 +12,9 @@
 	const expr = $derived(draftToCron(draft));
 	const err = $derived(draftError(draft));
 	const upcoming = $derived(err ? [] : nextRuns(expr, tz, now, 3));
+	// Quien mira puede estar en otra zona que el equipo de Colmena: se dice también su hora.
+	const here = browserZone();
+	const foreign = $derived(!sameClock(tz, here, now));
 	const time = $derived(clock(draft.hour, draft.minute));
 
 	function setMode(m: CronMode) {
@@ -91,6 +94,7 @@
 			<p><strong>{describeCron(expr)}</strong> <span class="mono dim">{expr}</span></p>
 			{#if upcoming.length}
 				<p class="muted next">{t('cron.next')} {upcoming.map((u) => formatDateTime(u, tz)).join(' · ')}</p>
+				{#if foreign}<p class="muted next">{t('cron.nextHere', { here })} {upcoming.map((u) => formatDateTime(u, here)).join(' · ')}</p>{/if}
 			{/if}
 		{/if}
 	</div>

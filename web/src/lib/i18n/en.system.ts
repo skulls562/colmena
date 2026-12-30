@@ -3,6 +3,17 @@
 
 import { translateSavedErrorEn, translateStepTextEn, type TaskTextFn } from './en.tasks';
 
+/** Nombres que pone Colmena (internal/backup, internal/tandem, internal/api/minecraft_worlds.go, internal/mc). */
+export const BACKUP_NAMES_EN: Record<string, string> = {
+	'Antes de restaurar': 'Before restoring',
+	'Antes de sincronizar': 'Before syncing',
+	'Antes de reiniciar el mundo': 'Before resetting the world',
+	'Antes de subir un mundo': 'Before uploading a world',
+	'Copia aparte': 'Separate copy',
+	'De otro equipo': 'From another computer',
+	'Para la instancia de pruebas': 'For the test instance'
+};
+
 export const BACKUP_WARNINGS_EN: Record<string, TaskTextFn> = {
 	'backup.warn.hot_no_hook':
 		'Backed up while the game was running and the template cannot ask it to save',

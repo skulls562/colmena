@@ -8,8 +8,9 @@
 	import { t, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { deny, need, stepsCaps, type Perm } from '#lib/perms.ts';
 	import { describeStep, describeTrigger, MAX_SCHEDULES } from '#lib/schedule.ts';
-	import { can, errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, session, templates, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance, Run, Schedule, Webhook } from '#lib/types.ts';
+	import { browserZone, sameClock } from '#lib/weekGrid.ts';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import ScheduleWizard from './ScheduleWizard.svelte';
@@ -18,7 +19,8 @@
 	let { instance, titled = true }: { instance: Instance; titled?: boolean } = $props();
 	const id = $derived(instance.id);
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
-	const tz = $derived(instance.timezone);
+	const tz = $derived(instance.zone);
+	const here = browserZone();
 
 	let list = $state<Schedule[] | null>(null);
 	let webhooks = $state<Webhook[]>([]);
@@ -36,6 +38,17 @@
 	const adminPerm = $derived(need(instance.access, 'owner'));
 	const runPerm = $derived(can.on(instance, 'power', 'operator'));
 	const createPerm = $derived(adminPerm.ok && (list?.length ?? 0) >= MAX_SCHEDULES ? { ok: false, reason: t('sched.max', { n: MAX_SCHEDULES }) } : adminPerm);
+	// Las horas son las de esa zona, no las de quien mira: se dice, y su dueño puede pasarlas a la suya.
+	const foreign = $derived(!sameClock(tz, here, now));
+	let zoneAsk = $state(false);
+	async function useMyZone() {
+		try {
+			upsertInstance(await api.patchInstance(id, { timezone: here }));
+			await load();
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
 	const selected = $derived(list?.find((s) => s.id === selectedId) ?? null);
 
 	$effect(() => {
@@ -158,6 +171,12 @@
 	</div>
 </div>
 {#if !adminPerm.ok}<p class="note perm" role="note">{t('sched.viewerNote')}</p>{/if}
+{#if foreign}
+	<p class="note perm" role="note">
+		{t('sched.tzForeign', { tz, here })}
+		{#if adminPerm.ok}<button class="btn sm" onclick={() => (zoneAsk = true)}>{t('sched.tzUse')}</button>{/if}
+	</p>
+{/if}
 
 {#if error}
 	<EmptyState tone="error" title={t('sched.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
@@ -239,6 +258,7 @@
 
 <ScheduleWizard bind:open={wizard} instance={instance} template={tpl} {webhooks} existing={editing} onsaved={saved} />
 <ConfirmDialog bind:open={delAsk} title={t('sched.deleteTitle')} body={t('sched.deleteBody', { name: selected?.name ?? '' })} confirmLabel={t('backups.delete')} onconfirm={remove} />
+<ConfirmDialog bind:open={zoneAsk} title={t('sched.tzUse')} body={t('sched.tzUseBody', { tz, here })} confirmLabel={t('sched.tzUse')} onconfirm={useMyZone} />
 
 <style>
 	.head {

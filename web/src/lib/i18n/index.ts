@@ -28,6 +28,7 @@ import {
 	translateTaskMessageEn
 } from './en.tasks';
 import {
+	BACKUP_NAMES_EN,
 	BACKUP_WARNINGS_EN,
 	translateBackupWarningEn,
 	translateContentWarningEn,
@@ -564,6 +565,12 @@ export function tInstanceError(inst: {
 		error_code: inst.last_error_code,
 		error_params: inst.last_error_params
 	});
+}
+
+/** Las copias que hace Colmena llevan un nombre en español; el que puso una persona no se toca. */
+export function tBackupName(b: { name: string; reason: string }): string {
+	if (locale !== 'en' || b.reason === 'manual') return b.name;
+	return BACKUP_NAMES_EN[b.name] ?? b.name.replace(/^Antes de: /, 'Before: ');
 }
 
 export function tBackupWarning(text: string, coded?: { code?: string; params?: Record<string, string> }): string {

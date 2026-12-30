@@ -48,6 +48,14 @@ export const isValidZone = (tz: string) => {
 	}
 };
 
+export const browserZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** ¿Marcan ahora mismo la misma hora? */
+export function sameClock(a: string, b: string, now: number): boolean {
+	const [x, y] = [wallClock(now, a), wallClock(now, b)];
+	return x.day === y.day && x.hour === y.hour && x.minute === y.minute;
+}
+
 export interface WeekDay {
 	/** 0 = lunes … 6 = domingo. */
 	index: number;
@@ -142,6 +150,12 @@ export function nextRuns(expr: string, tz: string, now: number, n = 3): number[]
 	const w = wallClock(now, tz);
 	const nowWall = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
 	const offset = nowWall - Math.floor(now / 60_000) * 60_000;
+	// Con el desfase de ese día, no el de hoy: puede haber un cambio de hora por medio.
+	const instant = (wall: number) => {
+		const at = wall - offset;
+		const x = wallClock(at, tz);
+		return at + wall - Date.UTC(x.year, x.month - 1, x.day, x.hour, x.minute);
+	};
 	const out: number[] = [];
 	for (let d = 0; d < 400 && out.length < n; d++) {
 		const day = new Date(Date.UTC(w.year, w.month - 1, w.day + d));
@@ -149,7 +163,7 @@ export function nextRuns(expr: string, tz: string, now: number, n = 3): number[]
 		for (const h of c.hours)
 			for (const m of c.minutes) {
 				const wall = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, m);
-				if (wall > nowWall && out.length < n) out.push(wall - offset);
+				if (wall > nowWall && out.length < n) out.push(instant(wall));
 			}
 	}
 	return out;

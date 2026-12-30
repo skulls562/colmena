@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { formatBytes, formatDateTime } from '#lib/format.ts';
-	import { t } from '#lib/i18n/index.ts';
+	import { t, tBackupName } from '#lib/i18n/index.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { TaskWatcher } from '#lib/tasks.svelte.ts';
 	import type { Backup, Instance } from '#lib/types.ts';
@@ -44,7 +44,7 @@
 	{#if backup}
 		<form class="box" onsubmit={go}>
 			<h2>{t('backups.restoreTitle')}</h2>
-			<p class="muted">{t('backups.restoreWhat', { name: backup.name || formatDateTime(backup.created_at), size: formatBytes(backup.size) })}</p>
+			<p class="muted">{t('backups.restoreWhat', { name: tBackupName(backup) || formatDateTime(backup.created_at), size: formatBytes(backup.size) })}</p>
 			<ol class="steps">
 				<li>{running ? t('backups.restoreStep1On') : t('backups.restoreStep1Off')}</li>
 				<li>{t('backups.restoreStep2')}</li>
@@ -61,7 +61,7 @@
 			{#if error}<p class="err" role="alert">{error}</p>{/if}
 			<div class="row">
 				<button type="button" class="btn" onclick={() => (open = false)}>{t('common.cancel')}</button>
-				<button type="submit" class="btn danger solid" disabled={!ok || busy}>{busy ? t('backups.restoring') : t('backups.restoreGo')}</button>
+				<button type="submit" class="btn danger solid" disabled={!ok || busy}>{busy ? t('backups.restoring') : t(running ? 'backups.restoreGo' : 'backups.restoreGoOff')}</button>
 			</div>
 		</form>
 	{/if}

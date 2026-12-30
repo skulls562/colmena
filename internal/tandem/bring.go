@@ -168,7 +168,7 @@ func (j *job) separate(ctx context.Context) (SeparateCopy, error) {
 	s := j.s
 	now := s.Now()
 	device := s.deviceName(s.account(j.sv.owner))
-	tail := " (copia de «" + shorten(device, 20) + "» del " + now.Local().Format("02/01 15:04") + ")"
+	tail := " (copia de «" + shorten(device, 20) + "» del " + now.UTC().Format("02/01 15:04 UTC") + ")"
 	name := shorten(j.inst.View().Name, max(1, maxServerName-utf8.RuneCountInString(tail))) + tail
 	made, done, err := s.Manager.DuplicatePrivate(ctx, j.sv.id, instance.Input{Name: &name})
 	if err != nil {

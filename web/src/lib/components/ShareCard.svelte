@@ -2,7 +2,7 @@
 	// Con quién se comparte un servidor. Solo lo ve y lo cambia su dueño.
 	import { api, ApiError } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
-	import { CAPS, hasCap, toggleCap } from '#lib/perms.ts';
+	import { CAPS, shareAreas, toggleCap } from '#lib/perms.ts';
 	import { errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { AdminProof, Cap, Instance, Share, ShareBody } from '#lib/types.ts';
 	import FormDialog from './FormDialog.svelte';
@@ -78,7 +78,7 @@
 				<li>
 					<div>
 						<strong class="mono">{s.username}</strong>
-						<p class="muted">{t(`share.level.${s.level}`)}{#if s.modify}, {t('share.modifyShort')}{/if} · {CAPS.filter((c) => hasCap({ caps: s.areas }, c)).map(area).join(', ')}</p>
+						<p class="muted">{t(`share.level.${s.level}`)}{#if s.modify}, {t('share.modifyShort')}{/if} · {shareAreas(s).map(area).join(', ')}</p>
 					</div>
 					<span class="acts">
 						<button class="btn sm ghost" onclick={() => edit(s)} aria-label={t('share.editOf', { name: s.username })}>{t('share.edit')}</button>

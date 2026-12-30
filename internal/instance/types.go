@@ -207,15 +207,17 @@ type View struct {
 	Category string      `json:"category"`
 	State    State       `json:"state"`
 	// Asleep es apagada con su puerto atendido; CanSleep, que admite ponerse así.
-	Asleep          bool              `json:"asleep"`
-	CanSleep        bool              `json:"can_sleep"`
-	Install         Install           `json:"install"`
-	Ports           []PortView        `json:"ports"`
-	Limits          template.Limits   `json:"limits"`
-	Restart         template.Restart  `json:"restart"`
-	Autostart       bool              `json:"autostart"`
-	Tags            []string          `json:"tags"`
-	Timezone        string            `json:"timezone"`
+	Asleep    bool             `json:"asleep"`
+	CanSleep  bool             `json:"can_sleep"`
+	Install   Install          `json:"install"`
+	Ports     []PortView       `json:"ports"`
+	Limits    template.Limits  `json:"limits"`
+	Restart   template.Restart `json:"restart"`
+	Autostart bool             `json:"autostart"`
+	Tags      []string         `json:"tags"`
+	Timezone  string           `json:"timezone"`
+	// Zone es la zona con la que de verdad corren sus tareas: la suya o, sin ella, la de este equipo.
+	Zone            string            `json:"zone"`
 	Variables       map[string]any    `json:"variables"`
 	SecretsSet      []string          `json:"secrets_set"`
 	Dir             string            `json:"dir,omitempty"`

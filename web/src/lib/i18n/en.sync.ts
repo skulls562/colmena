@@ -75,6 +75,9 @@ const sync = {
 	'sync.deviceSaved': 'Saved.',
 	'sync.emptyLib': 'Bring from my cloud',
 	'backups.reason.sync': 'From another computer',
+	'backups.reason.pre_update': 'Before updating',
+	'backups.reason.pre_world': 'Before changing a world',
+	'backups.reason.staging': 'For testing',
 	'backups.reason.pre_sync': 'Before syncing',
 	'task.backup_sync_start': 'Check and start',
 	'task.backup_sync_use': 'Bring from your cloud'

@@ -125,7 +125,7 @@ func (i *Instance) View() View {
 		Asleep: i.sleep != nil, CanSleep: i.canSleep(),
 		Template: TemplateRef{i.tpl.ID, i.tpl.Name, i.cfg.TemplateVersion},
 		Install:  i.cfg.Install, Limits: i.cfg.Limits, Restart: i.cfg.Restart, Autostart: i.cfg.Autostart,
-		Tags: slices.Clone(i.cfg.Tags), Timezone: i.cfg.Timezone, Ports: []PortView{}, Variables: map[string]any{}, SecretsSet: []string{},
+		Tags: slices.Clone(i.cfg.Tags), Timezone: i.cfg.Timezone, Zone: zoneName(i.cfg.Timezone), Ports: []PortView{}, Variables: map[string]any{}, SecretsSet: []string{},
 		Dir: i.dir, StartedAt: i.startedAt, ExitCode: i.exitCode,
 		LastError: cmp.Or(i.broken, i.lastError), LastErrorCode: errCode, LastErrorParams: errParams,
 		Players: []string{}, Warnings: append([]string{}, i.warnings...), CreatedAt: i.createdAt, UpdatedAt: i.updatedAt,

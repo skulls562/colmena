@@ -6,7 +6,7 @@
 	import { api } from '#lib/api.ts';
 	import { isNoSpaceText, nextBackupEstimate, sortBackups, totalSize, verifyState } from '#lib/backups.ts';
 	import { formatBytes, formatDateTime, formatMb, relativeTime } from '#lib/format.ts';
-	import { t, tBackupWarning, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
+	import { t, tBackupName, tBackupWarning, tSavedError, type MessageKey } from '#lib/i18n/index.ts';
 	import { deny, need } from '#lib/perms.ts';
 	import { can, errorMessage, session, templates, toast } from '#lib/stores.svelte.ts';
 	import { isBackupTask, restoring, visibleTasks } from '#lib/tasks.ts';
@@ -128,7 +128,7 @@
 	async function cancel(task: Task) {
 		await simple(() => api.cancelTask(id, task.id));
 	}
-	const title = (b: Backup) => b.name || t('backups.unnamed', { date: formatDateTime(b.created_at) });
+	const title = (b: Backup) => tBackupName(b) || t('backups.unnamed', { date: formatDateTime(b.created_at) });
 	const reasonText = (b: Backup) => t(`backups.reason.${b.reason}` as MessageKey);
 	const estimate = $derived(nextBackupEstimate(rows));
 	const tpl = $derived(templates.list.find((x) => x.id === instance.template));
