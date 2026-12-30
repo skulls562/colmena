@@ -262,11 +262,12 @@ func TestMinecraftPlayersFromDiskAndConsole(t *testing.T) {
 	// Entradas y salidas, también con un chat de jugador que imita una entrada.
 	adm.run(200, base, "say", `{"message":"emit-join"}`, "")
 	adm.run(200, base, "say", `{"message":"Otro joined the game"}`, "")
+	// Quién está sale de la consola y desde cuándo, del seguimiento: cada uno lee la línea por su lado.
 	var pl playersView
 	deadline := time.Now().Add(patience)
 	for {
 		pl = adm.players(base)
-		if len(pl.Online) == 1 && pl.Online[0].Name == "Amigo" || time.Now().After(deadline) {
+		if len(pl.Online) == 1 && pl.Online[0].Name == "Amigo" && pl.Online[0].Since != nil || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -281,8 +282,8 @@ func TestMinecraftPlayersFromDiskAndConsole(t *testing.T) {
 		t.Errorf("%+v", pl.Whitelist)
 	}
 	adm.run(200, base, "say", `{"message":"emit-leave"}`, "")
-	for ; time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if pl = adm.players(base); len(pl.Online) == 0 {
+	for deadline = time.Now().Add(patience); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if pl = adm.players(base); len(pl.Online) == 0 && len(pl.History) == 1 && pl.History[0].Sessions[0].Left != nil {
 			break
 		}
 	}
