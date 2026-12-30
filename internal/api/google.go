@@ -72,7 +72,7 @@ func (s *Server) googleOptions(w http.ResponseWriter, r *http.Request) (auth.Goo
 			return auth.GoogleOptions{}, err
 		}
 	}
-	return auth.GoogleOptions{Redirect: loopbackRedirect(r), App: in.App, Drive: in.Drive}, nil
+	return auth.GoogleOptions{Redirect: s.loopbackRedirect(r), App: in.App, Drive: in.Drive}, nil
 }
 
 // googleFailure deja en el registro por qué no se pudo hablar con Google; los errores no llevan secretos.
@@ -185,7 +185,7 @@ func (s *Server) startGoogleLink(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	g, err := s.Auth.StartGoogleLink(r.Context(), s.clientIP(r), s.googleAttemptID(r), currentUser(r), s.sessionValue(r), in.Password, in.Code,
-		auth.GoogleOptions{Redirect: loopbackRedirect(r), App: in.App, Drive: in.Drive})
+		auth.GoogleOptions{Redirect: s.loopbackRedirect(r), App: in.App, Drive: in.Drive})
 	s.recordAuth(r, "google.link.begin", err)
 	if err != nil {
 		return s.googleFailure(err)

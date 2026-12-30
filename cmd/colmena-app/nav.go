@@ -41,10 +41,26 @@ func judge(panel, target string) verdict {
 	return block
 }
 
-// isGoogleStep: la dirección es el pase hacia Google de este panel.
+// isGoogleStep: la dirección es el pase hacia Google de este panel, solo con su parámetro k alfanumérico.
 func isGoogleStep(panel, target string) bool {
 	to, err := url.Parse(target)
-	return err == nil && to.Path == googlePath && judge(panel, target) == outside && strings.HasPrefix(strings.ToLower(target), strings.ToLower(panel)+"/")
+	if err != nil || to.RawPath != "" || to.Path != googlePath || to.Fragment != "" || judge(panel, target) != outside {
+		return false
+	}
+	if !strings.HasPrefix(strings.ToLower(target), strings.ToLower(panel)+"/") {
+		return false
+	}
+	key, ok := strings.CutPrefix(to.RawQuery, "k=")
+	if !ok || len(key) == 0 || len(key) > 64 {
+		return false
+	}
+	for i := range len(key) {
+		c := key[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
 }
 
 func isLocalHost(host, home string) bool {

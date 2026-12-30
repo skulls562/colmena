@@ -46,6 +46,22 @@ func (c *client) access(id string) accessView {
 	return v
 }
 
+// startGated enciende una instancia con portería. Otra prueba de otro paquete, a la vez, puede haber cogido el puerto
+// interno: entonces se vuelve a pedir la portería para que elija otro, como hace una persona.
+func startGated(adm *client, id string) {
+	adm.h.t.Helper()
+	for tries := 0; ; tries++ {
+		r := adm.do("POST", "/api/instances/"+id+"/start", "")
+		if r.status == 202 {
+			return
+		}
+		if r.status != 409 || !strings.Contains(r.body, "otro programa usa el puerto") || tries == 10 {
+			adm.h.t.Fatalf("POST /api/instances/%s/start = %d %s; quería 202", id, r.status, r.body)
+		}
+		adm.want(200, "PUT", "/api/instances/"+id+"/access", `{"mode":"gate"}`)
+	}
+}
+
 // gatedServer deja encendido un servidor con portería y un Minecraft de mentira detrás.
 func gatedServer(t *testing.T) (h *harness, adm *client, id string, game *mcfake.Server, player mcfake.Dialer) {
 	t.Helper()
@@ -55,7 +71,7 @@ func gatedServer(t *testing.T) (h *harness, adm *client, id string, game *mcfake
 	port := freePort(t)
 	adm.want(200, "PATCH", "/api/instances/"+id, fmt.Sprintf(`{"ports":{"game":%d}}`, port))
 	adm.want(200, "PUT", "/api/instances/"+id+"/access", `{"mode":"gate"}`)
-	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
+	startGated(adm, id)
 	adm.state(id, instance.StateRunning)
 	inst, err := h.api.Manager.Get(id)
 	if err != nil {
@@ -252,7 +268,7 @@ func TestRealIPInTheGame(t *testing.T) {
 	adm.want(202, "POST", "/api/instances/"+id+"/stop", "")
 	adm.state(id, instance.StateStopped)
 	game.Close()
-	adm.want(202, "POST", "/api/instances/"+id+"/start", "")
+	startGated(adm, id)
 	adm.state(id, instance.StateRunning)
 	inst, err := h.api.Manager.Get(id)
 	if err != nil {

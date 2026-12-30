@@ -178,3 +178,40 @@ func TestTheFirstAccountAdoptsServersOfNobody(t *testing.T) {
 		t.Errorf("%d %v", n, err)
 	}
 }
+
+// En la migración a cuentas iguales, una cuenta no administradora con un Drive viejo no roba la nube ni su clave,
+// y una cuenta suspendida no conserva sesiones viejas.
+func TestMigration14ClearsStaleDriveAndSuspendedSessions(t *testing.T) {
+	const beforeNoAdmin = 13
+	seed := `
+INSERT INTO users (id, username, password_hash, role, created_at, suspended) VALUES
+	('jefa', 'jefa', 'h', 'admin', 10, 0),
+	('normal', 'normal', 'h', 'viewer', 20, 0),
+	('suspendida', 'suspendida', 'h', 'viewer', 30, 1);
+INSERT INTO sessions (token_hash, user_id, created_at, last_seen) VALUES ('tok', 'suspendida', 1, 1);
+INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at) VALUES
+	('normal', 'sub-normal', 'n@e.com', 'viejo', 'ok', 100);
+INSERT INTO settings (key, value) VALUES ('cloud.key', 'cifrada');`
+	s := openAt(t, oldBase(t, beforeNoAdmin, seed))
+	if owner, err := s.CloudOwner(ctx); err != nil || owner != "jefa" {
+		t.Fatalf("cloud.owner = %q %v; quería jefa", owner, err)
+	}
+	if g, err := s.GoogleByUser(ctx, "normal"); err != nil || g.DriveState != DriveOff || g.SealedRefresh != "" {
+		t.Fatalf("Drive viejo no limpiado: %+v %v", g, err)
+	}
+	if _, err := s.SessionByToken(ctx, "tok"); err != ErrNotFound {
+		t.Fatalf("sesión de suspendida sigue viva: %v", err)
+	}
+
+	// Sin clave ni Drive de administradores, un Drive viejo de una cuenta normal también se limpia (NULL en cloud.owner).
+	seedNoCloud := `
+INSERT INTO users (id, username, password_hash, role, created_at) VALUES ('jefa', 'jefa', 'h', 'admin', 10), ('normal', 'normal', 'h', 'viewer', 20);
+INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at) VALUES ('normal', 'sub-normal', 'n@e.com', 'viejo', 'ok', 100);`
+	s2 := openAt(t, oldBase(t, beforeNoAdmin, seedNoCloud))
+	if g, err := s2.GoogleByUser(ctx, "normal"); err != nil || g.DriveState != DriveOff || g.SealedRefresh != "" {
+		t.Fatalf("Drive viejo sin cloud.owner no limpiado: %+v %v", g, err)
+	}
+	if owner, err := s2.CloudOwner(ctx); err != nil || owner != "" {
+		t.Fatalf("cloud.owner = %q %v; quería vacío", owner, err)
+	}
+}

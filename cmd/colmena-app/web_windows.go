@@ -121,20 +121,22 @@ func (w *web) settle() error {
 
 // guard no deja salir del panel: lo de fuera se abre en el navegador, y solo si la persona pulsó algo.
 func (w *web) guard() error {
-	starting := func(args *comObject) {
-		target, err := args.text(argsURI)
-		where := judge(w.panel, target)
-		if err == nil && where == allow {
-			return
-		}
-		_ = args.call(navPutCancel, 1)
-		if err == nil && where == outside && (args.flag(navUserInitiated) || isGoogleStep(w.panel, target)) {
-			openOutside(target)
+	starting := func(top bool) func(args *comObject) {
+		return func(args *comObject) {
+			target, err := args.text(argsURI)
+			where := judge(w.panel, target)
+			if err == nil && where == allow {
+				return
+			}
+			_ = args.call(navPutCancel, 1)
+			if err == nil && where == outside && (args.flag(navUserInitiated) || (top && isGoogleStep(w.panel, target))) {
+				openOutside(target)
+			}
 		}
 	}
 	return errors.Join(
-		w.listen(methodAddNavigationStarting, starting),
-		w.listen(methodAddFrameNavigationStarting, starting),
+		w.listen(methodAddNavigationStarting, starting(true)),
+		w.listen(methodAddFrameNavigationStarting, starting(false)),
 		w.listen(methodAddNewWindowRequested, func(args *comObject) {
 			_ = args.call(newPutHandled, 1) // nunca otra ventana
 			target, err := args.text(argsURI)

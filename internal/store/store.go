@@ -323,16 +323,16 @@ UPDATE webhooks SET data = json_set(data, '$.owner',
 -- No hay administradores: todas las cuentas son iguales. La más antigua de las que administraban es la dueña del
 -- equipo, y nadie pierde servidores ni lo que le comparten.
 -- La nube sigue siendo de quien la usaba o, si solo quedaba la clave, de la dueña del equipo: libre, cualquiera podría
--- leerla.
+-- leerla. Solo cuentan cuentas que administraban: las demás nunca podían usar Drive.
 INSERT INTO settings (key, value)
 	SELECT 'cloud.owner', coalesce(
-		(SELECT user_id FROM google_accounts WHERE drive_state <> 'off' ORDER BY drive_state <> 'ok', linked_at DESC LIMIT 1),
+		(SELECT user_id FROM google_accounts WHERE drive_state <> 'off' AND user_id IN (SELECT id FROM users WHERE role = 'admin') ORDER BY drive_state <> 'ok', linked_at DESC LIMIT 1),
 		(SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1))
 	WHERE EXISTS (SELECT 1 FROM users WHERE role = 'admin') AND (
-		EXISTS (SELECT 1 FROM google_accounts WHERE drive_state <> 'off') OR EXISTS (SELECT 1 FROM settings WHERE key = 'cloud.key' AND value <> ''))
+		EXISTS (SELECT 1 FROM google_accounts WHERE drive_state <> 'off' AND user_id IN (SELECT id FROM users WHERE role = 'admin')) OR EXISTS (SELECT 1 FROM settings WHERE key = 'cloud.key' AND value <> ''))
 	ON CONFLICT (key) DO UPDATE SET value = CASE WHEN settings.value = '' THEN excluded.value ELSE settings.value END;
 UPDATE google_accounts SET sealed_refresh = '', drive_state = 'off'
-	WHERE user_id <> (SELECT value FROM settings WHERE key = 'cloud.owner' AND value <> '');
+	WHERE user_id IS NOT (SELECT value FROM settings WHERE key = 'cloud.owner' AND value <> '');
 UPDATE users SET role = 'viewer'
 	WHERE role = 'admin' AND id <> (SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, rowid LIMIT 1);
 CREATE UNIQUE INDEX users_machine_owner ON users(role) WHERE role = 'admin';
@@ -342,6 +342,7 @@ ALTER TABLE users DROP COLUMN max_servers;
 ALTER TABLE users DROP COLUMN max_ram_mb;
 ALTER TABLE users DROP COLUMN unreviewed;
 ALTER TABLE users RENAME COLUMN suspended TO removing;
+DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE removing = 1);
 UPDATE users SET removing = 0;
 `, `
 -- Cuentas cuyo nombre es un correo que se comprobó (con un código o por Google): solo esas se recuperan por correo.

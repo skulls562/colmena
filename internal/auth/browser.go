@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/skulls562/colmena/internal/google"
@@ -72,14 +73,14 @@ type GoogleRedirect struct {
 }
 
 // OpenGoogleBrowser gasta el pase de un intento. attempt es la cookie del intento que trae el navegador: tiene que ser
-// la suya, salvo desde la aplicación, que abre otro navegador.
-func (s *Service) OpenGoogleBrowser(ticket, attempt string) (GoogleRedirect, error) {
+// la suya, salvo desde la aplicación, que abre otro navegador. redirect debe coincidir con el del intento.
+func (s *Service) OpenGoogleBrowser(ticket, attempt, redirect string) (GoogleRedirect, error) {
 	id, a := s.pending.find(func(b *browserFlow) bool { return same(ticket, b.ticket) })
 	if a == nil {
 		return GoogleRedirect{}, ErrGoogleAttempt
 	}
 	defer a.mu.Unlock()
-	if s.Google.Now().After(a.expires) || (!a.browser.app && !same(attempt, id)) {
+	if s.Google.Now().After(a.expires) || !strings.EqualFold(redirect, a.browser.redirect) || (!a.browser.app && !same(attempt, id)) {
 		return GoogleRedirect{}, ErrGoogleAttempt
 	}
 	binder := rand.Text()
@@ -94,11 +95,11 @@ type GoogleReturn struct {
 }
 
 // GoogleCallback recibe la vuelta de Google: cambia el código y deja la identidad en el intento. Cada intento la admite
-// una sola vez y solo del navegador que salió hacia Google. denied es el campo «error» de Google.
-func (s *Service) GoogleCallback(ctx context.Context, state, binder, code, denied string) (GoogleReturn, error) {
+// una sola vez y solo del navegador y dirección que salieron hacia Google. denied es el campo «error» de Google.
+func (s *Service) GoogleCallback(ctx context.Context, state, binder, redirect, code, denied string) (GoogleReturn, error) {
 	given := sha256.Sum256([]byte(binder))
 	_, a := s.pending.find(func(b *browserFlow) bool {
-		return same(state, b.state) && b.ticket == "" && binder != "" && subtle.ConstantTimeCompare(given[:], b.binder[:]) == 1
+		return same(state, b.state) && b.ticket == "" && binder != "" && strings.EqualFold(redirect, b.redirect) && subtle.ConstantTimeCompare(given[:], b.binder[:]) == 1
 	})
 	if a == nil {
 		return GoogleReturn{}, ErrGoogleAttempt

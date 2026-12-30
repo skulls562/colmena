@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"github.com/skulls562/colmena/internal/auth"
@@ -84,7 +85,10 @@ func (s *Server) hostAllowed(host string) bool {
 		return true
 	}
 	name := host
-	if h, _, err := net.SplitHostPort(host); err == nil {
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		if _, ok := validPort(port); !ok {
+			return false
+		}
 		name = h
 	}
 	name = strings.TrimSuffix(strings.TrimPrefix(name, "["), "]")
@@ -93,6 +97,20 @@ func (s *Server) hostAllowed(host string) bool {
 	}
 	_, err := netip.ParseAddr(name)
 	return err == nil
+}
+
+// validPort comprueba un número de puerto TCP estricto (sin ceros a la izquierda ni caracteres extra).
+func validPort(port string) (int, bool) {
+	if len(port) == 0 || len(port) > 5 || port[0] == '0' {
+		return 0, false
+	}
+	for i := range len(port) {
+		if port[i] < '0' || port[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(port)
+	return n, err == nil && n >= 1 && n <= 65535
 }
 
 // originAllowed exige un Origin igual a la dirección por la que se entró.
