@@ -10,6 +10,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [1.1.0] - 2026-12-30
 
+### Al empezar
+- Al crear la primera cuenta, Colmena ofrece usar las texturas originales de Minecraft (aceptando su EULA) o dejarlo para luego; quien actualiza y nunca decidió lo ve una vez. Se quitan cuando quieras en Administración › Contenido.
+
 ### Añadido
 - **Actualizar desde el menú en Linux** (`.deb` e `install.sh`): «Buscar actualizaciones» → «Actualizar», con tu contraseña. Comprueba la firma, guarda la base de datos, instala y se reinicia sola; si la versión nueva no se mantiene en marcha, vuelve la de antes. Colmena sigue sin permisos de administrador: lo hace una pieza aparte del sistema que no recibe nada de la web ([SEGURIDAD.md](docs/SEGURIDAD.md#actualizar-desde-el-panel-en-linux)). **El paso a esta versión todavía es a mano**, con `sudo colmena update`.
 - **Bot de Discord (opcional):** enciende, apaga y mira tus servidores y quién está conectado. La dueña del equipo pone el token de su bot en Administración › Conexiones y cada quien une su Discord desde «Mi cuenta» con un código. Cada uno puede lo mismo que en la web.
