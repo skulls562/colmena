@@ -19,6 +19,7 @@ import (
 	"github.com/skulls562/colmena/internal/disk"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/mc/java"
 	"github.com/skulls562/colmena/internal/mc/props"
 	"github.com/skulls562/colmena/internal/mc/versions"
@@ -502,7 +503,7 @@ func (i *Inspector) checkJava(ctx context.Context, now Installed, mc string, ins
 func PortFree(port int) bool {
 	number := strconv.Itoa(port)
 	// El primero ve lo que escucha en todas las direcciones; el segundo, lo que solo en este equipo.
-	for _, host := range []string{"", Loopback} {
+	for _, host := range []string{listen.Host(""), Loopback} {
 		l, err := net.Listen("tcp", net.JoinHostPort(host, number))
 		if err != nil {
 			return false

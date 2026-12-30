@@ -29,6 +29,7 @@ import (
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/feed"
 	"github.com/skulls562/colmena/internal/mc/items"
@@ -214,7 +215,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	listener, err := listenTCP(ctx, cmp.Or(cfg.Listen, DefaultListen))
+	listener, err := listenTCP(ctx, listen.Addr(cmp.Or(cfg.Listen, DefaultListen)))
 	if err != nil {
 		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
 	}

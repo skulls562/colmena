@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -150,7 +151,7 @@ func (s *Service) open(d Door, waker Waker) (release func(), err error) {
 		}
 	}
 	if d.Gated || waker != nil {
-		dr.listener, err = net.Listen("tcp", net.JoinHostPort(cmp.Or(d.Host, s.opts.ListenHost), strconv.Itoa(d.Public)))
+		dr.listener, err = net.Listen("tcp", net.JoinHostPort(listen.Host(cmp.Or(d.Host, s.opts.ListenHost)), strconv.Itoa(d.Public)))
 		if err != nil {
 			cancel()
 			return nil, fmt.Errorf("la portería no pudo abrir el puerto %d: %w", d.Public, err)

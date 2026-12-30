@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/skulls562/colmena/internal/install"
+	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/mc/mctest"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/mc/server"
@@ -71,7 +72,7 @@ func setup(t *testing.T, properties string) *fixture {
 		}
 		return nil
 	}}
-	l, err := net.Listen("tcp", ":0")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestFixesComeFromTheCatalog(t *testing.T) {
 	f.want("version", false, server.Warn, "otra versión", "reinstalar")
 	f.in.Version = "1.21.11"
 
-	l, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(f.in.Port)))
+	l, err := net.Listen("tcp", net.JoinHostPort(listen.Host(""), strconv.Itoa(f.in.Port)))
 	if err != nil {
 		t.Fatal(err)
 	}

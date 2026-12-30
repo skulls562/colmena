@@ -17,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/skulls562/colmena/internal/gate/mcwire"
+	"github.com/skulls562/colmena/internal/listen"
 	"github.com/skulls562/colmena/internal/tunnel/link"
 )
 
@@ -74,12 +75,12 @@ func (r *Relay) Serve(ctx context.Context, o Options) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	control, err := net.Listen("tcp", r.Control)
+	control, err := net.Listen("tcp", listen.Addr(r.Control))
 	if err != nil {
 		return fmt.Errorf("escuchar a las Colmena: %w", err)
 	}
 	defer control.Close()
-	game, err := net.Listen("tcp", r.Game)
+	game, err := net.Listen("tcp", listen.Addr(r.Game))
 	if err != nil {
 		return fmt.Errorf("escuchar a los jugadores: %w", err)
 	}

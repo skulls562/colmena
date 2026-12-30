@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -133,7 +134,11 @@ func TestPreflightProblems(t *testing.T) {
 	write(t, filepath.Join(x.s.Dir, LockFile), lock263)
 
 	// El último es como escuchan muchos programas de Windows: el sistema deja abrir el mismo puerto encima.
-	for _, host := range []string{"", "127.0.0.1", "0.0.0.0"} {
+	hosts := []string{"", "127.0.0.1", "0.0.0.0"}
+	if runtime.GOOS == "windows" && os.Getenv("CI") == "" {
+		hosts = []string{"127.0.0.1"} // escuchar en la red saca el aviso del cortafuegos
+	}
+	for _, host := range hosts {
 		network := "tcp"
 		if host == "0.0.0.0" {
 			network = "tcp4"
