@@ -93,7 +93,9 @@ func TestCubeTextures(t *testing.T) {
 		jar := fakeJar(t, names...)
 		s := New(Options{Dir: filepath.Join(t.TempDir(), "textures"), Log: slog.New(slog.DiscardHandler),
 			Client: func(context.Context) (versions.File, string, error) { return versions.File{}, "1.0", nil },
-			Fetch:  func(_ context.Context, root *os.Root, f install.File) error { return root.WriteFile(f.Dest, jar, 0o600) }})
+			Fetch: func(_ context.Context, root *os.Root, f install.File) error {
+				return root.WriteFile(f.Dest, jar, 0o600)
+			}})
 		s.Enable(context.Background())
 		s.Wait()
 		for _, name := range []string{"bookshelf", "chest", "steve"} {
