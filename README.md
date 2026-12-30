@@ -70,7 +70,7 @@ Descarga de la [última versión](https://github.com/skulls562/colmena/releases/
 
 **macOS** no está probado y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
-**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu administrador con un usuario y una contraseña. Hazlo nada más
+**Primer arranque:** abre <http://127.0.0.1:8420> y crea tu cuenta con un usuario y una contraseña. Hazlo nada más
 arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para saber si
 hay versión nueva, «Buscar actualizaciones» al pie del menú. Red local, HTTPS, comprobar la descarga y actualizar:
 [docs/INSTALACION.md](docs/INSTALACION.md).
@@ -90,7 +90,7 @@ dirección lista para copiar. **Ninguna se ha probado todavía por internet.**
 <details>
 <summary><b>Playit, portería y relay propio</b></summary>
 
-- **Playit:** el botón es solo para administradores. Colmena baja el agente oficial (versión fija, huella comprobada), lo
+- **Playit:** el botón es solo para la dueña del equipo (la primera cuenta). Colmena baja el agente oficial (versión fija, huella comprobada), lo
   mantiene en marcha, te da el enlace para aprobarlo en **tu** cuenta y recoge la dirección. El túnel lo creas en playit.gg.
   Como Colmena no ve la dirección real de quien llega, usa `online-mode=true` y la lista blanca.
 - **Portería:** solo entra quien apruebes, por nombre y dirección.
@@ -126,7 +126,7 @@ Los ejecutables **no están firmados**: Windows SmartScreen puede avisar.
 <details>
 <summary><b>Seguridad</b></summary>
 
-- Escucha solo en `127.0.0.1`; cada cuenta con sus servidores, que ni el administrador ve en el panel, y compartidos con quien elijas; 2FA, auditoría y límite de intentos.
+- Escucha solo en `127.0.0.1`; cada cuenta con sus servidores, que ni la dueña del equipo ve en el panel, y compartidos con quien elijas; 2FA, auditoría y límite de intentos.
 - Descargas con huella comprobada y sin shell.
 - RAM y CPU limitadas con Job Objects (Windows) y cgroups v2 (Linux). En Linux cada juego va confinado a su carpeta con
   Landlock; **en Windows no**.

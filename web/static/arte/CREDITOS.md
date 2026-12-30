@@ -15,6 +15,6 @@
 Ojo: la licencia del arte **no es la MIT del código**. CC BY-SA 4.0 pide atribución y que las obras derivadas de estas
 texturas se compartan con la misma licencia.
 
-El repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. Un administrador puede
+El repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. La dueña del equipo puede
 pedir que su propio servidor descargue las originales de Mojang para uso propio (apagado por defecto); se quedan en la
 carpeta de datos.

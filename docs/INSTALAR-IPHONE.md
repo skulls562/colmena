@@ -54,7 +54,7 @@ cae**, si **alguien pide entrar** en la portería o si **falla una copia**.
 
 ## Qué verás
 
-- Abajo, una barra con **Instancias**, **Hoy**, **Administración** (si eres admin) y **Cuenta**.
+- Abajo, una barra con **Instancias**, **Hoy**, **Administración** (si eres la dueña del equipo) y **Cuenta**.
 - **Hoy**: tus servidores con **Encender / Apagar** (si hay jugadores conectados pide confirmación), la cola de **solicitudes de
   entrada** de la portería con **Aceptar / Rechazar**, las últimas ~20 líneas de la consola de la instancia que elijas (solo
   lectura) y el estado de las copias.

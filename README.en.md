@@ -70,7 +70,7 @@ Download from the [latest release](https://github.com/skulls562/colmena/releases
 
 **macOS** is untested and has no downloads; you can [build from source](docs/INSTALACION.md#compilar-desde-el-código).
 
-**First run:** open <http://127.0.0.1:8420> and create your administrator with a username and a password. Do it right away:
+**First run:** open <http://127.0.0.1:8420> and create your account with a username and a password. Do it right away:
 no code is asked, and until then whoever reaches the page first owns the panel. To look for a new version use "Check for
 updates" at the bottom of the menu. LAN, HTTPS, verifying downloads and updating:
 [docs/INSTALACION.md](docs/INSTALACION.md) (Spanish).
@@ -90,7 +90,7 @@ the guide and *Invite* gives you the address to copy. **None has been tested ove
 <details>
 <summary><b>Playit, gatekeeper and own relay</b></summary>
 
-- **Playit:** the button is for administrators only. Colmena downloads the official agent (pinned version, checksum verified),
+- **Playit:** the button is for the machine owner (the first account) only. Colmena downloads the official agent (pinned version, checksum verified),
   keeps it running, gives you the link to approve it in **your** account and picks up the address. You create the tunnel on
   playit.gg. Since Colmena cannot see the real address of who connects, use `online-mode=true` and the whitelist.
 - **Gatekeeper:** only people you approve get in, by name and address.
@@ -126,7 +126,7 @@ Executables are **not signed**: Windows SmartScreen may warn.
 <details>
 <summary><b>Security</b></summary>
 
-- Listens on `127.0.0.1` only; each account owns its servers, hidden in the panel even from the administrator, and shares them with whom it chooses; 2FA, audit log and rate limits.
+- Listens on `127.0.0.1` only; each account owns its servers, hidden in the panel even from the machine owner, and shares them with whom it chooses; 2FA, audit log and rate limits.
 - Downloads are checksum-verified and no shell is used.
 - RAM and CPU limited with Job Objects (Windows) and cgroups v2 (Linux). On Linux each game is confined to its folder with
   Landlock; **on Windows it is not**.

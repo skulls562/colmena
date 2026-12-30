@@ -81,7 +81,7 @@ borran con el parámetro `/BORRARDATOS`. Las carpetas que elegiste tú para tus 
 
 - **Al cerrarla, tus servidores siguen encendidos** y Colmena queda junto al reloj. Clic derecho en su icono: *Abrir* o
   *Salir*, que pregunta si apagar también los servidores (guarda los mundos antes).
-- La primera vez te pide crear el administrador. Después recuerda tu sesión como un navegador, y caduca igual.
+- La primera vez te pide crear la primera cuenta. Después recuerda tu sesión como un navegador, y caduca igual.
 - Solo enseña el panel: los enlaces de fuera se abren en tu navegador. Antes de abrirlo comprueba que lo que escucha en el puerto es
   un Colmena de tu cuenta.
 - Usa **WebView2**, de Microsoft, que ya viene con Windows 11 y con casi todos los Windows 10. Si falta, lo dice y abre el
@@ -145,16 +145,16 @@ los límites de RAM y CPU no se aplican»).
 
 ## Primer arranque
 
-1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «crear el primer administrador».
+1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «crear la primera cuenta».
 2. Escribe un usuario (3 a 32 caracteres: minúsculas, números, `.`, `_`, `-`; o un correo) y una contraseña de **10 a
    128 caracteres** (no puede ser igual al usuario).
 3. Listo: entras directo y puedes crear tu primera instancia desde *Nueva instancia*.
 
-**Hazlo nada más arrancar, y antes de abrirlo a la red.** No se pide ningún código: hasta que exista el administrador,
+**Hazlo nada más arrancar, y antes de abrirlo a la red.** No se pide ningún código: hasta que exista esa primera cuenta,
 el primero que llegue a la página (otra persona de tu red, de Internet si lo publicaste, u otra cuenta de tu PC) se queda
 con el panel. En un servidor remoto, créalo desde la terminal antes de publicarlo.
 
-### Crear el administrador desde la terminal
+### Crear la primera cuenta desde la terminal
 
 Útil en un servidor remoto, o cuando hay un proxy delante:
 
@@ -225,7 +225,7 @@ Cosas que tienes que saber antes:
 1. **Va sin cifrar (HTTP) salvo que añadas `--https`** ([HTTPS propio](#https-propio)). Sin él, cualquiera en tu red que
    pueda ver el tráfico podría leer tu contraseña de acceso. Colmena avisa de esto en su registro cada vez que arranca así. En una red doméstica de confianza es razonable; en una red
    compartida (universidad, oficina, coworking) **no lo hagas**.
-2. **Crea el administrador primero.** Mientras no exista, cualquiera que llegue a la página puede crearlo y quedarse con
+2. **Crea tu cuenta primero.** Mientras no exista, cualquiera que llegue a la página puede crearlo y quedarse con
    el panel. Créalo antes de usar `--listen`, o con `colmena init`.
 3. **Entra por la dirección IP**, p. ej. `http://192.168.1.20:8420`. Si entras por un nombre (`http://servidor:8420`)
    Colmena responde `bad_host`: es una defensa contra ataques desde páginas web ajenas. Si quieres usar un nombre, ponlo
@@ -301,13 +301,13 @@ COLMENA_ARGS=--public-url https://juegos.ejemplo.com --trust-proxy
 ```
 
 - `--public-url` es la dirección que ve el navegador. Hace que Colmena acepte ese nombre en `Host`/`Origin`, marque la
-  cookie de sesión como `Secure` si es `https`. El alta del primer administrador por la web sigue pidiendo el código de
-  configuración inicial, pero lo más cómodo con un proxy es **crear el administrador antes con `colmena init`**.
+  cookie de sesión como `Secure` si es `https`. El alta de la primera cuenta por la web no pide ningún código,
+  así que con un proxy **crea la primera cuenta antes con `colmena init`**.
 - `--trust-proxy` hace que Colmena crea el `X-Forwarded-For` que añade el proxy, **solo si el proxy está en este mismo
   equipo**. Sirve para que el límite de intentos y la auditoría vean la IP real de cada persona y no la del proxy.
   Nunca lo actives si Colmena es alcanzable directamente por otros equipos.
   - **Sin esta opción**, 20 contraseñas malas de cualquiera dejan a todos sin poder iniciar sesión durante 15 minutos: para
-    Colmena todos vienen de la misma dirección. Colmena lo avisa en el registro y, a los administradores, en la página
+    Colmena todos vienen de la misma dirección. Colmena lo avisa en el registro y, a la dueña del equipo, en la página
     principal. Vale también para `tailscale serve` y Cloudflare Tunnel.
   - **Con ella**, un programa de este mismo equipo puede inventarse la dirección y probar más contraseñas de las que tocan.
     Es inherente: no la uses en un equipo con cuentas de gente en la que no confías.

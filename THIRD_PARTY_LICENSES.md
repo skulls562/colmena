@@ -73,8 +73,8 @@ GPL ni AGPL en ningún árbol de dependencias.
   **No es la MIT del código:** pide atribución y compartir las obras derivadas con la misma licencia. Lo mismo vale para el
   bloque `cesped.png`, compuesto a partir de ellas. Detalle en
   [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md).
-- **Mojang:** el repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. Un
-  administrador puede pedir que su servidor descargue las originales para su propio uso, bajo el EULA de Mojang; no se
+- **Mojang:** el repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. 
+  la dueña del equipo puede pedir que su servidor descargue las originales para su propio uso, bajo el EULA de Mojang; no se
   redistribuyen.
 - **Marca de Colmena** (icono de colmena de cubos, `assets/brand/` y `web/static/`; logotipo «Paja»): original del proyecto, MIT.
 

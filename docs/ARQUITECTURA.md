@@ -23,7 +23,7 @@ protege, mira [SEGURIDAD.md](SEGURIDAD.md).
 
 ## Comandos
 
-`colmena serve` (por defecto) abre Colmena; `colmena init` crea el primer administrador desde la terminal (`--reset` cambia la
+`colmena serve` (por defecto) abre Colmena; `colmena init` crea la primera cuenta, la dueña del equipo, desde la terminal (`--reset` cambia la
 contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `colmena update` pone la última versión publicada; `colmena version`
 (con `--check` prueba antes que arranca: lo usa la `colmena update` de una versión anterior, así que no se cambia). Opciones de `serve`: `--data`,
 `--listen` (por defecto `127.0.0.1:8420`), `--public-url`, `--trust-proxy`, `--https`, `--tls-cert`,
@@ -72,16 +72,16 @@ contraseña de un usuario y `--disable-2fa` quita además su segundo factor); `c
 
 ## Flujos principales
 
-**Primer arranque.** Sin usuarios, `POST /api/setup` crea el primer administrador con usuario y contraseña, una sola vez
+**Primer arranque.** Sin usuarios, `POST /api/setup` crea la primera cuenta (la dueña del equipo) con usuario y contraseña, una sola vez
 (la comprobación y el alta van en la misma transacción). `colmena init` hace lo mismo desde la terminal. La carpeta de
 datos se cierra al abrir a las demás cuentas del equipo (`internal/app/protect*.go`).
 
 **Entrar.** `POST /api/login` comprueba contraseña y, si la cuenta tiene verificación en dos pasos, un código (de la
 aplicación o de recuperación). La cookie de sesión va firmada, es `HttpOnly` y `SameSite=Strict`. Los cambios delicados de
-la propia cuenta, y crear administradores, cambiar roles o restablecer el segundo factor de otro, vuelven a pedir la
-contraseña de quien actúa y su código.
+la propia cuenta, y quitar otra, vuelven a pedir la
+contraseña de quien actúa y su código. Nadie cambia la contraseña, el rol ni el segundo factor de otra cuenta.
 
-**Crear y encender una instancia.** El administrador elige una plantilla y valores; `instance` los valida, reserva
+**Crear y encender una instancia.** Cualquier cuenta elige una plantilla y valores; `instance` los valida, reserva
 puertos y guarda la configuración. La instalación corre en segundo plano (`install`) y la instancia queda *lista*. Al
 encender, `instance` pide a `isolate` lanzar el comando de la plantilla (sin shell, con los valores solo en los huecos
 declarados). La salida va a `console`, que detecta «listo», jugadores y avisos con los patrones de la plantilla.
@@ -158,15 +158,15 @@ No hay contenedores, ni espacios de nombres, ni aislamiento de red.
   anteriores, para que la huella cambie lo menos posible. Solo HTTP/1.1, por los WebSocket.
 - **Navegador:** cookie `HttpOnly` + `SameSite=Strict`, `Origin` obligatorio en lo que cambia algo, `Host` limitado
   (defensa contra DNS rebinding), CSP estricta y sin recursos externos.
-- **Cuentas:** cada servidor tiene un dueño (`instances.owner_id`) y se comparte por filas de `grants` (áreas, nivel y permiso de archivos); administrar el equipo no abre ninguno. Una sola regla (`store.User.CapsOn` y `ReachOn`, aplicada por `permit`) comprobada en cada ruta y en cada mensaje de consola; Argon2id;
-  límites de intentos por usuario y dirección, y por cuenta para el segundo factor; los administradores pueden exigir la
-  verificación en dos pasos a roles enteros; nunca se degrada ni borra al último administrador.
+- **Cuentas:** cada servidor tiene un dueño (`instances.owner_id`) y se comparte por filas de `grants` (áreas, nivel y permiso de archivos); ser la dueña del equipo no abre ninguno. Una sola regla (`store.User.CapsOn` y `ReachOn`, aplicada por `permit`) comprobada en cada ruta y en cada mensaje de consola; Argon2id;
+  límites de intentos por usuario y dirección, y por cuenta para el segundo factor; la dueña del equipo puede exigir la
+  verificación en dos pasos (a ella, a las demás o a todas); solo hay una dueña del equipo y no se puede quitar.
 - **Lo que se ejecuta** sale solo de la plantilla. Los valores del usuario rellenan huecos declarados, no pasan por un
   shell, y los comandos de las tareas programadas son de lista cerrada por plantilla.
 - **Archivos:** todo acceso pasa por `safepath` y `os.Root`, que impide salir de la carpeta de la instancia aunque haya
   enlaces simbólicos o un zip trucado. Las descargas son HTTPS con SHA-256 obligatorio y `netguard` contra SSRF.
 - **Secretos de plantilla:** se ocultan en API, consola y auditoría, pero **no están cifrados en disco**.
-- **Auditoría:** entradas, cambios de usuarios y de seguridad, comandos y tareas, 90 días, solo visible al administrador y
+- **Auditoría:** entradas, cambios de usuarios y de seguridad, comandos y tareas, 90 días, solo visible a la dueña del equipo y
   sin contraseñas ni códigos.
 
 ## Fuentes de Minecraft y Java

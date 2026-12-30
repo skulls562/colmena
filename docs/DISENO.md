@@ -50,7 +50,7 @@ En la interfaz, bloque de césped + «Colmena» en Jersey 15. El icono de la app
 colmena de cubos (dibujo propio, `node web/scripts/make-icons.mjs`).
 
 Los bloques y paisajes se dibujan en el navegador (`web/src/lib/art.svelte.ts`) a partir de las texturas de 16×16 de
-«Pixel-Perfection» (CC BY-SA 4.0). En el repositorio no entra nada de Mojang. Un administrador puede activar (apagado por
+«Pixel-Perfection» (CC BY-SA 4.0). En el repositorio no entra nada de Mojang. La dueña del equipo puede activar (apagado por
 defecto, aceptando el EULA) que su servidor baje las originales: entonces mandan en bloques, cabeceras y mapas.
 
 ## Portadas
