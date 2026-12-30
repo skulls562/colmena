@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="referrer" content="no-referrer">
+	<meta name="description" content="Colmena Privacy Policy: exact Google OAuth scopes requested, local storage and encryption, outbound connections, Google API Limited Use compliance, and how to delete data or revoke access.">
+	<link rel="alternate" hreflang="en" href="privacy.html">
+	<link rel="alternate" hreflang="es" href="../privacidad.html">
+	<link rel="stylesheet" href="../style.css">
+	<title>Privacy Policy — Colmena</title>
+</head>
+<body>
+	<a class="skip" href="#content">Skip to content</a>
+
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html">
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" shape-rendering="crispEdges">
+					<rect x="6" y="1" width="20" height="1" fill="#3B230F"/><rect x="6" y="2" width="1" height="1" fill="#3B230F"/><rect x="7" y="2" width="18" height="1" fill="#F2C66B"/><rect x="25" y="2" width="1" height="1" fill="#3B230F"/><rect x="6" y="3" width="1" height="1" fill="#3B230F"/><rect x="7" y="3" width="18" height="1" fill="#D89B3F"/><rect x="25" y="3" width="1" height="1" fill="#3B230F"/><rect x="1" y="4" width="30" height="1" fill="#3B230F"/><rect x="1" y="5" width="1" height="1" fill="#3B230F"/><rect x="2" y="5" width="28" height="1" fill="#F2C66B"/><rect x="30" y="5" width="1" height="1" fill="#3B230F"/><rect x="1" y="6" width="1" height="1" fill="#3B230F"/><rect x="2" y="6" width="28" height="1" fill="#F2C66B"/><rect x="30" y="6" width="1" height="1" fill="#3B230F"/><rect x="1" y="7" width="1" height="1" fill="#3B230F"/><rect x="2" y="7" width="28" height="1" fill="#D89B3F"/><rect x="30" y="7" width="1" height="1" fill="#3B230F"/><rect x="1" y="8" width="1" height="1" fill="#3B230F"/><rect x="2" y="8" width="28" height="1" fill="#D89B3F"/><rect x="30" y="8" width="1" height="1" fill="#3B230F"/><rect x="1" y="9" width="1" height="1" fill="#3B230F"/><rect x="2" y="9" width="28" height="1" fill="#7E4A19"/><rect x="30" y="9" width="1" height="1" fill="#3B230F"/><rect x="1" y="10" width="4" height="1" fill="#3B230F"/><rect x="5" y="10" width="9" height="1" fill="#FFC21E"/><rect x="14" y="10" width="17" height="1" fill="#3B230F"/><rect x="3" y="11" width="1" height="1" fill="#3B230F"/><rect x="4" y="11" width="24" height="10" fill="#E0A948"/><rect x="28" y="11" width="1" height="1" fill="#3B230F"/><rect x="5" y="11" width="9" height="2" fill="#FFC21E"/><rect x="5" y="13" width="3" height="5" fill="#FFC21E"/><rect x="10" y="13" width="2" height="3" fill="#FFC21E"/><rect x="3" y="12" width="1" height="19" fill="#3B230F"/><rect x="28" y="12" width="1" height="19" fill="#3B230F"/><rect x="4" y="19" width="24" height="1" fill="#7E4A19"/><rect x="4" y="21" width="24" height="9" fill="#B9772A"/><rect x="13" y="20" width="6" height="1" fill="#3B230F"/><rect x="12" y="21" width="8" height="8" fill="#1C1108"/><rect x="11" y="22" width="1" height="7" fill="#3B230F"/><rect x="20" y="22" width="1" height="7" fill="#3B230F"/><rect x="9" y="29" width="14" height="2" fill="#F2C66B"/><rect x="3" y="31" width="26" height="1" fill="#3B230F"/>
+				</svg>
+				<span>Colmena</span>
+			</a>
+
+			<nav class="nav" aria-label="Main navigation">
+				<a href="index.html">Home</a>
+				<a href="privacy.html" aria-current="page">Privacy Policy</a>
+				<a href="https://github.com/skulls562/colmena">GitHub</a>
+				<div class="lang-switch" aria-label="Language">
+					<a href="../privacidad.html" hreflang="es" lang="es">ES</a>
+					<span aria-current="true">EN</span>
+				</div>
+			</nav>
+		</div>
+	</header>
+
+	<main id="content" class="wrap">
+		<section class="hero">
+			<span class="eyebrow">Privacy Policy</span>
+			<h1>Colmena Privacy Policy</h1>
+			<p class="lead">
+				This policy describes what Colmena's source code actually does with your data: which Google permissions are requested,
+				where data is stored on your computer, what leaves your machine to external services, and how to delete your data or revoke access.
+			</p>
+			<p class="meta">
+				Last updated: December 30, 2026 · Open-source project (MIT License):
+				<a href="https://github.com/skulls562/colmena">github.com/skulls562/colmena</a> · Contact: <code>[CORREO DE CONTACTO]</code>
+			</p>
+		</section>
+
+		<nav class="toc" aria-label="Table of contents">
+			<div class="toc-title">Contents</div>
+			<ol>
+				<li><a href="#summary">Summary: local software, no developer servers</a></li>
+				<li><a href="#google-scopes">Data requested from Google (exact scopes)</a></li>
+				<li><a href="#limited-use">Google API Services User Data Policy (Limited Use)</a></li>
+				<li><a href="#storage">Where data is stored and how it is protected</a></li>
+				<li><a href="#outbound">What leaves your machine (external services)</a></li>
+				<li><a href="#delete-revoke">How to delete your data and revoke Google access</a></li>
+				<li><a href="#public-pages">Privacy of these public web pages</a></li>
+				<li><a href="#changes-contact">Changes and contact</a></li>
+			</ol>
+		</nav>
+
+		<section id="summary">
+			<h2>1. Summary: local software, no developer servers</h2>
+			<p>
+				Colmena is an application that you download and run <strong>on your own computer or server</strong> (Windows or Linux).
+				The Colmena project <strong>does not operate any central server, cloud database, account service, or telemetry backend</strong>.
+			</p>
+			<ul>
+				<li>The maintainers of Colmena never receive, store, sell, or have access to your accounts, game server files, backups, or Google tokens.</li>
+				<li>Colmena contains no analytics, advertising, or trackers.</li>
+				<li>Outbound network connections go directly from your machine to the relevant external service (such as Google, Mojang, or mod repositories), only for the features you use.</li>
+			</ul>
+		</section>
+
+		<section id="google-scopes">
+			<h2>2. Data requested from Google (exact scopes)</h2>
+			<p>
+				Connecting a Google account is <strong>optional</strong>; Colmena works completely with local usernames and passwords.
+				When you use Google features, Colmena uses OAuth 2.0 (Authorization Code flow with PKCE <code>S256</code> on your local machine,
+				or Device Authorization Grant via <code>https://www.google.com/device</code>).
+			</p>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Feature</th>
+							<th>Exact OAuth scopes</th>
+							<th>What data is read and why</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td><strong>Sign in, sign up, or link a local account with Google</strong></td>
+							<td><code>openid</code><br><code>email</code><br><code>profile</code></td>
+							<td>
+								Colmena verifies the RS256 signature of Google's <code>id_token</code> against Google's public keys
+								(<code>www.googleapis.com/oauth2/v3/certs</code>) and validates issuer, audience, timestamps, and verified email status.
+								It reads and stores only the unique Google subject identifier <code>sub</code> (to match the linked account) and the
+								verified <code>email</code> address (to show which account is linked and suggest a username during registration).
+								Other profile fields are not stored. When Google Drive is not connected, access and refresh tokens are discarded immediately.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Encrypted cloud backups and multi-computer sync</strong> <span class="badge opt">Optional</span></td>
+							<td><code>https://www.googleapis.com/auth/drive.file</code></td>
+							<td>
+								Requested only when you explicitly connect Google Drive (alongside the sign-in scopes above and <code>access_type=offline</code>
+								to obtain a refresh token). This scope restricts Colmena <strong>strictly</strong> to the <code>Colmena</code> folder and files
+								created by Colmena itself. Colmena cannot see, list, read, modify, or delete any other files in your Google Drive.
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<p>
+				Each local Colmena account has its own separate Google link, Drive permission, and recovery key: other accounts on the same
+				panel cannot view or use them (except for a server shared by its owner, whose backups upload to the server owner's Drive).
+			</p>
+		</section>
+
+		<section id="limited-use">
+			<h2>3. Google API Services User Data Policy (Limited Use)</h2>
+			<div class="callout">
+				<p>
+					Colmena's use and transfer to any other app of information received from Google APIs will adhere to the
+					<a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+					including the <strong>Limited Use</strong> requirements.
+				</p>
+			</div>
+			<ul>
+				<li><strong>User-facing features only:</strong> Google user data is used solely to provide user-requested features (local authentication/account linking and encrypted server backups or sync in the user's own Google Drive).</li>
+				<li><strong>No sale or transfer:</strong> Google user data is never sent to Colmena servers or third parties, never sold, and never used for advertising or profiling.</li>
+				<li><strong>No human access:</strong> Because Colmena runs locally on the user's own machine, no person from the Colmena project can read your Google data or Drive files.</li>
+				<li><strong>No AI/ML training:</strong> Data obtained via Google APIs is never used to train or improve artificial intelligence or machine learning models.</li>
+			</ul>
+		</section>
+
+		<section id="storage">
+			<h2>4. Where data is stored and how it is protected</h2>
+			<p>
+				All Colmena data is stored locally in the <strong>data directory</strong> on your own machine:
+			</p>
+			<ul>
+				<li><strong>Windows:</strong> <code>%LOCALAPPDATA%\Colmena</code> (or <code>datos\</code> in portable mode, or the path passed to <code>--data</code>).</li>
+				<li><strong>Linux:</strong> <code>$XDG_DATA_HOME/colmena</code>, <code>~/.local/share/colmena</code>, or <code>/var/lib/colmena</code> (when running the system service).</li>
+			</ul>
+
+			<h3>What is stored and how it is encrypted</h3>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>Data</th>
+							<th>Local location</th>
+							<th>Protection and retention</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>Google link (<code>sub</code>, <code>email</code>, link timestamp, Drive state)</td>
+							<td><code>colmena.db</code> (<code>google_accounts</code> table)</td>
+							<td>Local to your machine only. Removed when you unlink Google or delete the account.</td>
+						</tr>
+						<tr>
+							<td>Google Drive refresh token (<code>refresh_token</code>)</td>
+							<td><code>colmena.db</code> (only if Drive is connected)</td>
+							<td>Encrypted at rest with <strong>AES-256-GCM</strong> using a key derived (HKDF-SHA256) from <code>session.key</code> and bound to the account ID. Never exposed via the API or logs.</td>
+						</tr>
+						<tr>
+							<td>Google Drive access token (<code>access_token</code>)</td>
+							<td>In-memory RAM only</td>
+							<td>Never written to disk or logs; refreshed directly against <code>oauth2.googleapis.com</code> when needed.</td>
+						</tr>
+						<tr>
+							<td>Cloud recovery key (26-character base32, 130 bits)</td>
+							<td><code>colmena.db</code></td>
+							<td>Encrypted at rest with AES-256-GCM via <code>session.key</code>. Never sent to Google or any third party.</td>
+						</tr>
+						<tr>
+							<td>Local passwords and sessions</td>
+							<td><code>colmena.db</code> and <code>session.key</code></td>
+							<td>Passwords hashed with <strong>Argon2id</strong>. Sessions stored only as SHA-256 hashes (expire after 48 h idle or 7 days max). Known-browser cookies for Google Sign-In last 180 days and are invalidated if the password changes.</td>
+						</tr>
+						<tr>
+							<td>Other optional secrets (2FA TOTP, SMTP, CurseForge key, webhooks, Web Push keys, custom OAuth credentials)</td>
+							<td><code>colmena.db</code></td>
+							<td>Encrypted at rest with AES-256-GCM via <code>session.key</code>.</td>
+						</tr>
+						<tr>
+							<td>Email verification / recovery codes</td>
+							<td>In-memory RAM only</td>
+							<td>Only an HMAC-SHA256 digest is kept. Codes expire in 10 minutes (max 5 failed attempts).</td>
+						</tr>
+						<tr>
+							<td>Player head cache and original textures</td>
+							<td><code>cache/cabezas/</code> and <code>textures/</code></td>
+							<td>Player heads: up to 2,000 re-encoded PNG entries (24 h TTL; 6 h if no skin; 5 min on error). Textures: only if enabled by the machine owner; <code>client.jar</code> is deleted after extraction.</td>
+						</tr>
+						<tr>
+							<td>Audit log and gatekeeper access records</td>
+							<td><code>colmena.db</code></td>
+							<td>Automatically purged after <strong>90 days</strong>. Never contain passwords, codes, or tokens.</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<div class="callout warn">
+				<p>
+					<strong>Honest limits of local security (see <code>docs/SEGURIDAD.md</code>):</strong>
+					Colmena restricts permissions on its data directory (<code>0700</code>/<code>0600</code> on Linux and macOS;
+					explicit ACL limited to your account, <code>SYSTEM</code>, and <code>Administrators</code> on Windows).
+					However, anyone with OS administrator or <code>root</code> access to the physical machine can read files on disk
+					(including <code>colmena.db</code> and <code>session.key</code>). In addition, game template secret variables are masked
+					in the UI, console, and audit log, but are not encrypted on disk. Run Colmena only on machines you trust.
+				</p>
+			</div>
+		</section>
+
+		<section id="outbound">
+			<h2>5. What leaves your machine (external services)</h2>
+			<p>
+				Below is the complete list of outbound network connections performed by Colmena's code, clearly distinguishing what is
+				enabled by default from what runs only when you enable or trigger it.
+			</p>
+
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>External service</th>
+							<th>Default state</th>
+							<th>What data leaves your machine</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td><strong>Google OAuth &amp; Google Drive</strong><br><code>accounts.google.com</code><br><code>oauth2.googleapis.com</code><br><code>www.googleapis.com</code></td>
+							<td><span class="badge opt">Only if connected</span></td>
+							<td>
+								OAuth authentication requests to sign in or refresh tokens. When Google Drive is connected, Colmena runs the official
+								<code>rclone</code> binary (downloaded from GitHub with verified SHA-256 checksum, configured solely in memory via the null device)
+								using <code>crypt</code>: <strong>all file contents, file names, and directory names are encrypted on your machine before upload</strong>
+								into the <code>Colmena</code> folder in your Drive using your recovery key. Google can see the <code>Colmena</code> folder name,
+								file count, encrypted file sizes, and upload/creation timestamps, but not plaintext contents or names.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Minecraft player heads (Mojang)</strong><br><code>api.mojang.com</code><br><code>sessionserver.mojang.com</code><br><code>textures.minecraft.net</code></td>
+							<td><span class="badge on">Enabled by default</span><br>(can be disabled)</td>
+							<td>
+								To display each player's skin head in the panel, Colmena's local backend (not your browser) sends
+								<strong>Minecraft player usernames</strong> to Mojang over HTTPS without following redirects. Mojang sees your public IP address,
+								which usernames were queried, and when. <strong>The machine owner can disable this in <em>Administration → Connections</em></strong>,
+								after which no player names leave your machine.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Original Minecraft textures (Mojang)</strong><br><code>piston-meta.mojang.com</code><br><code>piston-data.mojang.com</code><br><code>launcher.mojang.com</code></td>
+							<td><span class="badge opt">Off by default</span></td>
+							<td>
+								Only if explicitly enabled by the machine owner (after accepting the Minecraft EULA), Colmena downloads the official
+								<code>client.jar</code> from Mojang with hash verification, extracts a fixed allowlist of textures into <code>textures/</code>,
+								and deletes <code>client.jar</code>.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Email (your own SMTP server)</strong></td>
+							<td><span class="badge opt">Off by default</span></td>
+							<td>
+								Colmena has no built-in email service. Only if the machine owner configures their own SMTP server (enforcing TLS 1.2+
+								via STARTTLS or implicit TLS), Colmena sends 6-digit verification codes through that server for email account registration
+								or password recovery.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Game servers, Java, mods, and tools</strong></td>
+							<td><span class="badge opt">Only on install/search</span></td>
+							<td>
+								When creating servers, searching content, or using cloud backups for the first time, your machine downloads from the corresponding
+								official sources: Mojang, PaperMC (<code>fill.papermc.io</code>), Purpur, Fabric, Quilt, Forge, NeoForge, Adoptium/GitHub (Java Temurin),
+								Modrinth, Hangar, CurseForge (only if you supply your own personal API key), GitHub/GitLab (allowed modpack hosts), and GitHub Releases
+								(<code>rclone</code> and <code>playit-agent</code>, SHA-256 verified).
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Update check</strong><br><code>api.github.com</code></td>
+							<td><span class="badge opt">When checked</span></td>
+							<td>
+								Queries GitHub Releases for <code>skulls562/colmena</code> (cached for 6 hours) with <code>User-Agent: Colmena/&lt;version&gt;</code>.
+								Colmena never auto-updates without administrator action.
+							</td>
+						</tr>
+						<tr>
+							<td><strong>Mobile alerts (Web Push), Discord webhooks, Playit.gg, and own relay</strong></td>
+							<td><span class="badge opt">Off by default</span></td>
+							<td>
+								Sent only if enabled: Web Push alerts are encrypted (RFC 8291) and delivered through your browser vendor's push service
+								(Apple, Google, Mozilla, or Microsoft), which sees your IP, timing, and device endpoint, not the content; webhooks post only to the
+								Discord URL you configure; Playit.gg or a self-hosted <code>colmena-relay</code> connect only if you choose to expose a server that way.
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<h3>Important distinction between cloud backups and multi-computer sync</h3>
+			<ul>
+				<li>
+					<strong>Cloud backups (<code>internal/cloud</code>):</strong> before encrypting and uploading to Google Drive, Colmena strips known
+					key files and clears recognized passwords in configuration files (however, third-party plugins may still store secrets in databases or other formats).
+				</li>
+				<li>
+					<strong>Multi-computer sync (<code>internal/tandem</code>, off by default per server):</strong>
+					uploads the complete server state <strong>including its configuration passwords and secret template variables</strong> so it runs identically
+					on your other computer. It is encrypted in transit and at rest in your Drive with your recovery key, but anyone with both your Google Drive
+					and your recovery key can decrypt it.
+				</li>
+			</ul>
+		</section>
+
+		<section id="delete-revoke">
+			<h2>6. How to delete your data and revoke Google access</h2>
+
+			<h3>A. Revoke access in Google (revokes access across all your computers)</h3>
+			<ol>
+				<li>Open your Google Account's third-party connections page: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+				<li>Select <strong>Colmena</strong> from the list.</li>
+				<li>Click <strong>Remove access</strong> (or <em>Delete all connections you have with Colmena</em>).</li>
+			</ol>
+			<p>
+				This immediately invalidates all Google access and refresh tokens issued for Colmena on every machine.
+			</p>
+
+			<h3>B. Disconnect or unlink inside Colmena</h3>
+			<ul>
+				<li>
+					<strong>Disconnect Google Drive:</strong> in <em>My account → Cloud</em>, disconnect Drive.
+					Colmena immediately deletes the encrypted refresh token from <code>colmena.db</code> and clears the in-memory access token.
+					Your local recovery key and files already uploaded to Drive remain until you delete them.
+				</li>
+				<li>
+					<strong>Unlink your Google account:</strong> in <em>My account</em>, unlink Google.
+					Colmena removes your stored <code>sub</code>, linked email, and Drive refresh token on that machine.
+					<strong>Important technical note:</strong> unlinking inside Colmena removes only local data and does <strong>not</strong> call
+					Google's global revocation endpoint, so it will not accidentally disconnect other Colmena installations you run on another computer.
+					To revoke access globally at Google, follow Step A above.
+				</li>
+			</ul>
+
+			<h3>C. Delete files uploaded to Google Drive</h3>
+			<ul>
+				<li>Delete synced servers from <em>My account → Cloud</em> inside Colmena, or</li>
+				<li>Open <a href="https://drive.google.com/">Google Drive</a>, locate the <code>Colmena</code> folder, delete it, and empty the Trash.</li>
+			</ul>
+
+			<h3>D. Delete local data on your computer</h3>
+			<ul>
+				<li><strong>Player heads:</strong> turn off in <em>Administration → Connections</em>, and optionally delete <code>cache/cabezas/</code> inside your data directory.</li>
+				<li><strong>Original textures:</strong> disable them in <em>Administration</em> (Colmena automatically deletes the <code>textures/</code> folder).</li>
+				<li><strong>Delete a specific account:</strong> the machine owner can remove a member account in <em>Administration → Users</em>, deleting that user, their sessions, webhooks, Google link, Drive token, and cloud recovery key from <code>colmena.db</code>.</li>
+				<li><strong>Delete all local Colmena data:</strong> stop Colmena and delete the entire data directory (<code>%LOCALAPPDATA%\Colmena</code> on Windows, <code>~/.local/share/colmena</code> or <code>/var/lib/colmena</code> on Linux, or your custom <code>--data</code> folder).</li>
+			</ul>
+		</section>
+
+		<section id="public-pages">
+			<h2>7. Privacy of these public web pages</h2>
+			<p>
+				This home page and privacy policy are pure static HTML documents with no JavaScript, no cookies, no analytics,
+				no tracking pixels, and no third-party assets. If you view them through a static hosting provider (such as GitHub Pages),
+				that host may log standard technical connection data (such as your IP address and HTTP headers) under its own privacy policy.
+			</p>
+		</section>
+
+		<section id="changes-contact">
+			<h2>8. Changes and contact</h2>
+			<p>
+				If future versions of Colmena change the permissions requested from Google or how data is handled, this policy will be updated
+				alongside the source code at <a href="https://github.com/skulls562/colmena">github.com/skulls562/colmena</a>, with the new revision
+				date shown at the top.
+			</p>
+			<p>
+				For privacy questions or requests regarding your data, contact: <code>[CORREO DE CONTACTO]</code>.
+				To report security vulnerabilities, please also see
+				<a href="https://github.com/skulls562/colmena/blob/main/SECURITY.md">SECURITY.md</a>.
+			</p>
+		</section>
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div class="footer-links">
+				<a href="index.html">Home</a>
+				<a href="privacy.html">Privacy Policy</a>
+				<a href="../privacidad.html" hreflang="es" lang="es">Español</a>
+				<a href="https://github.com/skulls562/colmena">GitHub</a>
+				<a href="https://github.com/skulls562/colmena/blob/main/docs/SEGURIDAD.md">Security (ES)</a>
+			</div>
+			<p>
+				Colmena is free and open-source software under the MIT License. It is not affiliated with Mojang Synergies AB, Microsoft Corporation, or Google LLC.
+			</p>
+		</div>
+	</footer>
+</body>
+</html>
