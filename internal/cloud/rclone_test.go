@@ -158,12 +158,12 @@ func TestKeyRoundTrip(t *testing.T) {
 }
 
 func TestOnlyColmenaNamesAreListed(t *testing.T) {
-	c, ok := parseCopy(Entry{"abc123/mundo-de-ana-20261229-101500-k3j4h5.tar.zst", 5})
+	c, ok := parseCopy(Entry{Path: "abc123/mundo-de-ana-20261229-101500-k3j4h5.tar.zst", Size: 5})
 	if !ok || c.Server != "abc123" || c.Label != "mundo-de-ana" || c.ID != "k3j4h5" || c.Size != 5 {
 		t.Fatalf("%+v %v", c, ok)
 	}
 	for _, bad := range []string{"x.tar.zst", "../a/-20261229-101500-k.tar.zst", "a/b/-20261229-101500-k.tar.zst", "a/-20269999-101500-k.tar.zst", "a/-20261229-101500-k.tar.zst.json"} {
-		if _, ok := parseCopy(Entry{bad, 1}); ok {
+		if _, ok := parseCopy(Entry{Path: bad, Size: 1}); ok {
 			t.Errorf("se admitió %q", bad)
 		}
 	}
@@ -246,5 +246,98 @@ func TestRcloneCountsWhatIsStoredWithoutTheKey(t *testing.T) {
 	n, err := remote.Stored(context.Background())
 	if err != nil || n != 2 || !slices.Equal(asked, []string{"ana"}) || !slices.Equal(listed, []string{"colmenabase:Colmena"}) {
 		t.Fatalf("%d %v %v %v", n, err, asked, listed)
+	}
+}
+
+// El programa se comprueba entero una vez; mientras su archivo no cambie no se vuelve a leer ni a ofuscar la clave.
+func TestRcloneIsCheckedOnce(t *testing.T) {
+	fetch, obscured := &fakeFetch{}, 0
+	r := &Rclone{Dir: t.TempDir(), Fetch: fetch, Backend: testBackend}
+	r.run = func(_ context.Context, _ string, a, _ []string, _ io.Reader, stdout io.Writer) error {
+		if a[0] == "obscure" {
+			obscured++
+			_, err := io.WriteString(stdout, "x\n")
+			return err
+		}
+		return nil
+	}
+	for range 3 {
+		if _, err := r.Connect(context.Background(), "u1", testKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(fetch.asked) != 1 || obscured != 2 {
+		t.Errorf("%d comprobaciones y %d ofuscaciones", len(fetch.asked), obscured)
+	}
+}
+
+func TestRcloneSyncCommands(t *testing.T) {
+	var calls []string
+	var stdin string
+	answers := map[string]string{
+		"lsjson": `[{"Path":"a","Size":1,"ModTime":"2026-12-29T10:00:00.000Z"},{"Path":"b","Size":2,"ModTime":"raro"}]`,
+		"about":  `{"total":15,"used":5,"free":10}`,
+	}
+	r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: testBackend}
+	r.run = func(_ context.Context, _ string, a, _ []string, in io.Reader, out io.Writer) error {
+		if a[0] == "obscure" {
+			_, err := io.WriteString(out, "x\n")
+			return err
+		}
+		calls = append(calls, strings.Join(a[:len(a)-7], " "))
+		if in != nil {
+			data, err := io.ReadAll(in)
+			if stdin = string(data); err != nil {
+				return err
+			}
+		}
+		_, err := io.WriteString(out, answers[a[0]])
+		return err
+	}
+	ctx := context.Background()
+	remote, err := r.Connect(ctx, "u1", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := remote.Folder(ctx, "sync/state")
+	if err != nil || len(list) != 2 || list[0].At.Hour() != 10 || !list[1].At.IsZero() {
+		t.Errorf("%+v %v", list, err)
+	}
+	if free, known, err := remote.Free(ctx); err != nil || !known || free != 10 {
+		t.Errorf("%d %v %v", free, known, err)
+	}
+	answers["about"] = `{"used":5}`
+	if _, known, err := remote.Free(ctx); err != nil || known {
+		t.Errorf("sin tope: %v %v", known, err)
+	}
+	if err := errors.Join(remote.Send(ctx, "f", "sync/x", 0), remote.Send(ctx, "f", "sync/x", 1000), remote.Delete(ctx, nil, false),
+		remote.Delete(ctx, []string{"sync/a", "sync/b"}, false)); err != nil {
+		t.Fatal(err)
+	}
+	if remote.Delete(ctx, []string{"a\nb"}, false) == nil || remote.Delete(ctx, []string{""}, true) == nil {
+		t.Error("se admitió un nombre que borraría otra cosa")
+	}
+	want := []string{
+		"lsjson -R --files-only --drive-use-created-date colmena:sync/state", "about --json colmenabase:", "about --json colmenabase:",
+		"copyto f colmena:sync/x", "copyto f colmena:sync/x --bwlimit 1000B",
+		"delete --files-from-raw - --drive-use-trash=false colmena:",
+	}
+	if !slices.Equal(calls, want) || stdin != "sync/a\nsync/b\n" {
+		t.Errorf("%q\n%q", calls, stdin)
+	}
+}
+
+func TestDriveLimitsAreRecognized(t *testing.T) {
+	for text, want := range map[string]error{
+		"googleapi: Error 403: The user's Drive storage quota has been exceeded., storageQuotaExceeded": ErrFull,
+		"googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded":                         ErrBusy,
+		"googleapi: Error 429: Too many requests":                                                       ErrBusy,
+	} {
+		if err := classify(&exitError{1, text}); !errors.Is(err, want) {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	if err := classify(&exitError{1, "dial tcp: no such host"}); errors.Is(err, ErrFull) || errors.Is(err, ErrBusy) {
+		t.Errorf("%v", err)
 	}
 }

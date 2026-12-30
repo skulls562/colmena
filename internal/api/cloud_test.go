@@ -96,6 +96,32 @@ func (r fakeRemote) Get(_ context.Context, name string, w io.Writer) error {
 	return err
 }
 
+func (r fakeRemote) Folder(ctx context.Context, dir string) ([]cloud.Entry, error) {
+	list, err := r.List(ctx)
+	out := []cloud.Entry{}
+	for _, e := range list {
+		if rel, ok := strings.CutPrefix(e.Path, dir+"/"); ok {
+			out = append(out, cloud.Entry{Path: rel, Size: e.Size, At: time.Now()})
+		}
+	}
+	return out, err
+}
+
+func (r fakeRemote) Send(ctx context.Context, file, name string, _ int64) error {
+	return r.Put(ctx, file, name)
+}
+
+func (r fakeRemote) Delete(_ context.Context, names []string, _ bool) error {
+	r.f.mu.Lock()
+	defer r.f.mu.Unlock()
+	for _, n := range names {
+		delete(r.f.files, r.prefix()+n)
+	}
+	return nil
+}
+
+func (r fakeRemote) Free(context.Context) (int64, bool, error) { return 0, false, nil }
+
 func (c *client) ended(id, taskID string) task.Task {
 	c.h.t.Helper()
 	for deadline := time.Now().Add(patience); ; time.Sleep(10 * time.Millisecond) {

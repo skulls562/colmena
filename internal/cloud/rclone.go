@@ -16,10 +16,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/install"
 )
 
@@ -70,6 +72,10 @@ type Rclone struct {
 
 	run run
 	mu  sync.Mutex
+	// ready es el programa ya comprobado: mientras su archivo no cambie no se vuelve a leer entero.
+	ready os.FileInfo
+	// obscured guarda, solo en memoria, las contraseñas de cada clave como las quiere rclone.
+	obscured map[Key][2]string
 }
 
 // binary deja en Dir el programa sacado del archivo oficial ya comprobado y devuelve su ruta.
@@ -88,6 +94,15 @@ func (r *Rclone) binary(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer root.Close()
+	name := "rclone"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if now, err := root.Lstat(name); err == nil && r.ready != nil && os.SameFile(now, r.ready) &&
+		now.Mode() == r.ready.Mode() && now.Size() == r.ready.Size() && now.ModTime().Equal(r.ready.ModTime()) {
+		return filepath.Join(r.Dir, name), nil
+	}
+	r.ready = nil
 	folder := "rclone-v" + rcloneVersion + "-" + b.name
 	err = r.Fetch.Fetch(ctx, root, install.File{
 		URL: rcloneURL + folder + ".zip", Algorithm: "sha256", Sum: b.sum, Dest: folder + ".zip", Max: 128 << 20,
@@ -96,11 +111,11 @@ func (r *Rclone) binary(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("bajar rclone: %w", err)
 	}
-	name := "rclone"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
+	if err := unpackFile(root, folder+".zip", folder+"/"+name, name); err != nil {
+		return "", err
 	}
-	return filepath.Join(r.Dir, name), unpackFile(root, folder+".zip", folder+"/"+name, name)
+	r.ready, err = root.Lstat(name)
+	return filepath.Join(r.Dir, name), err
 }
 
 // unpackFile saca un archivo del zip de forma atómica, salvo que el que ya está sea idéntico.
@@ -212,19 +227,11 @@ func (r *Rclone) Connect(ctx context.Context, user string, k Key) (Remote, error
 	}
 	// Con la configuración en el dispositivo nulo, rclone solo la tiene en memoria.
 	c.env = append(c.env, "RCLONE_CONFIG="+os.DevNull)
-	// Las contraseñas van ofuscadas, como las quiere rclone; él mismo las ofusca leyéndolas de su entrada.
-	var obscured [2]string
-	for i, plain := range []string{string(k), k.salt()} {
-		var out bytes.Buffer
-		if err := c.do(ctx, strings.NewReader(plain), &out, "obscure", "-"); err != nil {
-			return nil, err
-		}
-		obscured[i] = strings.TrimSpace(out.String())
-		if obscured[i] == "" {
-			return nil, errors.New("rclone no ofuscó la clave")
-		}
-		c.secrets = append(c.secrets, obscured[i])
+	obscured, err := r.obscure(ctx, c, k)
+	if err != nil {
+		return nil, err
 	}
+	c.secrets = append(c.secrets, obscured[:]...)
 	set := func(remote, key, value string) {
 		c.env = append(c.env, "RCLONE_CONFIG_"+strings.ToUpper(remote)+"_"+strings.ToUpper(key)+"="+value)
 	}
@@ -238,6 +245,33 @@ func (r *Rclone) Connect(ctx context.Context, user string, k Key) (Remote, error
 	set(cryptRemote, "filename_encryption", "standard")
 	set(cryptRemote, "directory_name_encryption", "true")
 	return c, nil
+}
+
+// obscure da las dos contraseñas ofuscadas, como las quiere rclone; él mismo las ofusca leyéndolas de su entrada.
+func (r *Rclone) obscure(ctx context.Context, c *connection, k Key) ([2]string, error) {
+	r.mu.Lock()
+	known, ok := r.obscured[k]
+	r.mu.Unlock()
+	if ok {
+		return known, nil
+	}
+	var out [2]string
+	for i, plain := range []string{string(k), k.salt()} {
+		var buf bytes.Buffer
+		if err := c.do(ctx, strings.NewReader(plain), &buf, "obscure", "-"); err != nil {
+			return out, err
+		}
+		if out[i] = strings.TrimSpace(buf.String()); out[i] == "" {
+			return out, errors.New("rclone no ofuscó la clave")
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.obscured == nil {
+		r.obscured = map[Key][2]string{}
+	}
+	r.obscured[k] = out
+	return out, nil
 }
 
 type connection struct {
@@ -260,8 +294,32 @@ func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, 
 				exit.stderr = strings.ReplaceAll(exit.stderr, s, "***")
 			}
 		}
+		return classify(exit)
 	}
 	return err
+}
+
+var (
+	// ErrFull: no cabe más en la nube.
+	ErrFull = fault.WithCode(fault.NoSpace("no queda espacio en Google Drive"), "cloud.full", nil)
+	// ErrBusy: la nube pide ir más despacio.
+	ErrBusy = fault.WithCode(fault.Unavailable("Google Drive pide esperar un poco antes de seguir"), "cloud.busy", nil)
+)
+
+// classify reconoce los fallos de Drive que cambian lo que hay que hacer.
+func classify(exit *exitError) error {
+	text := strings.ToLower(exit.stderr)
+	for _, sign := range []string{"storagequotaexceeded", "teamdrivefilelimitexceeded", "quota has been exceeded"} {
+		if strings.Contains(text, sign) {
+			return fmt.Errorf("%w: %w", ErrFull, exit)
+		}
+	}
+	for _, sign := range []string{"ratelimitexceeded", "dailylimitexceeded", "too many requests", "error 429"} {
+		if strings.Contains(text, sign) {
+			return fmt.Errorf("%w: %w", ErrBusy, exit)
+		}
+	}
+	return exit
 }
 
 func (c *connection) List(ctx context.Context) ([]Entry, error) { return c.list(ctx, cryptRemote+":") }
@@ -272,9 +330,9 @@ func (c *connection) Stored(ctx context.Context) (int, error) {
 	return len(list), err
 }
 
-func (c *connection) list(ctx context.Context, dir string) ([]Entry, error) {
+func (c *connection) list(ctx context.Context, dir string, flags ...string) ([]Entry, error) {
 	out := &limited{limit: maxListing}
-	err := c.do(ctx, nil, out, "lsjson", "-R", "--files-only", dir)
+	err := c.do(ctx, nil, out, append(append([]string{"lsjson", "-R", "--files-only"}, flags...), dir)...)
 	var exit *exitError
 	if errors.As(err, &exit) && exit.code == exitNotFound {
 		return []Entry{}, nil // todavía no se ha subido nada
@@ -282,11 +340,67 @@ func (c *connection) list(ctx context.Context, dir string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var list []Entry
-	if err := json.Unmarshal(out.Bytes(), &list); err != nil {
+	var raw []struct {
+		Path    string
+		Size    int64
+		ModTime string
+	}
+	if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
 		return nil, errors.New("rclone devolvió una lista que no se entiende")
 	}
+	list := make([]Entry, 0, len(raw))
+	for _, r := range raw {
+		e := Entry{Path: r.Path, Size: r.Size}
+		if at, err := time.Parse(time.RFC3339Nano, r.ModTime); err == nil && len(flags) > 0 && at.Year() > 2000 {
+			e.At = at.UTC()
+		}
+		list = append(list, e)
+	}
 	return list, nil
+}
+
+// createdDate hace que Drive dé la fecha de creación, que la pone Google. La de modificación es la del equipo que subió.
+const createdDate = "--drive-use-created-date"
+
+func (c *connection) Folder(ctx context.Context, dir string) ([]Entry, error) {
+	return c.list(ctx, cryptRemote+":"+dir, createdDate)
+}
+
+func (c *connection) Send(ctx context.Context, file, name string, rate int64) error {
+	args := []string{"copyto", file, cryptRemote + ":" + name}
+	if rate > 0 {
+		args = append(args, "--bwlimit", strconv.FormatInt(rate, 10)+"B")
+	}
+	return c.do(ctx, nil, io.Discard, args...)
+}
+
+func (c *connection) Delete(ctx context.Context, names []string, trash bool) error {
+	if len(names) == 0 {
+		return nil
+	}
+	for _, n := range names {
+		if n == "" || strings.ContainsAny(n, "\r\n") {
+			return errors.New("nombre no válido para borrar")
+		}
+	}
+	// Los nombres van por la entrada: así no hay límite ni comodines que se puedan interpretar.
+	return c.do(ctx, strings.NewReader(strings.Join(names, "\n")+"\n"), io.Discard,
+		"delete", "--files-from-raw", "-", "--drive-use-trash="+strconv.FormatBool(trash), cryptRemote+":")
+}
+
+func (c *connection) Free(ctx context.Context) (int64, bool, error) {
+	out := &limited{limit: 1 << 20}
+	if err := c.do(ctx, nil, out, "about", "--json", baseRemote+":"); err != nil {
+		return 0, false, err
+	}
+	var about struct{ Free *int64 }
+	if err := json.Unmarshal(out.Bytes(), &about); err != nil {
+		return 0, false, errors.New("rclone devolvió un espacio que no se entiende")
+	}
+	if about.Free == nil { // cuentas sin tope
+		return 0, false, nil
+	}
+	return *about.Free, true, nil
 }
 
 func (c *connection) Put(ctx context.Context, file, name string) error {

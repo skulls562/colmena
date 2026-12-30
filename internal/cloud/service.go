@@ -29,6 +29,8 @@ import (
 type Entry struct {
 	Path string
 	Size int64
+	// At es cuándo se guardó, según la nube y no según el equipo que lo subió. Solo la da Folder; cero si no se sabe.
+	At time.Time
 }
 
 // Remote es la nube cifrada de una cuenta.
@@ -39,6 +41,18 @@ type Remote interface {
 	Stored(ctx context.Context) (int, error)
 	Put(ctx context.Context, file, name string) error
 	Get(ctx context.Context, name string, w io.Writer) error
+
+	// Lo que sigue es para la sincronización entre equipos (paquete tandem).
+
+	// Folder da lo que hay dentro de una carpeta y sus subcarpetas, con la fecha que puso la nube. Puede traer nombres
+	// repetidos y tardar en enseñar lo recién subido por otro equipo.
+	Folder(ctx context.Context, dir string) ([]Entry, error)
+	// Send es Put sin pasar de rate bytes por segundo; 0, sin límite.
+	Send(ctx context.Context, file, name string, rate int64) error
+	// Delete borra archivos; con trash van a la papelera de la nube. Que alguno ya no esté no es un error.
+	Delete(ctx context.Context, names []string, trash bool) error
+	// Free es el sitio que queda en la nube; known es false si no lo dice.
+	Free(ctx context.Context) (free int64, known bool, err error)
 }
 
 // Copy es una copia guardada en la nube.
@@ -114,6 +128,9 @@ type Options struct {
 type Service struct {
 	Options
 	mu sync.Mutex // para crear y cambiar la clave
+
+	checkedMu sync.Mutex
+	checked   map[string]Key // la clave de cada cuenta que ya se vio que abre lo que hay en su nube
 }
 
 // New prepara el servicio, borra lo que quedara a medias y reparte la clave única de antes.
@@ -165,6 +182,43 @@ func (s *Service) connect(ctx context.Context, user string) (Remote, error) {
 		return nil, s.failure(ctx, err)
 	}
 	return remote, nil
+}
+
+// Open abre la nube de una cuenta para la sincronización. La primera vez comprueba que la clave abre lo que hay: con
+// otra parecería que no hay nada, y quien sincroniza no puede confundir eso con una nube vacía.
+func (s *Service) Open(ctx context.Context, user string) (Remote, error) {
+	k, err := s.RevealKey(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	remote, err := s.Connect(ctx, user, k)
+	if err != nil {
+		return nil, s.failure(ctx, err)
+	}
+	s.checkedMu.Lock()
+	done := s.checked[user] == k
+	s.checkedMu.Unlock()
+	if done {
+		return remote, nil
+	}
+	if _, err := s.entries(ctx, remote); err != nil {
+		return nil, err
+	}
+	s.checkedMu.Lock()
+	defer s.checkedMu.Unlock()
+	if s.checked == nil {
+		s.checked = map[string]Key{}
+	}
+	s.checked[user] = k
+	return remote, nil
+}
+
+// Explain es failure para quien usa la nube por su cuenta: lo que devuelve se puede enseñar.
+func (s *Service) Explain(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	return s.failure(ctx, err)
 }
 
 var errRemote = fault.WithCode(fault.Unavailable("no se pudo usar Google Drive; revisa la conexión y el registro de Colmena"), "cloud.unreachable", nil)
