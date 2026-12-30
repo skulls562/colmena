@@ -373,7 +373,12 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	down, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	bot.Shutdown() // primero: que no llegue ninguna orden mientras se apaga
+	// Primero, que no llegue ninguna orden mientras se apaga: ni por Discord ni por la web. Si no, se podría encender algo
+	// que ya nadie apaga o cambiar archivos mientras se sube lo último.
+	bot.Shutdown()
+	stopLive()
+	err = errors.Join(err, closeWeb(server))
+	updates.Shutdown()
 	watcher.Stop()
 	jobs.schedules.Shutdown()
 	jobs.restarts.Shutdown()
@@ -385,12 +390,16 @@ func Run(ctx context.Context, cfg Config) error {
 	sync.Finish(down) // con lo que quede del minuto; lo que falte se sube al volver a abrir
 	games.gate.Shutdown(down)
 	notices.Shutdown()
-	stopLive()
-	updates.Shutdown()
-	drain, cancelDrain := context.WithTimeout(context.Background(), httpDrain)
-	defer cancelDrain()
-	if serr := server.Shutdown(drain); serr != nil && !errors.Is(serr, context.DeadlineExceeded) {
-		err = errors.Join(err, serr)
+	return err
+}
+
+// closeWeb deja de atender: espera un poco a las peticiones en marcha y corta las que sigan.
+func closeWeb(server *http.Server) error {
+	ctx, cancel := context.WithTimeout(context.Background(), httpDrain)
+	defer cancel()
+	err := server.Shutdown(ctx)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return server.Close()
 	}
 	return err
 }
