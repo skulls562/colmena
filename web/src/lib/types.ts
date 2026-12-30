@@ -337,6 +337,8 @@ export interface TexturesStatus {
 	state: 'off' | 'downloading' | 'ready';
 	version?: string;
 	error?: string;
+	/** La dueña del equipo aún no ha dicho si las quiere. */
+	ask?: boolean;
 }
 
 /** Si las cabezas de los jugadores usan su skin, que se pide a Mojang. */

@@ -1,7 +1,6 @@
 <script lang="ts">
 	// Texturas originales de Minecraft (solo administrador): apagadas por defecto y con las condiciones a la vista.
-	import { api } from '#lib/api.ts';
-	import { art, loadArt } from '#lib/art.svelte.ts';
+	import { art, chooseArt, loadArt } from '#lib/art.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, toast } from '#lib/stores.svelte.ts';
 
@@ -11,17 +10,11 @@
 	$effect(() => {
 		void loadArt();
 	});
-	// Mientras baja, se pregunta cada poco.
-	$effect(() => {
-		if (art.state !== 'downloading') return;
-		const timer = setInterval(loadArt, 2000);
-		return () => clearInterval(timer);
-	});
 
 	async function set(enabled: boolean) {
 		busy = true;
 		try {
-			Object.assign(art, { version: undefined, error: undefined }, await api.setTextures(enabled));
+			await chooseArt(enabled);
 			if (!enabled) accepted = false;
 		} catch (e) {
 			toast(errorMessage(e), 'error');

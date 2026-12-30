@@ -185,5 +185,16 @@ const misc: Record<string, string> = {
 	'admin.tx.downloading': 'Downloading from Mojang…',
 	'admin.tx.ready': 'Using the original textures of Minecraft {version}.',
 	'admin.tx.disable': 'Go back to the free textures',
+	'welcome.tx.title': 'Use the Minecraft textures?',
+	'welcome.tx.lead': 'Steve’s head, the chest, the bookshelf and the game’s blocks in the interface and maps.',
+	'welcome.tx.consent': 'By pressing “{button}” you accept the Minecraft EULA. Your server downloads them from Mojang, only for your own use; Colmena does not include or share them.',
+	'welcome.tx.accept': 'Accept and use the originals',
+	'welcome.tx.later': 'Not now',
+	'welcome.tx.hint': 'You can change this any time in Administration, Content.',
+	'welcome.tx.meanwhile': 'Continue while they download',
+	'welcome.tx.failed': 'They could not be downloaded from Mojang. Check the connection and try again.',
+	'welcome.tx.skip': 'Continue without them',
+	'welcome.tx.done': 'Done: the original textures are now in use.',
+	'welcome.tx.enter': 'Go to Colmena',
 };
 export default misc;

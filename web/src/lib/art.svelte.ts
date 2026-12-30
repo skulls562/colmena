@@ -7,12 +7,20 @@ import type { TexturesStatus } from './types.ts';
 
 export const art = $state<TexturesStatus>({ state: 'off' });
 
+const apply = (status: TexturesStatus) => Object.assign(art, { version: undefined, error: undefined, ask: undefined }, status);
+
 export async function loadArt(): Promise<void> {
 	try {
-		Object.assign(art, { version: undefined, error: undefined }, await api.textures());
+		apply(await api.textures());
 	} catch {
-		art.state = 'off';
+		// Un corte mientras baja no la da por terminada: se vuelve a preguntar.
+		if (art.state !== 'downloading') art.state = 'off';
 	}
+}
+
+/** Activa (aceptando el EULA) o quita las originales; lo usan Administración y la pantalla del primer arranque. */
+export async function chooseArt(enabled: boolean): Promise<void> {
+	apply(await api.setTextures(enabled));
 }
 
 const images = new Map<string, Promise<HTMLImageElement>>();
