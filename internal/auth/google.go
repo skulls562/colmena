@@ -216,6 +216,11 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 		if err := s.Enforce(ctx, u); err != nil {
 			return GoogleStart{}, err
 		}
+		if owner, err := s.store.CloudOwner(ctx); err != nil {
+			return GoogleStart{}, err
+		} else if owner != "" && owner != u.ID {
+			return GoogleStart{}, store.ErrDriveTaken
+		}
 	}
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err

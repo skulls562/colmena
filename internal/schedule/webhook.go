@@ -225,7 +225,13 @@ func (n Notifier) Send(ctx context.Context, id string, notice Notice) error {
 	if err != nil {
 		return fault.Conflict("no se puede leer la dirección del aviso «%s» porque cambió session.key: crea otro y ponlo en sus tareas", w.Name)
 	}
-	policy := netguard.Policy{HTTPSOnly: true, AllowPrivate: w.AllowPrivate}
+	allowPrivate := w.AllowPrivate
+	if allowPrivate && w.Owner != "" {
+		if u, err := n.Store.UserByID(ctx, w.Owner); err == nil && u.Role != store.RoleAdmin {
+			allowPrivate = false
+		}
+	}
+	policy := netguard.Policy{HTTPSOnly: true, AllowPrivate: allowPrivate}
 	if _, err := policy.CheckURL(address); err != nil {
 		return fault.Conflict("aviso «%s»: %v", w.Name, err)
 	}

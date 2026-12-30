@@ -97,10 +97,18 @@ type AuditEntry struct {
 	Target string `json:"target"`
 	Detail string `json:"detail"`
 	OK     bool   `json:"ok"`
+	// Machine marca una acción del equipo o de cuentas: nunca se asocia a un servidor aunque Target coincida con un id.
+	Machine bool `json:"-"`
 }
 
-// AddAudit registra una acción. Si el objetivo es un servidor que existe, queda como suya: así la ve su dueño.
+// AddAudit registra una acción. Si no es de equipo y el objetivo es un servidor que existe, queda como suya: así la ve su dueño.
 func (s *Store) AddAudit(ctx context.Context, e AuditEntry) error {
+	if e.Machine {
+		_, err := s.db.ExecContext(ctx, `INSERT INTO audit (ts, user, ip, action, target, detail, ok, instance_id)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)`,
+			e.TS, e.User, e.IP, e.Action, e.Target, e.Detail, e.OK)
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO audit (ts, user, ip, action, target, detail, ok, instance_id)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT id FROM instances WHERE id = ?5))`,
 		e.TS, e.User, e.IP, e.Action, e.Target, e.Detail, e.OK)

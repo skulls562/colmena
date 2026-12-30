@@ -127,7 +127,8 @@ func (s *Server) recordAsync(user, action, target, detail string, err error) {
 func Audit(db *store.Store, log *slog.Logger, ip, user, action, target, detail string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), auditTimeout)
 	defer cancel()
-	entry := store.AuditEntry{TS: time.Now().UnixMilli(), User: user, IP: ip, Action: action, Target: target, Detail: detail, OK: err == nil}
+	entry := store.AuditEntry{TS: time.Now().UnixMilli(), User: user, IP: ip, Action: action, Target: target, Detail: detail, OK: err == nil,
+		Machine: slices.Contains(machineActions, action)}
 	if err := db.AddAudit(ctx, entry); err != nil {
 		log.Error("guardar la auditoría", "action", action, "error", err)
 	}
@@ -162,6 +163,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.Manager.AdoptOwnerless(u.ID)
 	s.record(r, u.Username, "setup", u.Username, "", nil)
 	cookie, err := s.Auth.OpenSession(r.Context(), u)
 	if err != nil {
@@ -307,6 +309,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) error {
 // deleteAccountTimeout da tiempo a que se apaguen en orden los servidores de la cuenta.
 const deleteAccountTimeout = 5 * time.Minute
 
+func userServersConflict(n int) error {
+	count := strconv.Itoa(n)
+	return &apiError{Status: http.StatusConflict, Code: "conflict", Field: "servers", MessageCode: "api.user_servers",
+		Message: "esa cuenta tiene " + count + " servidores, que se borran con ella: confírmalo", MessageParams: map[string]string{"count": count}}
+}
+
 // deleteUser borra una cuenta. Si tiene servidores hay que decir cuántos: se apagan y van a la papelera del equipo.
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
@@ -324,12 +332,15 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	if err := s.confirmActor(r, in.adminProof, "user.delete", u.Username); err != nil {
 		return err
 	}
-	if n := len(u.Owned); n != in.Servers {
-		count := strconv.Itoa(n)
-		return &apiError{Status: http.StatusConflict, Code: "conflict", Field: "servers", MessageCode: "api.user_servers",
-			Message: "esa cuenta tiene " + count + " servidores, que se borran con ella: confírmalo", MessageParams: map[string]string{"count": count}}
+	// Se relee tras comprobar la contraseña: pudo crear o borrar servidores mientras tanto.
+	u, err = s.Store.UserByID(r.Context(), u.ID)
+	if err != nil {
+		return err
 	}
-	if err := s.deleteServersOf(w, r, u); err != nil {
+	if n := len(u.Owned); n != in.Servers {
+		return userServersConflict(n)
+	}
+	if err := s.deleteServersOf(w, r, u, in.Servers); err != nil {
 		return err
 	}
 	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
@@ -340,8 +351,8 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.recheckAccounts()
 	detail := ""
-	if len(u.Owned) > 0 {
-		detail = fmt.Sprintf("con %d servidores", len(u.Owned))
+	if in.Servers > 0 {
+		detail = fmt.Sprintf("con %d servidores", in.Servers)
 	}
 	s.audited(r, "user.delete", u.Username, detail, nil)
 	w.WriteHeader(http.StatusNoContent)
@@ -349,10 +360,11 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) error {
 }
 
 // deleteServersOf apaga y borra los servidores de una cuenta que se va a borrar.
-func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store.User) error {
-	if len(u.Owned) == 0 {
+func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store.User, expected int) error {
+	if expected == 0 {
 		return nil
 	}
+	wasSuspended := u.Suspended
 	if u.Role == store.RoleAdmin {
 		// Antes de borrar nada: al único administrador no se le puede quitar la cuenta.
 		users, err := s.Store.Users(r.Context())
@@ -362,7 +374,7 @@ func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store
 		if !slices.ContainsFunc(users, func(x store.User) bool { return x.Role == store.RoleAdmin && x.ID != u.ID }) {
 			return store.ErrLastAdmin
 		}
-	} else {
+	} else if !wasSuspended {
 		// Suspendida no puede encender ni crear otro mientras tanto.
 		yes := true
 		if _, err := s.Auth.UpdateUser(r.Context(), u.ID, auth.Change{Suspended: &yes}); err != nil {
@@ -370,14 +382,23 @@ func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store
 		}
 		s.recheckAccounts()
 	}
+	owned := s.Manager.OwnedBy(u.ID)
+	if len(owned) != expected {
+		if u.Role != store.RoleAdmin && !wasSuspended {
+			no := false
+			_, _ = s.Auth.UpdateUser(r.Context(), u.ID, auth.Change{Suspended: &no})
+			s.recheckAccounts()
+		}
+		return userServersConflict(len(owned))
+	}
 	patient(w, deleteAccountTimeout+time.Minute)
 	// Si se corta la conexión, sigue: a medias dejaría la cuenta con parte de sus servidores.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deleteAccountTimeout)
 	defer cancel()
 	err := s.Manager.DeleteOwned(ctx, u.ID)
-	for id := range u.Owned {
-		if _, gone := s.Manager.Get(id); gone != nil {
-			s.forgetInstance(ctx, id)
+	for _, inst := range owned {
+		if _, gone := s.Manager.Get(inst.ID()); gone != nil {
+			s.forgetInstance(ctx, inst.ID())
 		}
 	}
 	return err

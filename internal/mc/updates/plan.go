@@ -27,8 +27,8 @@ type Request struct {
 	MCVersion, Loader string
 	// RemoveStuck quita lo que no tenga versión para el servidor nuevo, en vez de dejarlo.
 	RemoveStuck bool
-	// Token es de un modpack ya visto; si no, Source, ID y Version dicen cuál.
-	Token, Source, ID, Version string
+	// Token es de un modpack ya visto; si no, Source, ID y Version dicen cuál. Owner es la cuenta que lo pide.
+	Owner, Token, Source, ID, Version string
 }
 
 // Plan es un cambio listo para hacerse.
@@ -333,7 +333,7 @@ func (e *Engine) planModpack(ctx context.Context, inst *instance.Instance, r Req
 	if err != nil {
 		return nil, err
 	}
-	pack, err := e.Modpacks.Prepare(look.Token, modpack.Choice{Software: have.Software, MCVersion: cmp.Or(r.MCVersion, have.MCVersion), Loader: r.Loader})
+	pack, err := e.Modpacks.Prepare(r.Owner, look.Token, modpack.Choice{Software: have.Software, MCVersion: cmp.Or(r.MCVersion, have.MCVersion), Loader: r.Loader})
 	if err != nil {
 		return nil, err
 	}
@@ -346,9 +346,9 @@ func (e *Engine) planModpack(ctx context.Context, inst *instance.Instance, r Req
 
 func (e *Engine) pack(ctx context.Context, r Request) (modpack.Preview, error) {
 	if r.Token != "" {
-		return e.Modpacks.Look(r.Token)
+		return e.Modpacks.Look(r.Owner, r.Token)
 	}
-	return e.Modpacks.Fetch(ctx, cmp.Or(r.Source, modrinth.ID), r.ID, r.Version)
+	return e.Modpacks.Fetch(ctx, r.Owner, cmp.Or(r.Source, modrinth.ID), r.ID, r.Version)
 }
 
 func (e *Engine) packPlan(ctx context.Context, inst *instance.Instance, have server.Installed, look modpack.Preview, pack *modpack.Plan) (*Plan, error) {

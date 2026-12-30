@@ -1,6 +1,10 @@
 package api
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +12,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/skulls562/colmena/internal/instance"
+	"github.com/skulls562/colmena/internal/schedule"
 	"github.com/skulls562/colmena/internal/store"
 )
 
@@ -227,5 +232,192 @@ func TestCloudBelongsToWhoConnectedIt(t *testing.T) {
 	copyID := makeBackup(other, id)
 	if r := other.want(409, "POST", "/api/instances/"+id+"/backups/"+copyID+"/upload", ""); !strings.Contains(r.body, "cloud.no_drive") {
 		t.Error(r.body)
+	}
+}
+
+// Los modpacks subidos o preparados pertenecen a quien los subió: otra cuenta no puede verlos ni instalarlos con su token.
+func TestModpackTokensBelongToTheirUploader(t *testing.T) {
+	h := setup(t, "")
+	h.publishModrinth()
+	h.plantJava(25)
+	h.publishFabric()
+	h.admin()
+	ana, beto := h.owner("ana"), h.owner("beto")
+
+	var pack packView
+	r := ana.send("/api/minecraft/modpacks/upload", "p.mrpack", h.modpack(nil))
+	if r.status != 201 {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	r.into(t, &pack)
+
+	// Beto no puede instalar ni previsualizar el modpack de Ana usando su token.
+	beto.want(404, "POST", "/api/minecraft/modpacks/install",
+		fmt.Sprintf(`{"token":%q,"confirm":%q,"variables":{"eula_accepted":true,"ram_mb":1024}}`, pack.Token, pack.Confirm))
+	beto.want(404, "POST", "/api/minecraft/modpacks/install",
+		fmt.Sprintf(`{"token":%q,"variables":{"eula_accepted":true,"ram_mb":1024}}`, pack.Token))
+
+	betoFab := beto.fabric()
+	beto.want(404, "POST", "/api/instances/"+betoFab+"/minecraft/updates",
+		fmt.Sprintf(`{"kind":"modpack","token":%q,"dry_run":true}`, pack.Token))
+
+	// Ana sí sigue pudiendo usar su propio token.
+	anaFab := ana.fabric()
+	ana.want(200, "POST", "/api/instances/"+anaFab+"/minecraft/updates",
+		fmt.Sprintf(`{"kind":"modpack","token":%q,"dry_run":true}`, pack.Token))
+}
+
+// Otra administradora no puede conectar su Drive por encima ni robar la clave tras desconectar Drive o borrar la cuenta.
+func TestCloudKeyCannotBeTakenOverByAnotherAdmin(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	connectDrive(t, h, f, adm)
+	var made cloudKeyView
+	adm.want(200, "POST", "/api/cloud/key", proof).into(t, &made)
+	other := h.otherAdmin("otra")
+
+	// Otra administradora no puede iniciar el vínculo de Drive ni guardarlo en la base.
+	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
+		t.Fatalf("pudo iniciar vínculo Drive: %s", r.body)
+	}
+	if err := h.api.Store.LinkGoogle(ctx, store.GoogleAccount{
+		UserID: h.account("otra").ID, Subject: "sub-otra", Email: "otra@ejemplo.com",
+		SealedRefresh: "cifrado", DriveState: store.DriveOK, LinkedAt: time.Now(),
+	}); !errors.Is(err, store.ErrDriveTaken) {
+		t.Fatalf("LinkGoogle debía dar ErrDriveTaken: %v", err)
+	}
+
+	// Aunque adm desconecte Drive, su clave sigue protegida frente a otra administradora.
+	adm.want(200, "DELETE", "/api/cloud/drive", "")
+	if r := other.want(409, "POST", "/api/cloud/key/show", proof); !strings.Contains(r.body, "cloud.taken") {
+		t.Fatalf("pudo ver la clave tras desconectar Drive: %s", r.body)
+	}
+	if r := other.want(409, "POST", "/api/me/google", body(m{"password": password, "drive": true})); !strings.Contains(r.body, "cloud.taken") {
+		t.Fatalf("pudo tomar Drive con clave ajena: %s", r.body)
+	}
+	// La dueña sí puede volver a conectar su Drive.
+	connectDrive(t, h, f, adm)
+
+	// Al borrar la cuenta dueña de la nube, la clave guardada se borra y la otra administradora no puede leerla.
+	other.want(204, "DELETE", "/api/users/"+h.account("admin").ID, body(m{"servers": 0, "admin_password": password}))
+	other.want(409, "POST", "/api/cloud/key/show", proof)
+	if sealed, err := h.api.Store.Setting(ctx, "cloud.key"); err != nil || sealed != "" {
+		t.Fatalf("quedó cloud.key tras borrar a su dueña: %q %v", sealed, err)
+	}
+	// Con la nube libre, la otra administradora sí puede conectar su Drive.
+	connectDrive(t, h, f, other)
+}
+
+// Registrar una cuenta con un nombre igual al id de una instancia ajena no oculta su auditoría ni la filtra a esa instancia.
+func TestUsernameMatchingInstanceIDDoesNotHijackAudit(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	ana := h.owner("ana")
+	id := ana.instance()
+
+	attacker := &client{h: h}
+	attacker.want(201, "POST", "/api/register", creds(id, password))
+	attacker.want(200, "POST", "/api/login", creds(id, password))
+
+	machineAudit := adm.audit().body
+	if !strings.Contains(machineAudit, `"action":"register"`) || !strings.Contains(machineAudit, `"target":"`+id+`"`) {
+		t.Fatalf("la acción de cuenta desapareció de la auditoría del equipo: %s", machineAudit)
+	}
+	instAudit := ana.want(200, "GET", "/api/instances/"+id+"/audit", "").body
+	for _, leaked := range []string{`"action":"register"`, `"action":"login"`} {
+		if strings.Contains(instAudit, leaked) {
+			t.Fatalf("se filtró %s en la auditoría de la instancia: %s", leaked, instAudit)
+		}
+	}
+}
+
+// Al hacer setup sobre una base con instancias sin dueño, Manager actualiza su dueño en memoria sin reiniciar.
+func TestSetupAdoptsOwnerlessInstancesInMemory(t *testing.T) {
+	h := setup(t, "")
+	name, tpl := "Vieja", "testgame"
+	v, err := h.api.Manager.Create(ctx, instance.Input{Name: &name, Template: &tpl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := h.api.Manager.Get(v.ID)
+	if err != nil || inst.Owner() != "" {
+		t.Fatalf("esperaba instancia sin dueño: %q %v", inst.Owner(), err)
+	}
+
+	adm := h.admin()
+	admID := h.account("admin").ID
+	if inst.Owner() != admID {
+		t.Fatalf("inst.Owner()=%q; quería %q", inst.Owner(), admID)
+	}
+	if u := h.api.Manager.UsageOf(admID); u.Servers != 1 {
+		t.Fatalf("UsageOf=%+v; quería 1 servidor", u)
+	}
+	copyName := "Copia"
+	dupInst, done, err := h.api.Manager.Duplicate(ctx, v.ID, instance.Input{Name: &copyName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done(nil)
+	if dupInst.Owner() != admID {
+		t.Fatalf("la copia heredó dueño %q; quería %q", dupInst.Owner(), admID)
+	}
+	adm.want(200, "GET", "/api/instances/"+dupInst.ID(), "")
+}
+
+// deleteUser no borra servidores de más si la cuenta creó otros mientras tanto, ni deja la cuenta suspendida al rechazar.
+func TestDeleteUserRejectsStaleServerCount(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	ana := h.owner("ana")
+	id1 := ana.named("Uno")
+	id2 := ana.named("Dos")
+	anaUser := h.account("ana")
+
+	// Confirmar menos servidores que los reales falla con 409 api.user_servers y no suspende ni borra nada.
+	r := adm.want(409, "DELETE", "/api/users/"+anaUser.ID, body(m{"servers": 1, "admin_password": password}))
+	if !strings.Contains(r.body, "api.user_servers") {
+		t.Fatalf("esperaba api.user_servers: %s", r.body)
+	}
+	if got := h.account("ana"); got.Suspended || len(got.Owned) != 2 {
+		t.Fatalf("modificó la cuenta tras rechazo: %+v", got)
+	}
+
+	// Simular TOCTOU: deleteServersOf llamado con expected=1 cuando Manager ya tiene 2 instancias de ana.
+	ana.want(201, "POST", "/api/instances/"+id2+"/schedules", `{"name":"t","trigger":{"type":"interval","every_s":3600},"steps":[{"action":"stop"}]}`)
+	stale := anaUser
+	stale.Owned = map[string]bool{id1: true}
+	req := httptest.NewRequest("DELETE", "/api/users/"+anaUser.ID, nil)
+	err := h.api.deleteServersOf(httptest.NewRecorder(), req, stale, 1)
+	var ae *apiError
+	if !errors.As(err, &ae) || ae.Status != http.StatusConflict || ae.MessageCode != "api.user_servers" {
+		t.Fatalf("deleteServersOf debía rechazar con api.user_servers: %v", err)
+	}
+	if got := h.account("ana"); got.Suspended || len(h.api.Manager.OwnedBy(anaUser.ID)) != 2 {
+		t.Fatalf("dejó la cuenta suspendida o borró servidores de más: suspended=%v owned=%d", got.Suspended, len(h.api.Manager.OwnedBy(anaUser.ID)))
+	}
+
+	// Con el recuento real sí borra y limpia todas sus instancias (incluidas sus programaciones).
+	adm.want(204, "DELETE", "/api/users/"+anaUser.ID, body(m{"servers": 2, "admin_password": password}))
+	if len(h.api.Manager.OwnedBy(anaUser.ID)) != 0 || len(h.api.Schedules.List(id2)) != 0 {
+		t.Fatalf("quedaron restos tras borrar la cuenta")
+	}
+}
+
+// Si un administrador baja a cuenta normal, sus avisos privados ya no pueden conectar a la red local.
+func TestDemotedAdminCannotUsePrivateWebhook(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	other := h.otherAdmin("otra")
+	var hook struct{ ID string }
+	other.want(201, "POST", "/api/webhooks", `{"name":"Local","url":"https://127.0.0.1:1/hook","allow_private":true}`).into(t, &hook)
+
+	member := store.RoleMember
+	adm.want(200, "PATCH", "/api/users/"+h.account("otra").ID, body(m{"role": member, "admin_password": password}))
+
+	n := schedule.Notifier{Store: h.api.Store, Sealer: h.api.Auth}
+	err := n.Send(ctx, hook.ID, schedule.Notice{Message: "hola"})
+	if err == nil || !strings.Contains(err.Error(), "red privada") {
+		t.Fatalf("un aviso privado de un ex-administrador debía bloquearse: %v", err)
 	}
 }

@@ -136,7 +136,7 @@ func (s *Server) previewModpack(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	patient(w, contentTimeout)
-	p, err := s.Library.Modpacks.Fetch(r.Context(), cmp.Or(in.Source, modrinth.ID), in.ID, in.VersionID)
+	p, err := s.Library.Modpacks.Fetch(r.Context(), currentUser(r).ID, cmp.Or(in.Source, modrinth.ID), in.ID, in.VersionID)
 	if err != nil {
 		return contentError(err)
 	}
@@ -151,7 +151,7 @@ func (s *Server) uploadModpack(w http.ResponseWriter, r *http.Request) error {
 		if count++; count > 1 {
 			return badRequest("file", "envía un solo modpack")
 		}
-		out, err = s.Library.Modpacks.Receive(r.Context(), part)
+		out, err = s.Library.Modpacks.Receive(r.Context(), currentUser(r).ID, part)
 		return err
 	})
 	s.record(r, currentUser(r).Username, "modpack.upload", "", shorten(out.Name+" "+out.Version), err)
@@ -198,6 +198,7 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 	if accepted, _ := in.Variables["eula_accepted"].(bool); !accepted { // antes de descargar nada
 		return badRequest("variables.eula_accepted", "para usar un servidor de Minecraft tienes que aceptar el EULA de Mojang: https://aka.ms/MinecraftEULA")
 	}
+	owner := currentUser(r).ID
 	patient(w, contentTimeout)
 	if in.Token == "" {
 		if len(in.KeepScripts) > 0 {
@@ -206,22 +207,22 @@ func (s *Server) installModpack(w http.ResponseWriter, r *http.Request) error {
 		if err := s.limitSources(w, r); err != nil {
 			return err
 		}
-		p, err := s.Library.Modpacks.Fetch(r.Context(), cmp.Or(in.Source, modrinth.ID), in.ID, in.VersionID)
+		p, err := s.Library.Modpacks.Fetch(r.Context(), owner, cmp.Or(in.Source, modrinth.ID), in.ID, in.VersionID)
 		if err != nil {
 			return contentError(err)
 		}
 		in.Token = p.Token
 		if err := s.sealModpack(r, in, p.Seal); err != nil {
-			s.Library.Modpacks.Discard(p.Token)
+			s.Library.Modpacks.Discard(owner, p.Token)
 			return err
 		}
 	} else if in.Confirm != "" {
-		if err := s.Library.Modpacks.Verify(in.Token, in.Confirm); err != nil {
+		if err := s.Library.Modpacks.Verify(owner, in.Token, in.Confirm); err != nil {
 			s.audited(r, "modpack.install", "", shorten("sello del modpack"), asPlanChanged(err))
 			return asPlanChanged(err)
 		}
 	}
-	plan, err := s.Library.Modpacks.Prepare(in.Token, modpack.Choice{Software: in.Software, MCVersion: in.MCVersion, Loader: in.LoaderVersion, KeepScripts: in.KeepScripts})
+	plan, err := s.Library.Modpacks.Prepare(owner, in.Token, modpack.Choice{Software: in.Software, MCVersion: in.MCVersion, Loader: in.LoaderVersion, KeepScripts: in.KeepScripts})
 	if err != nil {
 		return err
 	}

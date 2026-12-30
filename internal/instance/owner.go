@@ -35,6 +35,20 @@ type load struct {
 // Owner es la cuenta dueña de la instancia; vacía, de nadie.
 func (i *Instance) Owner() string { return i.owner }
 
+// AdoptOwnerless asigna en memoria las instancias que no tenían dueño (como tras crear la primera cuenta).
+func (m *Manager) AdoptOwnerless(owner string) {
+	if owner == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, i := range m.instances {
+		if i.owner == "" {
+			i.owner = owner
+		}
+	}
+}
+
 // need es la memoria que ocupará una instancia, o 0 si no se sabe.
 func need(t *template.Template, cfg Config) int {
 	if cfg.Limits.RAMMB > 0 {

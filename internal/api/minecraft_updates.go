@@ -234,7 +234,8 @@ func (s *Server) startUpdate(w http.ResponseWriter, r *http.Request) error {
 	}
 	patient(w, contentTimeout)
 	plan, err := s.upkeep.updates.Plan(r.Context(), inst, updates.Request{
-		Kind: in.Kind, IDs: in.IDs, MCVersion: in.MCVersion, Loader: in.Loader, RemoveStuck: in.RemoveStuck, Token: in.Token, Source: in.Source, ID: in.ID, Version: in.VersionID,
+		Kind: in.Kind, IDs: in.IDs, MCVersion: in.MCVersion, Loader: in.Loader, RemoveStuck: in.RemoveStuck,
+		Owner: currentUser(r).ID, Token: in.Token, Source: in.Source, ID: in.ID, Version: in.VersionID,
 	})
 	if err != nil {
 		return upkeepError(err)
