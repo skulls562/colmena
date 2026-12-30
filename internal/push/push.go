@@ -27,6 +27,7 @@ import (
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/netguard"
 	"github.com/skulls562/colmena/internal/store"
+	"github.com/skulls562/colmena/internal/throttle"
 )
 
 const (
@@ -37,6 +38,9 @@ const (
 	dbTimeout   = 10 * time.Second
 	// keepFor es lo que guarda el aviso el servicio si el teléfono está apagado.
 	keepFor = 12 * time.Hour
+	// Los avisos repetidos de lo mismo se espacian desde minGap hasta maxGap.
+	minGap = time.Minute
+	maxGap = time.Hour
 )
 
 // Kind es de qué avisa.
@@ -99,8 +103,9 @@ type Service struct {
 	keyMu sync.Mutex
 	key   *ecdsa.PrivateKey
 
+	pace *throttle.Throttle
+
 	mu     sync.Mutex
-	paces  map[string]*pace
 	closed bool
 }
 
@@ -116,7 +121,7 @@ func New(o Options) *Service {
 	if o.Retries == nil {
 		o.Retries = []time.Duration{5 * time.Second, 30 * time.Second}
 	}
-	s := &Service{Options: o, slots: make(chan struct{}, maxParallel), paces: map[string]*pace{}}
+	s := &Service{Options: o, slots: make(chan struct{}, maxParallel), pace: throttle.New(minGap, maxGap)}
 	s.ctx, s.stop = context.WithCancel(context.Background())
 	return s
 }
@@ -125,12 +130,8 @@ func New(o Options) *Service {
 func (s *Service) Shutdown() {
 	s.mu.Lock()
 	s.closed = true
-	for _, p := range s.paces {
-		if p.waiting != nil {
-			p.waiting.Stop()
-		}
-	}
 	s.mu.Unlock()
+	s.pace.Stop()
 	s.stop()
 	s.wg.Wait()
 }
@@ -250,31 +251,7 @@ func (s *Service) Notify(n Notice) {
 	if s.closed {
 		return
 	}
-	id := string(n.Kind) + "-" + n.Instance
-	p := s.paces[id]
-	if p == nil {
-		p = &pace{}
-		s.paces[id] = p
-	}
-	p.latest = n
-	if p.waiting != nil {
-		return
-	}
-	wait := p.take(time.Now())
-	if wait == 0 {
-		s.wg.Go(func() { s.deliver(n) })
-		return
-	}
-	p.waiting = time.AfterFunc(wait, func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		p.waiting = nil
-		if !s.closed {
-			p.take(time.Now())
-			late := p.latest
-			s.wg.Go(func() { s.deliver(late) })
-		}
-	})
+	s.pace.Do(string(n.Kind)+"-"+n.Instance, func() { s.wg.Go(func() { s.deliver(n) }) })
 }
 
 // deliver manda un aviso a todos los navegadores de quienes pueden verlo.
