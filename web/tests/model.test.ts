@@ -97,7 +97,12 @@ describe('variables de plantilla', () => {
 
 describe('fromApiUpdates', () => {
 	it('sin versión nueva no hay enlace ni orden', () => {
-		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false, others_running: 0, apply: false, installed: '' });
+		expect(fromApiUpdates({ check: true, current: '0.1.0', latest: '', failed: false })).toEqual({ check: true, current: '0.1.0', latest: '', url: '', command: '', failed: false, others_running: 0, apply: false, installed: '', restarts: false, progress: null });
+	});
+	it('cuenta cómo va la que se instala sola, y no se inventa estados que no conoce', () => {
+		expect(fromApiUpdates({ restarts: true, progress: { state: 'reverted', version: '0.2.0' } })).toMatchObject({ restarts: true, progress: { state: 'reverted', version: '0.2.0' } });
+		expect(fromApiUpdates({ progress: { state: 'running' } }).progress).toEqual({ state: 'running', version: '' });
+		expect(fromApiUpdates({ progress: { state: 'otra cosa' } }).progress).toBeNull();
 	});
 	it('solo enlaza a GitHub', () => {
 		const url = 'https://github.com/skulls562/colmena/releases/tag/v0.2.0';

@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Pie del menú: enlaces del autor y, para administradores, la versión con «Buscar actualizaciones».
+	import { untrack } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { authorLinks, pixelPath } from '#lib/links.ts';
@@ -13,6 +14,10 @@
 	let checked = $state(false);
 	let error = $state('');
 	let proof = $state<ReturnType<typeof ProofAsk>>();
+	/** La versión nueva con la que volvió Colmena tras reiniciarse sola. */
+	let done = $state('');
+	const POLL_MS = 3000;
+	const running = $derived(info?.progress?.state === 'running');
 
 	// Al pintar el menú solo se pide la versión: a GitHub se pregunta cuando alguien pulsa.
 	$effect(() => {
@@ -21,6 +26,23 @@
 				(u) => (info = u),
 				() => {}
 			);
+	});
+
+	// Mientras Colmena se reinicia no contesta: se sigue preguntando hasta que lo haga.
+	$effect(() => {
+		if (!running) return;
+		const before = untrack(() => info?.current);
+		const timer = setInterval(async () => {
+			try {
+				const now = await api.getUpdates('no');
+				if (now.progress?.state !== 'running' && now.current !== before) done = now.current;
+				if (now.progress?.state === 'none') checked = true;
+				info = now;
+			} catch {
+				// sin conexión todavía
+			}
+		}, POLL_MS);
+		return () => clearInterval(timer);
 	});
 
 	async function check() {
@@ -49,7 +71,7 @@
 			busy = '';
 		}
 	}
-	const askApply = () => proof?.ask({ title: t('about.apply'), lead: t('about.applyLead') + (info?.others_running ? ` ${t('admin.upOthers', { n: info.others_running })}` : ''), label: t('about.apply'), run: apply });
+	const askApply = () => proof?.ask({ title: t('about.apply'), lead: t(info?.restarts ? 'about.applyLeadAuto' : 'about.applyLead') + (info?.others_running ? ` ${t('admin.upOthers', { n: info.others_running })}` : ''), label: t('about.apply'), run: apply });
 </script>
 
 <section class="about" aria-label={t('about.label')}>
@@ -65,12 +87,28 @@
 		<div class="news" aria-live="polite">
 			{#if info?.installed}
 				<p>{t('about.restart', { v: info.installed })}</p>
+			{:else if running}
+				<p>{t('about.running')}</p>
+			{:else if done}
+				<p>{t('about.done', { v: done })}</p>
+				<button type="button" class="btn sm primary" onclick={() => location.reload()}>{t('pwa.reload')}</button>
 			{:else}
+				{#if info?.progress && info.progress.state !== 'none'}
+					{@const state = info.progress.state}
+					<p class="err">
+						{state === 'busy' ? t('about.busy') : state === 'reverted' ? t('about.reverted', { v: info.progress.version }) : t(state === 'broken' ? 'about.broken' : 'about.notDone')}
+					</p>
+					{#if state !== 'busy'}
+						<p>{t('about.why')}</p>
+						<code class="mono">journalctl -u colmena-update</code>
+					{/if}
+				{/if}
 				{#if info?.latest}
 					<p>{t('about.new', { latest: info.latest })}</p>
 					{#if info.apply}
 						<button type="button" class="btn sm primary" disabled={!!busy} onclick={askApply}>{t(busy === 'apply' ? 'about.applying' : 'about.apply')}</button>
-					{:else if info.command}
+					{/if}
+					{#if info.command && (!info.apply || (info.restarts && error))}
 						<p>{t('about.command')}</p>
 						<code class="mono">{info.command}</code>
 					{/if}

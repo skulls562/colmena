@@ -58,6 +58,7 @@ export function findUser(name: string) {
 let securityRoles: string[] = [];
 let requireConfinement = false;
 let updateCheck = true;
+let updateAsked = 0;
 let playerHeads = true;
 let serversDir = '';
 const FOLDERS: Record<string, string[]> = { '': ['C:\\', 'D:\\'], 'C:': ['Juegos', 'Users', 'Windows'], 'D:': ['Fotos', 'Servidores'], 'D:\\Servidores': ['creativo'] };
@@ -499,7 +500,8 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		const denied = checkProof(c, findUser(user.username)!, '', 'update.apply');
 		if (denied) return denied;
 		audit(user.username, 'update.apply', '0.2.0', 'actualizar Colmena desde el panel');
-		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, installed: '0.2.0' });
+		updateAsked = Date.now();
+		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, restarts: true, progress: { state: 'running', version: '0.2.0' } });
 	}
 	if (path === '/api/settings/updates') {
 		const f = machine('ver las versiones nuevas');
@@ -508,7 +510,12 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 			updateCheck = !!body.check;
 			audit(user.username, 'settings.updates', '', `avisar de versiones nuevas: ${updateCheck ? 'sí' : 'no'}`);
 		}
-		const news = { latest: '0.2.0', url: 'https://github.com/skulls562/colmena/releases/tag/v0.2.0', command: 'sudo /usr/local/bin/colmena update' };
+		// Como en Linux: tarda un poco y vuelve con la versión nueva.
+		if (updateAsked) {
+			const running = Date.now() - updateAsked < 8000;
+			return c.json(200, { check: updateCheck, current: running ? '0.1.0' : '0.2.0', latest: '', failed: false, restarts: true, ...(running ? { progress: { state: 'running', version: '0.2.0' } } : {}) });
+		}
+		const news = { apply: true, restarts: true, latest: '0.2.0', url: 'https://github.com/skulls562/colmena/releases/tag/v0.2.0', command: 'sudo /usr/local/bin/colmena update' };
 		const ask = url.searchParams.get('ask');
 		const tell = ask === 'now' || (ask !== 'no' && updateCheck);
 		return c.json(200, { check: updateCheck, current: '0.1.0', latest: '', failed: false, ...(tell ? { ...news, others_running: 2 } : {}) });

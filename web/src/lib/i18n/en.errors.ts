@@ -42,6 +42,7 @@ export const CODED_API_ERRORS_EN: Record<string, ApiErrorTextFn> = {
 	'api.update_manual': 'This Colmena cannot be updated from the panel',
 	'api.update_none': 'You already have the latest version',
 	'api.update_busy': 'An update is already in progress',
+	'api.update_no_helper': 'The system updater did not respond and nothing was changed; use the command on the machine',
 	'api.update_restore_failed': 'The update failed and the previous program could not be restored; check the log before closing Colmena',
 	'api.update_failed': 'The update failed and nothing was changed; check the log or download the version by hand',
 	'api.plan_changed': 'What would be applied changed since you reviewed it: review it again and confirm',

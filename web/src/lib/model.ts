@@ -23,6 +23,7 @@ import type {
 	TextFile,
 	TrashEntry,
 	Updates,
+	UpdateState,
 	User,
 	Webhook,
 	Accent,
@@ -160,10 +161,13 @@ export function fromApiSecurity(r: Raw): Security {
 	};
 }
 
+const UPDATE_STATES: readonly string[] = ['running', 'none', 'busy', 'failed', 'reverted', 'broken'] satisfies UpdateState[];
+
 export function fromApiUpdates(r: Raw): Updates {
 	const url = str(r.url);
+	const progress = UPDATE_STATES.includes(r.progress?.state) ? { state: r.progress.state as UpdateState, version: str(r.progress.version) } : null;
 	// Va a un enlace: solo la página de versiones, nunca otro esquema.
-	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed, others_running: num(r.others_running), apply: !!r.apply, installed: str(r.installed) };
+	return { check: !!r.check, current: str(r.current), latest: str(r.latest), url: url.startsWith('https://github.com/') ? url : '', command: str(r.command), failed: !!r.failed, others_running: num(r.others_running), apply: !!r.apply, installed: str(r.installed), restarts: !!r.restarts, progress };
 }
 
 export function fromApiFileEntry(r: Raw): FileEntry {

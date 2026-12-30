@@ -46,7 +46,7 @@
 	<div class="note new" role="status">
 		<p>{t('admin.upNew', { latest: info.latest, current: info.current })} {#if info.url}<a href={info.url} target="_blank" rel="noopener noreferrer">{t('admin.upNotes')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>{/if}</p>
 		{#if info.command}
-			<p>{t('admin.upCommand')}</p>
+			<p>{t(info.apply ? 'admin.upPanel' : 'admin.upCommand')}</p>
 			<code class="mono">{info.command}</code>
 		{:else}
 			<p>{t('admin.upManual')}</p>

@@ -347,6 +347,19 @@ export interface Updates {
 	apply: boolean;
 	/** Versión ya puesta que espera un reinicio, o vacía. */
 	installed: string;
+	/** Al instalarla desde el panel, Colmena se reinicia sola. */
+	restarts: boolean;
+	/** Cómo va, o cómo acabó, lo último que se pidió así. */
+	progress: UpdateProgress | null;
+}
+
+/** `failed` y `busy` no cambiaron nada; `reverted` volvió a la versión de antes; `broken` hay que mirarlo en el equipo. */
+export type UpdateState = 'running' | 'none' | 'busy' | 'failed' | 'reverted' | 'broken';
+
+export interface UpdateProgress {
+	state: UpdateState;
+	/** La versión que se intenta poner; vacía si no llegó a saberse. */
+	version: string;
 }
 export interface AuditEntry {
 	id: number;
