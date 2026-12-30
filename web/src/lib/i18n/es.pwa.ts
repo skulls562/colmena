@@ -32,6 +32,7 @@ const pwa = {
 
 	'nav.today': 'Hoy',
 	'nav.bottom': 'Navegación rápida',
+	'nav.sections': 'Secciones',
 	'nav.accountShort': 'Cuenta',
 
 	'hoy.title': 'Hoy',

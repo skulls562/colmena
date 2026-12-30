@@ -31,6 +31,7 @@ const pwa: Record<string, string> = {
 
 	'nav.today': 'Today',
 	'nav.bottom': 'Quick navigation',
+	'nav.sections': 'Sections',
 	'nav.accountShort': 'Account',
 
 	'hoy.title': 'Today',

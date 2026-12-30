@@ -6,10 +6,12 @@
 	import SlidersHorizontal from 'phosphor-svelte/lib/SlidersHorizontal';
 	import { page } from '$app/state';
 	import About from './About.svelte';
+	import Block from './Block.svelte';
 	import Avatar from './Avatar.svelte';
 	import { shownName } from '#lib/profile.ts';
 	import Cover from './Cover.svelte';
 	import { sortInstances } from '#lib/filters.ts';
+	import { SECTIONS } from '#lib/navSections.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { can, instances, session } from '#lib/stores.svelte.ts';
 
@@ -27,6 +29,12 @@
 		<button type="button" class="out" onclick={onlogout} aria-label={t('nav.logout')} title={t('nav.logout')}><SignOut size={18} /></button>
 	</div>
 	<a class="it" href="/" aria-current={path === '/' ? 'page' : undefined}><House size={30} /><span class="txt"><strong class="up">{t('nav.start')}</strong></span></a>
+
+	<nav class="sections" aria-label={t('nav.sections')}>
+		{#each SECTIONS as s (s.href)}
+			<a class="it" href={s.href} aria-current={path === s.href ? 'page' : undefined}><Block name={s.art} width={30} /><span class="txt"><strong class="up">{t(s.label)}</strong></span></a>
+		{/each}
+	</nav>
 
 	<nav class="list" aria-label={t('nav.library')}>
 		{#each list as i (i.id)}
@@ -64,6 +72,10 @@
 			border-right: 2px solid var(--line-dark);
 		}
 	}
+	.sections .it {
+		min-height: 46px;
+	}
+	/* En pantallas bajas la lista de servidores conserva sitio. */
 	.list {
 		flex: 1;
 		min-height: 0;

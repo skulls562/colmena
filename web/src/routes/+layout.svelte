@@ -20,6 +20,7 @@
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import Toasts from '#lib/components/Toasts.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
+	import { SECTIONS } from '#lib/navSections.ts';
 	import { applyProfileLocale, initLocale, t } from '#lib/i18n/index.ts';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { homePath, shownName } from '#lib/profile.ts';
@@ -141,6 +142,10 @@
 				<nav aria-label={t('nav.main')}>
 					<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>{t('nav.library')}</a>
 					<a href="/hoy" aria-current={page.url.pathname === '/hoy' ? 'page' : undefined}>{t('nav.today')}</a>
+					<!-- Con barra lateral ya están ahí. -->
+					{#each SECTIONS as s (s.href)}
+						<a class="narrow" href={s.href} aria-current={page.url.pathname === s.href ? 'page' : undefined}>{t(s.label)}</a>
+					{/each}
 				</nav>
 			</div>
 			<div class="end">
@@ -247,6 +252,7 @@
 		main.withSide {
 			margin-left: var(--side-w);
 		}
+		nav a.narrow,
 		.brand,
 		.end .who,
 		.end .primary,
@@ -284,10 +290,17 @@
 	}
 	/* Tableta sin barra lateral: los botones de la cabecera se quedan en icono para no salirse. */
 	@media (min-width: 721px) and (max-width: 899px) {
+		.brand,
 		.end .lbl,
 		.search kbd,
 		.mock {
 			display: none;
+		}
+		.end {
+			gap: 2px;
+		}
+		nav {
+			gap: 14px;
 		}
 	}
 	@media (max-width: 720px) {
@@ -297,10 +310,6 @@
 		.in {
 			padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 			gap: 4px;
-		}
-		/* Cuenta y administración viven en la barra inferior. */
-		.end .who {
-			display: none;
 		}
 		main.withTabs {
 			padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
@@ -314,6 +323,7 @@
 			display: none;
 		}
 		.search,
+		.end .who,
 		.end .primary {
 			width: 44px;
 			min-height: 44px;

@@ -45,6 +45,10 @@ Los datos (archivos, copias, tareas, usuarios, auditoría) viven en memoria y se
   instalación. La tienda de plugins y mods y los modpacks usan el servidor real (dependencias, revisión, deshacer; el modpack se lee antes
   de instalar y sus guiones nunca se conservan). Lo que aún no tiene servidor (jugadores, alertas, mundos, red y túnel) enseña «Llega pronto» en modo
   real y funciona en la maqueta. Plurales: `t('clave', { n })` usa `claveOne` cuando `n` es 1.
+- **Jugadores, Copias y Archivos** (`/jugadores`, `/copias`, `/archivos`): las tres secciones generales del menú, con todos
+  los servidores en los que la cuenta tiene esa área y el mapa del mundo de cada uno (o un bloque si aún no hay). Jugadores
+  abre la misma ficha que la pestaña de cada servidor (las cabezas se dibujan a partir del nombre, no son skins); Copias
+  despliega la vista de copias de cada servidor; Archivos lleva a su gestor. Los accesos del inicio van ahí.
 - **Mi cuenta** (`/cuenta`): cambiar contraseña, activar la verificación en dos pasos (QR dibujado en el navegador, clave y
   dirección `otpauth`, códigos de recuperación para copiar o descargar una sola vez), nuevos códigos y desactivar; avisos (webhooks) y copias en la nube. Si el
   rol exige la verificación y falta, la interfaz solo deja usar esta página.

@@ -9,6 +9,7 @@ import mc from './es.mc';
 import misc from './es.misc';
 import power from './es.power';
 import phone from './es.phone';
+import sections from './es.sections';
 import pwa from './es.pwa';
 import seal from './es.seal';
 import packs from './es.packs';
@@ -818,6 +819,7 @@ const es = {
 	'admin.secSelfLink': 'Actívala primero.'
 	,...mc,
 	...phone,
+	...sections,
 	...pwa,
 	...seal,
 	...packs,

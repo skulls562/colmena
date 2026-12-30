@@ -1,10 +1,8 @@
 <script lang="ts">
-	import Users from 'phosphor-svelte/lib/Users';
-	import Archive from 'phosphor-svelte/lib/Archive';
-	import PuzzlePiece from 'phosphor-svelte/lib/PuzzlePiece';
-	import FolderOpen from 'phosphor-svelte/lib/FolderOpen';
 	import HardDrives from 'phosphor-svelte/lib/HardDrives';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import Block from '#lib/components/Block.svelte';
+	import type { Icono } from '#lib/iconos.ts';
 	import CloudNotice from '#lib/components/CloudNotice.svelte';
 	import Hero from '#lib/hero/Hero.svelte';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
@@ -57,10 +55,12 @@
 		if (x === 'kill' || (x !== 'start' && i.players > 0)) confirm = { id: i.id, action: x, open: true, n: i.players };
 		else runAction(i.id, x);
 	}
-	const shortcuts = $derived<{ tab: string; label: string; icon: typeof Users }[]>([
-		{ tab: 'jugadores', label: t('tab.players'), icon: Users },
-		{ tab: 'copias', label: t('tab.backups'), icon: Archive },
-		isMc ? { tab: 'contenido', label: t('mc.nav.contenido'), icon: PuzzlePiece } : { tab: 'archivos', label: t('tab.files'), icon: FolderOpen }
+	// Jugadores, Copias y Archivos son de todos los servidores; el contenido, del que está elegido.
+	const shortcuts = $derived<{ href: string; label: string; art: Icono }[]>([
+		{ href: '/jugadores', label: t('tab.players'), art: 'cabeza' },
+		{ href: '/copias', label: t('tab.backups'), art: 'cofre' },
+		{ href: '/archivos', label: t('tab.files'), art: 'libro' },
+		...(isMc && main ? [{ href: `/i/${main.id}?tab=contenido`, label: t('mc.nav.contenido'), art: 'mesa' as const }] : [])
 	]);
 
 	const sum = $derived(summarize(instances.list));
@@ -110,10 +110,10 @@
 			</span>
 		</div>
 	</Playbar>
-	<div class="shortcuts">
-		{#each shortcuts as c (c.tab)}
-			<a href="/i/{main.id}?tab={c.tab}">
-				<span class="pic" aria-hidden="true"><c.icon size={40} weight="duotone" /></span>
+	<div class="shortcuts" class:four={shortcuts.length > 3} style="--cols:{shortcuts.length}">
+		{#each shortcuts as c (c.href)}
+			<a href={c.href}>
+				<span class="pic" aria-hidden="true"><Block name={c.art} width={80} /></span>
 				<span class="cap">{c.label}</span>
 			</a>
 		{/each}
@@ -249,7 +249,7 @@
 	/* Refero 5b6fe855-d622-4ed8-a989-5062996487dd – IFTTT: «Feature card» (arte arriba, título pesado debajo). */
 	.shortcuts {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
 		gap: 20px;
 		max-width: 920px;
 		margin: 0 auto;
@@ -268,9 +268,11 @@
 	.pic {
 		display: grid;
 		place-items: center;
-		height: 96px;
+		height: 110px;
 		background: var(--well);
-		color: var(--honey);
+	}
+	.pic :global(canvas) {
+		width: 68px;
 	}
 	.cap {
 		display: block;
@@ -290,6 +292,12 @@
 		}
 		.pic {
 			height: 70px;
+		}
+		.pic :global(canvas) {
+			width: 44px;
+		}
+		.shortcuts.four {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.cap {
 			padding: 8px 4px;

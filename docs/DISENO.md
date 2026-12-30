@@ -18,6 +18,9 @@ Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
   (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (lista con sus botones, portadas o mapa) con una sola barra de búsqueda y filtros. Los medidores van dentro de cada servidor.
 - Nueva instancia: título, pasos en casillas y fichas con un icono por tipo. Sin servidores, un estado vacío con un botón.
 
+Los cubos isométricos (`Block.svelte`: cabeza, cofre, estantería, mesa y bloques con las texturas libres) marcan los accesos
+del inicio, las secciones generales del menú (Jugadores, Copias, Archivos) y los servidores que aún no tienen mapa.
+
 ## Color
 Panel de abejas: oscuro (marrones de propóleo) es el principal; el claro (cera) sigue al sistema, sin blanco puro. Valores en
 `web/src/app.css`.

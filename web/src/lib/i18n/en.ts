@@ -14,6 +14,7 @@ import mcE from './en.mcE';
 import misc from './en.misc';
 import power from './en.power';
 import phone from './en.phone';
+import sections from './en.sections';
 import pwa from './en.pwa';
 import seal from './en.seal';
 import packs from './en.packs';
@@ -28,6 +29,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...mcD,
 	...mcE,
 	...phone,
+	...sections,
 	...pwa,
 	...seal,
 	...packs,

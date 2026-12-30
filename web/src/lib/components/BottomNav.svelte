@@ -1,25 +1,23 @@
 <script lang="ts">
-	import ShieldCheck from 'phosphor-svelte/lib/ShieldCheck';
 	import SquaresFour from 'phosphor-svelte/lib/SquaresFour';
 	import Sun from 'phosphor-svelte/lib/Sun';
-	import UserCircle from 'phosphor-svelte/lib/UserCircle';
 	import { page } from '$app/state';
 	import { t } from '#lib/i18n/index.ts';
-	import { can } from '#lib/stores.svelte.ts';
+	import { SECTIONS } from '#lib/navSections.ts';
+	import Block from './Block.svelte';
 
 	const path = $derived(page.url.pathname);
 	const onInstances = $derived(path === '/' || path.startsWith('/i/') || path === '/nuevo');
 </script>
 
-<!-- Refero 84326e18-f784-44c1-9dda-24d6ce29851d – Superlist «Today»: barra inferior de cuatro pestañas, icono + etiqueta,
+<!-- Refero 84326e18-f784-44c1-9dda-24d6ce29851d – Superlist «Today»: barra inferior de pestañas, icono + etiqueta,
      la activa en blanco con una línea de acento de 2 px; reconstruida de la imagen con los tokens de Colmena. -->
 <nav class="tabs" aria-label={t('nav.bottom')}>
 	<a href="/" aria-current={onInstances ? 'page' : undefined}><SquaresFour size={22} weight={onInstances ? 'fill' : 'regular'} /><span>{t('nav.library')}</span></a>
 	<a href="/hoy" aria-current={path === '/hoy' ? 'page' : undefined}><Sun size={22} weight={path === '/hoy' ? 'fill' : 'regular'} /><span>{t('nav.today')}</span></a>
-	{#if can.machine}
-		<a href="/admin" aria-current={path === '/admin' ? 'page' : undefined}><ShieldCheck size={22} weight={path === '/admin' ? 'fill' : 'regular'} /><span>{t('nav.admin')}</span></a>
-	{/if}
-	<a href="/cuenta" aria-current={path === '/cuenta' ? 'page' : undefined}><UserCircle size={22} weight={path === '/cuenta' ? 'fill' : 'regular'} /><span>{t('nav.accountShort')}</span></a>
+	{#each SECTIONS as s (s.href)}
+		<a href={s.href} aria-current={path === s.href ? 'page' : undefined}><Block name={s.art} width={22} /><span>{t(s.label)}</span></a>
+	{/each}
 </nav>
 
 <style>
