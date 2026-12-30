@@ -370,7 +370,12 @@ El service worker recibe, cifrado, `{kind, lang, instance, name, player, pending
 El bot solo abre conexiones hacia Discord: no hay que publicar el equipo. `invite_url` aparece cuando Discord ya dijo qué aplicación es;
 pide `permissions=0` con los alcances `bot` y `applications.commands`. `problem_code` es `token`, `refused`, `key` (no se puede leer el
 token guardado) o `connection`. El código de `/vincular` vale una vez y 10 minutos. Órdenes: `/estado`, `/jugadores`, `/encender`,
-`/apagar`, `/vincular` y `/desvincular`; cada una pide lo mismo que su ruta de la API, leído en ese momento. El vínculo se quita al quitar
+`/apagar`, `/vincular` y `/desvincular`; cada una pide lo mismo que su ruta de la API, leído en ese momento. `/panel` es el panel de control: ver pide
+`GET /api/instances/{id}`; los jugadores, `…/minecraft/players`; dirección, memoria y TPS, `…/minecraft/overview` (con sus recortes);
+encender, apagar y reiniciar, `POST …/start` (las tres piden lo mismo). Fijado en un canal, se pinta con lo que puede ver quien lo fijó y
+sin nombres, y cada botón se comprueba con quien lo pulsa. El mensaje se actualiza solo durante los 15 minutos que vale la pulsación.
+Los avisos por mensaje directo (listo, apagado, caído, entradas y salidas) se activan en el panel; de lo mismo, uno al minuto y cada vez
+más espaciados, y como mucho 20 por persona cada 10 minutos. El vínculo se quita al quitar
 la cuenta o cambiar su contraseña.
 
 ### User
