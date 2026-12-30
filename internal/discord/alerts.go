@@ -27,28 +27,39 @@ type alert struct {
 
 type moves struct{ joined, left []string }
 
-// watchEvents atiende los sucesos: actualiza lo que se sigue y encola los avisos.
+// watchEvents atiende los sucesos: encola los avisos y actualiza lo que se sigue.
 func (b *Bot) watchEvents(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case e := <-b.events:
-			b.settle(ctx, e)
 			b.queue(e)
+			b.settle(ctx, e)
 		}
 	}
 }
 
 func (b *Bot) queue(e Event) {
+	if !safeID(e.Server) {
+		return
+	}
 	a := alert{e.Server, e.Kind}
 	switch e.Kind {
 	case EventReady, EventStopped, EventCrashed:
 	case EventJoin, EventLeave:
+		if e.Player == "" {
+			return
+		}
 		a.kind = ""
 		b.follow.mu.Lock()
 		m := b.follow.moves[e.Server]
 		if m == nil {
+			if len(b.follow.moves) >= maxEvents {
+				b.follow.mu.Unlock()
+				b.log.Warn("demasiados avisos de jugadores pendientes; se descarta uno")
+				return
+			}
 			m = &moves{}
 			b.follow.moves[e.Server] = m
 		}
@@ -67,6 +78,11 @@ func (b *Bot) queue(e Event) {
 		select {
 		case b.outbox <- a:
 		default:
+			if a.kind == "" {
+				b.follow.mu.Lock()
+				delete(b.follow.moves, a.server)
+				b.follow.mu.Unlock()
+			}
 			b.log.Warn("demasiados avisos de Discord a la vez; se descarta uno")
 		}
 	})
@@ -105,7 +121,7 @@ func names(list []string) string {
 }
 
 func alertText(name string, kind EventKind, m moves) string {
-	n := "**" + escape(name) + "**"
+	n := "**" + clip(escape(name), 200) + "**"
 	switch kind {
 	case EventReady:
 		return "🟢 " + n + " está encendido y listo."
@@ -116,10 +132,10 @@ func alertText(name string, kind EventKind, m moves) string {
 	}
 	lines := []string{n}
 	if len(m.joined) > 0 {
-		lines = append(lines, "➡️ Entró: "+names(m.joined))
+		lines = append(lines, "➡️ Entró: "+clip(names(m.joined), 1000))
 	}
 	if len(m.left) > 0 {
-		lines = append(lines, "⬅️ Salió: "+names(m.left))
+		lines = append(lines, "⬅️ Salió: "+clip(names(m.left), 1000))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -148,6 +164,9 @@ func (b *Bot) deliver(ctx context.Context, a alert) error {
 	}
 	text := alertText(all[at].Name, a.kind, m)
 	for _, p := range people {
+		if !b.links.stillSubscribed(ctx, p.DiscordID, p.AccountID) {
+			continue
+		}
 		if _, err := b.panel.AccountName(ctx, p.AccountID); err != nil {
 			continue
 		}
@@ -159,7 +178,10 @@ func (b *Bot) deliver(ctx context.Context, a alert) error {
 			buttons = append(buttons, btn(styleSuccess, "▶️ Encender de nuevo", "n:start:"+a.server, false))
 		}
 		buttons = append(buttons, btn(styleSecondary, "🎛️ Abrir panel", "n:panel:"+a.server, false))
-		if err := b.dm(ctx, p.DiscordID, embedReply(embed{Description: text}, row(buttons...))); err != nil {
+		dmCtx, cancel := context.WithTimeout(ctx, drawWithin)
+		err := b.dm(dmCtx, p.DiscordID, embedReply(embed{Description: text}, row(buttons...)))
+		cancel()
+		if err != nil {
 			b.log.Warn("mandar un aviso de Discord", "error", err)
 		}
 	}
@@ -170,9 +192,16 @@ func (b *Bot) allowAlert(person string) bool {
 	b.follow.mu.Lock()
 	defer b.follow.mu.Unlock()
 	now := time.Now()
-	list := slices.DeleteFunc(b.follow.sent[person], func(t time.Time) bool { return now.Sub(t) > personWindow })
+	for id, times := range b.follow.sent {
+		times = slices.DeleteFunc(times, func(t time.Time) bool { return now.Sub(t) > personWindow })
+		if len(times) == 0 {
+			delete(b.follow.sent, id)
+		} else {
+			b.follow.sent[id] = times
+		}
+	}
+	list := b.follow.sent[person]
 	if len(list) >= maxPerPerson {
-		b.follow.sent[person] = list
 		return false
 	}
 	b.follow.sent[person] = append(list, now)
@@ -184,6 +213,7 @@ func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 	if !safeID(person) {
 		return &Refusal{"esa persona de Discord no vale"}
 	}
+	m.AllowedMentions = noMentions
 	b.follow.mu.Lock()
 	channel := b.follow.dms[person]
 	b.follow.mu.Unlock()
@@ -200,6 +230,9 @@ func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 		}
 		channel = out.ID
 		b.follow.mu.Lock()
+		if len(b.follow.dms) >= maxFollow {
+			clear(b.follow.dms)
+		}
 		b.follow.dms[person] = channel
 		b.follow.mu.Unlock()
 	}
@@ -214,6 +247,9 @@ func (b *Bot) toggleAlerts(ctx context.Context, i interaction, who discordUser) 
 		}
 		b.tell(ctx, i, "🔕 Avisos desactivados.")
 		return nil
+	}
+	if !b.allowAlert(who.ID) {
+		return &Refusal{"Has cambiado los avisos demasiadas veces seguidas. Espera unos minutos."}
 	}
 	hello := embedReply(embed{Description: "🔔 Avisos activados. Te escribiré aquí cuando un servidor tuyo se encienda, se apague o falle, y cuando entre o salga gente."})
 	if err := b.dm(ctx, who.ID, hello); err != nil {
@@ -249,5 +285,5 @@ func (b *Bot) alertClick(ctx context.Context, who discordUser, i interaction, c 
 	if err := b.panel.Permit(ctx, account, c.server, NeedPower); err != nil {
 		return err
 	}
-	return b.power(ctx, account, list[at], ActionStart, []drawer{b.textTarget(i)})
+	return b.power(ctx, account, list[at], ActionStart, []drawer{b.textTarget(i, who.ID, account, c.server)})
 }

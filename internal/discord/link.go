@@ -262,6 +262,36 @@ func (l *Links) Subscribers(ctx context.Context) ([]Link, error) {
 	return out, err
 }
 
+// stillLinked comprueba si esa persona de Discord sigue unida exactamente al mismo vínculo.
+func (l *Links) stillLinked(ctx context.Context, discordID, accountID string, linkedAt time.Time) bool {
+	if discordID == "" || accountID == "" {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	if err != nil {
+		return false
+	}
+	x, ok := all[discordID]
+	return ok && x.AccountID == accountID && (linkedAt.IsZero() || x.LinkedAt.Equal(linkedAt))
+}
+
+// stillSubscribed comprueba si esa persona de Discord sigue unida a esa cuenta y con los avisos activados.
+func (l *Links) stillSubscribed(ctx context.Context, discordID, accountID string) bool {
+	if discordID == "" || accountID == "" {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	if err != nil {
+		return false
+	}
+	x, ok := all[discordID]
+	return ok && x.AccountID == accountID && x.Alerts
+}
+
 // ---- paneles fijados ----
 
 const (
@@ -269,10 +299,12 @@ const (
 	maxPinned     = 50
 )
 
-// pinned es quién dejó un panel en un canal. Se guarda aquí porque lo que vuelve de Discord no es de fiar.
+// pinned es quién dejó un panel en un canal y con qué vínculo. Se guarda aquí porque lo que vuelve de Discord no es de fiar.
 type pinned struct {
-	Owner string    `json:"owner"` // id de Discord
-	At    time.Time `json:"at"`
+	Owner    string    `json:"owner"`              // id de Discord
+	Account  string    `json:"account,omitempty"`  // cuenta de Colmena con la que se fijó
+	LinkedAt time.Time `json:"linked_at,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
@@ -291,13 +323,28 @@ func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
 
 // AddPanel recuerda un panel fijado; al pasar de maxPinned se olvida el más viejo.
 func (l *Links) AddPanel(ctx context.Context, messageID, discordID string) error {
+	return l.addPanel(ctx, messageID, discordID, "")
+}
+
+func (l *Links) addPanel(ctx context.Context, messageID, discordID, accountID string) error {
+	if !safeID(messageID) || !safeID(discordID) {
+		return errOldPanel
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	links, err := l.load(ctx)
+	if err != nil {
+		return err
+	}
+	link, ok := links[discordID]
+	if !ok || link.AccountID == "" || (accountID != "" && link.AccountID != accountID) {
+		return errNotLinked
+	}
 	all, err := l.panels(ctx)
 	if err != nil {
 		return err
 	}
-	all[messageID] = pinned{discordID, l.now().UTC()}
+	all[messageID] = pinned{Owner: discordID, Account: link.AccountID, LinkedAt: link.LinkedAt, At: l.now().UTC()}
 	for len(all) > maxPinned {
 		oldest := slices.MinFunc(slices.Collect(maps.Keys(all)), func(a, b string) int { return all[a].At.Compare(all[b].At) })
 		delete(all, oldest)
@@ -309,10 +356,15 @@ func (l *Links) AddPanel(ctx context.Context, messageID, discordID string) error
 	return l.store.SetSetting(ctx, settingPanels, string(data))
 }
 
-// PanelOwner dice quién fijó ese mensaje; vacío si no es un panel fijado.
-func (l *Links) PanelOwner(ctx context.Context, messageID string) (string, error) {
+func (l *Links) panel(ctx context.Context, messageID string) (pinned, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	all, err := l.panels(ctx)
-	return all[messageID].Owner, err
+	return all[messageID], err
+}
+
+// PanelOwner dice quién fijó ese mensaje; vacío si no es un panel fijado.
+func (l *Links) PanelOwner(ctx context.Context, messageID string) (string, error) {
+	p, err := l.panel(ctx, messageID)
+	return p.Owner, err
 }

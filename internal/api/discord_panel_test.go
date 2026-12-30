@@ -42,6 +42,9 @@ func TestDiscordPanelDetailsHideWhatTheAPIHides(t *testing.T) {
 	if got, err := d.panel.Details(ctx, "id-ajena", id); !errors.As(err, &refusal) || got != (discord.Details{}) {
 		t.Fatalf("ajena: %+v %v", got, err)
 	}
+	if got, err := (&discordPanel{}).Details(ctx, "id-portera", id); err == nil || got != (discord.Details{}) {
+		t.Fatalf("sin servicio: %+v %v", got, err)
+	}
 }
 
 func TestDiscordPanelRestarts(t *testing.T) {

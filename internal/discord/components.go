@@ -92,6 +92,7 @@ func original(i interaction) string {
 
 // edit cambia la respuesta a una orden o el mensaje en el que se pulsó.
 func (b *Bot) edit(ctx context.Context, i interaction, m reply) {
+	m.AllowedMentions = noMentions
 	if err := b.request(ctx, "PATCH", original(i), "actualizar el mensaje", false, m, nil); err != nil {
 		b.log.Warn("contestar a Discord", "error", err)
 	}
@@ -99,6 +100,7 @@ func (b *Bot) edit(ctx context.Context, i interaction, m reply) {
 
 // followUp manda otro mensaje tras una pulsación; con private solo lo ve quien pulsó. Devuelve su id.
 func (b *Bot) followUp(ctx context.Context, i interaction, m reply, private bool) (string, error) {
+	m.AllowedMentions = noMentions
 	if private {
 		m.Flags = ephemeral
 	}

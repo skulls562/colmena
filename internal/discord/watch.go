@@ -2,7 +2,10 @@ package discord
 
 import (
 	"context"
+	"crypto/rand"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -64,17 +67,70 @@ type savedClick struct {
 	expires time.Time
 }
 
+type pendingConfirm struct {
+	discordID string
+	account   string
+	action    string
+	server    string
+	panel     string
+	players   int
+	expires   time.Time
+}
+
 type follow struct {
-	mu    sync.Mutex
-	list  []*following
-	clock map[string]savedClick // última pulsación en cada panel fijado
-	moves map[string]*moves     // entradas y salidas sin avisar, por servidor
-	sent  map[string][]time.Time
-	dms   map[string]string // canal directo de cada persona
+	mu       sync.Mutex
+	list     []*following
+	clock    map[string]savedClick     // última pulsación en cada panel fijado
+	confirms map[string]pendingConfirm // confirmaciones pendientes de un solo uso
+	moves    map[string]*moves         // entradas y salidas sin avisar, por servidor
+	sent     map[string][]time.Time
+	dms      map[string]string // canal directo de cada persona
+	draws    chan struct{}     // límite de repintados simultáneos desde settle
 }
 
 func newFollow() follow {
-	return follow{clock: map[string]savedClick{}, moves: map[string]*moves{}, sent: map[string][]time.Time{}, dms: map[string]string{}}
+	return follow{
+		clock:    map[string]savedClick{},
+		confirms: map[string]pendingConfirm{},
+		moves:    map[string]*moves{},
+		sent:     map[string][]time.Time{},
+		dms:      map[string]string{},
+		draws:    make(chan struct{}, maxConcurrent),
+	}
+}
+
+func (f *follow) saveConfirm(p pendingConfirm) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(f.confirms, func(_ string, c pendingConfirm) bool { return now.After(c.expires) })
+	for len(f.confirms) >= maxFollow {
+		oldest := slices.MinFunc(slices.Collect(maps.Keys(f.confirms)), func(a, b string) int {
+			return f.confirms[a].expires.Compare(f.confirms[b].expires)
+		})
+		delete(f.confirms, oldest)
+	}
+	nonce := strings.ToLower(rand.Text()[:16])
+	f.confirms[nonce] = p
+	return nonce
+}
+
+func (f *follow) takeConfirm(nonce, discordID, account, action, server string) (pendingConfirm, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.confirms[nonce]
+	if !ok {
+		return pendingConfirm{}, false
+	}
+	if time.Now().After(p.expires) {
+		delete(f.confirms, nonce)
+		return pendingConfirm{}, false
+	}
+	if p.discordID != discordID || p.account != account || p.action != action || p.server != server {
+		return pendingConfirm{}, false
+	}
+	delete(f.confirms, nonce)
+	return p, true
 }
 
 func (f *follow) remember(message string, i interaction) {
@@ -145,7 +201,17 @@ func (b *Bot) settle(ctx context.Context, e Event) {
 	})
 	f.mu.Unlock()
 	for _, w := range ready {
-		w.draw(ctx, outcome(w.name, w.action, e.Kind))
+		select {
+		case b.follow.draws <- struct{}{}:
+			b.handles.Go(func() {
+				defer func() { <-b.follow.draws }()
+				w.draw(ctx, outcome(w.name, w.action, e.Kind))
+			})
+		case <-ctx.Done():
+			return
+		default:
+			b.log.Warn("demasiados paneles de Discord actualizándose a la vez; se descarta uno")
+		}
 	}
 }
 
@@ -165,11 +231,14 @@ func (b *Bot) power(ctx context.Context, account string, s Server, action Action
 	for _, w := range list {
 		w.draw(ctx, outcome(s.Name, action, ""))
 		b.follow.mu.Lock()
-		w.armed = true
 		got := w.got
+		if got != "" {
+			b.follow.list = slices.DeleteFunc(b.follow.list, func(x *following) bool { return x == w })
+		} else {
+			w.armed = true
+		}
 		b.follow.mu.Unlock()
 		if got != "" {
-			b.follow.drop(w)
 			w.draw(ctx, outcome(s.Name, action, got))
 		}
 	}
@@ -177,7 +246,7 @@ func (b *Bot) power(ctx context.Context, account string, s Server, action Action
 }
 
 func outcome(name string, action Action, done EventKind) string {
-	n := "**" + escape(name) + "**"
+	n := "**" + clip(escape(name), 200) + "**"
 	switch done {
 	case "":
 		switch action {
@@ -198,22 +267,50 @@ func outcome(name string, action Action, done EventKind) string {
 	return "❌ " + n + " se cerró con un fallo. Mira la consola en Colmena."
 }
 
-// panelTarget repinta el panel en el que se pulsó.
+// panelTarget repinta el panel en el que se pulsó, comprobando de nuevo vínculo y permisos.
 func (b *Bot) panelTarget(i interaction, v viewer, server string) drawer {
 	return func(ctx context.Context, notice string) {
 		ctx, cancel := context.WithTimeout(ctx, drawWithin)
 		defer cancel()
-		if err := b.redraw(ctx, i, v, server, notice); err != nil {
+		cur := v
+		if v.shared {
+			pin, err := b.links.panel(ctx, v.panelID)
+			if err != nil {
+				b.log.Warn("actualizar un panel de Discord", "error", err)
+				return
+			}
+			cur = b.pinnedViewer(ctx, v.panelID, pin)
+			if cur.account == "" {
+				_ = b.redraw(ctx, i, cur, "", "")
+				return
+			}
+		} else {
+			account, _, err := b.account(ctx, discordUser{ID: v.discordID})
+			if err != nil || account != v.account {
+				b.edit(ctx, i, textReply("Tu sesión en Colmena cambió. Abre un panel nuevo con /panel."))
+				return
+			}
+		}
+		sel := server
+		if b.panel.Permit(ctx, cur.account, server, NeedView) != nil {
+			sel, notice = "", ""
+		}
+		if err := b.redraw(ctx, i, cur, sel, notice); err != nil {
 			b.log.Warn("actualizar un panel de Discord", "error", err)
 		}
 	}
 }
 
-// textTarget sustituye el mensaje (una confirmación o la respuesta a un aviso) por cómo va.
-func (b *Bot) textTarget(i interaction) drawer {
+// textTarget sustituye el mensaje (una confirmación o la respuesta a un aviso) por cómo va,
+// siempre que esa cuenta siga vinculada y pudiendo ver el servidor.
+func (b *Bot) textTarget(i interaction, discordID, account, server string) drawer {
 	return func(ctx context.Context, notice string) {
 		ctx, cancel := context.WithTimeout(ctx, drawWithin)
 		defer cancel()
+		cur, _, err := b.account(ctx, discordUser{ID: discordID})
+		if err != nil || cur != account || b.panel.Permit(ctx, account, server, NeedView) != nil {
+			return
+		}
 		b.edit(ctx, i, textReply(notice))
 	}
 }

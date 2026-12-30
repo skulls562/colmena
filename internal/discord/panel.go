@@ -13,8 +13,8 @@ import (
 // viewer es para quién se pinta un panel. En uno fijado (shared) lo ve cualquiera del canal: se pinta con lo que puede
 // ver quien lo fijó, sin nombres de jugadores, y cada botón vuelve a mirar los permisos de quien lo pulsa.
 type viewer struct {
-	account, discordID string
-	shared, guild      bool
+	account, discordID, panelID string
+	shared, guild               bool
 }
 
 var stateIcons = map[string]string{"stopped": "⚪", "starting": "🟡", "running": "🟢", "stopping": "🟠", "crashed": "🔴"}
@@ -52,7 +52,7 @@ func code(s string) string {
 func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 	state := stateNames[s.State]
 	if state == "" {
-		state = escape(s.State)
+		state = clip(escape(s.State), 100)
 	}
 	lines := []string{state}
 	if s.State == "running" && b.panel.Permit(ctx, v.account, s.ID, NeedPlayers) == nil {
@@ -123,7 +123,7 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 
 	menu := component{Type: componentSelect, CustomID: "p:sel", Placeholder: "Elige un servidor"}
 	for _, s := range window(list, at, maxOptions) {
-		label := clip(strings.TrimSpace(s.Name), maxChoice)
+		label := clip(strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(s.Name)), maxChoice)
 		if label == "" {
 			label = s.ID
 		}
