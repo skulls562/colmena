@@ -110,9 +110,21 @@ type core struct {
 	auth  *auth.Service
 	// warning avisa al dueño de que otras cuentas del equipo pueden entrar en la carpeta de datos.
 	warning string
+	unlock  func()
 }
 
-func open(dataDir string, log *slog.Logger) (*core, error) {
+func (c *core) close() {
+	c.store.Close()
+	if c.unlock != nil {
+		c.unlock()
+	}
+}
+
+func open(dataDir string, log *slog.Logger) (*core, error) { return openDir(dataDir, log, false) }
+
+// openDir abre la carpeta de datos. Con exclusive toma antes su candado: abrir la base ya la migra, y no se puede
+// migrar bajo los pies de otro Colmena.
+func openDir(dataDir string, log *slog.Logger, exclusive bool) (_ *core, err error) {
 	dir, err := filepath.Abs(dataDir)
 	if err != nil {
 		return nil, err
@@ -125,6 +137,17 @@ func open(dataDir string, log *slog.Logger) (*core, error) {
 	_ = os.Remove(filepath.Join(dir, "codigo-inicial.txt"))
 	// Antes de crear nada dentro: los archivos nuevos heredan los permisos de la carpeta.
 	warning, reason := protectDataDir(dir)
+	var unlock func()
+	if exclusive {
+		if unlock, err = lockDir(dir); err != nil {
+			return nil, err
+		}
+		defer func() {
+			if err != nil {
+				unlock()
+			}
+		}()
+	}
 	key, err := auth.LoadKey(filepath.Join(dir, "session.key"))
 	if err != nil {
 		return nil, err
@@ -147,7 +170,7 @@ func open(dataDir string, log *slog.Logger) (*core, error) {
 	if warning = cmp.Or(warning, fileWarning); warning != "" {
 		log.Warn(warning, "folder", dir, "error", cmp.Or(reason, fileReason))
 	}
-	return &core{dir, db, accounts, warning}, nil
+	return &core{dir, db, accounts, warning, unlock}, nil
 }
 
 // CreateAdmin crea la primera cuenta, la dueña del equipo («colmena init»).
@@ -195,16 +218,11 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 // comprobaciones que el panel. Lo usan los instaladores. Devuelve la que queda.
 func SetServersDir(ctx context.Context, dataDir, folder, version string) (string, error) {
 	log := slog.New(slog.DiscardHandler)
-	c, err := open(dataDir, log)
+	c, err := openDir(dataDir, log, true)
 	if err != nil {
 		return "", err
 	}
-	defer c.store.Close()
-	unlock, err := lockDir(c.dir)
-	if err != nil {
-		return "", err
-	}
-	defer unlock()
+	defer c.close()
 	games, err := newGames(ctx, c, Config{Version: version, Log: log}, 0)
 	if err != nil {
 		return "", err
@@ -228,16 +246,11 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("no se pudo escuchar en %s (¿ya hay otro Colmena abierto?): %w", cfg.Listen, err)
 	}
 	defer listener.Close()
-	c, err := open(cfg.DataDir, cfg.Log)
+	c, err := openDir(cfg.DataDir, cfg.Log, true)
 	if err != nil {
 		return err
 	}
-	defer c.store.Close()
-	unlock, err := lockDir(c.dir)
-	if err != nil {
-		return err
-	}
-	defer unlock()
+	defer c.close()
 	addr, _ := listener.Addr().(*net.TCPAddr)
 	certs, err := newCertificates(cfg, c.dir, addr.IP, public)
 	if err != nil {
