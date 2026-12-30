@@ -1,6 +1,7 @@
 // Entrada y registro, correo con código y el aviso de la nube. Se mezcla en es.ts.
 const signin = {
-	'signin.choice': 'Entrar o crear cuenta',
+	'signin.noAccount': '¿No tienes cuenta?',
+	'signin.hasAccount': '¿Ya tienes cuenta?',
 	'signin.withCode': 'Desde este equipo de la red, Google te pedirá escribir un código.',
 	'signin.waiting': 'Abriendo Google para que elijas tu cuenta...',
 	'signin.waitingApp': 'Elige tu cuenta en el navegador que se abrió y vuelve a esta ventana. Si no se abrió, cancela y vuelve a intentarlo.',

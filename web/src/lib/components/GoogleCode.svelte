@@ -98,12 +98,13 @@
 		justify-content: center;
 	}
 	.code {
-		padding: 8px 14px;
-		border: 1px solid var(--edge);
-		border-radius: var(--r-ctl);
+		padding: 10px 18px;
+		border: 2px dashed var(--honey);
+		border-radius: var(--r-card);
 		background: var(--well);
-		font-size: 24px;
-		letter-spacing: 0.1em;
+		color: var(--accent-text);
+		font-size: 28px;
+		letter-spacing: 0.12em;
 		user-select: all;
 	}
 	.qr {

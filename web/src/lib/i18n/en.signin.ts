@@ -1,7 +1,8 @@
 import type es from './es.signin';
 
 const signin: Record<keyof typeof es, string> = {
-	'signin.choice': 'Sign in or create an account',
+	'signin.noAccount': 'No account yet?',
+	'signin.hasAccount': 'Already have an account?',
 	'signin.withCode': 'From this computer on the network, Google will ask you to type a code.',
 	'signin.waiting': 'Opening Google so you can pick your account...',
 	'signin.waitingApp': 'Pick your account in the browser that just opened, then come back to this window. If it did not open, cancel and try again.',
