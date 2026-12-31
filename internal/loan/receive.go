@@ -195,6 +195,13 @@ func (s *Service) settle(ctx context.Context, x *parcel, owner store.User, accep
 		s.forget(inst.ID())
 		release()
 	}
+	// Los servidores pueden estar en otro disco que lo recibido.
+	for _, dir := range []string{inst.Dir(), s.Dir} {
+		if err := room(dir, x.letter.size(), files.MinFree); err != nil {
+			undo()
+			return nil, nil, nil, err
+		}
+	}
 	// Antes de que haya un solo archivo: pase lo que pase, no se enciende hasta que termine.
 	if err := s.save(inst.ID(), r); err != nil {
 		undo()
@@ -225,6 +232,9 @@ func (s *Service) settle(ctx context.Context, x *parcel, owner store.User, accep
 }
 
 const maxServerName = 60
+
+// room la cambian las pruebas.
+var room = files.Room
 
 func (s *Service) forget(id string) {
 	s.mu.Lock()
