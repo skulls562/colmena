@@ -46,6 +46,8 @@ func (s *Service) Profile(ctx context.Context, r io.Reader) (_ Profile, err erro
 	if n > MaxProfile {
 		return Profile{}, fault.TooLarge("el modpack supera el máximo de %d MB", MaxProfile>>20)
 	}
+	s.reading.Lock() // después de recibirlo: quien sube despacio no hace esperar a nadie
+	defer s.reading.Unlock()
 	return readProfile(ctx, root, name)
 }
 

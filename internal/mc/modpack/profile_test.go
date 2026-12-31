@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -58,5 +59,27 @@ func TestProfile(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(s.Dir); len(left) != 0 {
 		t.Errorf("quedan temporales: %v", left)
+	}
+}
+
+// Un índice pequeño comprimido con millones de elementos vacíos se rechaza sin llegar a reservar memoria para ellos.
+func TestProfileDoesNotSwallowHugeLists(t *testing.T) {
+	s := &Service{Options: Options{Dir: t.TempDir()}}
+	const head = `{"formatVersion":1,"game":"minecraft","dependencies":{"minecraft":"26.3","fabric-loader":"0.17.0"},"files":[`
+	for what, index := range map[string]string{
+		"archivos":    head + strings.Repeat("{},", maxIndex/3-100) + "{}]}",
+		"direcciones": head + `{"downloads":[` + strings.Repeat(`"",`, maxIndex/3-100) + `""]}]}`,
+	} {
+		pack := mrpack(t, map[string]string{modrinthIndex: index})
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := s.Profile(context.Background(), bytes.NewReader(pack))
+		runtime.ReadMemStats(&after)
+		if !fault.Is(err, fault.KindTooLarge) {
+			t.Errorf("%s: %v", what, err)
+		}
+		if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 64 {
+			t.Errorf("%s: %d KB comprimidos reservaron %d MB", what, len(pack)>>10, used)
+		}
 	}
 }

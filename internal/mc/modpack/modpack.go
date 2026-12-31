@@ -55,6 +55,9 @@ type Service struct {
 
 	mu    sync.Mutex
 	packs map[string]*stored
+
+	// reading deja leer un solo perfil a la vez: el índice de un zip ajeno puede ocupar decenas de MB en memoria.
+	reading sync.Mutex
 }
 
 type stored struct {

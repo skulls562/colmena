@@ -1,6 +1,7 @@
 package modpack
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,6 +30,7 @@ const (
 	maxIndex       = 4 << 20
 	maxCreator     = 64 << 10
 	maxFiles       = 5000
+	maxMirrors     = 50 // direcciones de un archivo
 	maxEntries     = 50_000
 	maxContents    = 16 << 30
 	maxDownload    = 1 << 30
@@ -263,18 +265,58 @@ type modrinthPack struct {
 	Version      string            `json:"versionId"`
 	Name         string            `json:"name"`
 	Dependencies map[string]string `json:"dependencies"`
-	Files        []struct {
-		Path   string `json:"path"`
-		Hashes struct {
-			SHA512 string `json:"sha512"`
-		} `json:"hashes"`
-		Env *struct {
-			Client string `json:"client"`
-			Server string `json:"server"`
-		} `json:"env"`
-		Downloads []string `json:"downloads"`
-		Size      int64    `json:"fileSize"`
-	} `json:"files"`
+	Files        indexFiles        `json:"files"`
+}
+
+type indexFile struct {
+	Path   string `json:"path"`
+	Hashes struct {
+		SHA512 string `json:"sha512"`
+	} `json:"hashes"`
+	Env *struct {
+		Client string `json:"client"`
+		Server string `json:"server"`
+	} `json:"env"`
+	Downloads mirrors `json:"downloads"`
+	Size      int64   `json:"fileSize"`
+}
+
+type (
+	indexFiles []indexFile
+	mirrors    []string
+)
+
+func (l *indexFiles) UnmarshalJSON(data []byte) (err error) {
+	*l, err = atMost[indexFile](data, maxFiles)
+	return err
+}
+
+func (l *mirrors) UnmarshalJSON(data []byte) (err error) {
+	*l, err = atMost[string](data, maxMirrors)
+	return err
+}
+
+// atMost lee una lista y para en cuanto pasa de limit: unos KB comprimidos con millones de «{}» ocuparían cientos de MB si
+// se contaran después de leerlos.
+func atMost[T any](data []byte, limit int) ([]T, error) {
+	var out []T
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if start, err := dec.Token(); err != nil || start == nil { // «null» es como si no estuviera
+		return nil, err
+	} else if start != json.Delim('[') {
+		return nil, invalid("el índice del modpack no es válido")
+	}
+	for dec.More() {
+		if len(out) == limit {
+			return nil, fault.TooLarge("el índice del modpack trae una lista de más de %d elementos", limit)
+		}
+		var x T
+		if err := dec.Decode(&x); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 // packHosts son los únicos sitios desde los que el formato .mrpack permite descargar.
@@ -288,14 +330,13 @@ var sha512Pattern = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
 func parseModrinth(data []byte) (parsed, error) {
 	var in modrinthPack
-	if err := json.Unmarshal(data, &in); err != nil {
+	if err := json.Unmarshal(data, &in); fault.Is(err, fault.KindTooLarge) {
+		return parsed{}, err
+	} else if err != nil {
 		return parsed{}, invalid("el índice del modpack no es válido")
 	}
 	if in.Format != 1 || in.Game != "minecraft" {
 		return parsed{}, invalid("ese modpack usa un formato que Colmena no conoce")
-	}
-	if len(in.Files) > maxFiles {
-		return parsed{}, fault.TooLarge("el modpack pide más de %d archivos", maxFiles)
 	}
 	p := parsed{format: formatModrinth, name: in.Name, version: in.Version, mc: in.Dependencies["minecraft"], hosts: packHosts,
 		folders: []string{"overrides", "server-overrides"}}
