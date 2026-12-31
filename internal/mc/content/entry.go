@@ -176,6 +176,7 @@ func readEntries(root *os.Root, t Target) ([]Entry, error) {
 			continue
 		}
 		files[fold(e.File)] = true
+		e.Slug = tidy(e.Slug)
 		e.Dependencies = slices.DeleteFunc(e.Dependencies[:min(len(e.Dependencies), maxDeps)], func(d Dependency) bool { return !ValidID(d.ID) })
 		for i := range e.Dependencies {
 			e.Dependencies[i].Name = tidy(e.Dependencies[i].Name)

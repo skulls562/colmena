@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/install"
+	"github.com/skulls562/colmena/internal/mc/server"
 )
 
 // mall descarga de varias tiendas de mentira.
@@ -291,4 +293,38 @@ func TestSnapshot(t *testing.T) {
 	}
 	f.apply(f.order(true, items...))
 	f.expect("A-1.jar", "B-1.jar.disabled", "Lib-1.jar", "mio.jar")
+}
+
+func TestSetActivatesWhatALaterItemNeeds(t *testing.T) {
+	f, _ := setupMall(t)
+	f.shop.publish("Lib", "1", 0, fabric(t, "lib", ""), fabricOnly)
+	f.shop.publish("A", "1", 0, fabric(t, "a", ""), fabricOnly, needs("Lib"))
+	off := wanted("tienda", "Lib")
+	off.Enabled = false
+	got := f.apply(f.order(false, off, wanted("tienda", "A")))
+	f.expect("A-1.jar", "Lib-1.jar")
+	if len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "Lib") {
+		t.Errorf("%q", got.Warnings)
+	}
+}
+
+// El juego puede escribir la anotación: lo que diga no llega sin medida a los conjuntos de una cuenta.
+func TestSnapshotOfATamperedLockIsSmall(t *testing.T) {
+	f := setup(t, "fabric")
+	f.shop.publish("A", "1", 0, fabric(t, "a", ""), fabricOnly)
+	f.install("A")
+	e := f.item("A").Entry
+	e.Slug = strings.Repeat("x", 1<<20) + "\u202e"
+	root, err := os.OpenRoot(f.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := server.WriteSections(root, map[string]any{keyContent: []Entry{e}}); err != nil {
+		t.Fatal(err)
+	}
+	set, _ := Snapshot(f.list())
+	if data, err := json.Marshal(set); err != nil || len(set) != 1 || len(data) > 1<<10 {
+		t.Errorf("%d elementos, %d bytes, %v", len(set), len(data), err)
+	}
 }
