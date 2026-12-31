@@ -6,6 +6,10 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 
 Al publicar una versión, la sección `## [Sin publicar]
 
+### Añadido
+- Copias en la nube también en **Dropbox** y **OneDrive**, además de Google Drive (una nube por cuenta). Se conectan sin secretos: Dropbox pegando un código y OneDrive escribiendo uno en la página de Microsoft, con permiso solo sobre la carpeta de la aplicación. La app de cada uno viene al compilar o se pega en Administración; guía en `docs/NUBES.md`. Falta probarlo con cuentas reales.
+- La sincronización entre equipos sigue siendo solo de Google Drive: Dropbox y OneDrive no dan una fecha fiable para saber qué equipo tiene el turno, y Colmena lo dice en vez de intentarlo.
+
 ## [1.4.0] - 2026-12-31
 
 ### Añadido

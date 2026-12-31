@@ -66,7 +66,7 @@ devuelve la base de datos para ella); `colmena version`
 | `playit` | Enlaza cada instancia con Playit.gg: baja y supervisa el agente oficial y recoge la dirección del túnel. |
 | `files` | Explorador de archivos de una instancia: leer, editar, subir, mover, comprimir, extraer, descargar y papelera. |
 | `backup` | Copias de seguridad locales (zip, tar.gz o tar.zst según la plantilla): crear, comprobar, restaurar, fijar, retención. |
-| `cloud`, `tandem` | Copias cifradas por cuenta en Google Drive (vía rclone `crypt` descargado con SHA-256) y sincronización entre equipos (en pruebas, con turno y copias aparte ante conflictos). |
+| `cloud`, `tandem` | Copias cifradas por cuenta en Google Drive, Dropbox u OneDrive (vía rclone `crypt` descargado con SHA-256) y sincronización entre equipos (solo Google Drive; en pruebas, con turno y copias aparte ante conflictos). `cloudauth` es el OAuth de Dropbox y OneDrive, sin secreto de app. |
 | `friend`, `loan` | Prestar un servidor a otra persona (en pruebas, apagado): identidad, firma y cifrado por cuenta con la biblioteca de Go, cuarentena de los programas que llegan y devolución sin pisar nada. Decide antes que `tandem` si un servidor se enciende. Ver [PRESTAR.md](PRESTAR.md). |
 | `google`, `mail` | Acceso con Google (código de dispositivo y app de escritorio con PKCE) y envío de correos SMTP siempre cifrado (STARTTLS/TLS). |
 | `discord` | Bot de Discord opcional: Gateway hacia fuera, órdenes de barra (`/panel`, `/estado`, `/jugadores`, `/encender`, `/apagar`, `/vincular`, `/desvincular`), panel fijable y avisos por mensaje directo. `Bot` habla con Discord con el token propio; `Shared` hace lo mismo a través de una central ajena, con sus vínculos aparte. |
@@ -220,5 +220,5 @@ instala tal cual, sin cambiarla por Quilted Fabric API.
   desde Internet sin el túnel: haría falta preguntar a un servicio de fuera, y no se hace.
 - **Renovar los Java descargados:** Colmena baja el último parche de cada versión la primera vez y no lo actualiza después
   (para forzarlo, borra su carpeta en `runtimes/` y reinstala).
-- **Más destinos de copia** (S3, OneDrive, Dropbox, disco remoto): `cloud` ya sube cifrado a Google Drive vía rclone `crypt` y separa el proveedor detrás de un `Backend`, pero hoy solo está conectado Google Drive.
+- **Más destinos de copia** (S3, disco remoto): `cloud` ya sube cifrado a Google Drive, Dropbox y OneDrive vía rclone `crypt`; cada proveedor es un caso de su `Backend`. Sincronizar entre equipos con Dropbox u OneDrive necesitaría una fecha puesta por el servidor, que rclone no entrega.
 - **Aislamiento real en Windows y límites de recursos en macOS**, firma de ejecutables y servicio de Windows nativo.

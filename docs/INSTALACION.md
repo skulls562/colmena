@@ -474,15 +474,15 @@ otro equipo, el móvil o una dirección pública sigue saliendo el código. Si c
 solo el código. Al compilar desde el código, las dos credenciales se pasan con `COLMENA_GOOGLE_CLIENT_ID` y `_SECRET`, y con
 `COLMENA_GOOGLE_DESKTOP_CLIENT_ID` y `_SECRET`.
 
-## Copias en Google Drive y sincronización entre equipos
+## Copias en la nube y sincronización entre equipos
 
-Cada cuenta conecta su propio Google Drive en **Mi cuenta → Conexiones** (permiso `drive.file`: Colmena solo ve lo que ella misma
-sube) y crea una **clave de recuperación** de 26 caracteres. Apúntala fuera del equipo: sin ella no hay forma de abrir las copias.
+Cada cuenta conecta su propia nube en **Mi cuenta → Conexiones**: Google Drive (permiso `drive.file`), Dropbox o OneDrive (solo
+la carpeta de la aplicación; ver [NUBES.md](NUBES.md)). Colmena solo ve lo que ella misma sube. Luego crea una **clave de recuperación** de 26 caracteres. Apúntala fuera del equipo: sin ella no hay forma de abrir las copias.
 
 - **Copias en la nube:** desde la pestaña *Copias* de un servidor puedes subir cualquier copia comprobada (va cifrada, archivos y
   nombres, y sin los archivos de claves ni contraseñas que Colmena reconoce), traerla de vuelta o recuperarla como servidor nuevo
-  en este u otro equipo (en otro equipo hace falta la misma credencial de Google y tu clave).
-- **Usarlo en varios equipos (en pruebas, apagado por defecto):** actívalo en la pestaña *Copias* de un servidor y tráelo en otro
+  en este u otro equipo (en otro equipo hace falta la misma credencial del proveedor y tu clave).
+- **Usarlo en varios equipos (solo Google Drive; en pruebas, apagado por defecto):** actívalo en la pestaña *Copias* de un servidor y tráelo en otro
   equipo desde **Mi cuenta → Conexiones → Tus servidores en la nube** («Usar en este equipo»). Solo se enciende en un equipo a la
   vez; si el otro lleva más de 5 minutos sin dar señales, su dueño puede «Tomar el control» confirmándolo (o encender sin conexión).
   Nunca se pisa un mundo: lo que no coincide queda como copia aparte. Viajan archivos y ajustes (contraseñas incluidas), no los

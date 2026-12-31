@@ -41,7 +41,7 @@
 | **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
 | **Panel** | Consola en vivo, jugadores (con la skin de cada uno en *Jugadores*), permiso para entrar, archivos con papelera, medidores y gráficas de CPU, memoria y jugadores (1 h, 24 h y 7 días) |
 | **Cuentas y compartir** | Cada cuenta crea sus servidores privados (ni la dueña del equipo los ve en el panel), los comparte eligiendo áreas y permisos y ve su propia auditoría. Entrada con usuario, correo o Google |
-| **Tus datos y la nube** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, mundos y copias cifradas en tu Google Drive (con tu clave de recuperación) |
+| **Tus datos y la nube** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, mundos y copias cifradas en tu Google Drive, Dropbox u OneDrive (con tu clave de recuperación) |
 | **En varios equipos** (en pruebas) | El mismo servidor en varios equipos tuyos a través de tu Google Drive, cifrado; solo se enciende en uno a la vez y nunca pisa un mundo |
 | **Bot de Discord** (opcional) | Tu propio bot sin abrir puertos: `/panel` con estado, jugadores, direcciones, memoria, TPS y botones (fijable en un canal) y avisos por mensaje directo |
 | **Jugar fuera de casa** | Playit integrado, Tailscale/ZeroTier, puerto abierto o relay propio (se compila desde el código) |
