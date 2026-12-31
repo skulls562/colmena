@@ -44,21 +44,24 @@ func (s *Store) GoogleBySubject(ctx context.Context, subject string) (GoogleAcco
 	return scanGoogle(s.db.QueryRowContext(ctx, selectGoogle+"sub = ?", subject))
 }
 
-// LinkGoogle vincula o cambia el vínculo de una cuenta. Da ErrDuplicate si esa cuenta de Google ya es de otra.
+// LinkGoogle vincula o cambia el vínculo de una cuenta. Da ErrDuplicate si esa cuenta de Google ya es de otra y
+// ErrOtherCloud si trae Drive y la de Colmena ya usa otra nube.
 func (s *Store) LinkGoogle(ctx context.Context, g GoogleAccount) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
+		if g.DriveState != DriveOff {
+			var other bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM cloud_links WHERE user_id = ?)", g.UserID).Scan(&other); err != nil {
+				return err
+			}
+			if other {
+				return ErrOtherCloud
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO google_accounts (user_id, sub, email, sealed_refresh, drive_state, linked_at)
 			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET sub = excluded.sub, email = excluded.email,
 			sealed_refresh = excluded.sealed_refresh, drive_state = excluded.drive_state, linked_at = excluded.linked_at`,
-			g.UserID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli()); err != nil {
-			return mapError(err)
-		}
-		if g.DriveState == DriveOff {
-			return nil
-		}
-		// Una cuenta usa una sola nube: la última que se conecta.
-		_, err := tx.ExecContext(ctx, "DELETE FROM cloud_links WHERE user_id = ?", g.UserID)
-		return err
+			g.UserID, g.Subject, g.Email, g.SealedRefresh, g.DriveState, g.LinkedAt.UnixMilli())
+		return mapError(err)
 	})
 }
 

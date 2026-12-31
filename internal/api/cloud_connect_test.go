@@ -7,8 +7,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skulls562/colmena/internal/cloud"
+	"github.com/skulls562/colmena/internal/store"
 )
 
 const (
@@ -109,6 +111,37 @@ func TestDropboxEndToEnd(t *testing.T) {
 
 	if r := adm.want(200, "DELETE", "/api/cloud/drive", ""); strings.Contains(r.body, "dropbox\",") || !strings.Contains(r.body, `"drive":"off"`) {
 		t.Error(r.body)
+	}
+}
+
+// Un intento abierto antes de sincronizar no conecta otra nube después; y lo de la nube se ve en la auditoría.
+func TestCloudLinkRechecksSyncAndIsAudited(t *testing.T) {
+	h := setup(t, "")
+	fakeNubes(t, h)
+	adm := h.admin()
+	id := adm.instance()
+	adm.want(200, "PUT", "/api/settings/cloud/dropbox", body(m{"client_id": apiDropboxKey, "admin_password": password}))
+	adm.want(200, "POST", "/api/cloud/connect/dropbox", proof)
+	doc := store.Doc{ID: id, InstanceID: id, Data: []byte("{}"), CreatedAt: time.Now()}
+	if err := h.api.Store.PutDoc(ctx, store.SyncServers, doc); err != nil {
+		t.Fatal(err)
+	}
+	if r := adm.want(409, "POST", "/api/cloud/connect/dropbox/finish", `{"code":"codigo-bueno-123"}`); !strings.Contains(r.body, "cloud.sync_on") {
+		t.Error(r.body)
+	}
+	if r := adm.want(200, "GET", "/api/cloud", ""); !strings.Contains(r.body, `"drive":"off"`) {
+		t.Error(r.body)
+	}
+	if err := h.api.Store.DeleteDoc(ctx, store.SyncServers, id); err != nil {
+		t.Fatal(err)
+	}
+	adm.want(200, "POST", "/api/cloud/connect/dropbox", proof)
+	adm.want(200, "POST", "/api/cloud/connect/dropbox/finish", `{"code":"codigo-bueno-123"}`)
+	audit := adm.audit().body
+	for _, action := range []string{"settings.cloud", "cloud.connect.begin", "cloud.connect"} {
+		if !strings.Contains(audit, `"action":"`+action+`"`) {
+			t.Errorf("falta %s: %s", action, audit)
+		}
 	}
 }
 

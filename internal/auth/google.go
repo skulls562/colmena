@@ -641,6 +641,8 @@ func (s *Service) ConfirmGoogleLink(ctx context.Context, id string, u store.User
 	defer s.pending.drop(id, a)
 	if err := s.store.LinkGoogle(ctx, g); errors.Is(err, store.ErrDuplicate) {
 		return store.GoogleAccount{}, ErrGoogleTaken
+	} else if errors.Is(err, store.ErrOtherCloud) {
+		return store.GoogleAccount{}, errCloudOther
 	} else if err != nil {
 		return store.GoogleAccount{}, err
 	}

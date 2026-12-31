@@ -108,6 +108,7 @@ type Service struct {
 	cloudMu    sync.Mutex
 	cloudTries map[string]*cloudAttempt // el intento de conectar de cada cuenta
 	cloudCache map[string]cloudCached   // el último token de acceso, solo en memoria
+	cloudTurn  sync.Map                 // un *sync.Mutex por cuenta: sus renovaciones van de una en una
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).

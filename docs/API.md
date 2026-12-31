@@ -560,7 +560,7 @@ Los tokens se guardan como el de Drive y no salen en ninguna respuesta. Errores:
 **Sincronizar entre equipos solo funciona con Google Drive**: el turno se decide con fechas que pone Google, y Dropbox y
 OneDrive solo dan las que envía cada equipo. Con ellos, activar o usar la sincronización da `409` `sync.provider`, el `sync` de
 `GET /api/instances/{id}/cloud` es `false` y no se puede conectar uno de ellos (`cloud.sync_on`) mientras haya servidores
-sincronizados.
+sincronizados; se comprueba al empezar y otra vez al guardar la conexión.
 
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
 

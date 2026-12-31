@@ -369,11 +369,13 @@ func (s *Server) removeAccount(w http.ResponseWriter, r *http.Request, u store.U
 	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
 		return err
 	}
-	// Lo guardado ya se borró con ella; falta lo que hay en memoria: intentos de vincular, permiso de Drive y sincronización.
+	// Lo guardado ya se borró con ella; falta lo que hay en memoria: intentos de vincular, permisos de la nube y sincronización.
 	if _, err := s.Auth.UnlinkGoogle(context.WithoutCancel(r.Context()), u.ID); err != nil {
 		s.Log.Warn("olvidar el Google de una cuenta quitada", "user", u.ID, "error", err)
 	}
-	s.Cloud.Forget(u.ID)
+	if err := s.Cloud.Disconnect(context.WithoutCancel(r.Context()), u.ID); err != nil {
+		s.Log.Warn("olvidar la nube de una cuenta quitada", "user", u.ID, "error", err)
+	}
 	s.Sync.ForgetAccount(u.ID)
 	return nil
 }
@@ -411,7 +413,7 @@ var machineActions = []string{
 	"google.link", "google.link.begin", "google.unlink", "user.create", "user.update", "user.delete", "invite.create", "invite.revoke",
 	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.loans", "settings.player_heads", "settings.security", "settings.textures",
 	"settings.updates", "update.apply", "firewall.allow", "tunnel.pair", "tunnel.pause", "tunnel.unpair", "cloud.disconnect",
-	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable", "password.recover", "settings.smtp",
+	"cloud.connect.begin", "cloud.connect", "settings.cloud", "cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable", "password.recover", "settings.smtp",
 	"settings.discord", "discord.code", "discord.unlink", "friend.add", "friend.remove",
 }
 

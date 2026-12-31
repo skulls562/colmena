@@ -4,13 +4,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/cloudauth"
 	"github.com/skulls562/colmena/internal/fault"
 )
 
 // Conectar Dropbox u OneDrive (docs/API.md). Drive se conecta por las rutas de Google. Los tokens no salen nunca.
-
-var errCloudSynced = fault.WithCode(fault.Conflict("tienes servidores sincronizados, que solo funcionan con Google Drive: deja de sincronizarlos antes de cambiar de nube"), "cloud.sync_on", nil)
 
 type cloudStartView struct {
 	// Con URL se autoriza y se pega el código; sin ella se escribe UserCode en VerificationURL.
@@ -37,12 +36,12 @@ func (s *Server) startCloudLink(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	provider, user := r.PathValue("provider"), currentUser(r)
-	if err := s.confirmActor(r, in, "cloud.connect.begin", provider); err != nil {
+	if err := s.confirmActor(r, in, "cloud.connect.begin", cloudauth.Name(provider)); err != nil {
 		return err
 	}
 	for _, id := range s.Sync.IDs() {
 		if user.Owns(id) {
-			return errCloudSynced
+			return auth.ErrCloudSynced
 		}
 	}
 	g, err := s.Auth.StartCloudLink(r.Context(), user, provider)

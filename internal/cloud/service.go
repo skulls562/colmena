@@ -692,9 +692,10 @@ func AccountBackend(t Tokens) Backend {
 		if err != nil {
 			return nil, nil, err
 		}
+		// El proveedor es el del token, no el leído antes: la cuenta pudo cambiar de nube entretanto y su permiso iría a otra.
 		// Sin secreto de app: son clientes públicos, y rclone quita el suyo cuando se le da otro identificador.
-		env := map[string]string{"type": provider, "client_id": a.ClientID, "token": string(data)}
-		if provider == cloudauth.OneDrive {
+		env := map[string]string{"type": a.Provider, "client_id": a.ClientID, "token": string(data)}
+		if a.Provider == cloudauth.OneDrive {
 			// La raíz es la carpeta de la aplicación, con su disco delante: sin él, rclone direccionaría desde la raíz del
 			// disco, a la que el permiso no llega.
 			env["drive_id"], env["drive_type"], env["root_folder_id"] = a.DriveID, a.DriveType, a.DriveID+"#"+a.RootID

@@ -21,8 +21,12 @@ type CloudLink struct {
 	LinkedAt                   time.Time
 }
 
-// ErrOtherCloud indica que la cuenta ya usa Google Drive para las copias.
-var ErrOtherCloud = errors.New("la cuenta ya usa Google Drive: desconéctalo antes")
+var (
+	// ErrOtherCloud indica que la cuenta ya usa otra nube para las copias.
+	ErrOtherCloud = errors.New("la cuenta ya usa otra nube: desconéctala antes")
+	// ErrSynced indica que la cuenta tiene servidores sincronizados, que solo funcionan con Google Drive.
+	ErrSynced = errors.New("la cuenta tiene servidores sincronizados")
+)
 
 // CloudLinkByUser devuelve la conexión de una cuenta, o ErrNotFound.
 func (s *Store) CloudLinkByUser(ctx context.Context, userID string) (CloudLink, error) {
@@ -35,17 +39,23 @@ func (s *Store) CloudLinkByUser(ctx context.Context, userID string) (CloudLink, 
 	return l, mapError(err)
 }
 
-// SaveCloudLink guarda o cambia la conexión de una cuenta. Da ErrOtherCloud si usa Drive y ErrNotFound si la cuenta ya
-// no existe o se está quitando.
+// SaveCloudLink guarda la conexión de una cuenta o renueva la que tenía con el mismo proveedor. Da ErrOtherCloud si usa
+// otra nube, ErrSynced si tiene servidores sincronizados y ErrNotFound si la cuenta ya no existe o se está quitando.
 func (s *Store) SaveCloudLink(ctx context.Context, l CloudLink) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		var drive int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM google_accounts WHERE user_id = ? AND drive_state <> ?",
-			l.UserID, DriveOff).Scan(&drive); err != nil {
+		var other, synced bool
+		if err := tx.QueryRowContext(ctx, `SELECT
+			EXISTS (SELECT 1 FROM google_accounts WHERE user_id = ?1 AND drive_state <> ?2)
+				OR EXISTS (SELECT 1 FROM cloud_links WHERE user_id = ?1 AND provider <> ?3),
+			EXISTS (SELECT 1 FROM sync_servers s JOIN instances i ON i.id = s.instance_id WHERE i.owner_id = ?1)`,
+			l.UserID, DriveOff, l.Provider).Scan(&other, &synced); err != nil {
 			return err
 		}
-		if drive > 0 {
+		if other {
 			return ErrOtherCloud
+		}
+		if synced {
+			return ErrSynced
 		}
 		return needRow(tx.ExecContext(ctx, `INSERT INTO cloud_links
 			(user_id, provider, account, sealed, state, drive_id, drive_type, root_id, linked_at)

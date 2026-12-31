@@ -11,7 +11,7 @@ func link(userID, provider, sealed string) CloudLink {
 		LinkedAt: time.UnixMilli(5000).UTC()}
 }
 
-// Una cuenta usa una nube a la vez: con Drive no se guarda otra, y conectar Drive quita la que hubiera.
+// Una cuenta usa una nube a la vez: conectar otra se niega y no toca la que hay.
 func TestOneCloudPerAccount(t *testing.T) {
 	s := open(t)
 	if err := s.CreateUser(ctx, user("1", RoleOwner)); err != nil {
@@ -31,17 +31,53 @@ func TestOneCloudPerAccount(t *testing.T) {
 	if got, err := s.CloudLinkByUser(ctx, "1"); err != nil || got.Sealed != "x" || got.Provider != "dropbox" {
 		t.Fatalf("%+v %v", got, err)
 	}
+	if err := s.SaveCloudLink(ctx, link("1", "onedrive", "y")); !errors.Is(err, ErrOtherCloud) {
+		t.Errorf("OneDrive sobre Dropbox: %v", err)
+	}
+	if err := s.SaveCloudLink(ctx, link("1", "dropbox", "x2")); err != nil {
+		t.Errorf("volver a conectar la misma: %v", err)
+	}
 	g.DriveState, g.SealedRefresh = DriveOK, "r"
-	if err := s.LinkGoogle(ctx, g); err != nil {
+	if err := s.LinkGoogle(ctx, g); !errors.Is(err, ErrOtherCloud) {
+		t.Errorf("Drive sobre Dropbox: %v", err)
+	}
+	if got, err := s.CloudLinkByUser(ctx, "1"); err != nil || got.Sealed != "x2" || got.Provider != "dropbox" {
+		t.Errorf("%+v %v", got, err)
+	}
+	if got, err := s.GoogleByUser(ctx, "1"); err != nil || got.DriveState != DriveOff {
+		t.Errorf("%+v %v", got, err)
+	}
+	if err := s.DeleteCloudLink(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CloudLinkByUser(ctx, "1"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("con Drive no queda otra: %v", err)
+	if err := s.LinkGoogle(ctx, g); err != nil {
+		t.Fatal(err)
 	}
 	if err := s.SaveCloudLink(ctx, link("1", "onedrive", "y")); !errors.Is(err, ErrOtherCloud) {
 		t.Errorf("%v", err)
 	}
 	if err := s.SaveCloudLink(ctx, link("nadie", "dropbox", "y")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("%v", err)
+	}
+}
+
+// Con un servidor sincronizado de la cuenta no se guarda otra nube; los de los demás no cuentan.
+func TestSyncedAccountsKeepDrive(t *testing.T) {
+	s := open(t)
+	now := time.UnixMilli(1).UTC()
+	for id, role := range map[string]Role{"1": RoleOwner, "2": RoleMember} {
+		if err := errors.Join(s.CreateUser(ctx, user(id, role)),
+			s.SaveInstance(ctx, InstanceRecord{ID: "de-" + id, Owner: id, Config: []byte("{}"), CreatedAt: now, UpdatedAt: now})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PutDoc(ctx, SyncServers, Doc{ID: "de-1", InstanceID: "de-1", Data: []byte("{}"), CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveCloudLink(ctx, link("1", "dropbox", "x")); !errors.Is(err, ErrSynced) {
+		t.Errorf("%v", err)
+	}
+	if err := s.SaveCloudLink(ctx, link("2", "dropbox", "x")); err != nil {
 		t.Errorf("%v", err)
 	}
 }

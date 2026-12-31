@@ -251,3 +251,85 @@ func TestCloudExcludesDriveAndNeedsAnApp(t *testing.T) {
 		t.Errorf("%q %v", state, err)
 	}
 }
+
+// Con una nube conectada, otra se niega al empezar y también si el intento ya estaba abierto; la que hay se queda.
+func TestCloudsDoNotReplaceEachOther(t *testing.T) {
+	s, f, u, clock := cloudService(t)
+	if _, err := s.StartCloudLink(ctx, u, cloudauth.OneDrive); err != nil {
+		t.Fatal(err)
+	}
+	f.during = func() {
+		if err := s.store.SaveCloudLink(ctx, store.CloudLink{UserID: u.ID, Provider: cloudauth.Dropbox, Sealed: "x", State: store.DriveOK, LinkedAt: *clock}); err != nil {
+			t.Error(err)
+		}
+	}
+	*clock = clock.Add(2 * time.Second)
+	if _, _, err := s.PollCloudLink(ctx, u.ID, cloudauth.OneDrive); code(err) != "cloud.other_provider" {
+		t.Errorf("%v", err)
+	}
+	if _, err := s.StartCloudLink(ctx, u, cloudauth.OneDrive); code(err) != "cloud.other_provider" {
+		t.Errorf("%v", err)
+	}
+	if provider, _, _, err := s.CloudLink(ctx, u.ID); err != nil || provider != cloudauth.Dropbox {
+		t.Errorf("%q %v", provider, err)
+	}
+	connectDropbox(t, s, u) // la misma se puede volver a conectar
+}
+
+// Un permiso dado a una app que se cambió mientras tanto no se guarda.
+func TestCloudLinkNeedsTheCurrentApp(t *testing.T) {
+	s, f, u, clock := cloudService(t)
+	other := "99999999-2222-3333-4444-555555555555"
+	f.during = func() { // Microsoft está dando el código
+		if err := s.SetCloudCredential(ctx, cloudauth.OneDrive, other); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := s.StartCloudLink(ctx, u, cloudauth.OneDrive); err != nil {
+		t.Fatal(err)
+	}
+	*clock = clock.Add(2 * time.Second)
+	if _, _, err := s.PollCloudLink(ctx, u.ID, cloudauth.OneDrive); code(err) != "cloud.attempt" {
+		t.Errorf("%v", err)
+	}
+	if provider, _, _, err := s.CloudLink(ctx, u.ID); err != nil || provider != "" {
+		t.Errorf("%q %v", provider, err)
+	}
+}
+
+// Dos peticiones a la vez con el acceso caducado renuevan una sola vez, y lo que queda en memoria es lo guardado.
+func TestConcurrentRefreshesTakeTurns(t *testing.T) {
+	s, f, u, clock := cloudService(t)
+	if _, err := s.StartCloudLink(ctx, u, cloudauth.OneDrive); err != nil {
+		t.Fatal(err)
+	}
+	*clock = clock.Add(2 * time.Second)
+	if done, _, err := s.PollCloudLink(ctx, u.ID, cloudauth.OneDrive); !done || err != nil {
+		t.Fatal(done, err)
+	}
+	f.during = func() { time.Sleep(50 * time.Millisecond) }
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if a, err := s.CloudToken(ctx, u.ID); err != nil || a.Refresh != "renovar-x" {
+				t.Errorf("%+v %v", a, err)
+			}
+		})
+	}
+	wg.Wait()
+	if f.refresh != 1 {
+		t.Errorf("%d renovaciones", f.refresh)
+	}
+}
+
+// Empezar un intento olvida los caducados de cualquier cuenta: no se quedan en memoria.
+func TestExpiredCloudAttemptsAreForgotten(t *testing.T) {
+	s, _, u, clock := cloudService(t)
+	s.cloudTries = map[string]*cloudAttempt{"otra": {provider: cloudauth.Dropbox, expires: *clock}}
+	if _, err := s.StartCloudLink(ctx, u, cloudauth.Dropbox); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.cloudTries) != 1 || s.cloudTries[u.ID] == nil {
+		t.Errorf("%v", s.cloudTries)
+	}
+}

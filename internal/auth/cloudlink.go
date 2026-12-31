@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"sync"
@@ -27,6 +28,9 @@ const (
 	cloudPollBusy    = 5 * time.Second
 	maxCloudCodes    = 5 // códigos pegados por intento
 )
+
+// ErrCloudSynced se da al conectar una de estas nubes con servidores sincronizados.
+var ErrCloudSynced = fault.WithCode(fault.Conflict("tienes servidores sincronizados, que solo funcionan con Google Drive: deja de sincronizarlos antes de cambiar de nube"), "cloud.sync_on", nil)
 
 var (
 	errNoCloud       = fault.WithCode(fault.Conflict("no hay ninguna nube conectada"), "cloud.no_link", nil)
@@ -168,9 +172,9 @@ func (s *Service) StartCloudLink(ctx context.Context, u store.User, provider str
 	if app == "" {
 		return CloudStart{}, errCloudApp(provider)
 	}
-	if state, _, err := s.Drive(ctx, u.ID); err != nil {
+	if used, _, _, err := s.CloudLink(ctx, u.ID); err != nil {
 		return CloudStart{}, err
-	} else if state != store.DriveOff {
+	} else if used != "" && used != provider {
 		return CloudStart{}, errCloudOther
 	}
 	a := &cloudAttempt{provider: provider, app: app}
@@ -192,6 +196,7 @@ func (s *Service) StartCloudLink(ctx context.Context, u store.User, provider str
 	if s.cloudTries == nil {
 		s.cloudTries = map[string]*cloudAttempt{}
 	}
+	maps.DeleteFunc(s.cloudTries, func(_ string, old *cloudAttempt) bool { return !s.now().Before(old.expires) })
 	s.cloudTries[u.ID] = a
 	return out, nil
 }
@@ -288,7 +293,8 @@ func (s *Service) PollCloudLink(ctx context.Context, userID, provider string) (d
 	return true, 0, nil
 }
 
-// saveCloud guarda la conexión, salvo que el intento ya no sea el de la cuenta (se desconectó o se empezó otro).
+// saveCloud guarda la conexión, salvo que el intento ya no sea el de la cuenta (se desconectó o se empezó otro) o la app
+// haya cambiado desde que se abrió.
 func (s *Service) saveCloud(ctx context.Context, userID string, a *cloudAttempt, t cloudauth.Tokens) error {
 	account, err := s.Cloud.Account(ctx, a.provider, t.Access)
 	if err != nil {
@@ -300,20 +306,33 @@ func (s *Service) saveCloud(ctx context.Context, userID string, a *cloudAttempt,
 		return errCloudAttempt
 	}
 	delete(s.cloudTries, userID)
+	if app, _, err := s.CloudCredential(ctx, a.provider); err != nil {
+		return err
+	} else if app != a.app {
+		return errCloudAttempt
+	}
 	delete(s.cloudCache, userID)
 	err = s.store.SaveCloudLink(ctx, store.CloudLink{
 		UserID: userID, Provider: a.provider, Account: account.Name, State: store.DriveOK,
 		Sealed:  s.SealSecret(cloudSecret(a.provider, userID), t.Refresh),
 		DriveID: account.DriveID, DriveType: account.DriveType, RootID: account.RootID, LinkedAt: s.now(),
 	})
-	if errors.Is(err, store.ErrOtherCloud) {
+	switch {
+	case errors.Is(err, store.ErrOtherCloud):
 		return errCloudOther
+	case errors.Is(err, store.ErrSynced):
+		return ErrCloudSynced
 	}
 	return err
 }
 
 // CloudToken devuelve el acceso a la nube de una cuenta que usa Dropbox u OneDrive.
 func (s *Service) CloudToken(ctx context.Context, userID string) (CloudAccess, error) {
+	// De una en una: dos renovaciones a la vez con el mismo token dejarían en memoria otro que el guardado, y si el
+	// proveedor solo lo admite una vez, la segunda fallaría.
+	turn, _ := s.cloudTurn.LoadOrStore(userID, new(sync.Mutex))
+	turn.(*sync.Mutex).Lock()
+	defer turn.(*sync.Mutex).Unlock()
 	l, err := s.store.CloudLinkByUser(ctx, userID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):

@@ -42,6 +42,7 @@ func TestEveryProviderReachesRclone(t *testing.T) {
 		"onedrive": {"TYPE=onedrive", "CLIENT_ID=la-app", "DRIVE_ID=d1", "DRIVE_TYPE=personal", "ROOT_FOLDER_ID=d1#RAIZ1"},
 	} {
 		var args, env []string
+		access.Provider = provider
 		r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: AccountBackend(fakeTokens{provider, access})}
 		r.run = func(_ context.Context, _ string, a, e []string, stdin io.Reader, stdout io.Writer) error {
 			args, env = append(args, a...), e
@@ -72,6 +73,15 @@ func TestEveryProviderReachesRclone(t *testing.T) {
 				t.Errorf("%q: secreto en los argumentos: %q", provider, a)
 			}
 		}
+	}
+}
+
+// Si la cuenta cambia de nube entre preguntar cuál usa y pedir su acceso, el token va a la suya y no a la de antes.
+func TestTokenGoesToItsOwnProvider(t *testing.T) {
+	access := auth.CloudAccess{Provider: "onedrive", ClientID: "la-app", Access: "a", Refresh: "r", DriveID: "d1", DriveType: "personal", RootID: "RAIZ1"}
+	env, _, err := AccountBackend(fakeTokens{"dropbox", access})(context.Background(), "u1")
+	if err != nil || env["type"] != "onedrive" || env["drive_id"] != "d1" {
+		t.Errorf("%v %v", env, err)
 	}
 }
 
