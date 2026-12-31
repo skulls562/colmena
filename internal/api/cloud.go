@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/skulls562/colmena/internal/cloud"
+	"github.com/skulls562/colmena/internal/cloudauth"
 )
 
 // cloudListsPerMinute es cuántas consultas a los listados de la nube puede hacer cada usuario por minuto.
@@ -27,14 +28,16 @@ func (s *Server) limitCloudLists(w http.ResponseWriter, r *http.Request) error {
 	}
 }
 
-// Copias en la nube (docs/API.md). Cada cuenta tiene la suya (Drive y clave) y aquí nunca se usa la de otra, salvo en
+// Copias en la nube (docs/API.md). Cada cuenta tiene la suya (nube y clave) y aquí nunca se usa la de otra, salvo en
 // un servidor compartido, que usa la de su dueña. La clave de recuperación solo sale a su cuenta cuando acaba de
 // confirmar quién es, y no se anota en ninguna parte.
 
 type cloudView struct {
 	cloud.Status
-	// Google indica si hay credencial con la que conectar Drive.
-	Google bool `json:"google"`
+	// Google indica si hay credencial con la que conectar Drive; Dropbox y OneDrive, si hay app de cada uno.
+	Google   bool `json:"google"`
+	Dropbox  bool `json:"dropbox"`
+	OneDrive bool `json:"onedrive"`
 }
 
 type cloudKeyView struct {
@@ -42,7 +45,9 @@ type cloudKeyView struct {
 }
 
 type serverCloudView struct {
-	Ready   bool         `json:"ready"`
+	Ready bool `json:"ready"`
+	// Sync indica si la nube de la dueña sirve para sincronizar entre equipos (solo Google Drive).
+	Sync    bool         `json:"sync"`
 	Backups []cloud.Copy `json:"backups"`
 }
 
@@ -55,7 +60,15 @@ func (s *Server) writeCloud(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, cloudView{st, ready})
+	view := cloudView{Status: st, Google: ready}
+	for provider, has := range map[string]*bool{cloudauth.Dropbox: &view.Dropbox, cloudauth.OneDrive: &view.OneDrive} {
+		id, _, err := s.Auth.CloudCredential(r.Context(), provider)
+		if err != nil {
+			return err
+		}
+		*has = id != ""
+	}
+	s.writeJSON(w, http.StatusOK, view)
 	return nil
 }
 
@@ -154,7 +167,7 @@ func (s *Server) listServerCloud(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out := serverCloudView{Ready: st.Ready(), Backups: []cloud.Copy{}}
+	out := serverCloudView{Ready: st.Ready(), Sync: st.Provider != cloudauth.Dropbox && st.Provider != cloudauth.OneDrive, Backups: []cloud.Copy{}}
 	if out.Ready {
 		if out.Backups, err = s.Cloud.List(r.Context(), inst.Owner(), inst.ID()); err != nil {
 			return err

@@ -152,6 +152,12 @@ func setup(t *testing.T, publicURL string) *harness {
 	}
 	clouds := &fakeCloud{files: map[string][]byte{}}
 	clouds.drive = func(ctx context.Context, user string) (string, error) {
+		if provider, _, account, err := accounts.CloudLink(ctx, user); err != nil {
+			return "", err
+		} else if provider == "dropbox" || provider == "onedrive" {
+			_, err := accounts.CloudToken(ctx, user)
+			return provider + ":" + account, err
+		}
 		if _, err := accounts.DriveToken(ctx, user); err != nil {
 			return "", err
 		}

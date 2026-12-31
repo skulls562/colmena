@@ -186,7 +186,7 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `POST /api/instances/{id}/backups/{backup}/restore` | dueño | backups | `202` Task |
 | `GET /api/instances/{id}/backups/{backup}/download` | operator | backups+files | `200` archivo |
 | `POST /api/instances/{id}/backups/{backup}/upload` | operator | backups | `202` Task (`backup_upload`): comprueba la copia y la sube cifrada |
-| `GET /api/instances/{id}/cloud` | viewer | backups | `200` `{ready, backups: CloudCopy[]}` (ver *Copias en la nube*) |
+| `GET /api/instances/{id}/cloud` | viewer | backups | `200` `{ready, sync, backups: CloudCopy[]}` (ver *Copias en la nube*) |
 | `POST /api/instances/{id}/cloud/{copy}/fetch` | dueño | backups | `202` Task (`backup_fetch`): la añade a las copias de aquí |
 | `GET /api/instances/{id}/sync` | viewer | view | `200` Sync (ver *Sincronización entre equipos*) |
 | `PUT /api/instances/{id}/sync` | dueño | backups | `200` Sync: empieza a sincronizarlo con la nube de su dueño. Sin cuerpo |
@@ -209,11 +209,14 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/cloud/servers` | viewer | global | `200` CloudServer[]: los servidores sincronizados que hay en la nube de la cuenta |
 | `POST /api/cloud/servers/{server}/use` | viewer | global | `202` `{instance, task}` (`backup_sync_use`): lo trae a este equipo. Sin cuerpo |
 | `DELETE /api/cloud/servers/{server}` | viewer | global | `204`: manda a la papelera de Drive todo lo de ese servidor |
-| `GET /api/cloud` | viewer | global | `200` `{google, drive, email, key}` |
+| `GET /api/cloud` | viewer | global | `200` `{google, dropbox, onedrive, provider?, drive, email, key}` |
+| `POST /api/cloud/connect/{provider}` | viewer | global | `200` CloudStart: empieza a conectar `dropbox` u `onedrive`. Pide la prueba de identidad |
+| `POST /api/cloud/connect/{provider}/finish` | viewer | global | `200` como `GET /api/cloud`. Cuerpo `{code}`: el que da Dropbox |
+| `POST /api/cloud/connect/{provider}/poll` | viewer | global | `200` `{status, interval?}`: `pending` o `done` (OneDrive). Sin cuerpo |
 | `POST /api/cloud/key` | viewer | global | `200` `{key}`: crea la clave de recuperación. Pide la prueba de identidad |
 | `POST /api/cloud/key/show` | viewer | global | `200` `{key}`. Pide la prueba de identidad |
 | `PUT /api/cloud/key` | viewer | global | `200` como `GET /api/cloud`. Cuerpo `{key}` y la prueba de identidad |
-| `DELETE /api/cloud/drive` | viewer | global | `200` como `GET /api/cloud`: olvida el permiso de Drive |
+| `DELETE /api/cloud/drive` | viewer | global | `200` como `GET /api/cloud`: olvida el permiso de la nube, sea cual sea |
 | `GET /api/cloud/backups` | viewer | global | `200` CloudCopy[] de todos los servidores |
 | `POST /api/cloud/backups/{server}/{copy}/recover` | viewer | global | `202` `{instance, task}`: crea un servidor nuevo con esa copia. Cuerpo `{name?}` |
 | `GET /api/instances/{id}/export` | dueño | backups+files | `200` zip con el servidor entero, apagado (ver *Descargar e importar un servidor*) |
@@ -247,6 +250,9 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `PUT /api/settings/loans` | dueña del equipo | global | `200` igual. Cuerpo `{on}` |
 | `GET /api/settings/heads` | dueña del equipo | global | `200` `{"enabled": true}`: si las cabezas de los jugadores usan su skin |
 | `PUT /api/settings/heads` | dueña del equipo | global | `200` igual. Cuerpo `{"enabled": false}`; apagado, ningún nombre sale hacia Mojang |
+| `GET /api/settings/cloud/{provider}` | dueña del equipo | global | `200` `{source, client_id}`: la app de `dropbox` u `onedrive` |
+| `PUT /api/settings/cloud/{provider}` | dueña del equipo | global | `200` igual. Cuerpo `{client_id}` y la prueba de identidad |
+| `DELETE /api/settings/cloud/{provider}` | dueña del equipo | global | `200` igual: vuelve a la incluida. Pide la prueba de identidad en el cuerpo |
 | `GET /api/settings/google` | dueña del equipo | global | `200` `{source, client_id, secret_set}` |
 | `PUT /api/settings/google` | dueña del equipo | global | `200` igual. Cuerpo `{client_id, client_secret}` y la prueba de identidad |
 | `DELETE /api/settings/google` | dueña del equipo | global | `200` igual: vuelve a la credencial incluida. Pide la prueba de identidad en el cuerpo |
@@ -517,14 +523,19 @@ vinculada a otro usuario da `409` `google.taken`. `drive: true` pide además el 
 vuelve a enseñar. Cambiarla o quitarla deja los vínculos y pone en `broken` los permisos de Drive guardados.
 
 ### Copias en la nube
-Cada cuenta tiene su nube: su Google Drive (`POST /api/me/google` con `drive: true`) y su clave. Se usa el permiso `drive.file`: Colmena solo ve lo que ella misma creó. Van cifradas, archivos y nombres, con [rclone](https://rclone.org)
+Cada cuenta tiene su nube y su clave, y usa **una nube a la vez**: Google Drive (`POST /api/me/google` con `drive: true`),
+Dropbox u OneDrive (`POST /api/cloud/connect/{provider}`). Con otra ya conectada da `409` `cloud.other_provider`. Los permisos
+son los mínimos: `drive.file`, la carpeta de la aplicación de Dropbox y `Files.ReadWrite.AppFolder` en OneDrive: Colmena solo ve
+lo que ella misma creó. Van cifradas, archivos y nombres, con [rclone](https://rclone.org)
 `crypt`; Colmena baja la versión fijada de rclone de su página oficial y comprueba su huella SHA-256 antes de usarla.
 
-- `drive` es `off`, `ok` o `broken`; `key` es `none`, `ready` o `unreadable` (cambió `session.key`: hay que volver a escribirla).
+- `provider` es `drive`, `dropbox` u `onedrive`, y falta si no hay ninguna conectada. `google`, `dropbox` y `onedrive` dicen
+  cuáles tienen app con la que conectar.
+- `drive` (el estado de la conexión, sea cual sea la nube) es `off`, `ok` o `broken`; `key` es `none`, `ready` o `unreadable` (cambió `session.key`: hay que volver a escribirla).
   Sin las dos cosas, subir, listar o traer da `409`.
 - La clave de recuperación son 26 letras y números. Este equipo la usa sola; hace falta escribirla para abrir las copias en
-  otro. Sin ella **no hay forma** de abrirlas. Para recuperar en otro equipo, además, debe usarse la misma credencial de Google
-  (la de la versión, o la propia).
+  otro. Sin ella **no hay forma** de abrirlas. Para recuperar en otro equipo, además, debe usarse la misma credencial del
+  proveedor (la de la versión, o la propia).
 - Solo se sube una copia que supera la comprobación. Antes se le quitan los archivos que son claves (`*.key`, `*.pem`, `*.jks`,
   `.env`, `playit.toml`...) y se vacían las contraseñas y claves de los archivos de ajustes; las variables secretas de la
   plantilla no viajan. Restaurar sobre el mismo servidor conserva los archivos omitidos.
@@ -538,6 +549,18 @@ use quien la use; quien lo tiene compartido ve y sube según lo que se le dejó,
 - Una clave que no abre lo que hay da `409` `cloud.wrong_key` (al escribirla, al listar o al subir) y no se sube nada con ella.
 - Al quitar una cuenta se borran de este equipo su permiso de Drive y su clave; los archivos siguen en su Drive.
 - La clave única de versiones anteriores pasa sola, al arrancar, a la cuenta que la tenía.
+
+CloudStart es `{url?, user_code?, verification_url?, interval?, expires_at}`. Dropbox da `url`: se abre, se autoriza y se pega el
+código en `.../finish` (OAuth con PKCE, sin dirección de vuelta ni secreto). OneDrive da `user_code` y `verification_url`: se
+escribe el código allí y se pregunta en `.../poll` cada `interval` segundos (flujo de código de dispositivo, cliente público).
+Los tokens se guardan como el de Drive y no salen en ninguna respuesta. Errores: `cloud.app_missing` (falta la app),
+`cloud.attempt` (el intento caducó o se anuló), `cloud.paste_code`, `cloud.scope`, `cloud.denied`, `cloud.expired`,
+`cloud.link_broken` (hay que volver a conectar) y `cloud.provider_unreachable`. Cómo crear las apps: [NUBES.md](NUBES.md).
+
+**Sincronizar entre equipos solo funciona con Google Drive**: el turno se decide con fechas que pone Google, y Dropbox y
+OneDrive solo dan las que envía cada equipo. Con ellos, activar o usar la sincronización da `409` `sync.provider`, el `sync` de
+`GET /api/instances/{id}/cloud` es `false` y no se puede conectar uno de ellos (`cloud.sync_on`) mientras haya servidores
+sincronizados.
 
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
 
