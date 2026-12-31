@@ -217,6 +217,7 @@ func TestImportRejectsHostileFiles(t *testing.T) {
 		"de otra versión":    zipOf(t, zipEntry{name: serverManifest, body: `{"format":"colmena-servidor","schema":99}`}),
 		"manifiesto enorme":  zipOf(t, zipEntry{name: serverManifest, body: strings.Repeat(" ", maxServerManifest+1)}),
 		"dos manifiestos":    zipOf(t, good, good),
+		"manifiesto mayús":   zipOf(t, good, zipEntry{name: "COLMENA-SERVIDOR.JSON", body: good.body}),
 		"plantilla ajena":    zipOf(t, manifestEntry(t, "no-existe", nil)),
 		"sube":               file("../fuera.txt"),
 		"sube en medio":      file("a/../../fuera.txt"),
@@ -266,4 +267,39 @@ func TestImportLimits(t *testing.T) {
 	if len(f.Manager.IDs()) != before {
 		t.Error("quedó un servidor a medias")
 	}
+}
+
+func TestInspectServerRejectsDeclaredBombAndDuplicatesBeforeCreatingInstance(t *testing.T) {
+	f := setup(t, "testgame")
+	good := manifestEntry(t, "testgame", map[string]any{"bots": 0})
+	// Repetido exacto y colisión de mayúsculas deben fallar ya en ImportServer (antes de crear instancia).
+	for what, data := range map[string][]byte{
+		"repetido":         zipOf(t, good, zipEntry{name: "a.txt", body: "1"}, zipEntry{name: "a.txt", body: "2"}),
+		"manifiesto mayús": zipOf(t, good, zipEntry{name: "COLMENA-SERVIDOR.JSON", body: "x"}),
+	} {
+		in, err := f.ReceiveServer()
+		must(t, err)
+		must(t, in.Add(ctx, bytes.NewReader(data), 64<<20))
+		_, err = f.ImportServer(ctx, in, "", "", true, "ana")
+		in.Close()
+		if err == nil {
+			t.Errorf("%s: ImportServer no debía crear la instancia", what)
+		}
+	}
+	// Bomba declarada por encima del tope de proporción (1 GiB para un zip diminuto): debe rechazarse antes de crear instancia.
+	bombZip := zipOf(t, good, zipEntry{name: "cero.bin", body: "x"})
+	// Falsificamos UncompressedSize64 / UncompressedSize en el directorio central para simular 2 GiB declarados en un zip de pocos bytes.
+	pos := bytes.LastIndex(bombZip, []byte("cero.bin"))
+	if pos < 46 {
+		t.Fatalf("no se encontró la cabecera central de cero.bin")
+	}
+	// En el Central Directory Header (46 bytes antes del nombre), bytes 24..28 son uncompressed size (uint32 LE).
+	cdh := pos - 46
+	bombZip[cdh+24], bombZip[cdh+25], bombZip[cdh+26], bombZip[cdh+27] = 0x00, 0x00, 0x00, 0x80 // 2 GiB
+	in, err := f.ReceiveServer()
+	must(t, err)
+	must(t, in.Add(ctx, bytes.NewReader(bombZip), 64<<20))
+	_, err = f.ImportServer(ctx, in, "", "", true, "ana")
+	in.Close()
+	wantKind(t, "bomba declarada en inspect", err, fault.KindTooLarge)
 }

@@ -274,26 +274,35 @@ func inspectServer(ctx context.Context, dir string, f *os.File, size int64) (Ser
 	defer root.Close()
 	var found *ServerFile
 	var total int64
+	seen := map[string]bool{} // true si ya se vio como carpeta
+	limit := min(maxServerContent, archive.MaxBytes(size))
 	limits := archive.Limits{Entries: maxServerEntries, Bytes: math.MaxInt64}
 	_, err = archive.Extract(ctx, root, ".", archive.Zip, f, size, limits, serverName, nil, func(e archive.Entry, name string, r io.Reader) (io.Reader, bool, error) {
-		if total += max(e.Size, 0); total < 0 || total > maxServerContent {
+		if total += max(e.Size, 0); total < 0 || total > limit {
 			return nil, true, errImportBig
 		}
-		if name != serverManifest {
+		if strings.EqualFold(name, serverManifest) {
+			if e.Dir || found != nil {
+				return nil, true, errNotServerFile
+			}
+			data, err := io.ReadAll(io.LimitReader(r, maxServerManifest+1))
+			if err != nil {
+				return nil, true, err
+			}
+			var m ServerFile
+			if len(data) > maxServerManifest || json.Unmarshal(data, &m) != nil || m.Format != serverFormat {
+				return nil, true, errNotServerFile
+			}
+			if m.Schema != serverSchema {
+				return nil, true, fault.WithCode(fault.Invalid("file", "ese archivo lo hizo otra versión de Colmena; actualiza esta"), "server.other_version", nil)
+			}
+			found = &m
 			return nil, true, nil
 		}
-		data, err := io.ReadAll(io.LimitReader(r, maxServerManifest+1))
-		if err != nil {
-			return nil, true, err
+		if wasDir, dup := seen[name]; dup && (!wasDir || !e.Dir) {
+			return nil, true, fault.Invalid("path", "el archivo comprimido tiene elementos repetidos")
 		}
-		var m ServerFile
-		if found != nil || len(data) > maxServerManifest || json.Unmarshal(data, &m) != nil || m.Format != serverFormat {
-			return nil, true, errNotServerFile
-		}
-		if m.Schema != serverSchema {
-			return nil, true, fault.WithCode(fault.Invalid("file", "ese archivo lo hizo otra versión de Colmena; actualiza esta"), "server.other_version", nil)
-		}
-		found = &m
+		seen[name] = e.Dir
 		return nil, true, nil
 	})
 	switch {
@@ -405,7 +414,7 @@ func placeServer(ctx context.Context, dir string, f *os.File, size, limit int64,
 		if files.IsPrivateAlias(root, first) {
 			return nil, true, errNotServerFile
 		}
-		if name == serverManifest || !travels(name) {
+		if strings.EqualFold(name, serverManifest) || !travels(name) {
 			return nil, true, nil
 		}
 		if !e.Dir && strings.EqualFold(name, props.FileName) {

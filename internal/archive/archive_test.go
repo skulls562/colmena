@@ -150,6 +150,15 @@ func TestLinksAreSkipped(t *testing.T) {
 	if err != nil || s.Skipped != 1 {
 		t.Errorf("%+v, %v", s, err)
 	}
+	// Un enlace simbólico cuyo nombre acaba en «/» no debe crearse como carpeta.
+	rootSlash := openRoot(t)
+	s, err = extract(rootSlash, Zip, zipOf(t, func(h *zip.FileHeader) { h.SetMode(fs.ModeSymlink | 0o777) }, "enlace/"), Limits{})
+	if err != nil || s.Skipped != 1 {
+		t.Errorf("enlace con barra: %+v, %v", s, err)
+	}
+	if _, err := rootSlash.Lstat("out/enlace"); err == nil {
+		t.Error("se creó una carpeta a partir de un enlace simbólico con barra final")
+	}
 }
 
 func TestBombsAreStopped(t *testing.T) {
@@ -265,5 +274,25 @@ func TestZipEntriesPrecheckedBeforeDirectory(t *testing.T) {
 	}
 	if _, err := extract(openRoot(t), Zip, data, Limits{}); err != nil {
 		t.Errorf("el límite general no debía cambiar: %v", err)
+	}
+}
+
+func TestMaxBytesDoesNotOverflow(t *testing.T) {
+	if got := MaxBytes(1); got != freeGrowth {
+		t.Errorf("MaxBytes(1) = %d, quería %d", got, freeGrowth)
+	}
+	if got := MaxBytes(1 << 62); got <= 0 {
+		t.Errorf("MaxBytes desbordó: %d", got)
+	}
+}
+
+func TestShortZipWithFakeZip64LocatorDoesNotUnderflow(t *testing.T) {
+	// 42 bytes (< 56): localizador ZIP64 falso justo antes del EOCD con 0xffff registros.
+	buf := make([]byte, 42)
+	copy(buf[0:4], []byte{0x50, 0x4b, 0x06, 0x07})
+	copy(buf[20:24], []byte{0x50, 0x4b, 0x05, 0x06})
+	buf[30], buf[31] = 0xff, 0xff
+	if err := checkZipDirectory(ctx, bytes.NewReader(buf), int64(len(buf)), 10, 1024); !fault.Is(err, fault.KindTooLarge) {
+		t.Errorf("esperaba TooLarge (sin leer fuera de rango por underflow), obtuve %v", err)
 	}
 }
