@@ -32,7 +32,7 @@
 		pointer-events: none;
 	}
 	/* Un servidor de Minecraft tiene además su barra de secciones. */
-	@media (max-width: 900px) {
+	@media (min-width: 721px) and (max-width: 900px) {
 		:global(:root:has(.page.mc)) .region {
 			--section-bar: 57px;
 		}

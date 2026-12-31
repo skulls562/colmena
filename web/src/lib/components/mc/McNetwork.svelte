@@ -2,9 +2,8 @@
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { badgeText, sortRequests } from '#lib/minecraft/access.ts';
 	import { accessAlerts, setPending } from '#lib/minecraft/accessAlerts.svelte.ts';
-	import type { AccessList, AccessRequest, AccessSession, McAccess } from '#lib/minecraft/types.ts';
+	import type { AccessList, AccessSession, McAccess } from '#lib/minecraft/types.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
@@ -13,13 +12,11 @@
 	import McInvites from './McInvites.svelte';
 	import McOpenGuide from './McOpenGuide.svelte';
 	import McRelay from './McRelay.svelte';
-	import McRequests from './McRequests.svelte';
 	import NetTabs from './NetTabs.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 
 	let access = $state<McAccess | null>(null);
-	let requests = $state<AccessRequest[]>([]);
 	let list = $state<AccessList>({ allowed: [], denied: [] });
 	let sessions = $state<AccessSession[]>([]);
 	let error = $state<string | null>(null);
@@ -31,17 +28,12 @@
 		access = a;
 		setPending(inst.id, a.pending);
 	}
-	function setRequests(r: AccessRequest[]) {
-		requests = sortRequests(r);
-		if (access) setAccess({ ...access, pending: r.length });
-	}
 
 	/** Lo que cambia con el tiempo. `quiet` evita el parpadeo y calla los fallos de las lecturas repetidas. */
 	async function load(quiet = false) {
 		try {
-			const [a, r, l, s] = await Promise.all([api.mcAccess(inst.id), api.mcAccessRequests(inst.id), api.mcAccessAllowed(inst.id), api.mcAccessSessions(inst.id, 50)]);
+			const [a, l, s] = await Promise.all([api.mcAccess(inst.id), api.mcAccessAllowed(inst.id), api.mcAccessSessions(inst.id, 50)]);
 			setAccess(a);
-			requests = sortRequests(r);
 			list = l;
 			sessions = s;
 			error = null;
@@ -58,7 +50,7 @@
 
 	// El aviso en vivo trae un número nuevo: si no coincide con lo que se ve, se vuelve a leer.
 	$effect(() => {
-		if (access && live !== requests.length && live !== access.pending) load(true);
+		if (access && live !== access.pending) load(true);
 	});
 </script>
 
@@ -73,14 +65,16 @@
 			label={t('mc.net.tabs')}
 			bind:value={view}
 			items={[
-				{ key: 'who', label: t('mc.net.tabWho'), badge: access.pending > 0 ? badgeText(access.pending) : undefined, badgeLabel: t('mc.net.reqCount', { n: access.pending }) },
+				{ key: 'who', label: t('mc.net.tabWho') },
 				{ key: 'open', label: t('mc.net.tabOpen') }
 			]}
 		/>
 		<div id="net-panel" role="tabpanel" aria-labelledby="net-{view}" class="panel">
 			{#if view === 'who'}
 				<McAccessMode {inst} {access} onaccess={setAccess} />
-				<McRequests {inst} {access} {requests} onrequests={setRequests} reload={() => load(true)} />
+				{#if access.pending > 0}
+					<p class="note" role="status">{t('mc.net.banner', { n: access.pending })} <a href="?tab=jugadores" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.net.review')}</a></p>
+				{/if}
 				<McAllowed {inst} {list} {sessions} reload={() => load(true)} />
 				<McInvites {inst} {access} reload={() => load(true)} />
 			{:else}

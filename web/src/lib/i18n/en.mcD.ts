@@ -140,7 +140,7 @@ const part: Record<string, string> = {
 	'mc.net.reqCount': '{n} waiting',
 	'mc.net.reqCountOne': '1 waiting',
 	'mc.net.reqHelp': 'Each new person sees “Private server” and their join request arrives here. Check the name and where it comes from before accepting.',
-	'mc.net.reqNotGate': 'Join requests arrive here when you choose the Gate.',
+	'mc.net.reqNotGate': 'Join requests arrive here when you choose the Gate in “Network and tunnel”.',
 	'mc.net.reqNone': 'Nobody is waiting. New requests show up here and you get an alert.',
 	'mc.net.accept': 'Accept',
 	'mc.net.reject': 'Reject',

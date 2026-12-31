@@ -9,14 +9,17 @@
 		align = 'center',
 		wide = false,
 		locked = false
-	}: { open: boolean; label: string; onclose?: () => void; children: Snippet; align?: 'center' | 'top'; wide?: boolean; locked?: boolean } = $props();
+	}: { open: boolean; label: string; onclose?: () => void; children: Snippet; align?: 'center' | 'top' | 'bottom'; wide?: boolean; locked?: boolean } = $props();
 
 	let el: HTMLDialogElement;
 
 	$effect(() => {
 		if (!el) return;
 		if (open && !el.open) el.showModal();
-		if (!open && el.open) el.close();
+	});
+	// Se cierra antes de quitar el contenido: si no, el foco ya no está dentro y el navegador no lo devuelve a quien abrió.
+	$effect.pre(() => {
+		if (!open && el?.open) el.close();
 	});
 
 	function onBackdrop(e: MouseEvent) {
@@ -29,6 +32,7 @@
 	bind:this={el}
 	aria-label={label}
 	class:top={align === 'top'}
+	class:bottom={align === 'bottom'}
 	class:wide
 	oncancel={(e) => {
 		if (locked) e.preventDefault();
@@ -61,6 +65,13 @@
 	dialog.top {
 		margin-top: 12vh;
 		width: min(560px, calc(100vw - 28px));
+	}
+	/* Hoja pegada abajo (móvil). */
+	dialog.bottom {
+		width: 100%;
+		max-width: 100%;
+		margin-bottom: 0;
+		border-radius: var(--r-card) var(--r-card) 0 0;
 	}
 	/* Refero 96a95e41-7c23-4cf7-85fd-2485e62dbe26 – Linear: el fondo queda atenuado y borroso mientras el diálogo está abierto. */
 	dialog::backdrop {

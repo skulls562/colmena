@@ -2,6 +2,7 @@
 	import Help from '../Help.svelte';
 	import { onMount } from 'svelte';
 	import McAskSwitch from './McAskSwitch.svelte';
+	import McJoinRequests from './McJoinRequests.svelte';
 	import { api } from '#lib/api.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
@@ -83,6 +84,8 @@
 	const removal = { ops: 'deop', whitelist: 'whitelist_remove', banned: 'pardon' } as const;
 	const removeLabel = { ops: 'mc.pl.deop', whitelist: 'mc.pl.remove', banned: 'mc.act.pardon' } as const;
 </script>
+
+<div class="requests"><McJoinRequests {inst} /></div>
 
 {#if error && !data}
 	<EmptyState tone="error" title={t('mc.pl.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
@@ -222,6 +225,12 @@
 {#if data}<PlayerSheet bind:open={sheet.open} {inst} name={sheet.name} {data} changed={load} />{/if}
 
 <style>
+	.requests {
+		max-width: 760px;
+	}
+	.requests:not(:empty) {
+		margin-bottom: 24px;
+	}
 	.pl {
 		display: grid;
 		gap: 16px;

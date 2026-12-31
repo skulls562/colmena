@@ -25,6 +25,13 @@ const MC_AREA: Record<McSection, Cap> = {
 	ajustes: 'files'
 };
 
+/** Barra inferior del móvil: lo más usado a la vista y el resto en «Más». */
+const BAR_FIRST: readonly McSection[] = ['resumen', 'consola', 'jugadores', 'contenido'];
+export const mcBarSections = (allowed: readonly McSection[]) => ({
+	primary: BAR_FIRST.filter((k) => allowed.includes(k)),
+	rest: MC_NAV_GROUPS.flat().filter((k) => !BAR_FIRST.includes(k) && allowed.includes(k))
+});
+
 export const mcSections = (inst: Pick<Instance, 'caps'>): McSection[] => MC_SECTIONS.filter((k) => hasCap(inst, MC_AREA[k]));
 
 /** La sección pedida; si no existe o no se alcanza, el resumen. */

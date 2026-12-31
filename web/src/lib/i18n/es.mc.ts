@@ -542,7 +542,7 @@ const mc = {
 	'mc.net.reqCount': '{n} esperando',
 	'mc.net.reqCountOne': '1 esperando',
 	'mc.net.reqHelp': 'Cada persona nueva ve «Servidor privado» y su solicitud llega aquí. Mira el nombre y de dónde viene antes de aceptar.',
-	'mc.net.reqNotGate': 'Las solicitudes llegan aquí cuando eliges la portería.',
+	'mc.net.reqNotGate': 'Las solicitudes llegan aquí si eliges la portería en «Red y túnel».',
 	'mc.net.reqNone': 'Nadie espera. Las solicitudes nuevas salen aquí y te llega un aviso.',
 	'mc.net.accept': 'Aceptar',
 	'mc.net.reject': 'Rechazar',
