@@ -2,12 +2,14 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -44,6 +46,8 @@ type Descriptor struct {
 	Provides []string
 	// API es la versión mínima de Minecraft de un plugin.
 	API string
+	// Icon es la ruta de su icono dentro del jar.
+	Icon string
 }
 
 // Jar es lo que un jar dice de sí mismo.
@@ -175,7 +179,7 @@ func tidy(s string) string {
 }
 
 func (j *Jar) add(d Descriptor) {
-	d.ID, d.Version = tidy(d.ID), tidy(d.Version)
+	d.ID, d.Version, d.Icon = tidy(d.ID), tidy(d.Version), tidy(strings.TrimLeft(d.Icon, "./"))
 	if d.Name = tidy(d.Name); d.Name == "" {
 		d.Name = d.ID
 	}
@@ -335,6 +339,7 @@ func fabricMod(j *Jar, data []byte, _ string) {
 	j.add(Descriptor{
 		Loaders: []string{"fabric"}, ID: text(v["id"]), Name: text(v["name"]), Version: text(v["version"]),
 		ClientOnly: text(v["environment"]) == "client", ServerOnly: text(v["environment"]) == "server", Depends: names(v["depends"]), Provides: names(v["provides"]),
+		Icon: iconPath(v["icon"]),
 	})
 }
 
@@ -344,7 +349,27 @@ func quiltMod(j *Jar, data []byte, _ string) {
 	j.add(Descriptor{
 		Loaders: []string{"quilt"}, ID: text(q["id"]), Name: text(table(q["metadata"])["name"]), Version: text(q["version"]),
 		ClientOnly: text(table(v["minecraft"])["environment"]) == "client", Depends: names(q["depends"]), Provides: names(q["provides"]),
+		Icon: iconPath(table(q["metadata"])["icon"]),
 	})
+}
+
+// iconPath lee un icono: una ruta o una tabla de tamaño a ruta, de la que se toma la más pequeña que no se vea borrosa.
+func iconPath(v any) string {
+	if one := text(v); one != "" {
+		return one
+	}
+	const enough = 64
+	best, size := "", 0
+	for key, value := range table(v) {
+		n, err := strconv.Atoi(key)
+		if err != nil || text(value) == "" {
+			continue
+		}
+		if better := size < enough && n > size || n >= enough && n < size; best == "" || better {
+			best, size = text(value), n
+		}
+	}
+	return best
 }
 
 // neoForgeSplit es desde cuándo NeoForge usa su propia ficha.
@@ -367,8 +392,10 @@ func tomlMod(j *Jar, data []byte, loaders []string) {
 		switch {
 		case t.name == "":
 			d.ClientOnly, _ = t.values["clientSideOnly"].(bool)
+			d.Icon = cmp.Or(d.Icon, text(t.values["logoFile"]))
 		case t.name == "mods" && d.ID == "":
 			d.ID, d.Name, d.Version = id, text(t.values["displayName"]), text(t.values["version"])
+			d.Icon = cmp.Or(text(t.values["logoFile"]), d.Icon)
 			d.provide(names(t.values["provides"])...)
 		case t.name == "mods":
 			d.provide(append(names(t.values["provides"]), id)...)

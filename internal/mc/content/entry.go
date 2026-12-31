@@ -37,7 +37,9 @@ const (
 )
 
 const (
-	jarSuffix  = ".jar"
+	jarSuffix = ".jar"
+	// offSuffix se añade al nombre de un jar para desactivarlo: ningún servidor carga lo que no acaba en .jar.
+	offSuffix  = ".disabled"
 	maxEntries = 2000
 	maxDeps    = 100
 	maxVersion = 64
@@ -120,13 +122,37 @@ func (e Entry) valid(dir string) bool {
 		validFile(e.File, dir) && e.Name != "" && e.Name == tidy(e.Name) && e.Version == tidy(e.Version)
 }
 
-// validFile indica si es la ruta de un jar que está justo en dir.
+// validFile indica si es la ruta de un jar, activado o no, que está justo en dir.
 func validFile(name, dir string) bool {
 	clean, err := safepath.Clean(name)
-	return err == nil && clean == name && path.Dir(name) == dir && isJar(name)
+	return err == nil && clean == name && path.Dir(name) == dir && (isJar(name) || isOff(name))
 }
 
 func isJar(name string) bool { return strings.HasSuffix(strings.ToLower(name), jarSuffix) }
+
+// isOff indica si es el nombre de un jar desactivado.
+func isOff(name string) bool { return strings.HasSuffix(strings.ToLower(name), jarSuffix+offSuffix) }
+
+// turned es cómo se llama un jar al activarlo o desactivarlo.
+func turned(name string, on bool) string {
+	switch {
+	case on && isOff(name):
+		return name[:len(name)-len(offSuffix)]
+	case !on && !isOff(name):
+		return name + offSuffix
+	}
+	return name
+}
+
+// Disabled indica si está desactivado: su jar sigue en la carpeta, pero el servidor no lo carga. Lo dice el nombre
+// del archivo y nada más, así que no se puede desajustar.
+func (e Entry) Disabled() bool { return isOff(e.File) }
+
+// turn es la misma anotación, activada o desactivada.
+func (e Entry) turn(on bool) Entry {
+	e.File = turned(e.File, on)
+	return e
+}
 
 // readEntries lee lo anotado para la carpeta de t.
 func readEntries(root *os.Root, t Target) ([]Entry, error) {
@@ -189,7 +215,7 @@ func hashFile(root *os.Root, name string) (sums, error) {
 	return sums{text(a), text(b), n}, nil
 }
 
-// jarFiles lista los jar de una carpeta de la instancia, sin seguir enlaces.
+// jarFiles lista los jar de una carpeta de la instancia, también los desactivados, sin seguir enlaces.
 func jarFiles(root *os.Root, dir string) ([]fs.FileInfo, error) {
 	items, err := archive.ReadDir(root, dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -198,11 +224,13 @@ func jarFiles(root *os.Root, dir string) ([]fs.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(items, func(i fs.FileInfo) bool { return !i.Mode().IsRegular() || !isJar(i.Name()) }), nil
+	return slices.DeleteFunc(items, func(i fs.FileInfo) bool { return !i.Mode().IsRegular() || !isJar(i.Name()) && !isOff(i.Name()) }), nil
 }
 
-// localID identifica un jar que no es de ninguna tienda por su nombre.
-func localID(file string) string {
+// localID identifica un jar que no es de ninguna tienda por su nombre, el mismo activado que desactivado.
+func localID(file string) string { return exactID(turned(file, true)) }
+
+func exactID(file string) string {
 	sum := sha256.Sum256([]byte(fold(path.Base(file))))
 	return "local-" + hex.EncodeToString(sum[:8])
 }

@@ -625,9 +625,10 @@ func TestOperatorsWithoutThePermissionCannotChangeCode(t *testing.T) {
 			got = append(got, rt.method+" "+rt.path)
 		}
 	}
-	// Dos consultas que usan POST por llevar cuerpo, y dejar de ver un servidor compartido.
+	// Dos consultas que usan POST por llevar cuerpo, dejar de ver un servidor compartido y guardar lo instalado como un
+	// conjunto, que del servidor solo lee lo mismo que su lista de contenido y escribe en la cuenta de quien lo pide.
 	want := append([]string{"POST /api/instances/{id}/minecraft/preflight", "POST /api/instances/{id}/minecraft/actions/preview",
-		"DELETE /api/instances/{id}/shares/me"}, operatorWrites...)
+		"POST /api/instances/{id}/content/save-set", "DELETE /api/instances/{id}/shares/me"}, operatorWrites...)
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

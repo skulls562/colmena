@@ -30,6 +30,12 @@ type Mark struct {
 
 func (m Mark) same(o Mark) bool { return m.Source == o.Source && m.ID == o.ID }
 
+// equals indica si es el mismo jar y está igual de activado.
+func (m Mark) equals(o Mark) bool { return m.SHA512 == o.SHA512 && m.Disabled() == o.Disabled() }
+
+// Disabled indica si estaba desactivado.
+func (m Mark) Disabled() bool { return isOff(m.File) }
+
 // Marks anota todos los jar de una instancia con su huella de ahora mismo.
 func (s *Service) Marks(ctx context.Context, dir string) ([]Mark, error) {
 	root, t, err := open(dir)
@@ -88,14 +94,14 @@ func compare(base, copied, real []Mark) Delta {
 	var d Delta
 	for _, now := range copied {
 		before, known := markOf(base, now)
-		if known && before.SHA512 == now.SHA512 {
+		if known && before.equals(now) {
 			continue // no se tocó en la copia
 		}
 		there, ok := markOf(real, now)
-		if ok && there.SHA512 == now.SHA512 {
+		if ok && there.equals(now) {
 			continue
 		}
-		if ok && (!known || there.SHA512 != before.SHA512) {
+		if ok && (!known || !there.equals(before)) {
 			d.Clash = append(d.Clash, there.Name)
 		}
 		d.Put = append(d.Put, Swap{there, now})
@@ -107,7 +113,7 @@ func compare(base, copied, real []Mark) Delta {
 		there, ok := markOf(real, before)
 		switch {
 		case !ok:
-		case there.SHA512 == before.SHA512:
+		case there.equals(before):
 			d.Remove = append(d.Remove, there)
 		default:
 			d.Kept = append(d.Kept, there.Name)

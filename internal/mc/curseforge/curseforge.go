@@ -134,6 +134,9 @@ func (s *Source) Info() content.Info {
 // Hosts implementa content.Source.
 func (s *Source) Hosts() []string { return []string{"edge.forgecdn.net", "mediafilez.forgecdn.net"} }
 
+// IconHosts implementa content.Illustrated.
+func (s *Source) IconHosts() []string { return []string{"media.forgecdn.net"} }
+
 type mod struct {
 	ID      int    `json:"id"`
 	Name    string `json:"name"`
@@ -142,6 +145,9 @@ type mod struct {
 	Links   struct {
 		Website string `json:"websiteUrl"`
 	} `json:"links"`
+	Logo struct {
+		Thumbnail string `json:"thumbnailUrl"`
+	} `json:"logo"`
 	Downloads float64 `json:"downloadCount"`
 	ClassID   int     `json:"classId"`
 	Authors   []struct {
@@ -215,7 +221,7 @@ func (m mod) kind() content.Kind {
 func (m mod) view() content.Project {
 	p := content.Project{
 		ID: strconv.Itoa(m.ID), Slug: m.Slug, Name: m.Name, Summary: m.Summary, Downloads: int64(m.Downloads), Kind: m.kind(),
-		Loaders: []string{}, MCVersions: []string{},
+		Loaders: []string{}, MCVersions: []string{}, Icon: m.Logo.Thumbnail,
 	}
 	if u, err := url.Parse(m.Links.Website); err == nil && u.Scheme == "https" && strings.HasSuffix("."+u.Host, ".curseforge.com") {
 		p.URL = u.String()

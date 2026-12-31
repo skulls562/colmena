@@ -41,7 +41,8 @@ func (s *Server) searchModpacks(w http.ResponseWriter, r *http.Request) error {
 		MCVersion string `json:"mc_version"`
 		Version   string `json:"version"`
 		// Mods es cuántos proyectos dice llevar: aproximado, y 0 si no lo dice.
-		Mods int `json:"mods"`
+		Mods int    `json:"mods"`
+		Icon string `json:"icon"`
 	}
 	source, q, err := searchQuery(r, content.Modpack)
 	if err != nil {
@@ -69,7 +70,7 @@ func (s *Server) searchModpacks(w http.ResponseWriter, r *http.Request) error {
 	for _, h := range found.Hits {
 		hits = append(hits, view{
 			h.ID, source, h.Name, h.Summary, h.Author, h.URL, h.Downloads, last(h.Latest.Loaders, h.Loaders),
-			last(h.Latest.MCVersions, h.MCVersions), h.Latest.Number, len(h.Latest.Dependencies) + h.Latest.Embedded,
+			last(h.Latest.MCVersions, h.MCVersions), h.Latest.Number, len(h.Latest.Dependencies) + h.Latest.Embedded, s.storeIcon(source, h.ID),
 		})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hits": hits, "total": found.Total, "offline": found.Offline})

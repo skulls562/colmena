@@ -17,11 +17,14 @@ type pick struct {
 	version   Version
 	requested bool
 	replaces  *Entry // en una actualización, lo que había
+	off       bool   // se deja desactivado: el servidor no lo carga, así que lo que necesita no importa
 }
 
 // plan es lo que hay que hacer para instalar o actualizar algo.
 type plan struct {
-	picks    []pick
+	picks []pick
+	// wake es lo que ya está en el disco sin usarse y hace falta.
+	wake     []Entry
 	optional []Dependency
 	warnings []string
 }
@@ -38,13 +41,17 @@ type want struct {
 	needed      string // quién lo necesita; vacío si lo pidió el usuario
 	replaces    *Entry
 	chosen      *Version // ya elegida, en una actualización
+	off         bool
 }
 
 // planner resuelve las dependencias de una tienda.
 type planner struct {
-	src   Source
-	t     Target
-	have  []Entry
+	src  Source
+	t    Target
+	have []Entry
+	// idle es lo que está en el disco sin usarse, como lo desactivado: si algo lo necesita, vuelve en vez de
+	// descargarse otra vez.
+	idle  []Entry
 	force bool // instalar aunque la tienda diga que es solo para el cliente
 
 	out plan
@@ -53,8 +60,14 @@ type planner struct {
 }
 
 // resolve decide qué versiones instalar, por niveles: lo pedido, lo que necesita, lo que necesita
-// eso… Falla entera si algo no tiene una versión que sirva.
-func (p *planner) resolve(ctx context.Context, wants []want) (plan, error) {
+// eso… Falla entera si algo no tiene una versión que sirva, y entonces have e idle quedan como estaban.
+func (p *planner) resolve(ctx context.Context, wants []want) (_ plan, err error) {
+	have, idle := p.have, p.idle
+	defer func() {
+		if err != nil {
+			p.have, p.idle = have, idle
+		}
+	}()
 	p.out = plan{}
 	if p.projects == nil {
 		p.projects = map[string]Project{}
@@ -115,12 +128,33 @@ func (p *planner) load(ctx context.Context, wants []want) error {
 	return nil
 }
 
-func (p *planner) installed(x Project) (Entry, bool) {
-	i := slices.IndexFunc(p.have, func(e Entry) bool { return e.covers(p.src.Info().ID, x.ID, x.Name, x.Slug) })
+func (p *planner) installed(x Project) (Entry, bool) { return p.among(p.have, x) }
+
+func (p *planner) among(list []Entry, x Project) (Entry, bool) {
+	i := slices.IndexFunc(list, func(e Entry) bool { return e.covers(p.src.Info().ID, x.ID, x.Name, x.Slug) })
 	if i < 0 {
 		return Entry{}, false
 	}
-	return p.have[i], true
+	return list[i], true
+}
+
+// rouse recupera algo que no se usaba y devuelve lo que necesita a su vez.
+func (p *planner) rouse(e Entry, by string) []want {
+	p.idle = slices.DeleteFunc(slices.Clone(p.idle), func(o Entry) bool { return o.File == e.File })
+	p.have, p.out.wake = append(slices.Clone(p.have), e.turn(true)), append(p.out.wake, e)
+	if e.Disabled() {
+		p.out.warn("«" + e.Name + "» estaba desactivado y se activa: lo necesita «" + by + "»")
+	}
+	if e.Source != p.src.Info().ID {
+		return nil
+	}
+	var next []want
+	for _, d := range e.Dependencies {
+		if d.Kind == Required {
+			next = append(next, want{id: d.ID, version: d.VersionID, needed: e.Name})
+		}
+	}
+	return next
 }
 
 // choose elige la versión de algo y devuelve lo que necesita.
@@ -137,6 +171,12 @@ func (p *planner) choose(ctx context.Context, w want) ([]want, error) {
 			return nil, fault.Conflict("«%s» ya está instalado (%s)", x.Name, e.Version)
 		}
 		return nil, nil
+	}
+	if e, ok := p.among(p.idle, x); ok && w.replaces == nil {
+		if w.needed == "" {
+			return nil, fault.Conflict("«%s» ya está instalado (%s), pero desactivado: actívalo", x.Name, e.Version)
+		}
+		return p.rouse(e, w.needed), nil
 	}
 	v, err := p.version(ctx, x, w)
 	if err != nil {
@@ -157,7 +197,10 @@ func (p *planner) choose(ctx context.Context, w want) ([]want, error) {
 		return nil, manual(x.Name, w.needed, v)
 	}
 	x.Side = side
-	p.out.picks = append(p.out.picks, pick{x, v, w.needed == "", w.replaces})
+	p.out.picks = append(p.out.picks, pick{x, v, w.needed == "", w.replaces, w.off})
+	if w.off {
+		return nil, nil
+	}
 	var next []want
 	for _, d := range v.Dependencies {
 		switch {
@@ -222,8 +265,21 @@ func (p *planner) conflicts() error {
 		}
 		return nil
 	}
+	for _, e := range p.out.wake {
+		for _, o := range p.have {
+			if o.File != e.turn(true).File && (e.rejects(o) || o.rejects(e)) {
+				return fault.Conflict("«%s» no funciona junto a «%s»; quita uno de los dos", e.Name, o.Name)
+			}
+		}
+	}
 	for _, a := range p.out.picks {
+		if a.off {
+			continue
+		}
 		for _, b := range p.out.picks {
+			if b.off {
+				continue
+			}
 			if err := clash(a.project.Name, a.version.Dependencies, b.project.Name, b.project.ID, b.version.ID); err != nil && a.project.ID != b.project.ID {
 				return err
 			}
@@ -244,6 +300,13 @@ func (p *planner) conflicts() error {
 	return nil
 }
 
+// rejects indica si el autor de e dice que no funciona junto a o.
+func (e Entry) rejects(o Entry) bool {
+	return e.Source == o.Source && slices.ContainsFunc(e.Dependencies, func(d Dependency) bool {
+		return d.Kind == Incompatible && d.ID == o.ID && (d.VersionID == "" || d.VersionID == o.VersionID)
+	})
+}
+
 // suggest pone nombre a las dependencias, para anotarlas y para proponer las opcionales que no
 // están.
 func (p *planner) suggest(ctx context.Context) error {
@@ -260,7 +323,8 @@ func (p *planner) suggest(ctx context.Context) error {
 		planned := slices.ContainsFunc(p.out.picks, func(x pick) bool { return x.project.ID == d.ID })
 		known := slices.ContainsFunc(out, func(o Dependency) bool { return o.ID == d.ID })
 		x := p.projects[d.ID]
-		if _, have := p.installed(x); x.ID != "" && !have && !planned && !known && x.Side.Server != SupportUnsupported {
+		_, have := p.installed(x)
+		if _, off := p.among(p.idle, x); x.ID != "" && !have && !off && !planned && !known && x.Side.Server != SupportUnsupported {
 			out = append(out, d)
 		}
 	}
@@ -302,7 +366,7 @@ func name(deps []Dependency, known map[string]Project) []Dependency {
 // raro se cambia por uno propio.
 func fileName(t Target, x Project, v Version) string {
 	name := t.Dir + "/" + v.File.Name
-	if !strings.ContainsAny(v.File.Name, `/\`) && validFile(name, t.Dir) {
+	if !strings.ContainsAny(v.File.Name, `/\`) && isJar(name) && validFile(name, t.Dir) {
 		return name
 	}
 	safe := strings.Map(func(r rune) rune {

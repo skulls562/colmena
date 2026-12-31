@@ -31,7 +31,11 @@ func (s *Service) Search(ctx context.Context, source string, q Query) (Results, 
 	if !slices.Contains(src.Info().Kinds, q.Kind) {
 		return Results{Hits: []Hit{}}, nil // Hangar, por ejemplo, solo tiene plugins
 	}
-	return src.Search(ctx, q)
+	out, err := src.Search(ctx, q)
+	for _, h := range out.Hits {
+		s.keepIcon(source, h.Project)
+	}
+	return out, err
 }
 
 func (s *Service) usable(source string) (Source, error) {
@@ -69,6 +73,7 @@ func (s *Service) Detail(ctx context.Context, source, id string, t Target) (Deta
 	if len(found) == 0 {
 		return Detail{}, fault.NotFound("eso no existe en %s", src.Info().Name)
 	}
+	s.keepIcon(source, found[0])
 	list, err := src.Versions(ctx, found[0].ID, t)
 	if err != nil {
 		return Detail{}, err

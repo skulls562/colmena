@@ -42,7 +42,8 @@ func (s *Service) Forecast(ctx context.Context, source string, t Target, have []
 		return Forecast{}, err
 	}
 	out := Forecast{Picks: []Foreseen{}, Skipped: []Skipped{}, Warnings: []string{}}
-	pl := &planner{src: src, t: t, have: entriesOf(have, false), projects: map[string]Project{}}
+	pl := &planner{src: src, t: t, projects: map[string]Project{}}
+	pl.have, pl.idle = split(have)
 	for _, id := range ids {
 		if !ValidID(id) {
 			return Forecast{}, fault.Invalid("content_id", "ese identificador no es válido")

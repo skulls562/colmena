@@ -57,7 +57,7 @@ func knownClient(t Target, e Entry) (bool, error) {
 
 // named busca entre lo instalado uno con alguno de esos nombres.
 func (a *auditor) named(names []string) (Item, bool) {
-	i := slices.IndexFunc(a.items, func(i Item) bool { return !i.Missing && i.covers("", "", names...) })
+	i := slices.IndexFunc(a.items, func(i Item) bool { return !i.Missing && !i.Disabled() && i.covers("", "", names...) })
 	if i < 0 {
 		return Item{}, false
 	}
@@ -106,7 +106,7 @@ func (s *Service) Outdated(ctx context.Context, dir string) (list []Finding, off
 	}
 	a := &auditor{list: []Finding{}}
 	for _, i := range items {
-		if i.Update == nil || i.Missing {
+		if i.Update == nil || i.Missing || i.Disabled() {
 			continue
 		}
 		latest := tidy(i.Update.Number)

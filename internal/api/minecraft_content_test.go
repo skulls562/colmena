@@ -72,6 +72,7 @@ func (h *harness) publishModrinth() {
 	h.mc.Set(modrinthAPI+"search", []byte(`{"total_hits":1,"hits":[{"project_id":"main","slug":"main","title":"Main","author":"ana","latest_version":"mainv1","categories":["paper","utility"],"versions":["26.3"],"server_side":"unknown","client_side":"unknown"}]}`))
 	h.mc.Set(modrinthAPI+"versions", []byte(`[`+main+`]`))
 	h.mc.Set(modrinthAPI+"version/mainv1", []byte(main))
+	h.mc.Set(modrinthAPI+"version/libv1", []byte(lib))
 }
 
 // expireStoreCache hace como si hubieran pasado los minutos que las tiendas guardan sus listas:

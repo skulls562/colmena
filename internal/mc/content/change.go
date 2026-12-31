@@ -39,6 +39,10 @@ const (
 	ActionInstall = "install"
 	ActionUpdate  = "update"
 	ActionRemove  = "remove"
+	ActionEnable  = "enable"
+	ActionDisable = "disable"
+	// ActionSet es poner un conjunto: puede instalar, cambiar, activar y quitar a la vez.
+	ActionSet = "set"
 )
 
 // staged es un jar ya descargado y comprobado, a la espera de ir a su sitio.
@@ -49,8 +53,14 @@ type moved struct {
 	Stored string `json:"stored"`
 }
 
+// renamed es un jar que se activa o se desactiva: cambia de nombre sin moverse de la carpeta.
+type renamed struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 // change es un cambio hecho, con lo necesario para deshacerlo: qué se añadió y dónde se guardó lo
-// que se quitó. Se escribe antes de tocar nada, así que también sirve si un corte lo deja a medias.
+// que se quitó, y qué se activó o desactivó. Se escribe antes de tocar nada, así que también sirve si un corte lo deja a medias.
 type change struct {
 	Action string    `json:"action"`
 	User   string    `json:"user"`
@@ -59,7 +69,19 @@ type change struct {
 	Before []Entry   `json:"before"`
 	Added  []string  `json:"added"`
 	Moved  []moved   `json:"moved"`
+	// Renamed van a nombres libres: ni los de otro jar ni los que deja libres este mismo cambio.
+	Renamed []renamed `json:"renamed,omitempty"`
 }
+
+// turn apunta que e pasa a estar activado o desactivado.
+func (c *change) turn(e Entry, on bool) {
+	if to := turned(e.File, on); to != e.File {
+		c.Renamed = append(c.Renamed, renamed{e.File, to})
+	}
+}
+
+// disturbs indica si toca algo que el servidor puede tener abierto.
+func (c change) disturbs() bool { return len(c.Moved) > 0 || len(c.Renamed) > 0 }
 
 // Undo es lo que desharía Rollback.
 type Undo struct {
@@ -78,6 +100,14 @@ func apply(root *os.Root, c change, after []Entry, add []staged) error {
 		_, err := root.Lstat(s.file)
 		if err == nil && !slices.ContainsFunc(c.Moved, func(m moved) bool { return fold(m.File) == fold(s.file) }) {
 			return fault.Conflict("ya hay un archivo %s que no está anotado; muévelo o bórralo antes", s.file)
+		}
+	}
+	for _, r := range c.Renamed {
+		if _, err := root.Lstat(r.To); err == nil || slices.ContainsFunc(add, func(s staged) bool { return fold(s.file) == fold(r.To) }) {
+			return fault.Conflict("ya hay un archivo %s; muévelo o bórralo antes", r.To)
+		}
+		if !validFile(r.To, path.Dir(r.From)) {
+			return fault.Conflict("el nombre de %s es demasiado largo para desactivarlo", r.From)
 		}
 	}
 	dir := path.Join(historyDir, nextID(root, c.At))
@@ -125,6 +155,11 @@ func swap(root *os.Root, c change, after []Entry, add []staged) (placed []string
 			return nil, err
 		}
 	}
+	for _, r := range c.Renamed {
+		if err := root.Rename(r.From, r.To); err != nil {
+			return nil, err
+		}
+	}
 	for _, s := range add {
 		if err := root.MkdirAll(path.Dir(s.file), dirPerm); err != nil {
 			return placed, err
@@ -139,6 +174,12 @@ func swap(root *os.Root, c change, after []Entry, add []staged) (placed []string
 
 // revert devuelve los jar y la lista a como estaban antes de c. Se puede repetir.
 func revert(root *os.Root, c change) error {
+	there := func(name string) bool { _, err := root.Lstat(name); return err == nil }
+	for _, r := range c.Renamed {
+		if there(r.To) && there(r.From) {
+			return fault.Conflict("hay otro archivo en %s; muévelo para poder deshacer el cambio", r.From)
+		}
+	}
 	stored := map[string]bool{}
 	for _, m := range c.Moved {
 		if _, err := root.Lstat(m.Stored); err == nil {
@@ -153,6 +194,14 @@ func revert(root *os.Root, c change) error {
 			continue
 		}
 		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return files.Explain(err)
+		}
+	}
+	for _, r := range c.Renamed {
+		if !there(r.To) {
+			continue // no se llegó a cambiar, o ya se devolvió
+		}
+		if err := root.Rename(r.To, r.From); err != nil {
 			return files.Explain(err)
 		}
 	}
@@ -221,6 +270,11 @@ func (c change) valid(id, dir string) bool {
 	}
 	for i, m := range c.Moved {
 		if !validFile(m.File, dir) || m.Stored != path.Join(historyDir, id, strconv.Itoa(i)+jarSuffix) {
+			return false
+		}
+	}
+	for _, r := range c.Renamed {
+		if !validFile(r.From, dir) || !validFile(r.To, dir) || r.To == r.From || r.To != turned(r.From, isOff(r.From)) {
 			return false
 		}
 	}

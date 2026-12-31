@@ -375,6 +375,21 @@ CREATE TABLE loans (
 	data TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Conjuntos de mods y plugins de cada cuenta (paquete mc/sets). items es la lista en JSON, en su orden; rev sube con cada
+-- cambio, para que dos pestañas no se pisen.
+CREATE TABLE mod_sets (
+	id TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	software TEXT NOT NULL,
+	mc_version TEXT NOT NULL,
+	items TEXT NOT NULL,
+	rev INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX mod_sets_user ON mod_sets (user_id, updated_at);
 `}
 
 // firstNote son datos que una migración borra y que hace falta apuntar justo antes de aplicarla. La clave es su índice.

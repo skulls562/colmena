@@ -24,13 +24,21 @@ const goodKey = "$2a$10$abcdefghijklmnopqrstuv"
 // comparar con las de verdad.
 const (
 	modJSON = `{"id":238222,"name":"Just Enough Items","slug":"jei","summary":"Recetas","links":{"websiteUrl":"https://www.curseforge.com/minecraft/mc-mods/jei"},
-		"downloadCount":3.5e8,"classId":6,"authors":[{"name":"mezz"}],"allowModDistribution":true,
+		"logo":{"thumbnailUrl":"https://media.forgecdn.net/avatars/thumbnails/29/69/256/256/x.png"},"downloadCount":3.5e8,"classId":6,"authors":[{"name":"mezz"}],"allowModDistribution":true,
 		"latestFiles":[` + fileJSON + `],"latestFilesIndexes":[{"gameVersion":"1.21.1","modLoader":6},{"gameVersion":"1.20.1","modLoader":1},{"gameVersion":"1.21-Snapshot","modLoader":null}]}`
 	fileJSON = `{"id":5101,"modId":238222,"isAvailable":true,"displayName":"jei 19","fileName":"jei-19.jar","releaseType":2,"fileDate":"2026-01-02T03:04:05Z","fileLength":10,
 		"downloadUrl":"https://edge.forgecdn.net/files/5101/jei-19.jar","hashes":[{"value":"ABCDEF0123456789ABCDEF0123456789ABCDEF01","algo":1},{"value":"x","algo":2}],
 		"gameVersions":["1.21.1","NeoForge","Server","Client"],"dependencies":[{"modId":1,"relationType":3},{"modId":2,"relationType":2},{"modId":3,"relationType":5},{"modId":4,"relationType":1},{"modId":5,"relationType":6}]}`
 	closedJSON = `{"id":77,"name":"Cerrado","slug":"cerrado","classId":6,"links":{"websiteUrl":"https://malo.example/x"},"allowModDistribution":false}`
 )
+
+func TestIcon(t *testing.T) {
+	s, _ := setup(t, goodKey)
+	list, err := s.Projects(ctx, []string{"238222", "77"})
+	if err != nil || len(list) != 2 || list[0].Icon != "https://media.forgecdn.net/avatars/thumbnails/29/69/256/256/x.png" || list[1].Icon != "" {
+		t.Errorf("%+v %v", list, err)
+	}
+}
 
 func setup(t *testing.T, key string) (*Source, *mctest.Fake) {
 	t.Helper()

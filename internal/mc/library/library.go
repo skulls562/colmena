@@ -13,6 +13,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/curseforge"
 	"github.com/skulls562/colmena/internal/mc/feed"
 	"github.com/skulls562/colmena/internal/mc/hangar"
+	"github.com/skulls562/colmena/internal/mc/icons"
 	"github.com/skulls562/colmena/internal/mc/modpack"
 	"github.com/skulls562/colmena/internal/mc/modrinth"
 	"github.com/skulls562/colmena/internal/netguard"
@@ -41,6 +42,8 @@ type Options struct {
 type Library struct {
 	Content  *content.Service
 	Modpacks *modpack.Service
+	// Icons trae los iconos que publican las tiendas.
+	Icons *icons.Service
 
 	key   *curseforge.Key
 	http  *http.Client
@@ -61,7 +64,9 @@ func New(ctx context.Context, o Options) (*Library, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Library{Content: shop, Modpacks: packs, key: key, http: client, agent: o.UserAgent}, keyErr
+	// Con el cliente pelado: la clave de CurseForge solo va a su API, no a donde guarda las imágenes.
+	pictures := icons.New(icons.Options{Dir: filepath.Join(o.DataDir, "cache", "iconos"), UserAgent: o.UserAgent, HTTP: client})
+	return &Library{Content: shop, Modpacks: packs, Icons: pictures, key: key, http: client, agent: o.UserAgent}, keyErr
 }
 
 // CurseForgeKeySet indica si hay clave de CurseForge.

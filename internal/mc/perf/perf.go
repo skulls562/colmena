@@ -248,6 +248,9 @@ func (s *Service) Plan(ctx context.Context, inst *instance.Instance) (*updates.P
 		return nil, err
 	}
 	if len(seen.Picks) == 0 {
+		if len(seen.Skipped) > 0 {
+			return nil, fault.Conflict("spark no se puede instalar: %s", seen.Skipped[0].Reason)
+		}
 		return nil, fault.Conflict("spark no tiene ninguna versión para %s", t.Name())
 	}
 	p := &updates.Plan{Preview: updates.Preview{Kind: updates.Content, Title: "Instalar spark", TitleCode: "perf.install_spark", Notes: seen.Warnings}}

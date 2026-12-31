@@ -28,6 +28,7 @@ import (
 	"github.com/skulls562/colmena/internal/mc/preflight"
 	"github.com/skulls562/colmena/internal/mc/restart"
 	"github.com/skulls562/colmena/internal/mc/server"
+	"github.com/skulls562/colmena/internal/mc/sets"
 	"github.com/skulls562/colmena/internal/mc/textures"
 	"github.com/skulls562/colmena/internal/mc/tick"
 	"github.com/skulls562/colmena/internal/mc/worlds"
@@ -65,6 +66,8 @@ type Options struct {
 	Tracker *players.Tracker
 	// Library son las tiendas de plugins, mods y modpacks.
 	Library *library.Library
+	// Sets son los conjuntos de mods y plugins de cada cuenta; si falta, se crea aquí.
+	Sets *sets.Service
 	// Planner arma los planes de «Ayúdame a armarlo»; si falta, se crea aquí con las demás piezas.
 	Planner *planner.Service
 	// Access son la portería y el túnel.
@@ -135,6 +138,10 @@ type Server struct {
 	untrustedProxy atomic.Bool
 	// relayed indica que algo de este equipo trajo peticiones de fuera; ver noticeRelay.
 	relayed atomic.Bool
+	// icons limita los iconos de mods y plugins que pide cada usuario.
+	icons perUserLimit
+	// iconLookups limita los que obligan a preguntar antes a la tienda.
+	iconLookups perUserLimit
 	// preflights limita las comprobaciones completas, que preguntan a Internet.
 	preflights perUserLimit
 	// shareTries limita cuántas veces se comparte.
@@ -391,6 +398,13 @@ var routes = []route{
 	{"GET", "/api/minecraft/content/sources", viewer, global, (*Server).contentSources},
 	{"GET", "/api/minecraft/content/search", viewer, global, (*Server).searchContent},
 	{"GET", "/api/minecraft/content/{source}/{content}", viewer, filtered, (*Server).contentDetail},
+	{"GET", "/api/minecraft/content/{source}/{content}/icon", viewer, global, (*Server).contentIcon},
+	{"GET", "/api/minecraft/sets", viewer, global, (*Server).listSets},
+	{"POST", "/api/minecraft/sets", viewer, global, (*Server).createSet},
+	{"GET", "/api/minecraft/sets/{set}", viewer, global, (*Server).getSet},
+	{"PATCH", "/api/minecraft/sets/{set}", viewer, global, (*Server).editSet},
+	{"DELETE", "/api/minecraft/sets/{set}", viewer, global, (*Server).deleteSet},
+	{"POST", "/api/minecraft/sets/{set}/items", viewer, global, (*Server).addToSet},
 	{"GET", "/api/minecraft/modpacks/search", viewer, global, (*Server).searchModpacks},
 	{"GET", "/api/minecraft/ports/suggest", viewer, global, (*Server).suggestPort},
 	{"POST", "/api/minecraft/modpacks/preview", viewer, global, (*Server).previewModpack},
@@ -398,11 +412,15 @@ var routes = []route{
 	{"POST", "/api/minecraft/modpacks/install", viewer, global, (*Server).installModpack},
 	{"GET", "/api/instances/{id}/content", viewer, inFiles, (*Server).listContent},
 	{"POST", "/api/instances/{id}/content", editor, inFiles, (*Server).installContent},
+	{"GET", "/api/instances/{id}/content/{content}/icon", viewer, inFiles, (*Server).jarIcon},
 	{"DELETE", "/api/instances/{id}/content/{content}", editor, inFiles, (*Server).removeContent},
 	{"POST", "/api/instances/{id}/content/upload", editor, inFiles, (*Server).uploadContent},
 	{"POST", "/api/instances/{id}/content/update", editor, inFiles, (*Server).updateContent},
 	{"POST", "/api/instances/{id}/content/update-all", editor, inFiles, (*Server).updateAllContent},
+	{"POST", "/api/instances/{id}/content/toggle", editor, inFiles, (*Server).toggleContent},
 	{"POST", "/api/instances/{id}/content/rollback", editor, inFiles, (*Server).rollbackContent},
+	{"POST", "/api/instances/{id}/content/save-set", viewer, inFiles, (*Server).saveSet},
+	{"POST", "/api/instances/{id}/content/apply-set", editor, inFiles, (*Server).applySet},
 	{"GET", "/api/instances/{id}/content/audit", viewer, inFiles, (*Server).auditContent},
 	{"GET", "/api/settings/minecraft/curseforge", machine, global, (*Server).getCurseForge},
 	{"PUT", "/api/settings/minecraft/curseforge", machine, global, (*Server).putCurseForge},
@@ -465,6 +483,8 @@ func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
 		pushTests:     perUserLimit{max: pushTestsPerMinute, window: time.Minute},
+		icons:         perUserLimit{max: iconsPerMinute, window: time.Minute},
+		iconLookups:   perUserLimit{max: iconLookupsPerMinute, window: time.Minute},
 		preflights:    perUserLimit{max: preflightsPerMinute, window: time.Minute},
 		shareTries:    perUserLimit{max: sharesPerMinute, window: time.Minute},
 		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
@@ -477,6 +497,9 @@ func New(o Options) (*Server, error) {
 	}
 	if s.Planner == nil && s.Library != nil && s.Minecraft != nil {
 		s.Planner = planner.New(planner.Options{Content: s.Library.Content, Releases: s.Minecraft.Releases})
+	}
+	if s.Sets == nil && s.Library != nil {
+		s.Sets = sets.New(s.Store, s.Library.Content)
 	}
 	s.useDiscord(s.Discord)
 	s.worldDefaults()

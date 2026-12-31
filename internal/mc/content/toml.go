@@ -16,7 +16,7 @@ type tomlTable struct {
 }
 
 var tomlKeys = map[string]bool{
-	"modId": true, "version": true, "displayName": true, "provides": true, "clientSideOnly": true, "mandatory": true, "type": true, "side": true,
+	"modId": true, "version": true, "displayName": true, "logoFile": true, "provides": true, "clientSideOnly": true, "mandatory": true, "type": true, "side": true,
 }
 
 type tomlReader struct {
