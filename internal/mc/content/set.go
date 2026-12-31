@@ -11,18 +11,6 @@ import (
 	"github.com/skulls562/colmena/internal/task"
 )
 
-// SetItem es algo de un conjunto: contenido de una tienda que se quiere tener junto a lo demás.
-type SetItem struct {
-	Source string `json:"source"`
-	ID     string `json:"id"`
-	Slug   string `json:"slug"`
-	Name   string `json:"name"`
-	// VersionID fija una versión; vacía es la que mejor sirva a cada servidor.
-	VersionID string `json:"version_id"`
-	Version   string `json:"version"`
-	Enabled   bool   `json:"enabled"`
-}
-
 // SetOrder es un conjunto que se quiere poner en un servidor.
 type SetOrder struct {
 	// Software y MCVersion son para los que se hizo.
@@ -59,32 +47,15 @@ type SetPlan struct {
 }
 
 // Empty indica que no hay nada que hacer.
-func (p SetPlan) Empty() bool {
-	return len(p.Install)+len(p.Change)+len(p.Enable)+len(p.Disable)+len(p.Remove) == 0
-}
+func (p SetPlan) Empty() bool { return len(p.Install) == 0 && !p.Disturbs() }
 
-// Bulk es una Source que lee muchas versiones concretas de una vez.
-type Bulk interface {
-	VersionsByID(ctx context.Context, ids []string) ([]Version, error)
+// Disturbs indica que toca algo que el servidor puede tener abierto: hay que apagarlo antes.
+func (p SetPlan) Disturbs() bool {
+	return len(p.Change)+len(p.Enable)+len(p.Disable)+len(p.Remove) > 0
 }
 
 // byHand indica si no se sabe de qué tienda salió: quitarlo es perderlo.
 func (i Item) byHand() bool { return !i.Managed || i.Source == Local || i.Source == Bundled }
-
-// Snapshot convierte lo instalado en los elementos de un conjunto, con su versión. No lleva lo que solo está porque
-// otro lo necesita, que vuelve solo, ni lo que no es de una tienda, que devuelve en left.
-func Snapshot(items []Item) (set []SetItem, left []Item) {
-	set, left = []SetItem{}, []Item{}
-	for _, i := range items {
-		switch {
-		case i.byHand():
-			left = append(left, i)
-		case i.Requested:
-			set = append(set, SetItem{i.Source, i.ID, i.Slug, i.Name, i.VersionID, i.Version, !i.Disabled()})
-		}
-	}
-	return set, left
-}
 
 // PlanSet dice qué haría aplicar un conjunto, sin cambiar nada.
 func (s *Service) PlanSet(ctx context.Context, dir string, o SetOrder) (SetPlan, error) {
@@ -116,10 +87,15 @@ func (s *Service) ApplySet(ctx context.Context, place Place, o SetOrder, approve
 	if err := approve(a.out); err != nil || a.out.Empty() {
 		return a.out, Result{}, err
 	}
-	if place.Online && len(a.out.Change)+len(a.out.Enable)+len(a.out.Disable)+len(a.out.Remove) > 0 {
+	if place.Online && a.out.Disturbs() {
 		return SetPlan{}, Result{}, errOnline
 	}
 	out, err := s.carry(ctx, root, t, place, haul{action: ActionSet, items: a.items, plans: a.plans, drops: a.out.Remove, turns: a.turns, lenient: true}, p)
+	// Al leer los jar puede salir que algo de lo que sobraba hacía falta.
+	stayed := slices.DeleteFunc(slices.Clone(a.out.Remove), func(i Item) bool {
+		return slices.ContainsFunc(out.Removed, func(o Item) bool { return o.File == i.File })
+	})
+	a.out.Remove, a.out.Kept = out.Removed, append(a.out.Kept, stayed...)
 	return a.out, out, err
 }
 
@@ -321,22 +297,13 @@ func (a *arranging) leave(n int, why string) {
 
 // exact lee de una vez las versiones que fija el conjunto, si la tienda sabe.
 func (a *arranging) exact(ctx context.Context, src Source, mine []int) (map[string]Version, error) {
-	bulk, ok := src.(Bulk)
 	var ids []string
 	for _, n := range mine {
 		if id := a.members[n].VersionID; id != "" {
 			ids = append(ids, id)
 		}
 	}
-	out := map[string]Version{}
-	if !ok || len(ids) == 0 {
-		return out, nil
-	}
-	list, err := bulk.VersionsByID(ctx, ids)
-	for _, v := range list {
-		out[v.ID] = v
-	}
-	return out, err
+	return bulkVersions(ctx, src, ids)
 }
 
 // version elige la versión de un elemento: la que fija el conjunto si sirve aquí y, si no, la mejor.

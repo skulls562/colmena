@@ -183,6 +183,7 @@ func (b *bringing) drop() {
 			n = -1 // puede que a su vez necesite algo de lo ya mirado
 		}
 	}
+	b.out.Removed = b.drops
 	for _, x := range b.drops {
 		b.leave(x.File)
 		b.c.Names = append(b.c.Names, x.Name)

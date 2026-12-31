@@ -100,6 +100,8 @@ type Result struct {
 	Installed []Item
 	// Switched es lo que ya estaba y se activó o se desactivó.
 	Switched []Item
+	// Removed es lo que se quitó al poner un conjunto.
+	Removed  []Item
 	Warnings []string
 	// Optional son dependencias opcionales que no están instaladas.
 	Optional []Dependency
