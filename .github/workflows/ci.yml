@@ -35,6 +35,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod}
+      # macOS solo trae 127.0.0.1; las pruebas del túnel usan otras como direcciones de los amigos.
+      - name: Direcciones de prueba en lo0
+        run: for n in 2 3 4 9; do sudo ifconfig lo0 alias 127.0.0.$n up; done
       - run: go vet ./...
       - run: go test -timeout 10m ./...
 
