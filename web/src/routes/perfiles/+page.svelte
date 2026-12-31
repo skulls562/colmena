@@ -192,7 +192,7 @@
 	.drift {
 		position: absolute;
 		z-index: -1;
-		top: 4px;
+		bottom: 0;
 		left: 0;
 		opacity: 0.4;
 		pointer-events: none;
@@ -202,17 +202,14 @@
 			animation: drift 38s linear infinite;
 		}
 		@keyframes drift {
-			from {
-				transform: translate(-40px, 0);
-			}
 			25% {
-				transform: translate(22vw, 10px);
+				transform: translate(22vw, -10px);
 			}
 			50% {
 				transform: translate(44vw, -2px);
 			}
 			75% {
-				transform: translate(66vw, 12px);
+				transform: translate(66vw, -12px);
 			}
 			to {
 				transform: translate(90vw, 0);

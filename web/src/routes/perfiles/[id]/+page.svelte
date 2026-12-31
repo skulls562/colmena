@@ -176,7 +176,7 @@
 		<Bee mode="rest" />
 		<strong>{t(ghost.from === 'store' ? 'sets.dropAdd' : 'sets.dropRemove')}</strong>
 	</div>
-	<div class="ghost" style:translate={`${ghost.x}px ${ghost.y}px`} aria-hidden="true">
+	<div class="flying" style:translate={`${ghost.x}px ${ghost.y}px`} aria-hidden="true">
 		<span class="porter"><Bee mode="fly" scale={3} /></span>
 		<ModIcon src={ghost.item.icon} size={56} />
 	</div>
@@ -297,14 +297,14 @@
 		color: var(--on-accent);
 		transform: scale(1.05);
 	}
-	.ghost {
+	.flying {
 		position: fixed;
 		z-index: 90;
 		top: -28px;
 		left: -28px;
 		pointer-events: none;
 	}
-	.ghost > :global(.mi) {
+	.flying > :global(.mi) {
 		rotate: -6deg;
 		box-shadow: 0 10px 24px rgb(0 0 0 / 0.5);
 	}

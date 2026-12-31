@@ -384,7 +384,7 @@
 							</div>
 							<div class="irt">
 								{#if i.managed !== false && !i.missing}
-									<input type="checkbox" role="switch" class="onoff" aria-label={t('mc.ct.enabledName', { name: i.name })} checked={active(i)} disabled={!can.modifyOn(inst) || busy[i.id]} onclick={(e) => (e.preventDefault(), toggle(i, !active(i)))} />
+									<label class="check onoff"><input type="checkbox" role="switch" aria-label={t('mc.ct.enabledName', { name: i.name })} checked={active(i)} disabled={!can.modifyOn(inst) || busy[i.id]} onclick={(e) => (e.preventDefault(), toggle(i, !active(i)))} /></label>
 								{/if}
 								{#if i.update_to}<button class="btn sm" disabled={!can.modifyOn(inst, 'power') || busy[i.id]} onclick={() => update([i.id])}><ArrowUp size={14} />{t('mc.ct.updateTo', { v: i.update_to })}</button>{/if}
 								<button class="btn sm ghost danger" disabled={!can.modifyOn(inst)} onclick={() => (removing = { open: true, item: i })}>{t('mc.ct.remove')}</button>
@@ -654,13 +654,13 @@
 		opacity: 0.6;
 	}
 	.tag {
+		margin-left: 8px;
 		font-size: 12px;
 		color: var(--warn-text);
 	}
 	.onoff {
-		width: 24px;
-		height: 24px;
-		align-self: center;
+		justify-content: center;
+		min-width: var(--ctl-h);
 	}
 	.save {
 		display: grid;
