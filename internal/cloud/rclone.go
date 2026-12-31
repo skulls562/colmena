@@ -291,7 +291,7 @@ func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, 
 }
 
 func (c *connection) doWithRetries(ctx context.Context, retries string, stdin io.Reader, stdout io.Writer, args ...string) error {
-	args = append(args, "--retries", retries, "--contimeout", "30s", "--timeout", "5m", "--ask-password=false")
+	args = append(slices.Clone(args), "--retries", retries, "--contimeout", "30s", "--timeout", "5m", "--ask-password=false")
 	err := c.run(ctx, c.bin, args, c.env, stdin, stdout)
 	var exit *exitError
 	if errors.As(err, &exit) {
@@ -303,6 +303,69 @@ func (c *connection) doWithRetries(ctx context.Context, retries string, stdin io
 			}
 		}
 		return classify(exit)
+	}
+	return err
+}
+
+// Resetter es un destino que se puede vaciar antes de reintentar una descarga sin duplicar bytes.
+type Resetter interface {
+	Reset() error
+}
+
+type trackWriter struct {
+	w       io.Writer
+	written int64
+	err     error
+}
+
+func (t *trackWriter) Write(p []byte) (int, error) {
+	n, err := t.w.Write(p)
+	t.written += int64(n)
+	if err != nil && t.err == nil {
+		t.err = err
+	}
+	return n, err
+}
+
+func resetWriter(w io.Writer) (bool, error) {
+	switch x := w.(type) {
+	case Resetter:
+		return true, x.Reset()
+	case interface{ Reset() }:
+		x.Reset()
+		return true, nil
+	case *os.File:
+		if err := x.Truncate(0); err != nil {
+			return true, err
+		}
+		_, err := x.Seek(0, io.SeekStart)
+		return true, err
+	}
+	if w == io.Discard {
+		return true, nil
+	}
+	return false, nil
+}
+
+// doStdout ejecuta comandos de rclone que escriben a stdout (cat, lsjson, about). Usa --retries 1 para que rclone no
+// concatene bytes al reintentar; los reintentos se hacen aquí reiniciando el destino.
+func (c *connection) doStdout(ctx context.Context, stdout io.Writer, args ...string) error {
+	var err error
+	for attempt := range maxAttempts {
+		tw := &trackWriter{w: stdout}
+		err = c.doWithRetries(ctx, "1", nil, tw, args...)
+		if !retryable(ctx, err) || tw.err != nil || attempt == maxAttempts-1 {
+			return err
+		}
+		if tw.written > 0 {
+			ok, rerr := resetWriter(stdout)
+			if !ok {
+				return err
+			}
+			if rerr != nil {
+				return errors.Join(err, rerr)
+			}
+		}
 	}
 	return err
 }
@@ -348,7 +411,7 @@ func (c *connection) Stored(ctx context.Context) (int, error) {
 
 func (c *connection) list(ctx context.Context, dir string, flags ...string) ([]Entry, error) {
 	out := &limited{limit: maxListing}
-	err := c.do(ctx, nil, out, append(append([]string{"lsjson", "-R", "--files-only"}, flags...), dir)...)
+	err := c.doStdout(ctx, out, append(append([]string{"lsjson", "-R", "--files-only"}, flags...), dir)...)
 	var exit *exitError
 	if errors.As(err, &exit) && exit.code == exitNotFound {
 		return []Entry{}, nil // todavía no se ha subido nada
@@ -406,7 +469,7 @@ func (c *connection) Delete(ctx context.Context, names []string, trash bool) err
 
 func (c *connection) Free(ctx context.Context) (int64, bool, error) {
 	out := &limited{limit: 1 << 20}
-	if err := c.do(ctx, nil, out, "about", "--json", baseRemote+":"); err != nil {
+	if err := c.doStdout(ctx, out, "about", "--json", baseRemote+":"); err != nil {
 		return 0, false, err
 	}
 	var about struct{ Free *int64 }
@@ -438,7 +501,7 @@ func (c *connection) PutBytes(ctx context.Context, name string, data []byte) err
 var _ BytesPutter = (*connection)(nil)
 
 func (c *connection) Get(ctx context.Context, name string, w io.Writer) error {
-	return c.do(ctx, nil, w, "cat", cryptRemote+":"+name)
+	return c.doStdout(ctx, w, "cat", cryptRemote+":"+name)
 }
 
 // limited admite como mucho limit bytes.
