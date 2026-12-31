@@ -381,6 +381,7 @@
 		margin-bottom: 12px;
 	}
 	.playit-box {
+		max-width: 720px;
 		padding: 16px;
 		margin-top: 16px;
 		display: grid;

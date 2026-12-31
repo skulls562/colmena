@@ -56,13 +56,15 @@
 		}
 	}
 
+	// Las dos frases que la llevan la escriben igual en ambos idiomas.
+	const COMMAND = 'colmena init --reset';
 </script>
 
 <Panel id="h-pw" title={t('acct.password')} icon={LockKey}>
 	{#if lost}
 		<div class="lost">
 			<strong>{t('recover.title')}</strong>
-			<p>{t(lost.why, { email: user?.username ?? '' })}{#if lost.terminal}&nbsp;{t(lost.terminal)}{/if}</p>
+			<p>{t(lost.why, { email: user?.username ?? '' })}{#if lost.terminal}{@const [before, after] = t(lost.terminal).split(COMMAND)}&nbsp;{before}{#if after !== undefined}<code>{COMMAND}</code>{after}{/if}{/if}</p>
 		</div>
 	{/if}
 	{#if open}
@@ -113,6 +115,10 @@
 		font-size: 14px;
 		color: var(--muted);
 		overflow-wrap: anywhere;
+	}
+	/* La orden no se parte en «--» y «reset». */
+	.lost code {
+		white-space: nowrap;
 	}
 	.lost strong {
 		color: var(--text);

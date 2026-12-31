@@ -421,9 +421,6 @@
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.side {
-			order: -1;
-		}
 		.stick {
 			position: static !important;
 		}
