@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/skulls562/colmena/internal/discord/hublink"
 )
 
 // Órdenes de barra: https://docs.discord.com/developers/interactions/application-commands
@@ -94,6 +96,12 @@ type discordUser struct {
 	Username string `json:"username"`
 }
 
+type commandOption struct {
+	Name    string `json:"name"`
+	Value   any    `json:"value"`
+	Focused bool   `json:"focused"`
+}
+
 type interaction struct {
 	ID            string `json:"id"`
 	ApplicationID string `json:"application_id"`
@@ -112,14 +120,10 @@ type interaction struct {
 		Flags int    `json:"flags"`
 	} `json:"message"`
 	Data struct {
-		CustomID string   `json:"custom_id"`
-		Values   []string `json:"values"`
-		Name     string   `json:"name"`
-		Options  []struct {
-			Name    string `json:"name"`
-			Value   any    `json:"value"`
-			Focused bool   `json:"focused"`
-		} `json:"options"`
+		CustomID string          `json:"custom_id"`
+		Values   []string        `json:"values"`
+		Name     string          `json:"name"`
+		Options  []commandOption `json:"options"`
 	} `json:"data"`
 }
 
@@ -178,8 +182,7 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 	case kindComponent:
 		b.component(ctx, who, i)
 	case kindAutocomplete:
-		body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": b.choices(ctx, who, i)}}
-		if err := b.out.admit(ctx, i, "sugerir servidores", body); err != nil {
+		if err := b.out.suggest(ctx, i, b.choices(ctx, who, i)); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 		}
 	case kindCommand:
@@ -196,8 +199,7 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 		if err != nil {
 			text = b.explain(i.lang(), i.Data.Name, err)
 		}
-		edit := map[string]any{"content": clip(text, maxContent), "allowed_mentions": noMentions}
-		if err := b.out.edit(ctx, i, "contestar la orden", edit); err != nil {
+		if err := b.out.edit(ctx, i, "contestar la orden", textReply(text)); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 		}
 	}
@@ -287,8 +289,11 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 		}
 		b.rememberLang(ctx, who.ID, l)
 		name, err := b.panel.AccountName(ctx, account)
+		if err == nil {
+			err = b.out.linked(ctx, i)
+		}
 		if err != nil {
-			return "", err
+			return "", errors.Join(err, b.links.UnlinkDiscord(context.WithoutCancel(ctx), who.ID))
 		}
 		return fmt.Sprintf(l.pick("Listo: tu Discord quedó unido a la cuenta **%s** de Colmena.",
 			"Done: your Discord is now linked to the Colmena account **%s**."), escape(name)), nil
@@ -407,10 +412,7 @@ func (b *Bot) playersText(ctx context.Context, l lang, account string, list []Se
 	return out.String()
 }
 
-type choice struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
+type choice = hublink.Choice
 
 // choices sugiere los servidores sobre los que la cuenta puede usar esa orden.
 func (b *Bot) choices(ctx context.Context, who discordUser, i interaction) []choice {
@@ -444,7 +446,7 @@ func (b *Bot) choices(ctx context.Context, who discordUser, i interaction) []cho
 			if name == "" {
 				name = s.ID
 			}
-			out = append(out, choice{clip(name, maxChoice), s.ID})
+			out = append(out, choice{Name: clip(name, maxChoice), Value: s.ID})
 		}
 	}
 	return out

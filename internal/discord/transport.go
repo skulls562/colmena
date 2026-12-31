@@ -11,15 +11,19 @@ import (
 	"github.com/skulls562/colmena/internal/discord/hublink"
 )
 
-// transport es por donde salen las respuestas del bot. Hoy es la API de Discord con el token propio; un bot
-// compartido tendría otro.
+// transport es por donde salen las respuestas del bot: la API de Discord con el token propio, o la central de un bot
+// compartido (shared.go).
 type transport interface {
 	// register deja publicadas las órdenes de barra.
 	register(ctx context.Context, applicationID string, list []definition) error
 	// admit es la primera contestación a una interacción, que Discord espera en 3 s.
 	admit(ctx context.Context, i interaction, label string, body any) error
+	// suggest contesta con sugerencias a quien está escribiendo una orden.
+	suggest(ctx context.Context, i interaction, list []choice) error
+	// linked dice que la persona de i acaba de quedar unida a una cuenta. Si falla, el vínculo no vale.
+	linked(ctx context.Context, i interaction) error
 	// edit cambia la respuesta a una orden o el mensaje en el que se pulsó.
-	edit(ctx context.Context, i interaction, label string, body any) error
+	edit(ctx context.Context, i interaction, label string, m reply) error
 	// followUp manda otro mensaje tras una pulsación y devuelve su id.
 	followUp(ctx context.Context, i interaction, m reply) (string, error)
 	// openDM abre el mensaje directo con una persona y devuelve el canal.
@@ -38,9 +42,17 @@ func (t restTransport) admit(ctx context.Context, i interaction, label string, b
 	return t.b.request(ctx, "POST", path, label, false, body, nil)
 }
 
-func (t restTransport) edit(ctx context.Context, i interaction, label string, body any) error {
+func (t restTransport) suggest(ctx context.Context, i interaction, list []choice) error {
+	body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": list}}
+	return t.admit(ctx, i, "sugerir servidores", body)
+}
+
+// linked no hace nada: con el bot propio, los vínculos solo están aquí.
+func (restTransport) linked(context.Context, interaction) error { return nil }
+
+func (t restTransport) edit(ctx context.Context, i interaction, label string, m reply) error {
 	path := "/webhooks/" + i.ApplicationID + "/" + url.PathEscape(i.Token) + "/messages/@original"
-	return t.b.request(ctx, "PATCH", path, label, false, body, nil)
+	return t.b.request(ctx, "PATCH", path, label, false, m, nil)
 }
 
 func (t restTransport) followUp(ctx context.Context, i interaction, m reply) (string, error) {
@@ -162,8 +174,7 @@ func (c *Central) Suggest(ctx context.Context, in Incoming, list []hublink.Choic
 	if list == nil {
 		list = []hublink.Choice{}
 	}
-	body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": list}}
-	return c.b.out.admit(ctx, in.raw(), "sugerir servidores", body)
+	return c.b.out.suggest(ctx, in.raw(), list)
 }
 
 // Edit cambia la respuesta a una orden o el mensaje en el que se pulsó.

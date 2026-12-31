@@ -143,6 +143,10 @@ type Status struct {
 	Name          string // el nombre del bot en Discord
 	ApplicationID string // para InviteURL
 	Problem       string // por qué no está conectado
+	// Code dice con el bot compartido qué es Problem; vacío con el propio.
+	Code string
+	// Idle es que el bot compartido no se conecta porque no hay nadie vinculado ni ningún código pendiente.
+	Idle bool
 }
 
 // Bot es una conexión con Discord. Run se llama una sola vez.
@@ -192,6 +196,16 @@ func New(c Config) (*Bot, error) {
 	if !c.Token.valid() {
 		return nil, ErrToken
 	}
+	b, err := newBot(c)
+	if err != nil {
+		return nil, err
+	}
+	b.out = restTransport{b}
+	return b, nil
+}
+
+// newBot prepara el bot sin decidir por dónde contesta.
+func newBot(c Config) (*Bot, error) {
 	if c.Panel == nil || c.Links == nil {
 		return nil, errors.New("al bot de Discord le faltan el panel o los vínculos")
 	}
@@ -201,7 +215,7 @@ func New(c Config) (*Bot, error) {
 	// La API y el Gateway no redirigen: seguir una redirección podría llevar el token a otra parte.
 	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	version := cleanHeader(c.Version)
-	b := &Bot{
+	return &Bot{
 		token: c.Token, panel: c.Panel, links: c.Links, log: c.Log,
 		agent: "DiscordBot (" + projectURL + ", " + version + ")",
 		client: &http.Client{
@@ -220,9 +234,7 @@ func New(c Config) (*Bot, error) {
 		identifyGap:  5 * time.Second,
 		minHeartbeat: time.Second,
 		healthyAfter: 30 * time.Second,
-	}
-	b.out = restTransport{b}
-	return b, nil
+	}, nil
 }
 
 func cleanHeader(s string) string {

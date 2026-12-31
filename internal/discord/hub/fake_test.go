@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -185,6 +186,7 @@ type world struct {
 	discord *fakeDiscord
 	logs    *buffer
 	stop    func()
+	server  atomic.Pointer[server]
 
 	mu   sync.Mutex
 	seen []string // todo lo que recibió alguna Colmena
@@ -218,7 +220,7 @@ func newWorld(t *testing.T, l limits) *world {
 	ctx, cancel := context.WithCancel(context.Background())
 	at, done := make(chan net.Addr, 1), make(chan error, 1)
 	go func() {
-		done <- h.Serve(ctx, Options{Token: discord.NewToken(botToken), Version: "1", simulate: w.discord.url, limits: l,
+		done <- h.Serve(ctx, Options{Token: discord.NewToken(botToken), Version: "1", simulate: w.discord.url, limits: l, started: &w.server,
 			Log: slog.New(slog.NewTextHandler(w.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Ready: func(a net.Addr) { at <- a }})
 	}()
 	select {

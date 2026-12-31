@@ -34,7 +34,7 @@ func TestCodesAreSingleUseExpireAndArePerAccount(t *testing.T) {
 		t.Fatal("valió caducado")
 	}
 	for k, v := range store {
-		if strings.Contains(v, strings.ReplaceAll(code, "-", "")) || k != settingLinks {
+		if strings.Contains(v, strings.ReplaceAll(code, "-", "")) || k != ownPrefix+settingLinks {
 			t.Fatalf("guardado %s = %s", k, v)
 		}
 	}

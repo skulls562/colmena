@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +19,11 @@ import (
 // escribe en Discord: así demuestra las dos cosas a la vez, sin que el bot vea nunca su contraseña.
 
 const (
-	settingLinks   = "discord.links"
+	ownPrefix      = "discord."
+	sharedPrefix   = "discord.shared."
+	settingLinks   = "links"
+	settingPanels  = "panels"
+	settingKnown   = "known"
 	codeTTL        = 10 * time.Minute
 	codeLength     = 10 // en base32 son 50 bits
 	tryWindow      = 10 * time.Minute
@@ -60,17 +65,39 @@ type pending struct {
 
 // Links une cada persona de Discord con una sola cuenta y al revés. Los códigos viven solo en memoria.
 type Links struct {
-	store Settings
-	now   func() time.Time
+	store  Settings
+	prefix string // de los ajustes: los del bot propio y los del compartido no se mezclan nunca
+	now    func() time.Time
+	// wake avisa a quien conecta con la central de que cambió algo; solo lo escucha Shared.
+	wake chan struct{}
 
 	mu    sync.Mutex
 	codes map[[sha256.Size]byte]pending
 	tries map[string][]time.Time
 }
 
-// NewLinks usa store para recordar los vínculos.
-func NewLinks(store Settings) *Links {
-	return &Links{store: store, now: time.Now, codes: map[[sha256.Size]byte]pending{}, tries: map[string][]time.Time{}}
+// NewLinks usa store para recordar los vínculos del bot propio.
+func NewLinks(store Settings) *Links { return newLinks(store, ownPrefix) }
+
+// NewSharedLinks son los del bot compartido, aparte: la central no puede usar los del bot propio, ni al revés.
+func NewSharedLinks(store Settings) *Links { return newLinks(store, sharedPrefix) }
+
+func newLinks(store Settings, prefix string) *Links {
+	return &Links{store: store, prefix: prefix, now: time.Now, wake: make(chan struct{}, 1),
+		codes: map[[sha256.Size]byte]pending{}, tries: map[string][]time.Time{}}
+}
+
+// UnlinkAll separa una cuenta de los dos bots, sin contar con que ninguno esté en marcha. Hay que llamarlo al quitarla
+// y al cambiar su contraseña.
+func UnlinkAll(ctx context.Context, store Settings, accountID string) error {
+	return errors.Join(NewLinks(store).Unlink(ctx, accountID), NewSharedLinks(store).Unlink(ctx, accountID))
+}
+
+func (l *Links) poke() {
+	select {
+	case l.wake <- struct{}{}:
+	default:
+	}
 }
 
 func normalize(code string) [sha256.Size]byte {
@@ -85,6 +112,7 @@ func (l *Links) NewCode(accountID string) (string, time.Time) {
 	code := rand.Text()[:codeLength]
 	expires := l.now().Add(codeTTL)
 	l.codes[normalize(code)] = pending{accountID, expires}
+	l.poke()
 	return code[:codeLength/2] + "-" + code[codeLength/2:], expires
 }
 
@@ -150,7 +178,7 @@ func (l *Links) Redeem(ctx context.Context, code, discordID, discordName string)
 }
 
 func (l *Links) load(ctx context.Context) (map[string]Link, error) {
-	text, err := l.store.Setting(ctx, settingLinks)
+	text, err := l.store.Setting(ctx, l.prefix+settingLinks)
 	if err != nil {
 		return nil, fmt.Errorf("leer los vínculos de Discord: %w", err)
 	}
@@ -168,9 +196,10 @@ func (l *Links) save(ctx context.Context, all map[string]Link) error {
 	if err != nil {
 		return err
 	}
-	if err := l.store.SetSetting(ctx, settingLinks, string(data)); err != nil {
+	if err := l.store.SetSetting(ctx, l.prefix+settingLinks, string(data)); err != nil {
 		return fmt.Errorf("guardar los vínculos de Discord: %w", err)
 	}
+	l.poke()
 	return nil
 }
 
@@ -322,12 +351,79 @@ func (l *Links) stillSubscribed(ctx context.Context, discordID, accountID string
 	return ok && x.AccountID == accountID && x.Alerts
 }
 
+// ---- lo que hace falta para el bot compartido ----
+
+// people son las personas de Discord vinculadas.
+func (l *Links) people(ctx context.Context) (map[string]bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	out := make(map[string]bool, len(all))
+	for id := range all {
+		out[id] = true
+	}
+	return out, err
+}
+
+// keepOnly quita los vínculos de quien no esté en list.
+func (l *Links) keepOnly(ctx context.Context, list []string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.remove(ctx, func(id string, _ Link) bool { return !slices.Contains(list, id) })
+}
+
+// pendingCodes son las huellas de los códigos que aún valen y hasta cuándo.
+func (l *Links) pendingCodes() map[string]time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now, out := l.now(), map[string]time.Time{}
+	for hash, p := range l.codes {
+		if now.Before(p.expires) {
+			out[hex.EncodeToString(hash[:])] = p.expires
+		}
+	}
+	return out
+}
+
+// DropCode anula el código pendiente de una cuenta sin tocar su vínculo.
+func (l *Links) DropCode(accountID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropCodes(accountID)
+	l.poke()
+}
+
+// known dice si la central puede recordar a alguien de esta Colmena. Se guarda aparte de los vínculos: quitar el último
+// sin conexión (o con Colmena cerrada) no quita el que tiene ella, y hay que volver a conectar para decírselo.
+func (l *Links) known(ctx context.Context) (bool, error) {
+	text, err := l.store.Setting(ctx, l.prefix+settingKnown)
+	return text != "", err
+}
+
+func (l *Links) setKnown(ctx context.Context, yes bool) error {
+	text := ""
+	if yes {
+		text = "1"
+	}
+	return l.store.SetSetting(ctx, l.prefix+settingKnown, text)
+}
+
+// Clear olvida todos los vínculos y códigos, para empezar con otra central.
+func (l *Links) Clear(ctx context.Context) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	clear(l.codes)
+	for _, key := range []string{settingLinks, settingPanels, settingKnown} {
+		if err := l.store.SetSetting(ctx, l.prefix+key, ""); err != nil {
+			return fmt.Errorf("olvidar los vínculos de Discord: %w", err)
+		}
+	}
+	return nil
+}
+
 // ---- paneles fijados ----
 
-const (
-	settingPanels = "discord.panels"
-	maxPinned     = 50
-)
+const maxPinned = 50
 
 // pinned es quién dejó un panel en un canal y con qué vínculo. Se guarda aquí porque lo que vuelve de Discord no es de fiar.
 type pinned struct {
@@ -339,7 +435,7 @@ type pinned struct {
 }
 
 func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
-	text, err := l.store.Setting(ctx, settingPanels)
+	text, err := l.store.Setting(ctx, l.prefix+settingPanels)
 	if err != nil {
 		return nil, fmt.Errorf("leer los paneles de Discord: %w", err)
 	}
@@ -384,7 +480,7 @@ func (l *Links) addPanel(ctx context.Context, messageID, discordID, accountID st
 	if err != nil {
 		return err
 	}
-	return l.store.SetSetting(ctx, settingPanels, string(data))
+	return l.store.SetSetting(ctx, l.prefix+settingPanels, string(data))
 }
 
 func (l *Links) panel(ctx context.Context, messageID string) (pinned, error) {

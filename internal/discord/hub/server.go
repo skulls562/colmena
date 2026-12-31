@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -76,8 +77,10 @@ type Options struct {
 	// Ready se llama cuando ya se admiten Colmena, con la dirección real.
 	Ready func(net.Addr)
 
-	simulate string // en las pruebas, el Discord falso
+	// En las pruebas: el Discord falso, los cupos y un sitio donde dejar la central en marcha.
+	simulate string
 	limits   limits
+	started  *atomic.Pointer[server]
 }
 
 // code es un código anunciado y la conexión que lo anunció.
@@ -162,6 +165,9 @@ func (h *Hub) Serve(ctx context.Context, o Options) error {
 		defer cancel()
 		failed = s.discord.Run(ctx)
 	})
+	if o.started != nil {
+		o.started.Store(s)
+	}
 	if o.Ready != nil {
 		o.Ready(ln.Addr())
 	}

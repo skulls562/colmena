@@ -83,6 +83,9 @@ func (c *Client) greet(ctx context.Context, address string, hub ed25519.PublicKe
 	return nil
 }
 
+// Close corta la conexión. Solo hace falta si no se llega a llamar a Run.
+func (c *Client) Close() { c.conn.CloseNow() }
+
 // Handler es lo que Colmena hace con lo que llega.
 type Handler struct {
 	// Interaction se llama en su propia goroutine y puede usar Do.
