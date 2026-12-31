@@ -210,6 +210,7 @@ func TestLoginGlobalAccountLimitAndIPv6Rotation(t *testing.T) {
 		t.Errorf("el tope global de cuenta se eludió o fue expulsado: %v", err)
 	}
 	// Un usuario inexistente también tiene el mismo tope global (sin oráculo de existencia).
+	clear(s.limiter.seen) // con la memoria llena, este contador (no protegido) se descarta al azar
 	for i := range maxPerAccountGlobal {
 		ip := fmt.Sprintf("192.0.2.%d", i+1)
 		if _, err := s.Login(ctx, ip, "fantasma", "mala mala mala", ""); !errors.Is(err, ErrCredentials) {
