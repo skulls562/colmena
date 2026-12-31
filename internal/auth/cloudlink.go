@@ -24,6 +24,7 @@ const ProviderDrive = "drive"
 
 const (
 	cloudDropboxLife = 10 * time.Minute
+	cloudPollBusy    = 5 * time.Second
 	maxCloudCodes    = 5 // códigos pegados por intento
 )
 
@@ -257,7 +258,7 @@ func (s *Service) PollCloudLink(ctx context.Context, userID, provider string) (d
 		return false, 0, errCloudAttempt
 	}
 	if !a.mu.TryLock() {
-		return false, a.interval, nil
+		return false, cloudPollBusy, nil // otra petición está preguntando; el intervalo es suyo
 	}
 	defer a.mu.Unlock()
 	if s.now().Before(a.next) {
