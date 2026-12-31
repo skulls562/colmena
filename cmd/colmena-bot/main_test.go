@@ -89,6 +89,10 @@ func TestTokenComesFromAProtectedFile(t *testing.T) {
 	name := tokenFile(dir)
 	write := func(name, text string, mode os.FileMode) {
 		t.Helper()
+		// Uno de solo lectura no se puede reescribir en Linux ni en Mac.
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(name, []byte(text), mode); err != nil {
 			t.Fatal(err)
 		}
