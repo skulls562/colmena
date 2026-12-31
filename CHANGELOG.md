@@ -14,6 +14,17 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - Jugadores conserva la lista ante un fallo puntual, y la ficha y la página de error distinguen «no existe» de otros fallos.
 - En el móvil la barra inferior ya no tapa los avisos, y el buscador no sale cortado.
 - La pestaña Jugadores solo aparece en servidores de Minecraft.
+- El instalador por script de Windows (`install.ps1`) tampoco encontraba sus archivos en la release.
+- En Mac, sincronizar ya no puede pisar archivos que solo se distinguen por las mayúsculas.
+
+### Añadido
+- Subir tus propios plugins y mods, con botón o arrastrando.
+- En el móvil, una sola barra inferior dentro de un servidor, y las solicitudes de entrada en Jugadores.
+- El color de acento de tu cuenta se usa en la interfaz.
+- Soporte de Mac en preparación: rclone para macOS y pruebas automáticas en Mac.
+
+### Cambiado
+- Los fallos se muestran como fallos, con «Reintentar», en vez de «Llega pronto».
 
 ## [1.1.0] - 2026-12-30
 
