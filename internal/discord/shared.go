@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"golang.org/x/time/rate"
 
 	"github.com/skulls562/colmena/internal/discord/hublink"
 )
@@ -35,6 +36,9 @@ const (
 	// hubMessage es el mensaje en el que se pulsó: la central no lo cuenta y nunca es un panel fijado.
 	hubMessage = "0"
 	hubApp     = "central"
+	// Las órdenes que se atienden de la central, por segundo y de golpe: sobra para quien pulsa botones. Encender deja
+	// una línea en la auditoría aunque no haga nada, y una central hostil podría mandar miles por segundo.
+	hubPace, hubBurst = 3, 60
 )
 
 var (
@@ -56,6 +60,7 @@ type Shared struct {
 	links *Links
 	hub   Hub
 	key   ed25519.PrivateKey
+	pace  *rate.Limiter // de lo que manda la central
 
 	// linking ordena lo que se le dice a la central sobre quién está unido. Nunca lo coge quien lee la conexión.
 	linking sync.Mutex
@@ -83,7 +88,7 @@ func NewShared(c SharedConfig) (*Shared, error) {
 		return nil, err
 	}
 	s := &Shared{
-		b: b, links: c.Links, hub: c.Hub, key: c.Key, changed: make(chan struct{}),
+		b: b, links: c.Links, hub: c.Hub, key: c.Key, pace: rate.NewLimiter(hubPace, hubBurst), changed: make(chan struct{}),
 		minBackoff: 2 * time.Second, maxBackoff: 5 * time.Minute, slowRetry: time.Hour,
 		urgent: 5 * time.Second, review: 30 * time.Second,
 	}
@@ -373,6 +378,9 @@ func (s *Shared) unlinked(ctx context.Context, person string) {
 // interaction atiende lo que alguien escribió o pulsó, como si lo hubiera mandado Discord. Va sin Member: en un Discord
 // que es de todos no se puede fijar un panel.
 func (s *Shared) interaction(ctx context.Context, in hublink.Interaction) {
+	if !s.pace.Allow() {
+		return // la central le dirá a esa persona que no hubo respuesta
+	}
 	i := interaction{ID: in.Ref, ApplicationID: hubApp, Token: in.Ref, Locale: in.Locale, User: &discordUser{in.Person, in.Username}}
 	switch in.Kind {
 	case hublink.KindCommand, hublink.KindSuggest:

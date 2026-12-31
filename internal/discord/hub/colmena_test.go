@@ -4,7 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -425,6 +429,80 @@ func TestSharedBotDoesNotTrustTheHub(t *testing.T) {
 	})
 	if h.house.actions() != "" || h.account("999") != "" || h.account("502") != "leo" {
 		t.Fatalf("hizo %q", h.house.actions())
+	}
+}
+
+// Cada orden de encender deja una línea en la auditoría: una central hostil, que no se frena a sí misma, no puede mandar
+// miles.
+func TestSharedBotSlowsDownAFloodingHub(t *testing.T) {
+	const orders = 1500
+	key, sent := newKey(t), make(chan struct{})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "ws://" + ln.Addr().String() + hublink.Path
+	srv := &httptest.Server{Listener: ln, Config: &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithoutCancel(r.Context())
+		c, _, err := hublink.Accept(ctx, w, r, address, key)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer c.CloseNow()
+		if err := c.Ready(ctx, []string{"501"}); err != nil {
+			t.Error(err)
+			return
+		}
+		go func() {
+			defer close(sent)
+			for i := range orders {
+				frame, _ := hublink.Encode(hublink.TypeInteraction, 0, hublink.Interaction{Ref: fmt.Sprintf("ref%d", i),
+					Kind: hublink.KindCommand, Person: "501", Name: "encender", Options: map[string]string{"servidor": "mundo"}})
+				if c.Write(ctx, frame) != nil {
+					return
+				}
+				if i%10 == 0 {
+					time.Sleep(time.Millisecond)
+				}
+			}
+		}()
+		for { // contesta a todo que sí, enseguida
+			f, err := c.Read(ctx)
+			if err != nil {
+				return
+			}
+			ok, _ := hublink.Encode(hublink.TypeResult, f.ID, hublink.Result{})
+			if c.Write(ctx, ok) != nil {
+				return
+			}
+		}
+	})}}
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	h := &home{w: &world{t: t}, store: &memory{m: map[string]string{}}, house: &house{}}
+	h.links = discord.NewSharedLinks(h.store)
+	code, _ := h.links.NewCode("ana")
+	if _, err := h.links.Redeem(context.Background(), code, "501", "Ana"); err != nil {
+		t.Fatal(err)
+	}
+	shared, err := discord.NewShared(discord.SharedConfig{Hub: discord.Hub{Address: address, Key: key.Public().(ed25519.PublicKey)}, Key: newKey(t),
+		Config: discord.Config{Panel: h.house, Links: h.links, Log: slog.New(slog.DiscardHandler)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.run(shared)
+	select {
+	case <-sent:
+	case <-time.After(20 * time.Second):
+		t.Fatal("la central no terminó")
+	}
+	time.Sleep(200 * time.Millisecond)
+	h.house.mu.Lock()
+	defer h.house.mu.Unlock()
+	if n := len(h.house.did); n == 0 || n > 150 {
+		t.Fatalf("atendió %d órdenes de %d", n, orders)
 	}
 }
 
