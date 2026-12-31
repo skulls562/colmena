@@ -362,6 +362,21 @@ func (s *Source) Version(ctx context.Context, _, id string) (content.Version, er
 	return v.view(), err
 }
 
+// VersionsByID implementa content.Bulk.
+func (s *Source) VersionsByID(ctx context.Context, ids []string) ([]content.Version, error) {
+	var out []content.Version
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !content.ValidID(id) })
+	slices.Sort(ids) // así la consulta es siempre la misma y vale la guardada
+	for group := range slices.Chunk(ids, batch) {
+		list, _, err := ask[[]version](ctx, s, "versions", url.Values{"ids": {quoted(group)}}, versionTTL)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, views(list)...)
+	}
+	return out, nil
+}
+
 // Latest implementa content.Updater.
 func (s *Source) Latest(ctx context.Context, sums []string, t content.Target, channels []content.Channel) (map[string]content.Version, error) {
 	return s.byHash(ctx, "version_files/update", sums, listTTL, map[string]any{

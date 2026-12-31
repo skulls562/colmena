@@ -66,6 +66,10 @@ type haul struct {
 	items  []Item
 	plans  []sourcePlan
 	force  bool
+	// drops es lo que se quita y turns, lo que cambia entre activado y desactivado.
+	drops, turns []Item
+	// lenient deja fuera lo que al descargarlo resulta que no sirve, en vez de renunciar a todo.
+	lenient bool
 }
 
 // carry descarga lo planeado, lo comprueba y hace el cambio.
@@ -82,14 +86,19 @@ func (s *Service) carry(ctx context.Context, root *os.Root, t Target, place Plac
 	}
 	defer clean()
 	b := &bringing{
-		s: s, root: root, t: t, place: place, force: h.force, meter: &meter{p: p}, present: slices.Clone(h.items),
+		s: s, root: root, t: t, place: place, force: h.force, lenient: h.lenient, drops: h.drops, meter: &meter{p: p}, present: slices.Clone(h.items),
 		c: change{Action: h.action, User: place.User, At: s.now().UTC().Truncate(time.Millisecond), Before: entriesOf(h.items, true)},
+	}
+	for _, i := range h.turns {
+		b.turn(i.Entry, i.Disabled())
+		b.c.Names = append(b.c.Names, i.Name)
 	}
 	for _, x := range h.plans {
 		if err := b.bring(ctx, x, tmp); err != nil {
 			return Result{}, err
 		}
 	}
+	b.drop()
 	// Lo que dice cada jar solo se sabe después de descargarlo.
 	extra, err := s.fabricAPI(ctx, t, slices.Concat(b.present, b.fresh))
 	if err != nil {
@@ -131,7 +140,10 @@ type bringing struct {
 	t     Target
 	place Place
 	force bool
-	meter *meter
+	// lenient deja fuera lo que no sirve en vez de fallar.
+	lenient bool
+	drops   []Item // lo que sobra
+	meter   *meter
 
 	c change
 	// present es lo que se queda de lo que había y fresh, lo que llega.
@@ -157,6 +169,33 @@ func (b *bringing) turn(e Entry, on bool) {
 	b.out.Switched = append(b.out.Switched, b.present[i])
 }
 
+// drop quita lo que sobra, salvo lo que necesita algo recién llegado: eso solo lo dice su jar.
+func (b *bringing) drop() {
+	for n := 0; n < len(b.drops); n++ {
+		x, stay := b.drops[n], b.staying()
+		names := append([]string{x.Name, x.Slug}, x.Declares...)
+		if x.byHand() || x.Missing || x.Disabled() || slices.ContainsFunc(stay, func(i Item) bool { return !i.Disabled() && i.covers(x.Source, x.ID, names...) }) {
+			continue
+		}
+		if users := dependents(x, stay, b.t); len(users) > 0 {
+			b.out.Warnings = append(b.out.Warnings, "«"+x.Name+"» se queda: hace falta para "+joinAnd(users))
+			b.drops = slices.Delete(slices.Clone(b.drops), n, n+1)
+			n = -1 // puede que a su vez necesite algo de lo ya mirado
+		}
+	}
+	for _, x := range b.drops {
+		b.leave(x.File)
+		b.c.Names = append(b.c.Names, x.Name)
+	}
+}
+
+// staying es lo que habrá al final.
+func (b *bringing) staying() []Item {
+	return slices.DeleteFunc(slices.Concat(b.present, b.fresh), func(i Item) bool {
+		return slices.ContainsFunc(b.drops, func(d Item) bool { return d.File == i.File })
+	})
+}
+
 // bring descarga a dir lo planeado para una tienda.
 func (b *bringing) bring(ctx context.Context, x sourcePlan, dir string) error {
 	entries, jars, err := b.s.stage(ctx, b.root, dir, b.t, x.src, x.plan.picks, b.meter)
@@ -170,6 +209,13 @@ func (b *bringing) bring(ctx context.Context, x sourcePlan, dir string) error {
 	}
 	for i, e := range entries {
 		one := x.plan.picks[i]
+		file := path.Join(dir, fmt.Sprintf("%s%d%s", x.src.Info().ID, i, jarSuffix))
+		if b.lenient && one.replaces == nil {
+			if why := b.unfit(e, jars[i], one.requested); why != "" {
+				b.out.Warnings = append(b.out.Warnings, "No se puso «"+e.Name+"»: "+why)
+				continue
+			}
+		}
 		if one.replaces != nil {
 			b.leave(one.replaces.File)
 		}
@@ -182,15 +228,27 @@ func (b *bringing) bring(ctx context.Context, x sourcePlan, dir string) error {
 		}
 		e.InstalledBy, e.InstalledAt = tidy(b.place.User), b.c.At
 		b.fresh = append(b.fresh, Item{Entry: e, Managed: true, jar: jars[i]})
-		b.add = append(b.add, staged{path.Join(dir, fmt.Sprintf("%s%d%s", x.src.Info().ID, i, jarSuffix)), e.File})
+		b.add = append(b.add, staged{file, e.File})
 	}
 	return nil
+}
+
+// unfit dice por qué no conviene poner algo ya descargado; vacío si sirve.
+func (b *bringing) unfit(e Entry, j Jar, requested bool) string {
+	if _, err := check(e, j, b.t, !requested); err != nil {
+		return fault.Text(err)
+	}
+	active := slices.DeleteFunc(b.staying(), func(i Item) bool { return i.Disabled() })
+	if other, ok := twin(e, active); ok && !e.Disabled() {
+		return "es lo mismo que " + other.File
+	}
+	return ""
 }
 
 // finish hace el cambio.
 func (b *bringing) finish(p *task.Progress) (Result, error) {
 	for _, i := range b.fresh {
-		if other, ok := twin(i.Entry, b.present); ok {
+		if other, ok := twin(i.Entry, b.present); ok && !i.Disabled() {
 			return Result{}, fault.Conflict("«%s» ya está en %s; quítalo antes de instalar otro", i.Name, other.File)
 		}
 		b.c.Names = append(b.c.Names, i.Name)

@@ -240,3 +240,15 @@ func TestSideAndKind(t *testing.T) {
 		t.Error("clases")
 	}
 }
+
+func TestVersionsByID(t *testing.T) {
+	s, _, r := setup(t)
+	var bulk content.Bulk = s
+	list, err := bulk.VersionsByID(ctx, []string{"zz", "../malo", "aa"})
+	if err != nil || len(list) == 0 || list[0].ProjectID == "" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if len(r.urls) != 1 || !strings.HasSuffix(r.urls[0], "versions?ids=%5B%22aa%22%2C%22zz%22%5D") {
+		t.Errorf("una sola consulta: %q", r.urls)
+	}
+}

@@ -41,6 +41,8 @@ const (
 	ActionRemove  = "remove"
 	ActionEnable  = "enable"
 	ActionDisable = "disable"
+	// ActionSet es poner un conjunto: puede instalar, cambiar, activar y quitar a la vez.
+	ActionSet = "set"
 )
 
 // staged es un jar ya descargado y comprobado, a la espera de ir a su sitio.
