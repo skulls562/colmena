@@ -186,6 +186,11 @@ func (c *Computer) Put(ctx context.Context, from, name string) error {
 	if err != nil {
 		return err
 	}
+	return c.PutBytes(ctx, name, data)
+}
+
+// PutBytes guarda datos desde memoria sin archivo temporal. Si ya hay otro con ese nombre, quedan los dos.
+func (c *Computer) PutBytes(ctx context.Context, name string, data []byte) error {
 	err, store := c.check(ctx, "put", name)
 	if !store {
 		return err
@@ -197,7 +202,7 @@ func (c *Computer) Put(ctx context.Context, from, name string) error {
 		return cloud.ErrFull
 	}
 	d.now = d.now.Add(time.Millisecond) // dos subidas nunca son del mismo instante
-	d.files = append(d.files, file{name, data, d.now, c})
+	d.files = append(d.files, file{name, bytes.Clone(data), d.now, c})
 	return err
 }
 
@@ -261,4 +266,7 @@ func (c *Computer) Free(ctx context.Context) (int64, bool, error) {
 	return d.Limit - d.used(), d.Limit > 0, nil
 }
 
-var _ cloud.Remote = (*Computer)(nil)
+var (
+	_ cloud.Remote      = (*Computer)(nil)
+	_ cloud.BytesPutter = (*Computer)(nil)
+)

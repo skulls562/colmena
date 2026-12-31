@@ -343,3 +343,68 @@ func TestDriveLimitsAreRecognized(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestRclonePutBytesUsesRcatOverStdin(t *testing.T) {
+	var attempts int
+	var gotArgs [][]string
+	var payloads []string
+	r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: testBackend}
+	r.run = func(_ context.Context, _ string, a, _ []string, in io.Reader, out io.Writer) error {
+		if a[0] == "obscure" {
+			plain, err := io.ReadAll(in)
+			_, werr := io.WriteString(out, "ofuscado-"+string(plain)+"\n")
+			return errors.Join(err, werr)
+		}
+		attempts++
+		gotArgs = append(gotArgs, slices.Clone(a))
+		data, err := io.ReadAll(in)
+		if err != nil {
+			return err
+		}
+		payloads = append(payloads, string(data))
+		if attempts == 1 {
+			return &exitError{1, "fallo temporal con acceso-secreto"}
+		}
+		return nil
+	}
+	remote, err := r.Connect(context.Background(), "u1", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bp, ok := remote.(BytesPutter)
+	if !ok {
+		t.Fatal("la conexión debe implementar BytesPutter")
+	}
+	const wantPayload = "punto-con-secreto"
+	if err := bp.PutBytes(context.Background(), "sync/data/srv/point.1.json.gz", []byte(wantPayload)); err != nil {
+		t.Fatalf("debía reintentar y terminar bien: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("esperaba 2 intentos, hubo %d", attempts)
+	}
+	for i, a := range gotArgs {
+		if got := strings.Join(a[:len(a)-7], " "); got != "rcat colmena:sync/data/srv/point.1.json.gz" {
+			t.Errorf("intento %d: args %q", i, got)
+		}
+		if idx := slices.Index(a, "--retries"); idx < 0 || idx+1 >= len(a) || a[idx+1] != "1" {
+			t.Errorf("intento %d: debía usar --retries 1, args %v", i, a)
+		}
+		if payloads[i] != wantPayload {
+			t.Errorf("intento %d: stdin %q, quería %q", i, payloads[i], wantPayload)
+		}
+	}
+	// Un error permanente (disco lleno) no reintenta y tapa secretos.
+	attempts = 0
+	r.run = func(_ context.Context, _ string, a, _ []string, _ io.Reader, _ io.Writer) error {
+		attempts++
+		return &exitError{1, "storageQuotaExceeded con acceso-secreto"}
+	}
+	remote, err = r.Connect(context.Background(), "u1", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = remote.(BytesPutter).PutBytes(context.Background(), "sync/data/srv/point.2.json.gz", []byte("x"))
+	if !errors.Is(err, ErrFull) || attempts != 1 || strings.Contains(err.Error(), "acceso-secreto") {
+		t.Errorf("error permanente: err=%v attempts=%d", err, attempts)
+	}
+}

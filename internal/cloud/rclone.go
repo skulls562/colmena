@@ -283,9 +283,15 @@ type connection struct {
 	run     run
 }
 
+const maxAttempts = 3
+
 // do ejecuta rclone y quita los secretos de lo que diga al fallar.
 func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) error {
-	args = append(args, "--retries", "3", "--contimeout", "30s", "--timeout", "5m", "--ask-password=false")
+	return c.doWithRetries(ctx, "3", stdin, stdout, args...)
+}
+
+func (c *connection) doWithRetries(ctx context.Context, retries string, stdin io.Reader, stdout io.Writer, args ...string) error {
+	args = append(args, "--retries", retries, "--contimeout", "30s", "--timeout", "5m", "--ask-password=false")
 	err := c.run(ctx, c.bin, args, c.env, stdin, stdout)
 	var exit *exitError
 	if errors.As(err, &exit) {
@@ -299,6 +305,14 @@ func (c *connection) do(ctx context.Context, stdin io.Reader, stdout io.Writer, 
 		return classify(exit)
 	}
 	return err
+}
+
+func retryable(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || errors.Is(err, ErrFull) || errors.Is(err, ErrBusy) {
+		return false
+	}
+	var exit *exitError
+	return errors.As(err, &exit) && exit.code != exitNotFound
 }
 
 var (
@@ -408,6 +422,20 @@ func (c *connection) Free(ctx context.Context) (int64, bool, error) {
 func (c *connection) Put(ctx context.Context, file, name string) error {
 	return c.do(ctx, nil, io.Discard, "copyto", file, cryptRemote+":"+name)
 }
+
+// PutBytes sube datos desde memoria con rclone rcat, sin escribir un archivo temporal en claro en disco.
+func (c *connection) PutBytes(ctx context.Context, name string, data []byte) error {
+	var err error
+	for range maxAttempts {
+		err = c.doWithRetries(ctx, "1", bytes.NewReader(data), io.Discard, "rcat", cryptRemote+":"+name)
+		if !retryable(ctx, err) {
+			return err
+		}
+	}
+	return err
+}
+
+var _ BytesPutter = (*connection)(nil)
 
 func (c *connection) Get(ctx context.Context, name string, w io.Writer) error {
 	return c.do(ctx, nil, w, "cat", cryptRemote+":"+name)

@@ -74,3 +74,18 @@ func TestSealOldGoesOnAfterAFailure(t *testing.T) {
 		t.Error("faltan archivos")
 	}
 }
+
+// Subir un punto (que lleva las variables secretas) no crea archivos temporales en claro en sync/tmp.
+func TestPointUploadWritesNothingToTmp(t *testing.T) {
+	_, sala, portatil, a, b := dos(t, 0)
+	// Si putData intenta crear un archivo temporal en sync/tmp, fallará al existir un archivo regular con ese nombre.
+	must(t, os.RemoveAll(sala.tmp()))
+	must(t, os.WriteFile(sala.tmp(), []byte("bloqueo"), filePerm))
+	must(t, sala.enciende(a, ""))
+	sala.write(a, "mundo/region/r.0.0.mca", "sin-temporal")
+	sala.sube(a)
+	must(t, portatil.enciende(b, ""))
+	if got := portatil.read(b, "mundo/region/r.0.0.mca"); got != "sin-temporal" {
+		t.Errorf("no llegó el cambio: %q", got)
+	}
+}

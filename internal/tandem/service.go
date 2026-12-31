@@ -623,6 +623,9 @@ func (s *Service) mark(ctx context.Context, remote cloud.Remote, name string) er
 }
 
 func (s *Service) putData(ctx context.Context, remote cloud.Remote, name string, data []byte) error {
+	if p, ok := remote.(cloud.BytesPutter); ok {
+		return p.PutBytes(ctx, name, data)
+	}
 	f, err := os.CreateTemp(s.tmp(), "nota-*")
 	if err != nil {
 		return err

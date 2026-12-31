@@ -55,6 +55,11 @@ type Remote interface {
 	Free(ctx context.Context) (free int64, known bool, err error)
 }
 
+// BytesPutter es un Remote que sube datos desde memoria sin escribir un archivo temporal en claro en disco.
+type BytesPutter interface {
+	PutBytes(ctx context.Context, name string, data []byte) error
+}
+
 // Copy es una copia guardada en la nube.
 type Copy struct {
 	// ID es el de la copia local de la que salió.
