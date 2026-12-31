@@ -14,7 +14,8 @@ demás la llaman hacia fuera: no crean ningún bot ni abren puertos.
 
 Quien lleva la central, o quien entre en su equipo, **puede**:
 
-- Ver las órdenes de Discord y sus respuestas: nombres de los servidores y de los **jugadores**, su estado y sus **direcciones**.
+- Ver las órdenes de Discord y sus respuestas: el nombre de tu cuenta, los de los servidores y de los **jugadores**, su estado, su versión, su
+  memoria y sus **direcciones**, también la de tu red de casa.
 - **Encender, apagar y reiniciar** servidores en nombre de cualquiera que se haya unido, con los permisos de esa persona.
 - Escribir en Discord como el bot.
 
