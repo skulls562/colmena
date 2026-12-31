@@ -49,6 +49,8 @@ describe('bot de Discord', () => {
 		for (const k of ['discord.shared.warn', 'discord.me.sharedWarn'] as const) {
 			expect(es[k]).toMatch(/\{host\}.*jugadores.*direcciones.*encender, apagar o reiniciar.*nombre/);
 			expect(en[k]).toMatch(/\{host\}.*players.*addresses.*start, stop or restart.*behalf/);
+			expect(es[k]).toMatch(/no la de tu red de casa/);
+			expect(en[k]).toMatch(/not your home network one/);
 		}
 	});
 

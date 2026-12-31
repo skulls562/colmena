@@ -93,7 +93,18 @@ func NewShared(c SharedConfig) (*Shared, error) {
 		urgent: 5 * time.Second, review: 30 * time.Second,
 	}
 	b.out = hubTransport{s}
+	b.panel = awayPanel{b.panel}
 	return s, nil
+}
+
+// awayPanel es el panel sin la dirección de la red de casa: a la central no le hace falta para nada.
+type awayPanel struct{ Panel }
+
+// Details implementa Panel.
+func (p awayPanel) Details(ctx context.Context, accountID, serverID string) (Details, error) {
+	d, err := p.Panel.Details(ctx, accountID, serverID)
+	d.LocalAddress = ""
+	return d, err
 }
 
 // Status devuelve cómo está la conexión con la central.

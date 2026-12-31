@@ -59,7 +59,7 @@ func (h *house) Servers(context.Context) ([]discord.Server, error) {
 }
 
 func (h *house) Details(context.Context, string, string) (discord.Details, error) {
-	return discord.Details{Address: "juego.ejemplo:25565"}, nil
+	return discord.Details{Address: "juego.ejemplo:25565", LocalAddress: "192.168.1.20:25565"}, nil
 }
 
 func (h *house) Power(_ context.Context, account, server string, action discord.Action) error {
@@ -190,6 +190,9 @@ func TestSharedBotEndToEnd(t *testing.T) {
 	}
 	if strings.Contains(panel.body, "p:pin:") {
 		t.Error("en el bot compartido no se puede fijar")
+	}
+	if strings.Contains(panel.body, "192.168.") || strings.Contains(panel.body, "En tu red") {
+		t.Errorf("a la central le llegó la dirección de la red de casa: %s", panel.body)
 	}
 
 	// Apagar pide confirmación y la confirmación apaga.
