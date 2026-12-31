@@ -432,22 +432,35 @@ func placeServer(ctx context.Context, dir string, f *os.File, size, limit int64,
 			if len(data) > maxRedacted {
 				return nil, true, errNotServerFile
 			}
-			return bytes.NewReader(harmless(data)), false, nil
+			return bytes.NewReader(harmless(root, data)), false, nil
 		}
 		return r, false, nil
 	})
 	return err
 }
 
-// harmless apaga en server.properties lo que abre puertos de control y lo que sacaría el mundo de su carpeta.
-func harmless(data []byte) []byte {
+// harmless apaga en server.properties lo que abre puertos de control, filtra datos fuera o sacaría el mundo de su sitio.
+func harmless(root *os.Root, data []byte) []byte {
 	file := props.Parse(data)
 	changes := map[string]string{
 		"enable-rcon": "false", "rcon.password": "", "enable-query": "false", "enable-jmx-monitoring": "false",
 		"management-server-enabled": "false", props.ServerIP: "",
 	}
+	for key, reset := range map[string]string{
+		"management-server-secret":                "",
+		"management-server-tls-keystore":          "",
+		"management-server-tls-keystore-password": "",
+		"management-server-host":                  "localhost",
+		"management-server-allowed-origins":       "",
+		"text-filtering-config":                   "",
+	} {
+		if _, ok := file.Get(key); ok {
+			changes[key] = reset
+		}
+	}
 	if level, ok := file.Get("level-name"); ok && level != "" {
-		if clean, err := safepath.Clean(level); err != nil || clean != level || clean == "." {
+		if clean, err := safepath.Clean(level); err != nil || clean != level || clean == "." ||
+			strings.Contains(clean, "/") || strings.EqualFold(clean, files.Private) || files.IsPrivateAlias(root, clean) {
 			changes["level-name"] = "world"
 		}
 	}

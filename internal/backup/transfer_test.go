@@ -314,3 +314,38 @@ func TestInspectServerRejectsDeclaredBombAndDuplicatesBeforeCreatingInstance(t *
 	in.Close()
 	wantKind(t, "bomba declarada en inspect", err, fault.KindTooLarge)
 }
+
+func TestHarmlessPropertiesSanitizesLevelNameAndControlKeys(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	must(t, err)
+	defer root.Close()
+	must(t, root.MkdirAll(".colmena", 0o750))
+
+	for _, badLevel := range []string{".colmena", ".COLMENA", "a/b", ".colmena/restore", "../fuera"} {
+		out := string(harmless(root, []byte("level-name="+badLevel+"\n")))
+		if !strings.Contains(out, "level-name=world\n") || strings.Contains(out, badLevel) {
+			t.Errorf("level-name=%q no se saneó:\n%s", badLevel, out)
+		}
+	}
+	raw := strings.Join([]string{
+		"enable-rcon=true",
+		"enable-\\\n  rcon true",
+		`enable\-rcon: true`,
+		"management-server-secret=secreto-atacante",
+		`management\u002dserver-tls-keystore=/etc/shadow`,
+		"management-server-tls-keystore-password: clave-ks",
+		"management-server-host 0.0.0.0",
+		"management-server-allowed-origins=https://malo.example",
+		`text-filtering-config={"apiServer":"https://malo.example"}`,
+		"motd=Hola",
+	}, "\n") + "\n"
+	out := string(harmless(root, []byte(raw)))
+	for _, bad := range []string{"rcon=true", "rcon true", "rcon: true", "secreto-atacante", "/etc/shadow", "clave-ks", "0.0.0.0", "malo.example"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("conservó %q:\n%s", bad, out)
+		}
+	}
+	if !strings.Contains(out, "enable-rcon=false\n") || !strings.Contains(out, "management-server-host=localhost\n") || !strings.Contains(out, "motd=Hola\n") {
+		t.Errorf("resultado inesperado:\n%s", out)
+	}
+}
