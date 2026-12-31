@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/skulls562/colmena/internal/fault"
@@ -130,4 +132,46 @@ type identifier struct {
 
 func (i identifier) Identify(context.Context, []string) (map[string]content.Version, error) {
 	return i.known, nil
+}
+
+// bulkShop es una tienda que da varias versiones de una vez y cuenta las que se piden sueltas.
+type bulkShop struct {
+	*shop
+	single atomic.Int32
+}
+
+func (b *bulkShop) VersionsByID(_ context.Context, ids []string) ([]content.Version, error) {
+	if !slices.Contains(ids, "A1-1") {
+		return nil, nil
+	}
+	return []content.Version{{ID: "A1-1", ProjectID: "A1", Number: "1.0"}}, nil
+}
+
+func (b *bulkShop) Version(ctx context.Context, project, id string) (content.Version, error) {
+	b.single.Add(1)
+	return b.shop.Version(ctx, project, id)
+}
+
+// Un archivo con versiones inventadas no se convierte en una consulta a la tienda por cada una.
+func TestPreviewAsksForVersionsAtOnce(t *testing.T) {
+	_, a := setup(t)
+	b := &bulkShop{shop: a}
+	s := New(nil, content.New(nil, b))
+	good, bad := item("una", "A1"), item("una", "B1")
+	good.VersionID, bad.VersionID = "A1-1", "inventada"
+	p, err := s.Preview(ctx, Set{Name: "a", Software: "fabric", MCVersion: "26.3", Items: []content.SetItem{good, bad}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids(p.Set) != "A1" || len(p.Left) != 1 || p.Left[0].Why != content.LeftVersion || b.single.Load() != 0 {
+		t.Errorf("%q %+v, %d consultas sueltas", ids(p.Set), p.Left, b.single.Load())
+	}
+}
+
+func TestLeftOutNamesAreReadable(t *testing.T) {
+	s, _ := setup(t)
+	p, err := s.FromPack(ctx, "a", "fabric", "26.3", []content.PackMod{{File: "mods/a\u202eraj.jar", Sum: "x", Group: content.ClientSide}})
+	if err != nil || len(p.Left) != 1 || p.Left[0].Name != "araj.jar" {
+		t.Errorf("%+v %v", p.Left, err)
+	}
 }

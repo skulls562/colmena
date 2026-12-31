@@ -122,7 +122,7 @@ func (s *Service) FromPack(ctx context.Context, name, software, mc string, mods 
 	left := []content.Left{}
 	for _, m := range mods {
 		if m.Group == content.ClientSide {
-			left = append(left, content.Left{Name: path.Base(m.File), Why: content.LeftClient})
+			left = append(left, content.Left{Name: visible(path.Base(m.File)), Why: content.LeftClient})
 		} else {
 			sums = append(sums, m.Sum)
 		}
@@ -142,7 +142,7 @@ func (s *Service) FromPack(ctx context.Context, name, software, mc string, mods 
 		if v, ok := found[m.Sum]; ok {
 			x.Items = append(x.Items, content.SetItem{Source: modrinth, ID: v.ProjectID, VersionID: v.ID, Enabled: true})
 		} else {
-			left = append(left, content.Left{Name: path.Base(m.File), Why: content.LeftUnknown})
+			left = append(left, content.Left{Name: visible(path.Base(m.File)), Why: content.LeftUnknown})
 		}
 	}
 	x.Items = unique(x.Items)
@@ -153,12 +153,7 @@ func (s *Service) FromPack(ctx context.Context, name, software, mc string, mods 
 
 // packName deja un nombre ajeno como para un conjunto: sin caracteres ocultos y sin pasarse de largo.
 func packName(s string) string {
-	s = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r == utf8.RuneError || hidden(r) {
-			return -1
-		}
-		return r
-	}, s))
+	s = visible(s)
 	if r := []rune(s); len(r) > maxName {
 		s = strings.TrimSpace(string(r[:maxName]))
 	}
@@ -166,4 +161,14 @@ func packName(s string) string {
 		return "Modpack"
 	}
 	return s
+}
+
+// visible quita de un texto ajeno lo que no se ve o lo haría leer al revés.
+func visible(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || hidden(r) {
+			return -1
+		}
+		return r
+	}, s))
 }

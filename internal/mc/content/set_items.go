@@ -102,6 +102,9 @@ func describe(ctx context.Context, src Source, t Target, x SetItem, found []Proj
 		return x, nil
 	}
 	v, ok := exact[x.VersionID]
+	if !ok && exact != nil { // ya se preguntó por ella: volver a hacerlo una a una gastaría el cupo de la tienda
+		return x, fault.NotFound("eso no existe en %s", src.Info().Name)
+	}
 	if !ok {
 		var err error
 		if v, err = src.Version(ctx, p.ID, x.VersionID); err != nil {
@@ -115,11 +118,14 @@ func describe(ctx context.Context, src Source, t Target, x SetItem, found []Proj
 	return x, nil
 }
 
-// bulkVersions lee versiones concretas de una vez si la tienda sabe; si no, no trae ninguna.
+// bulkVersions lee versiones concretas de una vez; nil si la tienda no sabe y hay que preguntar por cada una.
 func bulkVersions(ctx context.Context, src Source, ids []string) (map[string]Version, error) {
-	out := map[string]Version{}
 	bulk, ok := src.(Bulk)
-	if !ok || len(ids) == 0 {
+	if !ok {
+		return nil, nil
+	}
+	out := map[string]Version{}
+	if len(ids) == 0 {
 		return out, nil
 	}
 	list, err := bulk.VersionsByID(ctx, ids)
