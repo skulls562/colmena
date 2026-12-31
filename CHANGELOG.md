@@ -9,6 +9,9 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- Pantalla «Perfiles»: crear, renombrar, borrar y guardar lo de un servidor como perfil; editor con la tienda a un lado y el perfil al otro (arrastrar con ratón o dedo, o con botones y teclado) y «Poner en un servidor» con vista previa.
+- En «Instalados», el icono de cada mod y un interruptor para activarlo o desactivarlo.
+- Abejas animadas («Buzzy Bees», de sovietshnuckums) y más movimiento al pasar y pulsar; con «reducir movimiento» no se anima nada.
 - Iconos originales de cada mod, plugin y modpack en la tienda, en lo instalado y en los conjuntos. Los trae el servidor solo de las tiendas oficiales: el navegador no habla con nadie más.
 - Conjuntos de mods y plugins: listas propias que mezclan Modrinth, CurseForge y Hangar, se guardan desde un servidor o se arman a mano y se ponen en otro, añadiendo o sustituyendo, con vista previa y vuelta atrás.
 - Activar y desactivar plugins y mods sin borrarlos, uno o varios a la vez, con lo que necesitan y con vuelta atrás.
