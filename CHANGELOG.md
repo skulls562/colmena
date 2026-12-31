@@ -6,6 +6,8 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 
 Al publicar una versión, la sección `## [Sin publicar]
 
+## [1.5.0] - 2026-12-31
+
 ### Añadido
 - Perfiles: **Exportar** uno como archivo para pasárselo a otra persona o equipo e **Importar** (eligiéndolo o soltándolo) ese archivo o un `.mrpack` de Modrinth, con vista previa de lo que entra y lo que no. El archivo solo lleva la lista (ni jar, ni rutas, ni cuentas); de un `.mrpack` solo se lee el índice y nunca se descargan sus direcciones.
 - Copias en la nube también en **Dropbox** y **OneDrive**, además de Google Drive (una nube por cuenta). Se conectan sin secretos: Dropbox pegando un código y OneDrive escribiendo uno en la página de Microsoft, con permiso solo sobre la carpeta de la aplicación. La app de cada uno viene al compilar o se pega en Administración; guía en `docs/NUBES.md`. Falta probarlo con cuentas reales.
