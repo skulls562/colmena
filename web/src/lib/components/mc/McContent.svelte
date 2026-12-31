@@ -2,11 +2,15 @@
 	import Help from '../Help.svelte';
 	import ArrowUp from 'phosphor-svelte/lib/ArrowUp';
 	import Check from 'phosphor-svelte/lib/Check';
+	import FloppyDisk from 'phosphor-svelte/lib/FloppyDisk';
 	import Download from 'phosphor-svelte/lib/Download';
 	import MagnifyingGlass from 'phosphor-svelte/lib/MagnifyingGlass';
 	import WarningCircle from 'phosphor-svelte/lib/WarningCircle';
 	import XCircle from 'phosphor-svelte/lib/XCircle';
 	import { onDestroy, onMount } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
 	import { t, tContentReason, tFinding, type MessageKey } from '#lib/i18n/index.ts';
@@ -18,12 +22,14 @@
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
+	import Dialog from '../Dialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import RateLimitNote from '../RateLimitNote.svelte';
 	import McContentUpdate from './McContentUpdate.svelte';
 	import McContentUpload from './McContentUpload.svelte';
 	import McRecipes from './McRecipes.svelte';
 	import ModReasons from './ModReasons.svelte';
+	import ModIcon from '../sets/ModIcon.svelte';
 
 	let { inst }: { inst: Instance } = $props();
 	type View = 'store' | 'recipes' | 'installed' | 'audit';
@@ -221,6 +227,40 @@
 			busy['undo'] = false;
 		}
 	}
+	const active = (i: ContentItem) => i.enabled !== false;
+	/** Desactivar lo que otro necesita (o activar algo que se lleva mal) se puede forzar, preguntando antes. */
+	let toggling = $state<{ open: boolean; item: ContentItem | null; enabled: boolean; message: string }>({ open: false, item: null, enabled: false, message: '' });
+	async function toggle(item: ContentItem, enabled: boolean, forced = false) {
+		busy[item.id] = true;
+		try {
+			const r = await api.mcContentToggle(inst.id, [{ source: item.source, id: item.id }], enabled, forced);
+			await loadInstalled();
+			toast(t(enabled ? 'mc.ct.toggledOn' : 'mc.ct.toggledOff', { name: item.name }));
+			for (const w of r.warnings ?? []) toast(tContentReason(w));
+		} catch (e) {
+			// Con el servidor encendido o con otra tarea en marcha no hay nada que forzar: se explica.
+			if (e instanceof ApiError && e.status === 409 && !forced && !running) toggling = { open: true, item, enabled, message: tContentReason(e.message) };
+			else toast(tContentReason(errorMessage(e)), 'error');
+		} finally {
+			busy[item.id] = false;
+		}
+	}
+	let saving = $state({ open: false, name: '', busy: false });
+	async function saveSet(e: SubmitEvent) {
+		e.preventDefault();
+		saving.busy = true;
+		try {
+			const r = await api.mcSetSave(inst.id, saving.name);
+			saving.open = false;
+			toast(t('sets.saved', { name: r.set.name }));
+			if (r.left_out.length) toast(t('sets.leftOut', { n: r.left_out.length, names: shortList(r.left_out.map((x) => x.name)) }));
+			await goto(`/perfiles/${r.set.id}`);
+		} catch (err) {
+			toast(errorMessage(err), 'error');
+		} finally {
+			saving.busy = false;
+		}
+	}
 	/** Con cientos de mods, el botón nombra los primeros y cuenta el resto. */
 	const shortList = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} ${t('mc.ct.andMore', { n: names.length - 3 })}` : names.join(', '));
 	const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
@@ -296,6 +336,7 @@
 								{@const required = h.latest.dependencies.filter((d) => d.kind === 'required')}
 								<li class="hit" class:off={!c.ok}>
 									<div class="hhead">
+										<ModIcon src={h.icon} size={56} />
 										<h3>{h.name}</h3>
 										<span class="dim mono small">{h.latest.version}</span>
 									</div>
@@ -328,18 +369,23 @@
 			{:else}
 				<div class="ihead">
 					<p class="muted">{t('mc.ct.installedCount', { n: installed.length })}</p>
+					<button class="btn ghost" onclick={() => (saving = { open: true, name: inst.name.slice(0, 60), busy: false })}><FloppyDisk size={16} />{t('mc.ct.saveSet')}</button>
 					{#if undo}<button class="btn ghost" disabled={!can.modifyOn(inst) || busy['undo']} onclick={rollback} title={t('mc.ct.undoHelp')}>{t('mc.ct.undo', { what: t(`mc.ct.undo.${undo.action}` as MessageKey), names: shortList(undo.names) })}</button>{/if}
 					<button class="btn" disabled={!updatable.length || !can.modifyOn(inst, 'power') || busy['*']} onclick={() => update([])}><ArrowUp size={16} />{updatable.length ? t('mc.ct.updateAll', { n: updatable.length }) : t('mc.ct.allCurrent')}</button>
 				</div>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (una lista con barra propia tiene que poder recorrerse con el teclado) -->
 				<ul class="rows" tabindex="0" aria-label={t('mc.ct.installed')}>
 					{#each installed as i (i.id)}
-						<li class="irow">
+						<li class="irow" class:off={!active(i)} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
+							<ModIcon src={i.icon} size={48} />
 							<div class="iwho">
-								<strong>{i.name}</strong>
+								<strong>{i.name}{#if !active(i)} <span class="tag">{t('mc.ct.disabledTag')}</span>{/if}</strong>
 								<span class="dim small"><span class="mono">{i.version}</span> · {sideText(i)} · <span class="mono">{i.file}</span></span>
 							</div>
 							<div class="irt">
+								{#if i.managed !== false && !i.missing}
+									<input type="checkbox" role="switch" class="onoff" aria-label={t('mc.ct.enabledName', { name: i.name })} checked={active(i)} disabled={!can.modifyOn(inst) || busy[i.id]} onclick={(e) => (e.preventDefault(), toggle(i, !active(i)))} />
+								{/if}
 								{#if i.update_to}<button class="btn sm" disabled={!can.modifyOn(inst, 'power') || busy[i.id]} onclick={() => update([i.id])}><ArrowUp size={14} />{t('mc.ct.updateTo', { v: i.update_to })}</button>{/if}
 								<button class="btn sm ghost danger" disabled={!can.modifyOn(inst)} onclick={() => (removing = { open: true, item: i })}>{t('mc.ct.remove')}</button>
 							</div>
@@ -383,6 +429,31 @@
 		else if (force.item) await remove(force.item, true);
 	}}
 />
+
+<ConfirmDialog
+	bind:open={toggling.open}
+	title={t(toggling.enabled ? 'mc.ct.enableTitle' : 'mc.ct.disableTitle', { name: toggling.item?.name ?? '' })}
+	body={toggling.message}
+	confirmLabel={t(toggling.enabled ? 'mc.ct.enableAnyway' : 'mc.ct.disableAnyway')}
+	onconfirm={async () => {
+		if (toggling.item) await toggle(toggling.item, toggling.enabled, true);
+	}}
+/>
+
+<Dialog bind:open={saving.open} label={t('mc.ct.saveSet')}>
+	<form class="save" onsubmit={saveSet}>
+		<h2>{t('mc.ct.saveSet')}</h2>
+		<p class="muted">{t('sets.fromServerHelp')}</p>
+		<div class="field">
+			<label for="ct-set">{t('sets.name')}</label>
+			<input id="ct-set" class="input" bind:value={saving.name} maxlength="60" required autocomplete="off" />
+		</div>
+		<div class="irt end">
+			<button type="button" class="btn" onclick={() => (saving.open = false)}>{t('common.cancel')}</button>
+			<button type="submit" class="btn primary" disabled={saving.busy || !saving.name.trim()}>{t('sets.save')}</button>
+		</div>
+	</form>
+</Dialog>
 
 <ConfirmDialog
 	bind:open={removing.open}
@@ -493,9 +564,12 @@
 	.hhead {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 8px;
+		align-items: center;
+		gap: 10px;
+	}
+	.hhead h3 {
+		flex: 1 1 140px;
+		min-width: 0;
 	}
 	h3 {
 		font-size: 15px;
@@ -552,7 +626,6 @@
 	}
 	.irow {
 		display: flex;
-		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
 		padding: 10px 14px;
@@ -565,8 +638,37 @@
 	}
 	.iwho {
 		display: grid;
+		flex: 1 1 180px;
 		gap: 2px;
 		min-width: 0;
+	}
+	.irow {
+		transition: background-color var(--t);
+	}
+	.irow:hover {
+		background: var(--card);
+	}
+	.irow.off .iwho,
+	.irow.off > :global(.mi) {
+		filter: grayscale(1);
+		opacity: 0.6;
+	}
+	.tag {
+		font-size: 12px;
+		color: var(--warn-text);
+	}
+	.onoff {
+		width: 24px;
+		height: 24px;
+		align-self: center;
+	}
+	.save {
+		display: grid;
+		gap: 14px;
+		padding: 22px;
+	}
+	.end {
+		justify-content: flex-end;
 	}
 	.iwho strong {
 		font-weight: 500;
