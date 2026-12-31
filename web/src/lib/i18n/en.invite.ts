@@ -4,12 +4,12 @@ export const ACCESS_WARNINGS_EN: Record<string, string> = {
 	'access.offline_gate':
 		'This server does not verify Minecraft accounts: names can be spoofed, so what really decides is the address each person connects from. Only approve people you know are trying to join.',
 	'access.offline':
-		'This server does not verify Minecraft accounts: anyone can join under someone else’s name, including an operator’s. Use the Gate or turn on “Verify Minecraft accounts”.',
+		'This server does not verify Minecraft accounts: anyone can join under someone else’s name, including an operator’s. Use “Ask before joining” or turn on “Verify Minecraft accounts”.',
 	'access.open_internet': 'Published on the Internet with no filter: anyone who knows the address can join.',
 	'access.no_real_ip':
 		'To the game, everyone coming through Colmena appears from 127.0.0.1: do not IP-ban from inside the game (ban-ip) or you will kick everyone. Revoke access from here instead.',
 	'access.wake_offline':
-		'“Start on join” does not work without the Gate while Minecraft accounts are not verified: anyone could spoof a name to wake it up.'
+		'“Start on join” does not work without “Ask before joining” while Minecraft accounts are not verified: anyone could spoof a name to wake it up.'
 };
 
 export const INVITE_WARNINGS_EN: Record<string, string> = {

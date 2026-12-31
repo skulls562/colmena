@@ -19,7 +19,7 @@ describe('plural', () => {
 		expect(t('common.close')).toBe('Cerrar');
 	});
 	it('ninguna frase con {n} contado en plural queda en plural cuando n es 1', () => {
-		const countable = /^\{n\} (cosas|jugadores|resultados|elegidos|archivos|copias|entradas|actualizaciones|instalados|actualizados|intentos|cambios|mods|comprobaciones|detenidas)\b/;
+		const countable = /^\{n\} (cosas|jugadores|resultados|elegidos|archivos|copias|entradas|actualizaciones|instalados|actualizados|intentos|cambios|mods|comprobaciones|detenidas|detenidos)\b/;
 		for (const [k, v] of Object.entries(es)) {
 			if (k.endsWith('One') || !countable.test(v)) continue;
 			expect(es[`${k}One` as MessageKey], `falta ${k}One`).toBeTruthy();

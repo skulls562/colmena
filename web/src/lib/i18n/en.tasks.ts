@@ -21,7 +21,7 @@ export const CODED_STEPS_EN: Record<string, TaskTextFn> = {
 	'backup.step.check_archive': 'Checking the archive',
 	'backup.step.check_files': 'Checking each file',
 	'backup.step.extract': 'Extracting',
-	'backup.step.stop_instance': 'Stopping the instance',
+	'backup.step.stop_instance': 'Stopping the server',
 	'backup.step.place_files': 'Placing files',
 	'files.step.copy': 'Copying',
 	'files.step.compress': 'Compressing',
@@ -50,7 +50,7 @@ const EXACT_STEPS_EN: Record<string, string> = {
 	'Comprobando el archivo': 'Checking the archive',
 	'Comprobando cada archivo': 'Checking each file',
 	Extrayendo: 'Extracting',
-	'Apagando la instancia': 'Stopping the instance',
+	'Apagando la instancia': 'Stopping the server',
 	'Colocando los archivos': 'Placing files',
 	Comprimiendo: 'Compressing',
 	'Mirando los archivos': 'Inspecting files',
@@ -124,7 +124,7 @@ export function translateTaskMessageEn(text: string): string {
 		return CODED_MESSAGES_EN['files.msg.skipped_special'] as string;
 	}
 	if (text === 'La instancia de pruebas está lista. Enciéndela cuando quieras.') {
-		return 'The staging instance is ready. Start it whenever you want.';
+		return 'The test server is ready. Start it whenever you want.';
 	}
 	let m = /^La copia terminó con (\d+) avisos?$/.exec(text);
 	if (m) return `Backup finished with ${m[1]} ${m[1] === '1' ? 'warning' : 'warnings'}`;
@@ -197,7 +197,7 @@ const EXACT_ERRORS_EN: Record<string, string> = {
 		'Its folder was not found on startup; reconnect its drive and restart Colmena',
 	'se cerró porque agotó su límite de memoria': 'Shut down because it ran out of its memory limit',
 	'una restauración quedó a medias; cierra los programas que usen la carpeta de la instancia y reinicia Colmena para terminarla':
-		'A restore was left unfinished; close any programs using the instance folder and restart Colmena to finish it',
+		'A restore was left unfinished; close any programs using the server folder and restart Colmena to finish it',
 	'no queda espacio en el disco': 'Not enough free disk space',
 	'no hay espacio libre suficiente en el disco': 'Not enough free disk space',
 	'el archivo está siendo usado por otro programa': 'The file is in use by another program',
@@ -207,10 +207,10 @@ const EXACT_ERRORS_EN: Record<string, string> = {
 	'los enlaces no se copian': 'Symlinks are not copied',
 	'no se encuentra la carpeta de este servidor; conecta su disco o revisa que siga donde estaba':
 		'Cannot find this server’s folder; reconnect its drive or check that it is still in the same place',
-	'la instancia no llegó a encenderse': 'The instance failed to finish starting',
-	'la instancia no está encendida': 'The instance is not running',
-	'la instancia ya está encendida': 'The instance is already running',
-	'la instancia ya está apagada': 'The instance is already stopped',
+	'la instancia no llegó a encenderse': 'The server failed to finish starting',
+	'la instancia no está encendida': 'The server is not running',
+	'la instancia ya está encendida': 'The server is already running',
+	'la instancia ya está apagada': 'The server is already stopped',
 	'la instalación no está lista': 'Installation is not ready yet',
 	'el juego no está atendiendo su consola': 'The game is not responding to its console',
 	'se agotó el tiempo esperando a que quedara vacío': 'Timed out waiting for the server to empty',
@@ -228,7 +228,7 @@ const EXACT_ERRORS_EN: Record<string, string> = {
 		'To run a Minecraft server you must accept the Mojang EULA: https://aka.ms/MinecraftEULA',
 	'ese archivo no trae ningún mundo: falta level.dat': 'That archive does not contain a world: level.dat is missing',
 	'su level.dat está dañado o no es de Minecraft Java': 'Its level.dat is damaged or not from Minecraft Java',
-	'no se pudo crear la instancia de pruebas': 'Could not create the staging instance',
+	'no se pudo crear la instancia de pruebas': 'Could not create the test server',
 	'no hay ningún cambio que deshacer': 'There is no change to undo',
 	'eso no está instalado': 'That is not installed',
 	'hay una operación con sus archivos en marcha; espera a que termine':
@@ -267,10 +267,10 @@ export function translateSavedErrorEn(text: string): string {
 	m = /^falta Java (\d+); vuelve a instalar el servidor y Colmena lo descarga$/.exec(text);
 	if (m) return `Java ${m[1]} is missing; reinstall the server and Colmena will download it`;
 	m = /^el límite de RAM de la instancia \((\d+) MB\) es muy bajo; súbelo al menos a (\d+) MB$/.exec(text);
-	if (m) return `The instance’s RAM limit (${m[1]} MB) is too low; raise it to at least ${m[2]} MB`;
+	if (m) return `The server’s RAM limit (${m[1]} MB) is too low; raise it to at least ${m[2]} MB`;
 	m = /^el mundo ya se usó con Minecraft (.+) y abrirlo con (.+) lo estropearía; restaura una copia anterior o crea otra instancia$/.exec(text);
 	if (m) {
-		return `The world was already used with Minecraft ${m[1]} and opening it with ${m[2]} would corrupt it; restore an earlier backup or create another instance`;
+		return `The world was already used with Minecraft ${m[1]} and opening it with ${m[2]} would corrupt it; restore an earlier backup or create another server`;
 	}
 	m = /^ese mundo se guardó con Minecraft (.+) y este servidor es (.+): abrirlo lo estropearía\. Actualiza antes el servidor$/.exec(text);
 	if (m) {

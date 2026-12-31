@@ -141,7 +141,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'la cuenta dueña de este servidor ya no existe': 'The account that owns this server no longer exists',
 	'ahora mismo no queda memoria en este equipo para encenderlo; prueba más tarde': 'There is no memory left on this computer to start it right now; try again later',
 	'sus servidores todavía se están apagando; vuelve a intentarlo en un momento': 'Their servers are still stopping; try again in a moment',
-	'los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abre así': 'The files of this instance may hold secrets; only those who can use it, not just view it, open them this way',
+	'los archivos de esta instancia pueden tener claves; solo quien puede usarla, y no solo mirarla, los abre así': 'The files of this server may hold secrets; only those who can use it, not just view it, open them this way',
 	'solo la cuenta dueña de este equipo puede avisar a este equipo o a la red local': 'Only the machine owner can notify this computer or the local network',
 	'solo el dueño del servidor puede cambiar este ajuste': 'Only the owner of the server can change this setting',
 	'algo falló en el servidor; revisa su registro': 'Something failed on the server; check its log',
@@ -206,7 +206,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 		'Games cannot run confined on this machine, so none would start',
 	'range debe ser 1h, 24h o 7d': 'Range must be 1h, 24h or 7d',
 	'los archivos de esta instancia pueden tener claves; solo un operador puede abrirlos así':
-		'This instance’s files may contain secrets; only an operator can open them this way',
+		'This server’s files may contain secrets; only an operator can open them this way',
 	'es obligatorio': 'Required',
 	'no es un nombre de jugador': 'That is not a player name',
 	'envía los archivos como multipart/form-data': 'Send files as multipart/form-data',
@@ -219,7 +219,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'solo el dueño del servidor puede quitar la protección de una copia': 'Only the owner of the server can unpin a backup',
 	'elige open, whitelist o gate': 'Choose open, whitelist or gate',
 	'la IP real solo se puede pasar con la portería: sin ella, cualquiera de la red podría inventarla':
-		'Real IP can only be passed with the Gate: without it, anyone on the network could spoof it',
+		'Real IP can only be passed with “Ask before joining”: without it, anyone on the network could spoof it',
 	'el servidor instalado no sabe recibir la IP real: solo Paper, Purpur y Folia desde Minecraft 1.19':
 		'The installed server does not support real IP: only Paper, Purpur and Folia since Minecraft 1.19',
 	'falta decir si se enciende o no': 'Specify whether to turn it on or off',
@@ -243,7 +243,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'las texturas originales no están disponibles en este equipo': 'Original textures are not available on this machine',
 	'tienes que aceptar las condiciones de Mojang': 'You must accept Mojang’s terms',
 	'elige un software de la lista': 'Choose a software option from the list',
-	'esta instancia no es un servidor de Minecraft': 'This instance is not a Minecraft server',
+	'esta instancia no es un servidor de Minecraft': 'This server is not a Minecraft server',
 	'no hay ningún puerto libre cerca del habitual': 'No free port available near the default one',
 	'no hay ningún cambio': 'No changes provided',
 	'esa versión de Minecraft no es válida': 'That Minecraft version is not valid',
@@ -254,7 +254,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'se canceló; no se cambió nada': 'Canceled; nothing was changed',
 	'es obligatoria; vacía borra la guardada': 'Required; leave empty to clear the saved one',
 	'los códigos solo sirven con la portería; sin ella, comparte la ficha tal cual':
-		'Invite codes only work with the Gate; without it, share the invite card as is',
+		'Invite codes only work with “Ask before joining”; without it, share the invite card as is',
 	'el código viaja en la dirección del túnel y este servidor no está publicado; comparte la ficha tal cual y aprueba la solicitud cuando llegue':
 		'The code travels in the tunnel address and this server is not published; share the invite card as is and approve the request when it arrives',
 	'todavía no hay mapa de este mundo': 'There is no map for this world yet',
@@ -285,7 +285,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'ya hay un relay vinculado; desvincúlalo antes de usar otro': 'A relay is already paired; unpair it before using another',
 	'usa de 3 a 32 letras minúsculas, números o guiones; algunos nombres, como «www», están reservados':
 		'Use 3 to 32 lowercase letters, numbers or dashes; some names like “www” are reserved',
-	'otra instancia ya usa ese nombre': 'Another instance already uses that name',
+	'otra instancia ya usa ese nombre': 'Another server already uses that name',
 	'ese código no está completo; cópialo entero, desde «colmena-»':
 		'That code is incomplete; copy the whole thing, starting with “colmena-”',
 	'ese código no existe, venció o ya se usó; pide otro al dueño del relay':
@@ -320,12 +320,12 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	// internal/files & archive
 	'la carpeta .colmena es de uso interno': 'The .colmena folder is for internal use',
 	'la ruta pasa por un enlace simbólico': 'The path goes through a symbolic link',
-	'elige un archivo o una carpeta dentro de la instancia': 'Choose a file or folder inside the instance',
-	'la ruta pasa por un enlace que sale de la carpeta de la instancia': 'The path goes through a link outside the instance folder',
+	'elige un archivo o una carpeta dentro de la instancia': 'Choose a file or folder inside the server',
+	'la ruta pasa por un enlace que sale de la carpeta de la instancia': 'The path goes through a link outside the server folder',
 	'eso no es un archivo normal': 'That is not a regular file',
 	'ese archivo o carpeta no existe': 'That file or folder does not exist',
 	'otro programa está usando ese archivo; apaga la instancia y vuelve a intentarlo':
-		'Another program is using that file; stop the instance and try again',
+		'Another program is using that file; stop the server and try again',
 	'el sistema no permite tocar ese archivo; puede que el juego lo esté usando':
 		'The system does not allow modifying that file; the game may be using it',
 	'una parte de la ruta es un archivo, no una carpeta': 'Part of the path is a file, not a folder',
@@ -353,8 +353,8 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	// internal/safepath
 	'la ruta está vacía': 'The path is empty',
 	'la ruta es demasiado larga': 'The path is too long',
-	'la ruta debe ser relativa a la instancia': 'The path must be relative to the instance',
-	'la ruta se sale de la carpeta de la instancia': 'The path escapes the instance folder',
+	'la ruta debe ser relativa a la instancia': 'The path must be relative to the server',
+	'la ruta se sale de la carpeta de la instancia': 'The path escapes the server folder',
 	'la ruta tiene caracteres no permitidos': 'The path contains disallowed characters',
 	'la ruta usa un nombre reservado de Windows': 'The path uses a reserved Windows name',
 
@@ -448,7 +448,7 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'Colmena no conoce el servicio de avisos de este navegador': 'Colmena does not recognize this browser’s push service',
 	'la clave no es válida': 'The key is not valid',
 	'debe ser es o en': 'Must be es or en',
-	'la instancia no existe': 'The instance does not exist',
+	'la instancia no existe': 'The server does not exist',
 	'el nombre es obligatorio': 'Name is required',
 	'la plantilla es obligatoria': 'Template is required',
 	'no existe esa plantilla': 'That template does not exist',
@@ -459,12 +459,12 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'esta plantilla no tiene ese puerto': 'This template does not have that port',
 	'no hay puertos libres cerca del habitual; elige uno': 'No free ports available near the default; choose one',
 	'la plantilla no se puede cambiar': 'The template cannot be changed',
-	'para cambiar la carpeta hay que mover la instancia': 'To change the folder, move the instance',
-	'apaga la instancia para cambiar variables, puertos o límites': 'Stop the instance to change variables, ports or limits',
-	'apaga la instancia antes de borrarla': 'Stop the instance before deleting it',
+	'para cambiar la carpeta hay que mover la instancia': 'To change the folder, move the server',
+	'apaga la instancia para cambiar variables, puertos o límites': 'Stop the server to change variables, ports or limits',
+	'apaga la instancia antes de borrarla': 'Stop the server before deleting it',
 	'no se pudo mover la carpeta a la papelera; cierra los programas que la estén usando':
 		'Could not move the folder to the trash; close any programs using it',
-	'apaga la instancia antes de reinstalar': 'Stop the instance before reinstalling',
+	'apaga la instancia antes de reinstalar': 'Stop the server before reinstalling',
 	'ya se está instalando': 'Already installing',
 	'apaga el servidor antes de moverlo de carpeta': 'Stop the server before moving its folder',
 	'el servidor ya está en esa carpeta': 'The server is already in that folder',
@@ -478,15 +478,15 @@ export const EXACT_API_ERRORS_EN: Record<string, string> = {
 	'la carpeta no está vacía; elige una vacía o escribe el nombre de una nueva':
 		'The folder is not empty; choose an empty one or enter a new folder name',
 	'esa carpeta cambió o apunta a otro sitio': 'That folder changed or points somewhere else',
-	'esta instancia no admite la portería': 'This instance does not support the Gate',
-	'no hay puertos libres para la portería': 'No free ports available for the Gate',
-	'la IP real solo se puede pasar con la portería encendida': 'Real IP can only be passed while the Gate is enabled',
-	'esta instancia no admite encenderse al entrar': 'This instance does not support start on join',
-	'esta instancia no se puede dormir ahora': 'This instance cannot be put to sleep right now',
+	'esta instancia no admite la portería': 'This server does not support “Ask before joining”',
+	'no hay puertos libres para la portería': 'No free ports available for “Ask before joining”',
+	'la IP real solo se puede pasar con la portería encendida': 'Real IP can only be passed while “Ask before joining” is on',
+	'esta instancia no admite encenderse al entrar': 'This server does not support start on join',
+	'esta instancia no se puede dormir ahora': 'This server cannot be put to sleep right now',
 	'solo el dueño del servidor puede activar «encender al entrar»': 'Only the owner of the server can enable “start on join”',
 	'no se pudo dejar el puerto atendido; mira la consola': 'Could not keep the port listening; check the console',
 	'ya hay otra tarea en marcha en esta instancia; espera a que termine':
-		'Another task is already running on this instance; wait for it to finish',
+		'Another task is already running on this server; wait for it to finish',
 	'la tarea no existe': 'The task does not exist',
 	'la tarea ya terminó': 'The task has already finished',
 	'la copia no existe': 'The backup does not exist',

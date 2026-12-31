@@ -11,7 +11,7 @@ export const BACKUP_NAMES_EN: Record<string, string> = {
 	'Antes de subir un mundo': 'Before uploading a world',
 	'Copia aparte': 'Separate copy',
 	'De otro equipo': 'From another computer',
-	'Para la instancia de pruebas': 'For the test instance'
+	'Para la instancia de pruebas': 'For the test server'
 };
 
 export const BACKUP_WARNINGS_EN: Record<string, TaskTextFn> = {
@@ -24,7 +24,7 @@ export const BACKUP_WARNINGS_EN: Record<string, TaskTextFn> = {
 	'backup.warn.skip_special': (p) =>
 		p.path ? `${p.path}: symlink or special file, skipped` : undefined,
 	'backup.warn.started_during':
-		'The instance started while being backed up; the backup may have half-written data',
+		'The server started while being backed up; the backup may have half-written data',
 	'backup.warn.changed': (p) =>
 		p.path ? `${p.path}: changed while being backed up` : undefined,
 	'backup.warn.skip_locked': (p) =>
@@ -80,23 +80,23 @@ export function translateInstanceWarningEn(text: string): string {
 		text ===
 		'este juego no corre confinado porque Colmena se arrancó con --no-confine: sus plugins y mods pueden leer los datos de Colmena y los de otras instancias'
 	) {
-		return 'This game is not confined because Colmena was started with --no-confine: its plugins and mods can read Colmena’s data and other instances’ files';
+		return 'This game is not confined because Colmena was started with --no-confine: its plugins and mods can read Colmena’s data and other servers’ files';
 	}
 	let m = /^este juego no corre confinado: sus plugins y mods pueden leer los datos de Colmena y los de otras instancias\. (.+)$/.exec(text);
 	if (m) {
-		return `This game is not confined: its plugins and mods can read Colmena’s data and other instances’ files. ${translateConfinementDetailEn(m[1])}`;
+		return `This game is not confined: its plugins and mods can read Colmena’s data and other servers’ files. ${translateConfinementDetailEn(m[1])}`;
 	}
 	m = /^Windows no permitió limitar la CPU de esta instancia: (.+)$/.exec(text);
-	if (m) return `Windows did not allow limiting this instance’s CPU: ${m[1]}`;
+	if (m) return `Windows did not allow limiting this server’s CPU: ${m[1]}`;
 	m = /^sin cgroups v2, los límites de RAM y CPU no se aplican: (.+)$/.exec(text);
 	if (m) {
 		const why = m[1] === 'el sistema no usa cgroups v2' ? 'this system does not use cgroups v2' : m[1];
 		return `Without cgroups v2, RAM and CPU limits are not enforced: ${why}`;
 	}
 	m = /^no se pudo crear el cgroup de la instancia: (.+)$/.exec(text);
-	if (m) return `Could not create the instance’s cgroup: ${m[1]}`;
+	if (m) return `Could not create the server’s cgroup: ${m[1]}`;
 	m = /^la instancia corre fuera de su cgroup: (.+)$/.exec(text);
-	if (m) return `The instance is running outside its cgroup: ${m[1]}`;
+	if (m) return `The server is running outside its cgroup: ${m[1]}`;
 	m = /^no se pudo aplicar el límite ([^:]+): (.+)$/.exec(text);
 	if (m) return `Could not apply the ${m[1]} limit: ${m[2]}`;
 	m = /^«(.+)» es un enlace a (.+) y el juego, confinado a su carpeta, no puede abrirlo: mueve ahí los archivos o monta esa carpeta con «mount --bind» \(docs\/SEGURIDAD\.md\)$/.exec(text);

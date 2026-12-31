@@ -20,7 +20,7 @@ const phone = {
 	'phone.scan.title': '2. Abre esta dirección en el teléfono',
 	'phone.scan.same': 'El teléfono tiene que estar en la misma wifi que este equipo (no con los datos móviles).',
 	'phone.scan.ip': 'IP de este equipo en tu red',
-	'phone.scan.found': 'La tomamos de tu servidor. Si no abre, compárala en Windows: Configuración, «Red e Internet», tu wifi, «Dirección IPv4».',
+	'phone.scan.found': 'La tomamos de este equipo. Si no abre, compárala en Windows: Configuración, «Red e Internet», tu wifi, «Dirección IPv4».',
 	'phone.scan.howto': 'No la sabemos desde aquí. En Windows: Configuración, «Red e Internet», tu wifi, «Dirección IPv4». Suele empezar por 192.168.',
 	'phone.scan.bad': 'Escribe solo la IP de tu red, como 192.168.1.20.',
 	'phone.scan.qr': 'Apunta la cámara del teléfono al código, o escribe la dirección en el navegador.',

@@ -24,7 +24,7 @@ export const RECIPES_EN: Record<string, RecipeCatalogText> = {
 		},
 		notes: [
 			'No anti-cheat is perfect: review its alerts before banning anyone.',
-			'Enable the Gate or the allowlist if you only want people you know.'
+			'Enable “Ask before joining” or the allowlist if you only want people you know.'
 		]
 	},
 	creativo: {

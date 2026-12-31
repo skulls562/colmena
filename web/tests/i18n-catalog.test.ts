@@ -26,7 +26,7 @@ describe('traducción de catálogos de la API (props y software)', () => {
 			'Seconds the server waits empty before pausing. 0 or less never pauses.'
 		);
 		expect(tProp('server-port', 'locked', 'lo asigna Colmena; cámbialo en los puertos de la instancia')).toBe(
-			'Assigned by Colmena; change it in the instance ports.'
+			'Assigned by Colmena; change it in the server ports.'
 		);
 		expect(tProp('management-server-host', 'description', '')).toBe('');
 		expect(tProp('mod-desconocido', 'label', 'Etiqueta de la API')).toBe('Etiqueta de la API');
@@ -78,7 +78,7 @@ describe('traducción de catálogos de la API (props y software)', () => {
 		const enDefs = defsFor(fromApi, '1.21.4');
 		expect(enDefs[0].label).toBe('Port');
 		expect(enDefs[0].help).toBe('The port players connect to.');
-		expect(enDefs[0].lockedReason).toBe('Assigned by Colmena; change it in the instance ports.');
+		expect(enDefs[0].lockedReason).toBe('Assigned by Colmena; change it in the server ports.');
 		expect(enDefs[1].label).toBe('Monsters');
 		expect(enDefs[1].help).toBe('Monsters spawn.');
 		expect(enDefs[2].label).toBe('custom-mod-flag');
@@ -124,7 +124,7 @@ describe('traducción del catálogo de recetas', () => {
 		expect(tRecipeWhy('supervivencia', 'hXiIvTyT', 'Casas, warps')).toMatch(/Homes, warps/);
 		expect(tRecipeWhy('supervivencia', 'otro-dep', 'Lo necesita otro de la receta.')).toBe(RECIPE_DEP_WHY_EN);
 		expect(tRecipeNote('administrar', 0, 'Nota 0 ES')).toMatch(/No anti-cheat is perfect/);
-		expect(tRecipeNote('administrar', 1, 'Nota 1 ES')).toMatch(/Gate or the allowlist/);
+		expect(tRecipeNote('administrar', 1, 'Nota 1 ES')).toMatch(/Ask before joining” or the allowlist/);
 
 		// Respaldo de la API para desconocidos o vacíos.
 		expect(tRecipe('receta-nueva', 'name', 'Receta de la API')).toBe('Receta de la API');

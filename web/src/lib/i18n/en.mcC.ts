@@ -264,7 +264,7 @@ const part: Record<string, string> = {
 	'mc.wd.dpDisabled': 'Disabled',
 	'mc.wd.dpRemove': 'Remove',
 	'mc.wd.dpRemoveTitle': 'Remove datapack “{name}”',
-	'mc.wd.dpRemoveBody': 'It goes to the instance trash. The change takes effect on restart.',
+	'mc.wd.dpRemoveBody': 'It goes to the server trash. The change takes effect on restart.',
 	'mc.wd.dpRemoved': 'Datapack moved to the trash.',
 	'mc.wd.dpAdded': 'Datapack added.',
 	'mc.wd.dpAddedRestart': 'Datapack added. Restart the server to apply it.',

@@ -92,7 +92,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 	'port.busy': {
 		title: (p) => (p.port ? `Port ${p.port} is in use` : undefined),
 		detail: 'Another program on this machine is using it.',
-		fix: 'Close it or change the instance port.'
+		fix: 'Close it or change the server port.'
 	},
 	'port.free': {
 		title: (p) => (p.port ? `Port ${p.port} is free` : undefined),
@@ -101,7 +101,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 
 	'ram.limit_too_low': {
 		title: 'RAM limit is too low',
-		detail: (p) => (p.limit ? `The instance cannot exceed ${p.limit} MB.` : undefined),
+		detail: (p) => (p.limit ? `The server cannot exceed ${p.limit} MB.` : undefined),
 		fix: (p) => (p.min ? `Raise it to at least ${p.min} MB.` : undefined)
 	},
 	'ram.limit_clips': {
@@ -163,17 +163,17 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 	'online_mode.off_preflight': {
 		title: 'Anyone can join with any name',
 		detail: 'Minecraft accounts are not verified: someone can join using an operator’s name.',
-		fix: 'Turn on “Verify Minecraft accounts” or use the Gate, which also checks where each player connects from.'
+		fix: 'Turn on “Verify Minecraft accounts” or use “Ask before joining”, which also checks where each player connects from.'
 	},
 	'online_mode.off_whitelist': {
 		title: 'Anyone can join with any name',
 		detail: 'Minecraft accounts are not verified: someone can join using an operator’s name. The allowlist does not prevent this: it only checks the name.',
-		fix: 'Turn on “Verify Minecraft accounts” or use the Gate, which also checks where each player connects from.'
+		fix: 'Turn on “Verify Minecraft accounts” or use “Ask before joining”, which also checks where each player connects from.'
 	},
 
 	'proxy_protocol.gated': {
 		title: 'Nobody will be able to join',
-		detail: '“proxy-protocol” is set to true in config/paper-global.yml and the game drops anyone arriving through the Gate.',
+		detail: '“proxy-protocol” is set to true in config/paper-global.yml and the game drops anyone arriving through the join approval.',
 		fix: 'Turn on “Pass each player’s real IP to the game” under “Network and tunnel”, or set it to false.'
 	},
 	'proxy_protocol.direct': {
@@ -184,7 +184,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 
 	'gate.block_proxies': {
 		title: 'Nobody will be able to join',
-		detail: '“Reject proxies and VPNs” is enabled, and with the Gate all connections arrive from this machine.',
+		detail: '“Reject proxies and VPNs” is enabled, and with “Ask before joining” all connections arrive from this machine.',
 		fix: 'Turn it off in Advanced settings.'
 	},
 	'gate.offline': {
@@ -194,7 +194,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 	},
 	'gate.ok': {
 		title: 'Only people you approve can join',
-		detail: 'The Gate receives players and the server only listens on this machine.'
+		detail: 'The join approval receives players and the server only listens on this machine.'
 	},
 
 	'whitelist.empty': {
@@ -225,7 +225,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 	'access.open_internet': {
 		title: 'Exposed to the internet with no filter',
 		detail: 'Anyone who knows the tunnel address can join.',
-		fix: 'Choose the Gate or the allowlist under Network and tunnel.'
+		fix: 'Choose “Ask before joining” or the allowlist under Network and tunnel.'
 	},
 
 	'reach.tunnel_open': {
@@ -257,7 +257,7 @@ export const PREFLIGHT_CHECKS_EN: Record<string, PreflightCheckText> = {
 		title: 'Not responding on the local network',
 		detail: (p) => {
 			if (!p.where) return undefined;
-			const who = p.who === 'gate' ? 'The Gate' : 'The server';
+			const who = p.who === 'gate' ? 'The join approval' : 'The server';
 			return `${who} is running, but ${p.where} is not reachable.`;
 		},
 		fix: 'Check this machine’s firewall and “Listen address”.'

@@ -20,7 +20,7 @@ const phone: Record<string, string> = {
 	'phone.scan.title': '2. Open this address on your phone',
 	'phone.scan.same': 'The phone has to be on the same Wi-Fi as this computer (not on mobile data).',
 	'phone.scan.ip': 'This computer’s IP on your network',
-	'phone.scan.found': 'Taken from your server. If it does not open, compare it on Windows: Settings, “Network & internet”, your Wi-Fi, “IPv4 address”.',
+	'phone.scan.found': 'Taken from this machine. If it does not open, compare it on Windows: Settings, “Network & internet”, your Wi-Fi, “IPv4 address”.',
 	'phone.scan.howto': 'We cannot tell from here. On Windows: Settings, “Network & internet”, your Wi-Fi, “IPv4 address”. It usually starts with 192.168.',
 	'phone.scan.bad': 'Type only your network IP, like 192.168.1.20.',
 	'phone.scan.qr': 'Point the phone camera at the code, or type the address in the browser.',

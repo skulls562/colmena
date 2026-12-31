@@ -57,7 +57,7 @@ export const PROPS_EN: Record<string, PropCatalogText> = {
 	'server-port': {
 		label: 'Port',
 		description: 'The port players connect to.',
-		locked: 'Assigned by Colmena; change it in the instance ports.'
+		locked: 'Assigned by Colmena; change it in the server ports.'
 	},
 	'level-seed': {
 		label: 'Seed',

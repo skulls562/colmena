@@ -49,7 +49,7 @@ export const DOCTOR_RULES_EN: Record<string, DoctorRuleText> = {
 	},
 	port: {
 		title: 'The game port is in use',
-		detail: 'Another program or server is already using this instance’s port, so it cannot open.',
+		detail: 'Another program or server is already using this server’s port, so it cannot open.',
 		hint: 'Close the other program or change the game port (Settings). If you change it, let players know.'
 	},
 	disk: {
@@ -219,7 +219,7 @@ export const DOCTOR_FIXES_EN: Record<string, DoctorFixText> = {
 		detail: 'Applies on restart. Anyone playing without a purchased account will no longer be able to join.'
 	},
 	allow_proxies: {
-		title: 'Allow connections from the Gate'
+		title: 'Allow connections through the join approval'
 	},
 	whitelist_property_off: {
 		title: 'Turn off the allowlist',
