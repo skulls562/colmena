@@ -111,14 +111,15 @@ func settled(ctx context.Context, dir string, p point) (table, error) {
 	return t, nil
 }
 
-// fits comprueba que los nombres de un punto quepan en este sistema sin pisarse: Windows no distingue mayúsculas.
+// fits comprueba que los nombres de un punto quepan en este sistema sin pisarse: ni Windows ni macOS distinguen
+// mayúsculas (un disco de Mac que sí las distinga es la excepción y aquí se trata igual).
 func fits(p point) error {
 	seen := map[string]bool{}
 	check := func(name string) error {
 		bad := !utf8.ValidString(name) || name == "." || !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) ||
 			(runtime.GOOS == "windows" && strings.ContainsAny(name, `<>:"|?*\`))
 		key := name
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 			key = strings.ToLower(name)
 		}
 		if bad || seen[key] {

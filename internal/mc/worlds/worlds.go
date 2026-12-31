@@ -187,7 +187,8 @@ func hasFolder(names []string, target string) bool {
 	if slices.Contains(names, target) {
 		return true
 	}
-	return runtime.GOOS == "windows" && slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, target) })
+	// Windows y macOS no distinguen mayúsculas en los nombres de archivo.
+	return (runtime.GOOS == "windows" || runtime.GOOS == "darwin") && slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, target) })
 }
 
 // folderName indica si un nombre es el de una carpeta de primer nivel en la que puede haber un mundo.
