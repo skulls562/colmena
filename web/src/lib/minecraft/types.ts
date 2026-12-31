@@ -966,7 +966,79 @@ export interface ModpackInstallBody {
 }
 
 /** Lo que la interfaz usa del servidor para Minecraft. Se mezcla en `Backend` (types.ts). */
+/* ---------- Perfiles de mods («conjuntos» en la API, docs/API.md) ---------- */
+export interface SetItemInput {
+	source: ContentSourceId;
+	id: string;
+	version_id?: string;
+	enabled?: boolean;
+}
+export interface SetItem {
+	source: ContentSourceId;
+	id: string;
+	slug: string;
+	name: string;
+	enabled: boolean;
+	/** Versión fijada; vacías si vale la mejor para cada servidor. */
+	version_id: string;
+	version: string;
+	icon: string;
+}
+export interface ModSet {
+	id: string;
+	name: string;
+	software: string;
+	mc_version: string;
+	kind: ContentKind;
+	rev: number;
+	count: number;
+	/** En la lista de perfiles, solo los primeros. */
+	items: SetItem[];
+	created_at: string;
+	updated_at: string;
+}
+export interface SetList {
+	sets: ModSet[];
+	max_sets: number;
+	max_items: number;
+}
+export interface SetPresent {
+	source: string;
+	id: string;
+	name: string;
+	version: string;
+	file: string;
+	icon: string;
+}
+export type SetMode = 'add' | 'replace';
+export interface SetPlan {
+	dry_run: boolean;
+	mode: SetMode;
+	install: { source: string; id: string; name: string; version: string; size: number; requested: boolean; enabled: boolean; icon: string }[];
+	change: { id: string; source: string; name: string; from: string; to: string; channel?: string }[];
+	enable: SetPresent[];
+	disable: SetPresent[];
+	remove: SetPresent[];
+	kept: SetPresent[];
+	manual: SetPresent[];
+	same: number;
+	skipped: { name: string; reason: string }[];
+	warnings: string[];
+	needs_stop: boolean;
+	restart_required: boolean;
+	confirm?: string;
+	installed?: ContentItem[];
+}
+
 export interface MinecraftBackend {
+	mcSets(): Promise<SetList>;
+	mcSet(id: string): Promise<ModSet>;
+	mcSetCreate(b: { name: string; software: string; mc_version: string }): Promise<ModSet>;
+	mcSetPatch(id: string, b: { rev: number; name?: string; items?: SetItemInput[] }): Promise<ModSet>;
+	mcSetDelete(id: string): Promise<void>;
+	mcSetSave(instance: string, name: string): Promise<{ set: ModSet; left_out: SetPresent[] }>;
+	mcSetApply(instance: string, b: { set: string; mode: SetMode; remove_manual?: boolean; dry_run?: boolean; confirm?: string }): Promise<SetPlan>;
+	mcContentToggle(instance: string, items: { source: string; id: string }[], enabled: boolean, force?: boolean): Promise<{ warnings?: string[] }>;
 	mcSoftware(): Promise<McSoftware[]>;
 	mcVersions(software: string): Promise<McVersions>;
 	mcOverview(id: string): Promise<McOverview>;
