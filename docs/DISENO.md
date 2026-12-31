@@ -10,15 +10,15 @@ Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
 
 ## Composición
 - Barra lateral gris carbón (≥900 px): cuenta y salir arriba; Inicio; cada servidor como entrada rectangular (bloque,
-  nombre, estado) con marca vertical en la activa; abajo Nueva instancia y Administración. En estrechas se colapsa a la
+  nombre, estado) con marca vertical en la activa; abajo Nuevo servidor y Administración. En estrechas se colapsa a la
   barra inferior. Dentro de un servidor de Minecraft en el móvil hay una sola barra: la de sus secciones; «Más» abre una hoja
   pegada abajo (`<dialog>`: Esc, tocar fuera o «Cerrar», y el foco vuelve a «Más») con el resto, Inicio y Hoy. Las
   solicitudes de entrada están en *Jugadores*, con su aviso en esa pestaña.
-- Cabecera: nombre de la sección en pequeño y pestañas en línea (Instancias, Hoy) con subrayado del acento; búsqueda a la derecha.
+- Cabecera: nombre de la sección en pequeño y pestañas en línea (Servidores, Hoy) con subrayado del acento; búsqueda a la derecha.
 - Inicio: escena propia por capas (`web/src/lib/hero/`, siempre con las texturas libres) con el rótulo «COLMENA · by skulls»; franja con selector de servidor (izquierda), **botón grande
   Encender/Apagar** que monta sobre la imagen (centro) y estado más dirección con copiar (derecha); fila de tarjetas
   (Jugadores, Copias, Plugins y mods); debajo, todos los servidores (lista con sus botones y portadas) con una sola barra de búsqueda, filtros y el botón «Úsalo en el celular». Los medidores van dentro de cada servidor.
-- Nueva instancia: título, pasos en casillas y fichas con un icono por tipo. Sin servidores, un estado vacío con un botón.
+- Nuevo servidor: título, pasos en casillas y fichas con un icono por tipo. Sin servidores, un estado vacío con un botón.
 
 Los cubos isométricos (`Block.svelte`, con proporciones de inventario y dibujados a la resolución de pantalla: cabeza, cofre,
 estantería, mesa y bloques) marcan los accesos del inicio y las secciones generales del menú (Jugadores, Copias, Archivos).
@@ -98,7 +98,7 @@ colmena de cubos (dibujo propio, `node web/scripts/make-icons.mjs`).
 
 La escena del inicio se dibuja en el navegador (`web/src/lib/art.svelte.ts`) a partir de las texturas de 16×16 de
 «Pixel-Perfection» (CC BY-SA 4.0). En el repositorio no entra nada de Mojang. La dueña del equipo puede activar (apagado por
-defecto, aceptando el EULA) que su servidor baje las originales: entonces las puede usar la interfaz.
+defecto, aceptando el EULA) que su equipo baje las originales: entonces las puede usar la interfaz.
 
 ## Portadas
 Un color plano (sale del id, para distinguir servidores) con el icono Phosphor de su tipo: cubo (Minecraft), matraz (prueba) o
