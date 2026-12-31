@@ -142,6 +142,8 @@ type Server struct {
 	discordCodes perUserLimit
 	// cloudLists limita los listados contra la nube por cuenta.
 	cloudLists perUserLimit
+	// transfers limita cuántos servidores enteros descarga o importa cada cuenta.
+	transfers perUserLimit
 	// imageDecode limita las decodificaciones simultáneas de imágenes (hasta ~192 MB cada una).
 	imageDecode chan struct{}
 	// accounts avisa a los WebSocket abiertos de que alguna cuenta cambió.
@@ -236,6 +238,8 @@ var routes = []route{
 	{"GET", "/api/instances", viewer, filtered, (*Server).listInstances},
 	{"POST", "/api/instances", viewer, global, (*Server).createInstance},
 	{"GET", "/api/instances/{id}", viewer, inView, (*Server).getInstance},
+	{"POST", "/api/instances/import", viewer, global, (*Server).importServer},
+	{"GET", "/api/instances/{id}/export", owner, inFiles | inBackups, (*Server).exportServer},
 	{"PATCH", "/api/instances/{id}", owner, inView, (*Server).updateInstance},
 	{"DELETE", "/api/instances/{id}", owner, inView, (*Server).deleteInstance},
 	{"POST", "/api/instances/{id}/start", operator, inPower, action("start", (*instance.Manager).Start)},
@@ -448,6 +452,7 @@ func New(o Options) (*Server, error) {
 		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
 		discordCodes:  perUserLimit{max: discordCodesPerMinute, window: time.Minute},
 		cloudLists:    perUserLimit{max: cloudListsPerMinute, window: time.Minute},
+		transfers:     perUserLimit{max: transfersPerMinute, window: time.Minute},
 		imageDecode:   make(chan struct{}, 1), accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()

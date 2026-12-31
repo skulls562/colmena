@@ -205,6 +205,8 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `DELETE /api/cloud/drive` | viewer | global | `200` como `GET /api/cloud`: olvida el permiso de Drive |
 | `GET /api/cloud/backups` | viewer | global | `200` CloudCopy[] de todos los servidores |
 | `POST /api/cloud/backups/{server}/{copy}/recover` | viewer | global | `202` `{instance, task}`: crea un servidor nuevo con esa copia. Cuerpo `{name?}` |
+| `GET /api/instances/{id}/export` | dueño | backups+files | `200` zip con el servidor entero, apagado (ver *Descargar e importar un servidor*) |
+| `POST /api/instances/import?accept=true&name=` | viewer | global | `202` `{instance, task}` (`backup_import`): crea un servidor tuyo con ese zip. multipart, un solo campo `file` |
 | `GET /api/instances/{id}/schedules` | viewer | power | `200` Schedule[] |
 | `POST /api/instances/{id}/schedules` | dueño | power | `201` Schedule |
 | `GET /api/instances/{id}/schedules/{schedule}` | viewer | power | `200` Schedule |
@@ -515,6 +517,28 @@ use quien la use; quien lo tiene compartido ve y sube según lo que se le dejó,
 - La clave única de versiones anteriores pasa sola, al arrancar, a la cuenta que la tenía.
 
 CloudCopy es `{id, server, label, created_at, size}`: `id` es el de la copia de la que salió y `server`, el de la instancia.
+
+### Descargar e importar un servidor
+Un zip con los archivos del servidor y `colmena-servidor.json` (`{format: "colmena-servidor", schema: 1, name, created_at, server}`),
+para llevarlo a otra Colmena.
+
+- Descargar es del dueño y pide el servidor apagado (`409`); queda reservado mientras dura.
+- No salen claves: ni las variables secretas, ni los archivos que son claves (como en las copias en la nube), y se vacían las
+  contraseñas de los archivos de ajustes de hasta 1 MB. Lo que guarde un complemento en una base de datos o en un archivo de
+  otro tipo **sí** va dentro.
+- No salen ni entran `libraries`, `versions`, `cache`, `logs`, los `.jar`, scripts y bibliotecas de la raíz, ni lo que cambia qué se
+  arranca: Colmena vuelve a descargar el servidor. Tampoco los enlaces ni los nombres que Windows no admite.
+- Importar trata el archivo como ajeno. Comprueba todas las rutas antes de crear nada; no crea enlaces ni archivos ejecutables;
+  limita el número de archivos (200 000), el tamaño del envío (el de las subidas), lo descomprimido (200 veces lo que ocupa, a partir
+  de 1 GB) y lo que cabe en disco. Solo hay una importación a la vez.
+- Del archivo **no** se toman las opciones que cambian cómo se ejecuta (opciones de Java), la memoria, los límites, el
+  arranque ni el reinicio automáticos, ni las condiciones aceptadas: hay que mandar `accept=true`. En `server.properties` se
+  apagan `rcon`, `query`, `jmx` y la gestión remota, se vacían `rcon.password` y `server-ip`, y un `level-name` que salga de la
+  carpeta vuelve a `world`.
+- Los complementos y mods son programas y los operadores y la lista blanca viajan con el servidor: importar solo archivos de
+  gente de confianza.
+- Descargar e importar comparten un tope de 6 veces por minuto y cuenta (`429`). Quedan en la auditoría (`server.export`,
+  `server.import`, `server.import_end`).
 
 ### Sincronización entre equipos
 En pruebas y apagada mientras no se active en cada servidor. El mismo servidor en varios equipos de la misma persona (misma
