@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/skulls562/colmena/internal/mc/content"
 	"github.com/skulls562/colmena/internal/mc/updates"
@@ -41,6 +42,27 @@ func sealUpdates(out content.UpdateResult) string {
 	for _, a := range out.Adds {
 		lines = append(lines, "add/"+a)
 	}
+	return seal(lines...)
+}
+
+// sealSet es el sello de poner un conjunto: todo lo que cambiaría y lo que se quedaría fuera.
+func sealSet(mode string, p content.SetPlan) string {
+	lines := []string{setTask, mode}
+	for _, x := range p.Install {
+		lines = append(lines, fmt.Sprintf("install/%s/%s/%s/%s/%t", x.Source, x.Project.ID, x.Version.ID, x.Version.File.Sum, x.Enabled))
+	}
+	for _, u := range p.Change {
+		lines = append(lines, fmt.Sprintf("change/%s/%s>%s/%s", u.Item.File, u.Item.SHA512, u.To.ID, u.To.File.Sum))
+	}
+	for what, list := range map[string][]content.Item{"enable": p.Enable, "disable": p.Disable, "remove": p.Remove, "manual": p.Manual} {
+		for _, i := range list {
+			lines = append(lines, what+"/"+i.File)
+		}
+	}
+	for _, x := range p.Skipped {
+		lines = append(lines, "skip/"+x.Name)
+	}
+	slices.Sort(lines[2:])
 	return seal(lines...)
 }
 

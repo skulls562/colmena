@@ -136,6 +136,7 @@ const actions = {
 	'act.content.update': 'Plugin or mod updated',
 	'act.content.enable': 'Plugin or mod enabled',
 	'act.content.disable': 'Plugin or mod disabled',
+	'act.content.set': 'Mod set applied',
 	'act.content.rollback': 'Plugin or mod rolled back',
 	'act.modpack.upload': 'Modpack uploaded',
 	'act.modpack.install': 'Modpack installed',

@@ -163,7 +163,7 @@ export interface ContentItem {
 /** Lo que se puede deshacer con `rollback`. */
 export interface ContentUndo {
 	id: string;
-	action: 'install' | 'update' | 'remove' | 'enable' | 'disable';
+	action: 'install' | 'update' | 'remove' | 'enable' | 'disable' | 'set';
 	names: string[];
 	user: string;
 	at: string;

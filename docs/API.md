@@ -1442,11 +1442,19 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `POST /api/instances/{id}/content/toggle` | operator con permiso | files | Activa o desactiva sin borrar. `{items: [{source, id}], enabled, force?}` → `{changed: [ContentItem], warnings: [texto]}` |
 | `POST /api/instances/{id}/content/rollback` | operator con permiso | files | Deshace el último cambio. `{undone, items, undo}` |
 | `GET /api/instances/{id}/content/audit` | viewer | files | `{findings: [Finding]}`. No usa Internet |
+| `GET /api/minecraft/sets` | viewer | global | Los conjuntos de la cuenta. `{sets: [ModSet], max_sets, max_items}`; cada uno trae solo sus 6 primeros `items` |
+| `POST /api/minecraft/sets` | viewer | global | `{name, software, mc_version, items?: [SetItemInput]}` → `201` **ModSet** |
+| `GET /api/minecraft/sets/{set}` | viewer | global | **ModSet** entero |
+| `PATCH /api/minecraft/sets/{set}` | viewer | global | `{rev, name?, software?, mc_version?, items?: [SetItemInput]}` → **ModSet**. `items` es la lista entera: así se quita, se reordena y se cambia. `409` si `rev` ya no es la última |
+| `DELETE /api/minecraft/sets/{set}` | viewer | global | `204`. Los servidores donde se aplicó no cambian |
+| `POST /api/minecraft/sets/{set}/items` | viewer | global | Añade uno al final. **SetItemInput** → **ModSet**. `409` si ya está |
+| `POST /api/instances/{id}/content/save-set` | viewer | files | Guarda lo instalado como un conjunto propio. `{name}` → `201` `{set: ModSet, left_out: [Present]}` |
+| `POST /api/instances/{id}/content/apply-set` | operator con permiso | files | Vista previa o aplicar. `{set, mode: "add"\|"replace", remove_manual?, dry_run?, confirm?}` → **SetPlan** |
 | `GET /api/settings/minecraft/curseforge` | dueña del equipo | global | `{key_set}`. La clave nunca se devuelve |
 | `PUT /api/settings/minecraft/curseforge` | dueña del equipo | global | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
 
 **Cómo se hacen los cambios.** Instalar, quitar, actualizar, subir, activar, desactivar y deshacer son tareas de la instancia (`kind`: `content.install`,
-`content.remove`, `content.update`, `content.upload`, `content.enable`, `content.disable`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
+`content.remove`, `content.update`, `content.upload`, `content.enable`, `content.disable`, `content.set`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
 tarea en marcha. La respuesta llega cuando terminan, así que puede tardar minutos. Mientras tanto la instancia no se puede encender. Cada
 cambio entra entero o no entra. Con el servidor **encendido** solo se puede añadir (`restart_required: true`); lo demás da `409`.
 
@@ -1485,12 +1493,12 @@ está; `requested: false`, uno que se instaló solo porque otro lo necesita; `en
  "dependencies": [{"id": "P1OZGk5p", "name": "ViaVersion", "kind": "required"}], "update_to": "5.13.3", "update_channel": "release",
  "requested": true, "enabled": true, "managed": true, "missing": false, "installed_by": "admin", "installed_at": "2026-12-24T20:00:00Z"}
 ```
-`undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update`, `remove`, `enable` o `disable`) o es `null`. Se guardan los
+`undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update`, `remove`, `enable`, `disable` o `set`) o es `null`. Se guardan los
 10 últimos cambios y se deshacen de uno en uno. Vuelven los jar y la lista, **no la configuración ni los datos** que el plugin o mod haya
 cambiado al arrancar: para eso están las copias de la instancia.
 
 **Límite de ritmo de las tiendas**: las rutas que consultan Modrinth, CurseForge o Hangar por orden de una persona (búsqueda y ficha de plugins, mods y modpacks, `modpacks/preview`, `modpacks/install` sin `token`,
-`content/update` y `update-all`, `POST …/minecraft/updates` con `kind` `content` o `modpack`, y las vistas previas y aplicaciones de recetas) comparten un tope de **30 peticiones por minuto y usuario**
+`content/update` y `update-all`, `POST …/minecraft/updates` con `kind` `content` o `modpack`, las vistas previas y aplicaciones de recetas, y `apply-set` y los cambios de `items` de un conjunto) comparten un tope de **30 peticiones por minuto y usuario**
 (ventana deslizante; constante `sourceRequestsPerMinute` en `internal/api/ratelimit.go`). Pasado el tope, `429` `too_many_requests` con la cabecera `Retry-After` (segundos) y un mensaje en español
 que dice cuánto esperar. No se anota en la auditoría para que un abuso no la llene; lo que no sale a Internet (`GET …/content?updates=false`, `content/audit`) no cuenta.
 
@@ -1507,6 +1515,33 @@ vuelve a pedir la vista previa. **`confirm` es opcional**: sin él se aplica com
 **Finding**: `{id, severity, code, title, detail, fix, action?, items}`. `severity` es `bad` o `warn`; `items`, los archivos; `action`, el arreglo con
 un botón: `{action: "install"|"update"|"remove"|"enable", source, id}`. `code`: `duplicate`, `client_only`, `missing_dependency`, `wrong_loader`,
 `wrong_version`, `incompatible`, `not_recognized`, `missing_file`, `changed_file`, `wrong_folder` o `manual_download`.
+
+**Conjuntos de mods y plugins.** Una lista con nombre que mezcla Modrinth, CurseForge y Hangar, hecha para un software y una versión de Minecraft. Es **privada de su
+dueño**: para cualquier otra cuenta, también la dueña del equipo, no existe (`404`), y su nombre no sale en la auditoría. Aplicarla exige además permiso para editar los
+archivos del servidor de destino. Hasta 50 por cuenta y 300 elementos por conjunto. (No es el «perfil» de `/api/me/profile`.)
+
+**SetItemInput**: `{source, id, version_id?, enabled?}`. Sin `version_id` vale la mejor versión para cada servidor; `enabled` es `true` si falta. El nombre lo pone la tienda.
+
+**ModSet**:
+```json
+{"id": "k3f9x2m7qa", "name": "Técnico", "software": "fabric", "mc_version": "26.3", "kind": "mod", "rev": 3, "count": 1,
+ "items": [{"source": "modrinth", "id": "gvQqBUqZ", "slug": "lithium", "name": "Lithium", "enabled": true, "version_id": "", "version": ""}],
+ "created_at": "2026-12-31T20:00:00Z", "updated_at": "2026-12-31T20:00:00Z"}
+```
+`save-set` guarda lo pedido por alguien, con su versión y si está activado; las dependencias no, porque vuelven solas. `left_out` es lo que no se puede guardar: los jar
+subidos a mano y los que venían en un modpack sin decir de dónde son. **Present**: `{source, id, name, version, file}`.
+
+**Aplicar.** `add` instala lo que falta y activa lo que el conjunto quiere activado; ni cambia versiones, ni desactiva, ni quita. `replace` deja el servidor como el conjunto: además cambia a
+las versiones fijadas, activa o desactiva y quita lo demás, **menos lo que algo necesita** (`kept`) y **menos los jar subidos a mano** (`manual`), que solo se quitan con `remove_manual: true` y
+entonces salen en `remove`. Es **un solo cambio**, que se deshace de una vez con `rollback`. Lo que no se pueda poner no frena lo demás: sale en `skipped`, con el motivo; una tienda que no contesta
+sí lo para todo (`503`). Una versión fijada que no sirve en este servidor se cambia por la mejor que sirva, y se avisa. `409` si el conjunto es de mods y el servidor usa plugins, o al revés.
+
+Primero se pide con `dry_run: true`, que devuelve `confirm`; para aplicar ese sello es **obligatorio** (`400` si falta, `409` `plan_changed` si ya no coincide).
+
+**SetPlan**: `{dry_run, mode, install: [{source, id, name, version, size, requested, enabled}], change: [{id, source, name, from, to, channel}], enable: [Present], disable: [Present],
+remove: [Present], kept: [Present], manual: [Present], same, skipped: [{name, reason}], warnings: [texto], needs_stop, restart_required, confirm?}`; al aplicar trae también `installed: [ContentItem]`.
+`same` es cuántos del conjunto ya están como se pide y `needs_stop`, que hay que apagar el servidor antes (con él encendido solo se puede añadir). Tras descargar puede quedarse fuera algo cuyo
+jar no sirve, o quedarse algo que hacía falta: se dice en `warnings`.
 
 **ModpackPreview**:
 ```json

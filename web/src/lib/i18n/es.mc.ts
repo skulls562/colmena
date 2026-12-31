@@ -846,6 +846,7 @@ const mc = {
 	'mc.ct.undo.remove': 'quitar',
 	'mc.ct.undo.enable': 'activar',
 	'mc.ct.undo.disable': 'desactivar',
+	'mc.ct.undo.set': 'aplicar el conjunto',
 	'mc.ct.undoHelp': 'Vuelven los archivos y la lista, no lo que el plugin o mod haya cambiado al arrancar.',
 	'mc.ct.installAnyway': 'Instalar igualmente',
 	'mc.ct.removeAnyway': 'Quitar igualmente',

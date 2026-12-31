@@ -46,6 +46,7 @@ const part: Record<string, string> = {
 	'mc.ct.undo.remove': 'remove',
 	'mc.ct.undo.enable': 'enable',
 	'mc.ct.undo.disable': 'disable',
+	'mc.ct.undo.set': 'apply set',
 	'mc.ct.undoHelp': 'The files and the list come back, not whatever the plugin or mod changed on startup.',
 	'mc.ct.installAnyway': 'Install anyway',
 	'mc.ct.removeAnyway': 'Remove anyway',

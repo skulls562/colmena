@@ -29,7 +29,8 @@ const EDITOR_CANCEL = new Set([
 	'content.update',
 	'content.rollback',
 	'content.enable',
-	'content.disable'
+	'content.disable',
+	'content.set'
 ]);
 
 /** Cancelar una tarea exige el mismo permiso que iniciarla; lo desconocido exige ser el dueño. */

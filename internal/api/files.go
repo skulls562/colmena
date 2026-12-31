@@ -543,7 +543,7 @@ func (s *Server) cancelAccess(ctx context.Context, id string, t task.Task) acces
 		return operator
 	case "file.copy", "file.compress", "file.extract", "file.fetch",
 		"content.install", "content.upload", "content.remove", "content.update", "content.rollback",
-		"content.enable", "content.disable":
+		"content.enable", "content.disable", setTask:
 		return editor
 	case updates.TaskKind:
 		if s.upkeep.updates != nil {
