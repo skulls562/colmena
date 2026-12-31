@@ -12,6 +12,8 @@
 #   COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET   credencial de Google que lleva colmena
 #   COLMENA_GOOGLE_DESKTOP_CLIENT_ID y COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET   la de «App de escritorio», para elegir la
 #   cuenta sin código en este mismo equipo
+#   COLMENA_DROPBOX_KEY y COLMENA_ONEDRIVE_CLIENT_ID   app key de Dropbox y client id de Microsoft de las copias en la nube
+#   (docs/NUBES.md); no son secretos y sin ellos se pueden pegar en la propia Colmena
 #   COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY y COLMENA_BOT_INVITE   central del bot de Discord compartido (docs/BOT-COMPARTIDO.md)
 #
 # Si web/build existe, la interfaz va incluida; si no, sale con la página de reserva.
@@ -71,6 +73,17 @@ else
 	echo "Aviso: sin credencial de escritorio de Google; entrar con Google pedirá siempre un código." >&2
 fi
 
+# Las apps de Dropbox y OneDrive para las copias (sin secreto); sin ellas compila igual.
+cloud=""
+if [ -n "${COLMENA_DROPBOX_KEY:-}" ]; then
+	printf '%s\n' "$COLMENA_DROPBOX_KEY" | grep -Eqx '[a-z0-9]{10,32}' || die "COLMENA_DROPBOX_KEY no es válida"
+	cloud="$cloud -X github.com/skulls562/colmena/internal/cloudauth.dropboxKey=$COLMENA_DROPBOX_KEY"
+fi
+if [ -n "${COLMENA_ONEDRIVE_CLIENT_ID:-}" ]; then
+	printf '%s\n' "$COLMENA_ONEDRIVE_CLIENT_ID" | grep -Eqx '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}' || die "COLMENA_ONEDRIVE_CLIENT_ID no es válido"
+	cloud="$cloud -X github.com/skulls562/colmena/internal/cloudauth.onedriveClientID=$COLMENA_ONEDRIVE_CLIENT_ID"
+fi
+
 # La central del bot de Discord compartido, si se quiere incluir una (docs/BOT-COMPARTIDO.md). No es un secreto. Sin ella
 # compila igual y el bot compartido no se ofrece.
 bot=""
@@ -90,7 +103,7 @@ for target in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; d
 	name=colmena-$os-$arch
 	[ "$os" = windows ] && name=$name.exe
 	log=$(mktemp)
-	if CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version$google$bot" \
+	if CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version$google$cloud$bot" \
 		-o "$dist/$name" ./cmd/colmena 2>"$log"; then
 		add "$name"
 		echo "$dist/$name"

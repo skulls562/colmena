@@ -11,6 +11,7 @@
 # Si web\build existe, la interfaz va incluida; si no, sale con la página de reserva.
 # Con COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET, colmena lleva la credencial de Google; con las
 # COLMENA_GOOGLE_DESKTOP_CLIENT_ID y _SECRET, además la de «App de escritorio».
+# Con COLMENA_DROPBOX_KEY y COLMENA_ONEDRIVE_CLIENT_ID, las apps de las copias en Dropbox y OneDrive (docs/NUBES.md).
 # Con COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY y COLMENA_BOT_INVITE, la central del bot de Discord compartido (docs/BOT-COMPARTIDO.md).
 param(
     [ValidatePattern('^[A-Za-z0-9.+-]+$')][string]$Version = '0.1.0-dev',
@@ -43,6 +44,17 @@ try {
         $google += " -X $paquete.$($c.Id)=$id -X $paquete.$($c.Secreto)=$secreto"
     }
 
+    # Las apps de Dropbox y OneDrive para las copias (sin secreto); sin ellas compila igual.
+    $nubes = ''
+    foreach ($c in @(
+            @{ Variable = 'COLMENA_DROPBOX_KEY'; Nombre = 'dropboxKey'; Forma = '^[a-z0-9]{10,32}\z' },
+            @{ Variable = 'COLMENA_ONEDRIVE_CLIENT_ID'; Nombre = 'onedriveClientID'; Forma = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z' })) {
+        $valor = [Environment]::GetEnvironmentVariable($c.Variable)
+        if (-not $valor) { continue }
+        if ($valor -cnotmatch $c.Forma) { throw "$($c.Variable) no es válido" }
+        $nubes += " -X github.com/skulls562/colmena/internal/cloudauth.$($c.Nombre)=$valor"
+    }
+
     # La central del bot de Discord compartido, si se quiere incluir una. No es un secreto. Sin ella compila igual y el bot
     # compartido no se ofrece.
     $bot = ''
@@ -62,7 +74,7 @@ try {
         $nombre = "colmena-$env:GOOS-$env:GOARCH" + $(if ($env:GOOS -eq 'windows') { '.exe' })
         # go escribe los errores en stderr; con 'Stop' PowerShell 5.1 los trataría como excepciones.
         $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version$google$bot" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
+        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version$google$nubes$bot" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
         $codigo = $LASTEXITCODE
         $ErrorActionPreference = $antes
         if ($codigo -eq 0) {
