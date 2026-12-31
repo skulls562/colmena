@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     # Carpeta donde se instaló; por defecto, la de este mismo script.
-    [string]$Destino = $PSScriptRoot,
+    [string]$Destino,
     # Borra también la carpeta de datos (%LOCALAPPDATA%\Colmena o la de -Datos). No se puede deshacer.
     [switch]$BorrarDatos,
     [string]$Datos = (Join-Path $env:LOCALAPPDATA 'Colmena'),
@@ -15,6 +15,8 @@ param(
     [ValidateRange(0, 65535)][int]$Puerto = 0
 )
 $ErrorActionPreference = 'Stop'
+# Aquí y no como valor por defecto: con -File, Windows PowerShell 5.1 aún tiene $PSScriptRoot vacío en param().
+if (-not $Destino) { $Destino = $PSScriptRoot }
 if (-not $Destino -or -not (Test-Path -LiteralPath (Join-Path $Destino 'colmena.exe'))) {
     throw "No hay una instalación de Colmena en '$Destino'. Usa -Destino <carpeta>."
 }
