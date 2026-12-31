@@ -133,7 +133,8 @@ func TestExportImportRoundTrip(t *testing.T) {
 	f.write("config/ajustes.properties", "password=hunter22\nnivel=3\n")
 	f.write("plugins/x/token.txt", "uso secreto-muy-largo aquí")
 	for _, name := range []string{"claves/server.key", "libraries/a.jar", "versions/v.jar", "server.jar", "run.sh", "mal.dll",
-		"user_jvm_args.txt", "eula.txt", "logs/latest.log", "fabric-server-launcher.properties"} {
+		"user_jvm_args.txt", "eula.txt", "logs/latest.log", "fabric-server-launcher.properties",
+		"colmena.lock.json", "colmena-log4j2.xml", "bundler/a.jar", ".paper-remapped/a.jar"} {
 		f.write(name, "fuera")
 	}
 	data := f.exported()
@@ -178,6 +179,10 @@ func TestImportDropsDangerousSettings(t *testing.T) {
 		zipEntry{name: "server.properties", body: "enable\\u002drcon=true\nrcon.password: clave\nenable-query=true\nmanagement-server-enabled=true\nserver-ip=10.0.0.1\nlevel-name=../../fuera\nmotd=ok\n"},
 		zipEntry{name: "arranca", body: "#!/bin/sh", mode: 0o755},
 		zipEntry{name: "enlace", body: "/etc/passwd", mode: fs.ModeSymlink | 0o777},
+		zipEntry{name: "colmena.lock.json", body: `{"schema":1,"minecraft":{"software":"paper","mc_version":"1.12.2"}}`},
+		zipEntry{name: "colmena-log4j2.xml", body: "<Configuration/>"},
+		zipEntry{name: "bundler/a.jar", body: "PK-bundler"},
+		zipEntry{name: ".paper-remapped/a.jar", body: "PK-remapped"},
 	)
 	if _, err := f.bring(data, false); err == nil {
 		t.Error("sin aceptar las condiciones no se importa")
@@ -203,6 +208,11 @@ func TestImportDropsDangerousSettings(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(inst.Dir(), "enlace")); err == nil {
 		t.Error("se creó el enlace")
 	}
+	for _, blocked := range []string{"colmena.lock.json", "colmena-log4j2.xml", "bundler/a.jar", ".paper-remapped/a.jar"} {
+		if _, err := os.Lstat(filepath.Join(inst.Dir(), filepath.FromSlash(blocked))); err == nil {
+			t.Errorf("no debía importarse %s", blocked)
+		}
+	}
 }
 
 func TestImportRejectsHostileFiles(t *testing.T) {
@@ -211,24 +221,25 @@ func TestImportRejectsHostileFiles(t *testing.T) {
 	file := func(name string) []byte { return zipOf(t, good, zipEntry{name: name, body: "x"}) }
 	before := len(f.Manager.IDs())
 	for what, data := range map[string][]byte{
-		"basura":             []byte("esto no es un zip"),
-		"sin manifiesto":     zipOf(t, zipEntry{name: "a.txt", body: "x"}),
-		"otro formato":       zipOf(t, zipEntry{name: serverManifest, body: `{"format":"otro","schema":1}`}),
-		"de otra versión":    zipOf(t, zipEntry{name: serverManifest, body: `{"format":"colmena-servidor","schema":99}`}),
-		"manifiesto enorme":  zipOf(t, zipEntry{name: serverManifest, body: strings.Repeat(" ", maxServerManifest+1)}),
-		"dos manifiestos":    zipOf(t, good, good),
-		"manifiesto mayús":   zipOf(t, good, zipEntry{name: "COLMENA-SERVIDOR.JSON", body: good.body}),
-		"plantilla ajena":    zipOf(t, manifestEntry(t, "no-existe", nil)),
-		"sube":               file("../fuera.txt"),
-		"sube en medio":      file("a/../../fuera.txt"),
-		"absoluta":           file("/etc/fuera"),
-		"disco":              file("C:/fuera"),
-		"barra invertida":    file(`..\fuera.txt`),
-		"interna":            file(".colmena/instancia.txt"),
-		"interna mayúsculas": file(".COLMENA/x"),
-		"punto final":        file(".colmena./x"),
-		"reservado":          file("CON.txt"),
-		"repetido":           zipOf(t, good, zipEntry{name: "a", body: "1"}, zipEntry{name: "a", body: "2"}),
+		"basura":                    []byte("esto no es un zip"),
+		"sin manifiesto":            zipOf(t, zipEntry{name: "a.txt", body: "x"}),
+		"otro formato":              zipOf(t, zipEntry{name: serverManifest, body: `{"format":"otro","schema":1}`}),
+		"de otra versión":           zipOf(t, zipEntry{name: serverManifest, body: `{"format":"colmena-servidor","schema":99}`}),
+		"manifiesto enorme":         zipOf(t, zipEntry{name: serverManifest, body: strings.Repeat(" ", maxServerManifest+1)}),
+		"dos manifiestos":           zipOf(t, good, good),
+		"manifiesto mayús":          zipOf(t, good, zipEntry{name: "COLMENA-SERVIDOR.JSON", body: good.body}),
+		"plantilla ajena":           zipOf(t, manifestEntry(t, "no-existe", nil)),
+		"sube":                      file("../fuera.txt"),
+		"sube en medio":             file("a/../../fuera.txt"),
+		"absoluta":                  file("/etc/fuera"),
+		"disco":                     file("C:/fuera"),
+		"barra invertida":           file(`..\fuera.txt`),
+		"interna":                   file(".colmena/instancia.txt"),
+		"interna mayúsculas":        file(".COLMENA/x"),
+		"punto final":               file(".colmena./x"),
+		"reservado":                 file("CON.txt"),
+		"server.properties carpeta": zipOf(t, good, zipEntry{name: "server.properties/", mode: fs.ModeDir | 0o755}),
+		"repetido":                  zipOf(t, good, zipEntry{name: "a", body: "1"}, zipEntry{name: "a", body: "2"}),
 	} {
 		if _, err := f.bring(data, true); err == nil {
 			t.Errorf("%s: se importó", what)

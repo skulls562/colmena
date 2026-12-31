@@ -49,8 +49,9 @@ var (
 // notTravelling son elementos de la raíz que ni salen ni entran: el código del propio servidor, que Colmena vuelve
 // a descargar y comprobar, lo que cambia qué se arranca y lo que se rehace solo.
 var notTravelling = []string{
-	"libraries", "versions", ".fabric", ".quilt", ".mixin.out", "cache", "logs", "crash-reports", "eula.txt",
+	"libraries", "versions", "bundler", ".paper-remapped", ".fabric", ".quilt", ".mixin.out", "cache", "logs", "crash-reports", "eula.txt",
 	"user_jvm_args.txt", "fabric-server-launcher.properties", "quilt-server-launcher.properties",
+	"colmena.lock.json", "colmena-log4j2.xml",
 }
 
 // notTravellingExt son, solo en la raíz, programas y bibliotecas: el servidor arranca desde ahí.
@@ -299,6 +300,9 @@ func inspectServer(ctx context.Context, dir string, f *os.File, size int64) (Ser
 			found = &m
 			return nil, true, nil
 		}
+		if e.Dir && strings.EqualFold(name, props.FileName) {
+			return nil, true, errNotServerFile
+		}
 		if wasDir, dup := seen[name]; dup && (!wasDir || !e.Dir) {
 			return nil, true, fault.Invalid("path", "el archivo comprimido tiene elementos repetidos")
 		}
@@ -417,7 +421,10 @@ func placeServer(ctx context.Context, dir string, f *os.File, size, limit int64,
 		if strings.EqualFold(name, serverManifest) || !travels(name) {
 			return nil, true, nil
 		}
-		if !e.Dir && strings.EqualFold(name, props.FileName) {
+		if strings.EqualFold(name, props.FileName) {
+			if e.Dir {
+				return nil, true, errNotServerFile
+			}
 			data, err := io.ReadAll(io.LimitReader(r, maxRedacted+1))
 			if err != nil {
 				return nil, true, err
