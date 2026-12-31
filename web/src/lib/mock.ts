@@ -216,6 +216,7 @@ export function mockDownload(href: string) {
 let googleAsked = 0;
 const googleLinks = new Map<string, string>();
 let googleClient = '';
+const discord: { mode: string; token: boolean; hub: unknown } = { mode: 'off', token: false, hub: null };
 let googleDrive = false;
 
 const googleStart = () => {
@@ -297,7 +298,7 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo la dueña del equipo), para probar cómo se ve.
 	if (path === '/api/me') return json(200, user.role === 'owner' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
-	if (path === '/api/me/discord') return method === 'DELETE' ? json(204) : json(200, { enabled: true, bot_name: 'Colmena', linked: false, discord_name: '', linked_at: null });
+	if (path === '/api/me/discord') return method === 'DELETE' ? json(204) : json(200, { enabled: true, mode: 'own', bot_name: 'Colmena', linked: false, discord_name: '', linked_at: null });
 	if (path === '/api/me/discord/code') {
 		if (!body.password) return fail(400, 'invalid_request', 'la contraseña no es correcta', 'password');
 		return json(200, { code: 'ABCD-2345', expires_at: iso(Date.now() + 6e5) });
@@ -317,6 +318,17 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 		googleLinks.set(user.username, `${user.username}@ejemplo.com`);
 		if (googleDrive) connectMockDrive(`${user.username}@ejemplo.com`);
 		return json(200, { linked: true, email: googleLinks.get(user.username), drive: 'off' });
+	}
+	if (path === '/api/settings/discord' || path === '/api/settings/discord/hub') {
+		if (user.role !== 'owner') return fail(403, 'forbidden', 'tu rol no permite hacer esto');
+		if (method !== 'GET' && !body.admin_password) return fail(400, 'invalid_request', 'la contraseña no es correcta', 'admin_password');
+		if (path.endsWith('/hub')) {
+			discord.hub = method === 'PUT' ? { address: body.address, key: body.key, invite_url: body.invite_url, custom: true } : null;
+			if (!discord.hub && discord.mode === 'shared') discord.mode = 'off';
+		} else if (method === 'DELETE') Object.assign(discord, { token: false, mode: discord.mode === 'own' ? 'off' : discord.mode });
+		else if (method === 'PUT') Object.assign(discord, { token: discord.token || !!body.token, mode: body.mode || 'own' });
+		const on = discord.mode === 'own';
+		return json(200, { mode: discord.mode, hub: discord.hub, token_set: discord.token, connected: on, idle: discord.mode === 'shared', name: on ? 'Colmena' : '', invite_url: '', problem: '' });
 	}
 	if (path === '/api/settings/google') {
 		if (user.role !== 'owner') return fail(403, 'forbidden', 'tu rol no permite hacer esto');

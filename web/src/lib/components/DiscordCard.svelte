@@ -3,7 +3,7 @@
 	import DiscordLogo from 'phosphor-svelte/lib/DiscordLogo';
 	import Panel from './Panel.svelte';
 	import { api } from '#lib/api.ts';
-	import type { DiscordAccount, DiscordCode } from '#lib/discord.ts';
+	import { isGuildInvite, type DiscordAccount, type DiscordCode } from '#lib/discord.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
@@ -19,6 +19,7 @@
 	let password = $state('');
 	let totpCode = $state('');
 	const totp = $derived(!!session.user?.totp.enabled);
+	const shared = $derived(account?.mode === 'shared');
 	const command = $derived(code ? `/vincular codigo:${code.code}` : '');
 
 	async function load() {
@@ -83,8 +84,17 @@
 		{:else}
 			<p>{t('discord.me.lead')}</p>
 		{/if}
+		{#if shared && !code}
+			<p class="note warn">{t('discord.me.sharedWarn', { host: account.hub ?? '' })}</p>
+		{/if}
+		{#if shared && account.problem_code}
+			<p class="err" role="alert">{t(`discord.problem.${account.problem_code}`)}</p>
+		{/if}
 		{#if code}
 			<div role="status">
+				{#if shared && isGuildInvite(account.invite_url)}
+					<p>{t('discord.me.joinFirst')} <a href={account.invite_url} target="_blank" rel="noopener noreferrer">{t('discord.shared.join')}</a></p>
+				{/if}
 				<p>{t('discord.me.write')}</p>
 				<p class="mono command">{command}</p>
 				<p class="hint">{t('discord.me.expires', { date: formatDateTime(code.expires_at) })}</p>
@@ -104,7 +114,7 @@
 				{/if}
 				<div class="acts">
 					<button type="button" class="btn" onclick={() => form(false)}>{t('common.cancel')}</button>
-					<button class="btn primary" disabled={busy}>{t('wizard.next')}</button>
+					<button class="btn primary" disabled={busy}>{t(busy && shared ? 'discord.me.reaching' : 'wizard.next')}</button>
 				</div>
 			</form>
 		{/if}
