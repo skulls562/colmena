@@ -107,6 +107,8 @@ for arch in amd64 arm64; do
 	echo "$dist/$name"
 done
 
+# Los paquetes de macOS los arma publicar.sh, que corre en un sistema con permisos de ejecución de verdad.
+
 # 2. Scripts de instalación (se verifican con SHA256SUMS igual que los binarios).
 for f in packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux/colmena.service \
 	packaging/linux/colmena-update.service packaging/linux/colmena-update.path \
