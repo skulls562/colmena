@@ -349,3 +349,14 @@ func TestHarmlessPropertiesSanitizesLevelNameAndControlKeys(t *testing.T) {
 		t.Errorf("resultado inesperado:\n%s", out)
 	}
 }
+
+func TestRecoverRemovesLeftoverIncomingImport(t *testing.T) {
+	f := setup(t, "testgame")
+	leftover := filepath.Join(f.Dir, incomingDir, "servidor.zip")
+	must(t, os.MkdirAll(filepath.Dir(leftover), backupDirPerm))
+	must(t, os.WriteFile(leftover, []byte("parcial"), backupFilePerm))
+	f.Recover(ctx)
+	if _, err := os.Stat(filepath.Join(f.Dir, incomingDir)); !os.IsNotExist(err) {
+		t.Errorf("Recover debía limpiar %s: %v", incomingDir, err)
+	}
+}

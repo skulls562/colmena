@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"maps"
 	"slices"
 
@@ -56,7 +57,7 @@ func (m *Manager) Import(ctx context.Context, owner, name string, p Portable, ac
 	}
 	vars := map[string]any{}
 	for _, x := range t.Variables {
-		if value, ok := p.Variables[x.Key]; ok && !x.Trusted && !x.Memory {
+		if value, ok := p.Variables[x.Key]; ok && !x.Trusted && !x.Memory && x.Type != template.TypeSecret {
 			vars[x.Key] = value
 		}
 		if x.Accept {
@@ -128,13 +129,13 @@ func (m *Manager) recreate(ctx context.Context, owner, name string, p Portable, 
 	if err != nil {
 		return nil, nil, err
 	}
-	i, _, err := m.settle(ctx, owner, cfg, nil)
+	i, undo, err := m.settle(ctx, owner, cfg, nil)
 	if err != nil {
 		return nil, nil, err
 	}
 	release, err = i.Seize(from.busy)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, m.opts.Store.DeleteInstance(context.WithoutCancel(ctx), i.id), undo())
 	}
 	m.instances[i.id] = i
 	return i, release, nil

@@ -472,6 +472,9 @@ func (s *Service) prune(ctx context.Context, instanceID string, keep int, protec
 // Recover deja en orden lo que quedó a medias si Colmena se cerró de golpe. Se llama antes de
 // encender nada.
 func (s *Service) Recover(ctx context.Context) {
+	if err := os.RemoveAll(filepath.Join(s.Dir, incomingDir)); err != nil {
+		s.Log.Warn("borrar un archivo importado a medias", "error", err)
+	}
 	for _, id := range s.Manager.IDs() {
 		inst, err := s.Manager.Get(id)
 		if err != nil {

@@ -236,7 +236,7 @@ func (in *Incoming) Add(ctx context.Context, r io.Reader, limit int64) error {
 		return err
 	}
 	name := filepath.Join(in.dir, "servidor.zip")
-	out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm)
+	out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, backupFilePerm)
 	if err != nil {
 		return files.Explain(err)
 	}
@@ -356,10 +356,12 @@ func (s *Service) ImportServer(ctx context.Context, in *Incoming, owner, name st
 		return Imported{}, err
 	}
 	discard := func() {
-		release()
-		if err := s.Manager.Purge(context.Background(), inst.ID()); err != nil {
+		if err := s.Manager.PurgeHeld(context.Background(), inst.ID()); err != nil {
 			s.Log.Error("borrar un servidor que no se pudo importar", "instance", inst.ID(), "error", err)
+			inst.Block("no se pudo terminar ni limpiar la importación; cierra los programas que usen su carpeta y reinicia Colmena")
+			return
 		}
+		release()
 	}
 	free, err := room(inst.Dir())
 	if err == nil && content > free {
