@@ -9,6 +9,7 @@ Node. Todo se descarga de la [última versión](https://github.com/skulls562/col
 | Probarlo en Windows sin instalar nada ni ser administrador | [Versión portable](#versión-portable-windows) |
 | Tenerlo en Ubuntu o Debian, siempre encendido | [Paquete .deb](#ubuntu-y-debian-paquete-deb) |
 | Usarlo en otro Linux | [Instalador o programa suelto](#otros-linux-instalador-systemd-o-programa-suelto) |
+| Usarlo en un Mac (**beta**) | [Paquete para macOS](#macos-beta) |
 
 > [!IMPORTANT]
 > Se ha probado a mano en Windows y en un Ubuntu de casa, con un jugador real en la red local, pero **no por internet ni en
@@ -16,8 +17,8 @@ Node. Todo se descarga de la [última versión](https://github.com/skulls562/col
 
 ## Antes de empezar
 
-- **Windows 10 u 11 de 64 bits**, o **Linux amd64/arm64** (el `.deb` usa systemd). **macOS no está probado** y no hay
-  descargas.
+- **Windows 10 u 11 de 64 bits**, o **Linux amd64/arm64** (el `.deb` usa systemd). **macOS está en beta**: solo se ha
+  probado en las máquinas de CI, no en el Mac de una persona.
 - Un navegador moderno. Colmena se abre en `http://127.0.0.1:8420`.
 - Los servidores de cada juego los descarga cada plantilla al crear la instancia (con su huella SHA-256 comprobada);
   Colmena nunca incluye juegos.
@@ -157,6 +158,68 @@ Colmena usa *cgroups v2* para limitar cada instancia. La unidad ya delega esa pa
 sistema usa cgroups v1 o no delega controladores, Colmena funciona igual pero lo avisa en la instancia («sin cgroups v2,
 los límites de RAM y CPU no se aplican»).
 
+## macOS (beta)
+
+> [!WARNING]
+> Es una **beta**: las pruebas automáticas la instalan, la arrancan y la desinstalan en Mac con Apple Silicon e Intel, pero
+> **nadie la ha usado en su Mac** ni ha jugado en un servidor alojado ahí. Haz copias de los mundos que te importen.
+
+No hay `.dmg` y **Colmena no está firmada ni notarizada por Apple**. Se instala solo para tu usuario, sin administrador.
+En la Terminal, con `arm64` para Apple Silicon (M1 en adelante) o `amd64` para Intel (`uname -m` dice `arm64` o `x86_64`):
+
+```sh
+cd ~/Downloads
+curl -fLO https://github.com/skulls562/colmena/releases/latest/download/colmena-macos-arm64.tar.gz
+curl -fLO https://github.com/skulls562/colmena/releases/latest/download/SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing      # tiene que decir OK
+tar -xzf colmena-macos-arm64.tar.gz
+sh colmena-macos-arm64/install.sh
+```
+
+Deja el programa en `~/.local/bin/colmena` y un agente de launchd
+(`~/Library/LaunchAgents/io.github.skulls562.colmena.plist`) que lo arranca **al iniciar sesión** y lo vuelve a levantar si
+se cae. Escucha solo en `127.0.0.1:8420`; para otra cosa, `COLMENA_LISTEN=0.0.0.0:8420 sh colmena-macos-arm64/install.sh`
+(lee antes [Abrirlo a la red local](#abrirlo-a-la-red-local-con-seguridad)). macOS puede avisar de que se añadió un
+elemento en segundo plano: es ese agente.
+
+### Si lo bajaste con el navegador (Gatekeeper)
+
+El navegador marca lo que descarga y macOS no deja arrancar un programa sin firma de Apple que lleve esa marca; el
+instalador lo detecta y se detiene. Con `curl`, como arriba, no se pone. Si ya lo bajaste con el navegador, comprueba la
+huella y, **solo si coincide**, quítala de la carpeta descomprimida y repite:
+
+```sh
+xattr -dr com.apple.quarantine colmena-macos-arm64
+sh colmena-macos-arm64/install.sh
+```
+
+Si arrancas a mano el programa suelto y macOS lo bloquea («no se puede comprobar el desarrollador»), puedes permitirlo en
+*Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*.
+
+### Manejarlo y quitarlo
+
+```sh
+tail -f ~/Library/Logs/Colmena/colmena.log                           # registro
+launchctl kickstart -k gui/$(id -u)/io.github.skulls562.colmena      # reiniciar (apaga los servidores)
+~/.local/bin/colmena update                                          # actualizar (sin sudo) y luego reiniciar
+sh colmena-macos-arm64/uninstall.sh                                  # quitar; con --purge borra también los datos
+```
+
+El panel puede proponerte actualizar con `sudo`: en macOS **no lo uses**.
+
+### Qué es distinto en macOS
+
+- **Sin límites de RAM ni CPU** por servidor, y **sin confinamiento**: un juego o un plugin puede leer todo lo que puede
+  leer tu usuario. No instales plugins de quien no conozcas.
+- La memoria libre y el uso de procesador del equipo son **aproximados**.
+- Si Colmena muere de golpe, los servidores pueden quedar encendidos: al volver a arrancar los busca, les pide que se
+  cierren y, si no responden en unos segundos, los corta.
+- **Java:** Temurin no publica **Java 8 ni Java 16 para Apple Silicon**, así que Colmena no puede descargarlos para
+  Minecraft 1.16.5 y anteriores o 1.17. Usa una versión más nueva, o instala a mano un Java de esa versión para arm64 (por
+  ejemplo [Azul Zulu](https://www.azul.com/downloads/?package=jdk)); Colmena lo encuentra en
+  `/Library/Java/JavaVirtualMachines`.
+- El Mac tiene que estar encendido, con tu sesión iniciada y sin dormirse.
+
 ## Primer arranque
 
 1. Arranca Colmena y abre `http://127.0.0.1:8420`. Verás «Crea tu cuenta».
@@ -215,7 +278,7 @@ Las cuentas creadas con un correo también la pueden recuperar desde la pantalla
 | Windows (instalador) | `%LOCALAPPDATA%\Colmena` |
 | Windows portable | `datos\` junto a `colmena.exe` |
 | Linux con el servicio | `/var/lib/colmena` |
-| Linux a mano | `$XDG_DATA_HOME/colmena` o `~/.local/share/colmena` |
+| Linux a mano, y macOS | `$XDG_DATA_HOME/colmena` o `~/.local/share/colmena` |
 
 Lo mejor es dejar la de por defecto. Se cambia con `--data <carpeta>`: usa una **solo para Colmena**, nunca la raíz de un disco ni
 una carpeta con otras cosas, porque Colmena la cierra a las demás cuentas del equipo y con otras cosas dentro no lo hace
@@ -525,7 +588,7 @@ Estas formas comprueban la huella, pero no la firma.
 
 ## Compilar desde el código
 
-Solo hace falta para desarrollar, para macOS (**sin probar**) o para el [relay](RELAY.md). Necesitas [Git](https://git-scm.com),
+Solo hace falta para desarrollar o para el [relay](RELAY.md). Necesitas [Git](https://git-scm.com),
 [Go](https://go.dev/dl/) (la versión de `go.mod`, 1.27) y, para incluir la interfaz, [Node](https://nodejs.org) 20.19 o
 superior (se prueba con Node 24):
 
@@ -553,8 +616,7 @@ sh scripts/build.sh
 
   `sh scripts/build.sh 1.0.0 --paquetes` genera además los paquetes (necesita [nfpm](https://nfpm.goreleaser.com)).
 
-En macOS el aislamiento solo agrupa y cierra los procesos: no limita RAM ni CPU, no hay instalador y **no se ha probado en
-un Mac real**.
+En macOS el aislamiento solo agrupa y cierra los procesos: no limita RAM ni CPU ([macOS](#macos-beta)).
 
 ## Problemas frecuentes
 
