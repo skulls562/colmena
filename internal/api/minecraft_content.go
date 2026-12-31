@@ -71,10 +71,12 @@ type projectView struct {
 	Loaders    []string     `json:"loaders"`
 	MCVersions []string     `json:"mc_versions"`
 	Side       content.Side `json:"side"`
+	// Icon es una ruta de Colmena, vacía si no tiene.
+	Icon string `json:"icon"`
 }
 
-func viewProject(source string, p content.Project) projectView {
-	return projectView{p.ID, source, p.Name, p.Summary, p.Author, p.URL, p.Downloads, p.Kind, append([]string{}, p.Loaders...), append([]string{}, p.MCVersions...), p.Side.Known()}
+func (s *Server) viewProject(source string, p content.Project) projectView {
+	return projectView{p.ID, source, p.Name, p.Summary, p.Author, p.URL, p.Downloads, p.Kind, append([]string{}, p.Loaders...), append([]string{}, p.MCVersions...), p.Side.Known(), s.storeIcon(source, p.ID)}
 }
 
 type hitView struct {
@@ -106,14 +108,16 @@ type itemView struct {
 	Missing     bool      `json:"missing"`
 	InstalledBy string    `json:"installed_by"`
 	InstalledAt time.Time `json:"installed_at"`
+	// Icon es una ruta de Colmena, vacía si no tiene.
+	Icon string `json:"icon"`
 }
 
-func viewItem(i content.Item) itemView {
+func (s *Server) viewItem(inst string, i content.Item) itemView {
 	v := itemView{
 		ID: i.ID, Source: i.Source, Name: i.Name, Kind: i.Kind, Version: i.Version, VersionID: i.VersionID, File: i.File, Size: i.Size,
 		Loaders: append([]string{}, i.Loaders...), MCVersions: append([]string{}, i.MCVersions...), Side: i.Side.Known(),
 		Dependencies: viewDependencies(i.Dependencies), Requested: i.Requested, Enabled: !i.Disabled(), Managed: i.Managed, Missing: i.Missing,
-		InstalledBy: i.InstalledBy, InstalledAt: i.InstalledAt,
+		InstalledBy: i.InstalledBy, InstalledAt: i.InstalledAt, Icon: s.itemIcon(inst, i),
 	}
 	if i.Update != nil {
 		v.UpdateTo, v.UpdateChannel = i.Update.Number, i.Update.Channel
@@ -121,10 +125,10 @@ func viewItem(i content.Item) itemView {
 	return v
 }
 
-func viewItems(list []content.Item) []itemView {
+func (s *Server) viewItems(inst string, list []content.Item) []itemView {
 	out := []itemView{}
 	for _, i := range list {
-		out = append(out, viewItem(i))
+		out = append(out, s.viewItem(inst, i))
 	}
 	return out
 }
@@ -136,8 +140,8 @@ type changeView struct {
 	RestartRequired bool             `json:"restart_required"`
 }
 
-func viewChange(r content.Result) changeView {
-	return changeView{viewItems(r.Installed), append([]string{}, r.Warnings...), viewDependencies(r.Optional), r.RestartRequired}
+func (s *Server) viewChange(inst string, r content.Result) changeView {
+	return changeView{s.viewItems(inst, r.Installed), append([]string{}, r.Warnings...), viewDependencies(r.Optional), r.RestartRequired}
 }
 
 func (s *Server) contentSources(w http.ResponseWriter, _ *http.Request) error {
@@ -198,7 +202,7 @@ func (s *Server) searchContent(w http.ResponseWriter, r *http.Request) error {
 	}
 	hits := []hitView{}
 	for _, h := range found.Hits {
-		hits = append(hits, hitView{viewProject(source, h.Project), latestView{h.Latest.Number, viewDependencies(h.Latest.Dependencies)}})
+		hits = append(hits, hitView{s.viewProject(source, h.Project), latestView{h.Latest.Number, viewDependencies(h.Latest.Dependencies)}})
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hits": hits, "total": found.Total, "offline": found.Offline})
 	return nil
@@ -250,7 +254,7 @@ func (s *Server) contentDetail(w http.ResponseWriter, r *http.Request) error {
 		Versions []version `json:"versions"`
 		// Recommended es la que se instalaría en la instancia, vacía si ninguna sirve.
 		Recommended string `json:"recommended"`
-	}{viewProject(source, d.Project), list, d.Pick})
+	}{s.viewProject(source, d.Project), list, d.Pick})
 	return nil
 }
 
@@ -267,7 +271,7 @@ func (s *Server) listContent(w http.ResponseWriter, r *http.Request) error {
 	if pack := content.PackOf(inst.Dir()); pack != nil {
 		left = append(left, pack.LeftOut...)
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"items": viewItems(items), "undo": undo, "offline": offline, "left_out": left})
+	s.writeJSON(w, http.StatusOK, map[string]any{"items": s.viewItems(inst.ID(), items), "undo": undo, "offline": offline, "left_out": left})
 	return nil
 }
 
@@ -364,7 +368,7 @@ func (s *Server) installContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusCreated, viewChange(out))
+	s.writeJSON(w, http.StatusCreated, s.viewChange(r.PathValue("id"), out))
 	return nil
 }
 
@@ -394,7 +398,7 @@ func (s *Server) uploadContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusCreated, viewChange(out))
+	s.writeJSON(w, http.StatusCreated, s.viewChange(r.PathValue("id"), out))
 	return nil
 }
 
@@ -485,7 +489,7 @@ func (s *Server) toggleContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"changed": viewItems(out.Changed), "warnings": append([]string{}, out.Warnings...)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"changed": s.viewItems(r.PathValue("id"), out.Changed), "warnings": append([]string{}, out.Warnings...)})
 	return nil
 }
 
@@ -567,7 +571,7 @@ func (s *Server) updateItems(w http.ResponseWriter, r *http.Request, ids []strin
 		Adds []string `json:"adds"`
 		// Confirm es el sello del plan, para aplicarlo después; solo en la vista previa.
 		Confirm string `json:"confirm,omitempty"`
-	}{viewChange(out.Result), dry, []updateView{}, []skipped{}, append([]string{}, out.Adds...), ""}
+	}{s.viewChange(r.PathValue("id"), out.Result), dry, []updateView{}, []skipped{}, append([]string{}, out.Adds...), ""}
 	if dry {
 		view.Confirm = sealUpdates(out)
 	}
@@ -621,7 +625,7 @@ func (s *Server) rollbackContent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"undone": undone, "items": viewItems(items), "undo": undo})
+	s.writeJSON(w, http.StatusOK, map[string]any{"undone": undone, "items": s.viewItems(inst.ID(), items), "undo": undo})
 	return nil
 }
 

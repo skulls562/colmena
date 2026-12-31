@@ -128,6 +128,8 @@ export interface ContentHit {
 	mc_versions: string[];
 	side: { client: SideSupport; server: SideSupport };
 	latest: { version: string; dependencies: ContentDependency[] };
+	/** Ruta de Colmena para un `<img>`; vacía si no tiene. Puede contestar 204. Falta en servidores viejos. */
+	icon?: string;
 }
 export interface ContentSearchResult {
 	hits: ContentHit[];
@@ -158,6 +160,8 @@ export interface ContentItem {
 	requested?: boolean;
 	/** `false`: desactivado, sigue en la carpeta pero el servidor no lo carga. Falta en servidores viejos. */
 	enabled?: boolean;
+	/** Ruta de Colmena para un `<img>`; vacía si no tiene. Puede contestar 204. */
+	icon?: string;
 	installed_by?: string;
 }
 /** Lo que se puede deshacer con `rollback`. */

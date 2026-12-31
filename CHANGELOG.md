@@ -9,6 +9,7 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Añadido
+- Iconos originales de cada mod, plugin y modpack en la tienda, en lo instalado y en los conjuntos. Los trae el servidor solo de las tiendas oficiales: el navegador no habla con nadie más.
 - Conjuntos de mods y plugins: listas propias que mezclan Modrinth, CurseForge y Hangar, se guardan desde un servidor o se arman a mano y se ponen en otro, añadiendo o sustituyendo, con vista previa y vuelta atrás.
 - Activar y desactivar plugins y mods sin borrarlos, uno o varios a la vez, con lo que necesitan y con vuelta atrás.
 - Descargar un servidor como un solo archivo e importarlo en otro equipo, sin contraseñas ni claves.

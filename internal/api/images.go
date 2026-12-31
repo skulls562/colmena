@@ -36,6 +36,11 @@ func (s *Server) readImage(w http.ResponseWriter, r *http.Request, width, height
 		}
 		return imagefit.PNG(nil, width, height) // demasiado grande: mismo error sin reservar 5 MB extra
 	}
+	return s.fitPNG(r, data, width, height)
+}
+
+// fitPNG redibuja una imagen de cualquiera como un PNG de ese tamaño, de una en una para acotar la memoria.
+func (s *Server) fitPNG(r *http.Request, data []byte, width, height int) ([]byte, error) {
 	if s.imageDecode != nil {
 		select {
 		case s.imageDecode <- struct{}{}:

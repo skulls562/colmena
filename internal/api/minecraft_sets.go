@@ -33,12 +33,13 @@ type setItemView struct {
 	// VersionID y Version son la versión fijada, vacías si vale la mejor para cada servidor.
 	VersionID string `json:"version_id"`
 	Version   string `json:"version"`
+	Icon      string `json:"icon"`
 }
 
-func viewSetItems(list []content.SetItem) []setItemView {
+func (s *Server) viewSetItems(list []content.SetItem) []setItemView {
 	out := []setItemView{}
 	for _, i := range list {
-		out = append(out, setItemView{i.Source, i.ID, i.Slug, i.Name, i.Enabled, i.VersionID, i.Version})
+		out = append(out, setItemView{i.Source, i.ID, i.Slug, i.Name, i.Enabled, i.VersionID, i.Version, s.storeIcon(i.Source, i.ID)})
 	}
 	return out
 }
@@ -57,9 +58,9 @@ type setView struct {
 	UpdatedAt time.Time     `json:"updated_at"`
 }
 
-func viewSet(x sets.Set, shown int) setView {
+func (s *Server) viewSet(x sets.Set, shown int) setView {
 	t, _ := content.TargetFor(x.Software, x.MCVersion)
-	return setView{x.ID, x.Name, x.Software, x.MCVersion, t.Kind, x.Rev, len(x.Items), viewSetItems(x.Items[:min(shown, len(x.Items))]), x.CreatedAt, x.UpdatedAt}
+	return setView{x.ID, x.Name, x.Software, x.MCVersion, t.Kind, x.Rev, len(x.Items), s.viewSetItems(x.Items[:min(shown, len(x.Items))]), x.CreatedAt, x.UpdatedAt}
 }
 
 // setItemInput es un elemento tal como lo manda el cliente. El nombre lo pone la tienda.
@@ -88,8 +89,13 @@ func (s *Server) listSets(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out := []setView{}
+	var shown []content.SetItem
 	for _, x := range list {
-		out = append(out, viewSet(x, setShown))
+		shown = append(shown, x.Items[:min(setShown, len(x.Items))]...)
+	}
+	s.warmIcons(r.Context(), shown)
+	for _, x := range list {
+		out = append(out, s.viewSet(x, setShown))
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"sets": out, "max_sets": sets.MaxSets, "max_items": sets.MaxItems})
 	return nil
@@ -97,6 +103,7 @@ func (s *Server) listSets(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) getSet(w http.ResponseWriter, r *http.Request) error {
 	x, err := s.Sets.Get(r.Context(), currentUser(r).ID, r.PathValue("set"))
+	s.warmIcons(r.Context(), x.Items)
 	return s.writeSet(w, http.StatusOK, x, err)
 }
 
@@ -104,7 +111,7 @@ func (s *Server) writeSet(w http.ResponseWriter, status int, x sets.Set, err err
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, status, viewSet(x, len(x.Items)))
+	s.writeJSON(w, status, s.viewSet(x, len(x.Items)))
 	return nil
 }
 
@@ -182,12 +189,13 @@ type presentView struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	File    string `json:"file"`
+	Icon    string `json:"icon"`
 }
 
-func viewPresent(list []content.Item) []presentView {
+func (s *Server) viewPresent(inst string, list []content.Item) []presentView {
 	out := []presentView{}
 	for _, i := range list {
-		out = append(out, presentView{i.Source, i.ID, i.Name, i.Version, i.File})
+		out = append(out, presentView{i.Source, i.ID, i.Name, i.Version, i.File, s.itemIcon(inst, i)})
 	}
 	return out
 }
@@ -216,7 +224,7 @@ func (s *Server) saveSet(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return contentError(err)
 	}
-	s.writeJSON(w, http.StatusCreated, map[string]any{"set": viewSet(x, len(x.Items)), "left_out": viewPresent(left)})
+	s.writeJSON(w, http.StatusCreated, map[string]any{"set": s.viewSet(x, len(x.Items)), "left_out": s.viewPresent(inst.ID(), left)})
 	return nil
 }
 
@@ -228,6 +236,7 @@ type setPickView struct {
 	Size      int64  `json:"size"`
 	Requested bool   `json:"requested"`
 	Enabled   bool   `json:"enabled"`
+	Icon      string `json:"icon"`
 }
 
 type skippedView struct {
@@ -256,14 +265,15 @@ type setPlanView struct {
 	Confirm         string `json:"confirm,omitempty"`
 }
 
-func viewSetPlan(mode string, p content.SetPlan) setPlanView {
+func (s *Server) viewSetPlan(inst, mode string, p content.SetPlan) setPlanView {
+	present := func(list []content.Item) []presentView { return s.viewPresent(inst, list) }
 	v := setPlanView{
-		Mode: mode, Install: []setPickView{}, Change: []updateView{}, Enable: viewPresent(p.Enable), Disable: viewPresent(p.Disable), Remove: viewPresent(p.Remove),
-		Kept: viewPresent(p.Kept), Manual: viewPresent(p.Manual), Same: p.Same, Skipped: []skippedView{}, Warnings: append([]string{}, p.Warnings...),
+		Mode: mode, Install: []setPickView{}, Change: []updateView{}, Enable: present(p.Enable), Disable: present(p.Disable), Remove: present(p.Remove),
+		Kept: present(p.Kept), Manual: present(p.Manual), Same: p.Same, Skipped: []skippedView{}, Warnings: append([]string{}, p.Warnings...),
 		NeedsStop: p.Disturbs(),
 	}
 	for _, x := range p.Install {
-		v.Install = append(v.Install, setPickView{x.Source, x.Project.ID, x.Project.Name, x.Version.Number, x.Version.File.Size, x.Requested, x.Enabled})
+		v.Install = append(v.Install, setPickView{x.Source, x.Project.ID, x.Project.Name, x.Version.Number, x.Version.File.Size, x.Requested, x.Enabled, s.storeIcon(x.Source, x.Project.ID)})
 	}
 	for _, u := range p.Change {
 		v.Change = append(v.Change, updateView{u.Item.ID, u.Item.Source, u.Item.Name, u.Item.Version, u.To.Number, u.To.Channel})
@@ -313,7 +323,7 @@ func (s *Server) applySet(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return contentError(err)
 		}
-		view := viewSetPlan(in.Mode, p)
+		view := s.viewSetPlan(inst.ID(), in.Mode, p)
 		view.DryRun, view.Confirm = true, sealSet(in.Mode, p)
 		s.writeJSON(w, http.StatusOK, view)
 		return nil
@@ -333,7 +343,7 @@ func (s *Server) applySet(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	view := viewSetPlan(in.Mode, plan)
+	view := s.viewSetPlan(inst.ID(), in.Mode, plan)
 	for _, x := range out.Warnings {
 		if !slices.Contains(view.Warnings, x) {
 			view.Warnings = append(view.Warnings, x)
@@ -343,7 +353,7 @@ func (s *Server) applySet(w http.ResponseWriter, r *http.Request) error {
 	s.writeJSON(w, http.StatusOK, struct {
 		setPlanView
 		Installed []itemView `json:"installed"`
-	}{view, viewItems(out.Installed)})
+	}{view, s.viewItems(inst.ID(), out.Installed)})
 	return nil
 }
 

@@ -138,6 +138,10 @@ type Server struct {
 	untrustedProxy atomic.Bool
 	// relayed indica que algo de este equipo trajo peticiones de fuera; ver noticeRelay.
 	relayed atomic.Bool
+	// icons limita los iconos de mods y plugins que pide cada usuario.
+	icons perUserLimit
+	// iconLookups limita los que obligan a preguntar antes a la tienda.
+	iconLookups perUserLimit
 	// preflights limita las comprobaciones completas, que preguntan a Internet.
 	preflights perUserLimit
 	// shareTries limita cuántas veces se comparte.
@@ -394,6 +398,7 @@ var routes = []route{
 	{"GET", "/api/minecraft/content/sources", viewer, global, (*Server).contentSources},
 	{"GET", "/api/minecraft/content/search", viewer, global, (*Server).searchContent},
 	{"GET", "/api/minecraft/content/{source}/{content}", viewer, filtered, (*Server).contentDetail},
+	{"GET", "/api/minecraft/content/{source}/{content}/icon", viewer, global, (*Server).contentIcon},
 	{"GET", "/api/minecraft/sets", viewer, global, (*Server).listSets},
 	{"POST", "/api/minecraft/sets", viewer, global, (*Server).createSet},
 	{"GET", "/api/minecraft/sets/{set}", viewer, global, (*Server).getSet},
@@ -407,6 +412,7 @@ var routes = []route{
 	{"POST", "/api/minecraft/modpacks/install", viewer, global, (*Server).installModpack},
 	{"GET", "/api/instances/{id}/content", viewer, inFiles, (*Server).listContent},
 	{"POST", "/api/instances/{id}/content", editor, inFiles, (*Server).installContent},
+	{"GET", "/api/instances/{id}/content/{content}/icon", viewer, inFiles, (*Server).jarIcon},
 	{"DELETE", "/api/instances/{id}/content/{content}", editor, inFiles, (*Server).removeContent},
 	{"POST", "/api/instances/{id}/content/upload", editor, inFiles, (*Server).uploadContent},
 	{"POST", "/api/instances/{id}/content/update", editor, inFiles, (*Server).updateContent},
@@ -477,6 +483,8 @@ func New(o Options) (*Server, error) {
 	o.Tracker, o.Doctor = minecraftDefaults(o)
 	s := &Server{Options: o, sessionCheck: 30 * time.Second, sources: perUserLimit{max: sourceRequestsPerMinute, window: sourceWindow},
 		pushTests:     perUserLimit{max: pushTestsPerMinute, window: time.Minute},
+		icons:         perUserLimit{max: iconsPerMinute, window: time.Minute},
+		iconLookups:   perUserLimit{max: iconLookupsPerMinute, window: time.Minute},
 		preflights:    perUserLimit{max: preflightsPerMinute, window: time.Minute},
 		shareTries:    perUserLimit{max: sharesPerMinute, window: time.Minute},
 		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
