@@ -332,6 +332,10 @@ func (b *Bot) dispatch(ctx context.Context, s *gatewaySession, in event) {
 		case b.busy <- struct{}{}:
 			b.handles.Go(func() {
 				defer func() { <-b.busy }()
+				if b.forward != nil {
+					b.forward(ctx, i)
+					return
+				}
 				b.handle(ctx, i)
 			})
 		default:
