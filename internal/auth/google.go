@@ -255,6 +255,13 @@ func (s *Service) StartGoogleLink(ctx context.Context, ip, old string, u store.U
 	if err := s.reauth(ctx, ip, u, password, code); err != nil {
 		return GoogleStart{}, err
 	}
+	if drive {
+		if _, err := s.store.CloudLinkByUser(ctx, u.ID); err == nil {
+			return GoogleStart{}, errCloudOther
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return GoogleStart{}, err
+		}
+	}
 	return s.startGoogle(ctx, ip, old, &googleAttempt{link: true, owner: u.Role == store.RoleOwner, drive: drive, userID: u.ID, session: s.currentToken(cookie)}, o)
 }
 

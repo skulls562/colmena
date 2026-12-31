@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/skulls562/colmena/internal/cloudauth"
 	"github.com/skulls562/colmena/internal/google"
 	"github.com/skulls562/colmena/internal/mail"
 	"github.com/skulls562/colmena/internal/store"
@@ -101,6 +102,12 @@ type Service struct {
 	driveMu  sync.Mutex
 	drive    map[string]cachedDrive
 	driveGen uint64
+
+	// Cloud habla con Dropbox y Microsoft. Solo se cambia antes de atender peticiones (pruebas con simulados).
+	Cloud      *cloudauth.Client
+	cloudMu    sync.Mutex
+	cloudTries map[string]*cloudAttempt // el intento de conectar de cada cuenta
+	cloudCache map[string]cloudCached   // el último token de acceso, solo en memoria
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).
@@ -108,7 +115,7 @@ func New(s *store.Store, key []byte, params Params) (*Service, error) {
 	defer debug.FreeOSMemory()
 	out := &Service{
 		store: s, key: key, params: params, dummy: Hash("contraseña que nadie usa", params),
-		hashing: make(chan struct{}, maxHashing), now: time.Now, Google: google.New(),
+		hashing: make(chan struct{}, maxHashing), now: time.Now, Google: google.New(), Cloud: cloudauth.New(),
 	}
 	if err := out.loadRequiredRoles(context.Background()); err != nil {
 		return nil, fmt.Errorf("leer los ajustes de seguridad: %w", err)
