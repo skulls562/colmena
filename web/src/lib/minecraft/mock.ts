@@ -260,6 +260,19 @@ export function handleMinecraft(c: Ctx): Response | null {
 		if (rest === 'audit' && method === 'GET') return c.json(200, { findings: mockAudit(inst) });
 		if (!operate) return denied();
 		if (!c.user.can_modify) return c.fail(403, 'forbidden', NO_MODIFY);
+		if (rest === 'upload' && method === 'POST') {
+			const names: string[] = Array.isArray(body.files) ? body.files : [];
+			if (!names.length || names.some((n) => !/\.(jar|zip)$/i.test(n))) return c.fail(400, 'invalid_request', 'sube un archivo .jar, o un .zip con varios dentro', 'file');
+			const installed: ContentItem[] = [];
+			for (const file of names) {
+				const name = file.replace(/\.(jar|zip)$/i, '');
+				if (/client/i.test(name) && url.searchParams.get('force') !== 'true') return c.fail(409, 'client_only', `«${name}» es solo para el cliente, según su propio archivo: en el servidor no hace nada. Tus jugadores lo instalan en su juego`);
+				if (s.content.some((x) => x.file === file) && url.searchParams.get('replace') !== 'true') return c.fail(409, 'conflict', `«${name}» ya está instalado (${file}); confirma que quieres cambiarlo`, 'replace');
+				installed.push({ id: name.toLowerCase(), source: 'local' as ContentItem['source'], name, kind: isMod(sw(inst)) ? 'mod' : 'plugin', version: '1.0', file, loaders: [sw(inst)], mc_versions: [mcv(inst)], side: { client: 'optional', server: 'required' }, dependencies: [], installed_at: iso() });
+			}
+			s.content = [...s.content.filter((x) => !names.includes(x.file)), ...installed];
+			return c.json(201, { installed });
+		}
 		if (rest === 'rollback' && method === 'POST') return c.fail(409, 'conflict', 'no hay nada que deshacer');
 		if (rest === '' && method === 'POST') {
 			const h = HITS.find((x) => x.id === body.content_id);

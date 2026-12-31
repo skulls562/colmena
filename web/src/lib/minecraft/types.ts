@@ -982,6 +982,8 @@ export interface MinecraftBackend {
 	mcModpackUpload(file: File, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<ModpackPreview>;
 	mcModpackInstall(b: ModpackInstallBody): Promise<{ instance: Instance }>;
 	mcContentInstall(id: string, b: { source: ContentSourceId; content_id: string; version_id?: string; force?: boolean }): Promise<ContentInstallResult>;
+	/** Jar propios o descargados a mano (o un .zip con varios). */
+	mcContentUpload(id: string, files: File[], opts: { replace?: boolean; force?: boolean }, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<ContentInstallResult>;
 	mcContentRemove(id: string, contentId: string, source: string, force?: boolean): Promise<void>;
 	/** Vista previa de la actualización (`dry_run`); trae el sello `confirm`. Sin ids, todo lo que tenga versión nueva. */
 	mcContentUpdatePreview(id: string, ids: string[]): Promise<ContentUpdatePlan>;

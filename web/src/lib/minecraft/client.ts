@@ -33,7 +33,7 @@ import type {
 } from './types';
 
 type Request = <T>(method: string, path: string, body?: unknown, quiet401?: boolean, signal?: AbortSignal) => Promise<T>;
-type RawUploadFn = <T>(url: string, file: File, onProgress: (p: { loaded: number; total: number }) => void) => McWorldUploadHandle<T>;
+type RawUploadFn = <T>(url: string, file: File | File[], onProgress: (p: { loaded: number; total: number }) => void) => McWorldUploadHandle<T>;
 
 const enc = encodeURIComponent;
 const inst = (id: string) => `/api/instances/${enc(id)}/minecraft`;
@@ -114,6 +114,15 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcContentAudit: async (id) => arr(await request('GET', `/api/instances/${enc(id)}/content/audit`), 'findings'),
 		mcContentRollback: async (id) => asList(await request('POST', `/api/instances/${enc(id)}/content/rollback`)),
 		mcContentInstall: async (id, b) => asChange(await request('POST', `/api/instances/${enc(id)}/content`, b)),
+		mcContentUpload: (id, files, opts, onProgress) => {
+			if (!uploadRaw) return { promise: Promise.reject(noUpload()), abort: () => {} };
+			const q = new URLSearchParams();
+			if (opts.replace) q.set('replace', 'true');
+			if (opts.force) q.set('force', 'true');
+			const qs = q.toString();
+			const h = uploadRaw<unknown>(`/api/instances/${enc(id)}/content/upload${qs ? `?${qs}` : ''}`, files, onProgress);
+			return { promise: h.promise.then(asChange), abort: () => h.abort() };
+		},
 		mcContentRemove: (id, contentId, source, force) => request<void>('DELETE', `/api/instances/${enc(id)}/content/${enc(contentId)}?source=${enc(source)}${force ? '&force=true' : ''}`),
 		// Sin ids, el servidor actualiza todo lo que tenga una versión nueva (ruta `update-all`).
 		mcContentUpdatePreview: async (id, ids) => asPlan(await request('POST', contentUpdatePath(id, ids), { ...(ids.length ? { ids } : {}), dry_run: true })),

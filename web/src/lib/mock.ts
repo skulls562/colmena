@@ -16,6 +16,7 @@ import { getDraft, planItemIds } from './minecraft/mockPlanner';
 import { MOCK_PACK_MODS } from './minecraft/mockData';
 import { checkMockSeal, mockSeal } from './minecraft/mockSeal';
 import type { UploadHandle, UploadProgress } from './types';
+import { xhrUploadJson } from './api';
 
 const ADMIN_KEY = 'colmena.mock.admin';
 const SESSION_KEY = 'colmena.mock.session';
@@ -151,6 +152,24 @@ function installFlow(id: string) {
 
 /** Subida simulada: avanza por tramos para ver la barra de progreso. */
 const playitLinks = new Set<string>();
+
+/** Envío multipart simulado: el de plugins y mods pasa por la maqueta con los nombres; los demás van como siempre. */
+export function mockRawUpload<T>(url: string, files: File | File[], onProgress: (p: UploadProgress) => void): { promise: Promise<T>; abort(): void } {
+	if (!/\/content\/upload(\?|$)/.test(url)) return xhrUploadJson<T>(url, files, onProgress);
+	const list = Array.isArray(files) ? files : [files];
+	let aborted = false;
+	const promise = (async () => {
+		const total = list.reduce((n, f) => n + f.size, 0) || 1;
+		onProgress({ loaded: total / 2, total });
+		const res = await mockFetch(url, { method: 'POST', body: JSON.stringify({ files: list.map((f) => f.name) }) });
+		if (aborted) throw new ApiError(0, 'abort', 'aborted');
+		onProgress({ loaded: total, total });
+		const data = await res.json();
+		if (!res.ok) throw new ApiError(res.status, data.error.message, data.error.code, data.error.field ?? '', data);
+		return data as T;
+	})();
+	return { promise, abort: () => void (aborted = true) };
+}
 
 export function mockUpload(url: string, files: File[], onProgress: (p: UploadProgress) => void): UploadHandle {
 	const u = new URL(url, 'http://x');

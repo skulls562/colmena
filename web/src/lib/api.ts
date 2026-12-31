@@ -98,7 +98,7 @@ function toApiError(status: number, statusText: string, data: unknown, retryAfte
 }
 
 /** Envío multipart genérico con progreso real (devuelve el JSON tal cual). */
-export function xhrUploadJson<T>(url: string, file: File, onProgress: (p: UploadProgress) => void): { promise: Promise<T>; abort(): void } {
+export function xhrUploadJson<T>(url: string, files: File | File[], onProgress: (p: UploadProgress) => void): { promise: Promise<T>; abort(): void } {
 	const xhr = new XMLHttpRequest();
 	const promise = new Promise<T>((resolve, reject) => {
 		xhr.open('POST', url);
@@ -122,7 +122,7 @@ export function xhrUploadJson<T>(url: string, file: File, onProgress: (p: Upload
 			}
 		};
 		const form = new FormData();
-		form.append('file', file, file.name);
+		for (const f of Array.isArray(files) ? files : [files]) form.append('file', f, f.name);
 		xhr.send(form);
 	});
 	return { promise, abort: () => xhr.abort() };
@@ -172,7 +172,8 @@ export function createHttpBackend(
 		document.body.append(a);
 		a.click();
 		a.remove();
-	}
+	},
+	rawUploadFn: typeof xhrUploadJson = xhrUploadJson
 ): Backend {
 	async function request<T>(method: string, path: string, body?: unknown, quiet401 = false, signal?: AbortSignal): Promise<T> {
 		let res: Response;
@@ -218,7 +219,7 @@ export function createHttpBackend(
 		...createDiscordClient(request),
 		...createMinecraftClient(
 			request,
-			<T>(u: string, file: File, onProgress: (p: UploadProgress) => void) => xhrUploadJson<T>(base + u, file, onProgress),
+			<T>(u: string, files: File | File[], onProgress: (p: UploadProgress) => void) => rawUploadFn<T>(base + u, files, onProgress),
 			(u: string) => downloadFn(base + u)
 		),
 		health: () => request('GET', '/api/health'),
@@ -424,19 +425,19 @@ function backend(): Promise<Backend> {
 	if (!backendPromise) {
 		// La rama MOCK se elimina en la compilación normal: la maqueta no llega a producción.
 		backendPromise = MOCK
-			? import('./mock').then((m) => createHttpBackend(m.mockFetch, '', m.MockWebSocket as unknown as typeof WebSocket, m.mockUpload, m.mockDownload))
+			? import('./mock').then((m) => createHttpBackend(m.mockFetch, '', m.MockWebSocket as unknown as typeof WebSocket, m.mockUpload, m.mockDownload, m.mockRawUpload))
 			: Promise.resolve(createHttpBackend());
 	}
 	return backendPromise;
 }
 
-type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload'>;
+type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload'>;
 function lazy<K extends AsyncKeys>(key: K): Backend[K] {
 	return ((...args: unknown[]) => backend().then((b) => (b[key] as (...a: unknown[]) => unknown)(...args))) as unknown as Backend[K];
 }
 
 // Cada método asíncrono del cliente HTTP se expone tal cual; el servidor simulado se carga solo con VITE_MOCK=1.
-const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload'].includes(k)) as AsyncKeys[];
+const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload'].includes(k)) as AsyncKeys[];
 const lazyMethods = Object.fromEntries(ASYNC_KEYS.map((k) => [k, lazy(k)])) as Pick<Backend, AsyncKeys>;
 
 function lazyRawUpload<T>(run: (b: Backend) => { promise: Promise<T>; abort(): void }): { promise: Promise<T>; abort(): void } {
@@ -466,6 +467,9 @@ export const api: Backend = {
 	},
 	mcModpackUpload(file, onProgress) {
 		return lazyRawUpload((b) => b.mcModpackUpload(file, onProgress));
+	},
+	mcContentUpload(id, files, opts, onProgress) {
+		return lazyRawUpload((b) => b.mcContentUpload(id, files, opts, onProgress));
 	},
 	mcWorldDownload(id, world) {
 		backend().then((b) => b.mcWorldDownload(id, world));
