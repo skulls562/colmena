@@ -11,7 +11,9 @@ Lightdash `afd725f0-1182-48bc-be7a-7e643412f1a9` (trama diagonal, transiciones).
 ## Composición
 - Barra lateral gris carbón (≥900 px): cuenta y salir arriba; Inicio; cada servidor como entrada rectangular (bloque,
   nombre, estado) con marca vertical en la activa; abajo Nueva instancia y Administración. En estrechas se colapsa a la
-  barra inferior.
+  barra inferior. Dentro de un servidor de Minecraft en el móvil hay una sola barra: la de sus secciones; «Más» abre una hoja
+  pegada abajo (`<dialog>`: Esc, tocar fuera o «Cerrar», y el foco vuelve a «Más») con el resto, Inicio y Hoy. Las
+  solicitudes de entrada están en *Jugadores*, con su aviso en esa pestaña.
 - Cabecera: nombre de la sección en pequeño y pestañas en línea (Instancias, Hoy) con subrayado del acento; búsqueda a la derecha.
 - Inicio: escena propia por capas (`web/src/lib/hero/`, siempre con las texturas libres) con el rótulo «COLMENA · by skulls»; franja con selector de servidor (izquierda), **botón grande
   Encender/Apagar** que monta sobre la imagen (centro) y estado más dirección con copiar (derecha); fila de tarjetas
@@ -32,7 +34,9 @@ Panel de abejas: oscuro (marrones de propóleo) es el principal; el claro (cera)
 | acento de siempre, miel (letra oscura) | `#ffc23d` | `#ffbe33` de relleno, `#8a5a00` en anillos |
 | miel, polen, cera, hoja, cielo, orquídea, arcilla | `#ffc23d` `#ff9f4a` `#f4dc9c` `#8bd05a` `#62c6ee` `#c9a2f7` `#ff8d82` | `#855400` `#a34a00` `#73590f` `#2f6b1b` `#155f86` `#6a3da6` `#a82a24` |
 
-- El acento lo elige cada cuenta (miel, césped, agua, lava, amatista); los colores de estado no cambian.
+- El acento lo elige cada cuenta (miel, césped, agua, lava, amatista); los colores de estado no cambian. Lo elegido y lo destacado usan el acento
+  (`--accent`, y `--accent-fill` + `--on-accent` de relleno); el verde queda solo para «encendido» o «va bien». El contraste
+  de cada acento se prueba en `web/tests/movil-paleta.test.ts`.
 - Cada sección tiene su color (hexágono y filete del panel). Nunca es el único aviso de un estado: va con su palabra.
 - La celda (`--hex`) solo recorta la foto de la cuenta y los iconos de sección. No hay fondos con patrón.
 - La entrada copia la disposición de Refero 9d91ab67 (alta de Marathon): columna estrecha con el formulario a la izquierda y, desde

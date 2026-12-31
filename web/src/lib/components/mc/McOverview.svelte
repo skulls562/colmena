@@ -176,13 +176,13 @@
 				<section class="wait" role="status" aria-label={t('mc.net.reqH')}>
 					<UserPlus size={20} />
 					<p>{t('mc.net.banner', { n: waiting })}</p>
-					<a class="btn sm" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.net.review')}</a>
+					<a class="btn sm" href="?tab=jugadores" data-sveltekit-replacestate data-sveltekit-noscroll>{t('mc.net.review')}</a>
 				</section>
 			{/if}
 		</div>
 
 		<div class="main">
-			<section class="box" data-tone="green" aria-labelledby="addr-h">
+			<section class="box" data-tone="accent" aria-labelledby="addr-h">
 				<div class="shead">
 					<h3 id="addr-h">{t('mc.ov.address')}</h3>
 					{#if main}<Help topic={t('mc.ov.address')} text={main.k === 'local' ? t('mc.ov.addressHelp') : `${t('mc.ov.addr.paste')} ${t(`mc.ov.addr.${main.k}Help` as MessageKey)}`} />{/if}
@@ -237,7 +237,7 @@
 				{/if}
 				{#if can.sees(inst, 'players')}
 				<a class="tile" href="?tab=red" data-sveltekit-replacestate data-sveltekit-noscroll>
-					<span class="ico" data-tone="green"><UserPlus size={22} /></span><strong>{t('mc.ov.invite')}</strong>
+					<span class="ico" data-tone="accent"><UserPlus size={22} /></span><strong>{t('mc.ov.invite')}</strong>
 				</a>
 				<button class="tile" onclick={() => (playitOpen = true)}>
 					<span class="ico" data-tone="red"><Broadcast size={22} /></span><strong>{t('playit.home')}</strong>
@@ -418,6 +418,9 @@
 		[data-tone='green'] {
 			--tone: var(--c-green);
 		}
+		[data-tone='accent'] {
+			--tone: var(--accent);
+		}
 		[data-tone='blue'] {
 			--tone: var(--c-blue);
 		}
@@ -439,6 +442,10 @@
 			background: var(--tone);
 			color: #fff;
 			box-shadow: var(--bevel);
+		}
+		.ico[data-tone='accent'] {
+			background: var(--accent-fill);
+			color: var(--on-accent);
 		}
 		.fold {
 			display: block;
