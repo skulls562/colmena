@@ -297,3 +297,38 @@ func TestCappedReset(t *testing.T) {
 		t.Fatalf("archivo tras Reset: %q total=%d left=%d", string(got), total, cf.left)
 	}
 }
+
+func TestIdentityForgottenBeat(t *testing.T) {
+	var id identity
+	id.ID = "dev1"
+	for k := range maxBoots - 1 {
+		id = id.next(true)
+		id.noteAt(beat{Device: id.ID, Boot: id.Boot, N: id.N, At: t0.Add(time.Duration(k+1) * time.Minute)})
+	}
+	// Antes de llenar maxBoots ningún arranque salió de Boots: un latido anterior sigue contando como clon.
+	if id.forgotten(beat{Device: id.ID, Boot: "otro", N: 1, At: t0}) {
+		t.Error("sin llenar maxBoots no debe ignorar latidos desconocidos")
+	}
+	// Al llenar maxBoots, un latido de un arranque ausente anterior al más antiguo retenido sí se ignora.
+	id = id.next(true)
+	id.noteAt(beat{Device: id.ID, Boot: id.Boot, N: id.N, At: t0.Add(time.Duration(maxBoots) * time.Minute)})
+	oldest := id.Boots[0]
+	if !id.forgotten(beat{Device: id.ID, Boot: "viejo", N: 5, At: oldest.At.Add(-time.Second)}) {
+		t.Error("debía reconocer como viejo un latido anterior al arranque más antiguo retenido")
+	}
+	// Igual o posterior al más antiguo retenido: debe seguir disparando rename.
+	if id.forgotten(beat{Device: id.ID, Boot: "clon", N: 1, At: oldest.At}) {
+		t.Error("en la misma fecha que el arranque más antiguo retenido no debe ignorarse")
+	}
+	if id.forgotten(beat{Device: id.ID, Boot: "clon", N: 1, At: oldest.At.Add(time.Second)}) {
+		t.Error("posterior al arranque más antiguo retenido no debe ignorarse")
+	}
+	// Mismo Boot ya conocido pero N mayor: clon, aunque la fecha fuese anterior.
+	if id.forgotten(beat{Device: id.ID, Boot: oldest.Boot, N: oldest.N + 1, At: oldest.At.Add(-time.Second)}) {
+		t.Error("un N mayor de un arranque retenido no debe ignorarse")
+	}
+	// Sin fecha de la nube: nunca se ignora.
+	if id.forgotten(beat{Device: id.ID, Boot: "sinfecha", N: 1}) {
+		t.Error("sin fecha de la nube no debe ignorarse")
+	}
+}
