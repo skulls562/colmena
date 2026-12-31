@@ -4,7 +4,18 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
-Al publicar una versión, la sección `## [Sin publicar]` se renombra con su número y fecha.
+Al publicar una versión, la sección `## [Sin publicar]
+
+## [1.2.0] - 2026-12-30
+
+### Seguridad
+- Vincular Discord pide tu contraseña (y el segundo paso si lo tienes) y limita cuántos códigos se piden.
+- La primera cuenta solo se crea desde el propio equipo (o por túnel SSH, o con `colmena init`).
+- El actualizador de Linux rechaza un programa que otro grupo pueda escribir, y la vuelta atrás se detiene si un paso falla.
+- Pedir códigos de registro ya no deja a nadie sin poder recuperar su contraseña.
+- La cookie de sesión funciona al entrar por HTTP en la red local aunque haya dirección pública HTTPS.
+- Los listados de la nube tienen límite de ritmo, y renovar un acceso de Google ya no frena a las demás cuentas.
+` se renombra con su número y fecha.
 
 ## [Sin publicar]
 

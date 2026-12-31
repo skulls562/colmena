@@ -29,7 +29,9 @@
 |---|---|
 | **Server list**<br><img src="docs/img/lista.png" alt="Colmena server list" width="440"> | **One server, overview**<br><img src="docs/img/resumen.png" alt="Overview of one server in Colmena" width="440"> |
 | **Live console**<br><img src="docs/img/consola.png" alt="Live console of a server" width="440"> | **Players**<br><img src="docs/img/jugadores.png" alt="Players tab of a server" width="440"> |
-| **Plugins and mods**<br><img src="docs/img/contenido.png" alt="Plugin and mod store of a server" width="440"> | |
+| **Plugins and mods**<br><img src="docs/img/contenido.png" alt="Plugin and mod store of a server" width="440"> | **Today**<br><img src="docs/img/hoy.png" alt="The Today screen" width="440"> |
+
+<p><img src="docs/img/movil-inicio.png" alt="Home on a phone" width="220"> <img src="docs/img/movil-resumen.png" alt="A server on a phone" width="220"> <img src="docs/img/movil-hoy.png" alt="Today on a phone" width="220"></p>
 
 ## Features
 

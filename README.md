@@ -29,7 +29,9 @@
 |---|---|
 | **Lista de servidores**<br><img src="docs/img/lista.png" alt="Lista de servidores de Colmena" width="440"> | **Un servidor, resumen**<br><img src="docs/img/resumen.png" alt="Resumen de un servidor en Colmena" width="440"> |
 | **Consola en vivo**<br><img src="docs/img/consola.png" alt="Consola en vivo de un servidor" width="440"> | **Jugadores**<br><img src="docs/img/jugadores.png" alt="Pestaña de jugadores de un servidor" width="440"> |
-| **Plugins y mods**<br><img src="docs/img/contenido.png" alt="Tienda de plugins y mods de un servidor" width="440"> | |
+| **Plugins y mods**<br><img src="docs/img/contenido.png" alt="Tienda de plugins y mods de un servidor" width="440"> | **Hoy**<br><img src="docs/img/hoy.png" alt="La pantalla Hoy" width="440"> |
+
+<p><img src="docs/img/movil-inicio.png" alt="Inicio en el celular" width="220"> <img src="docs/img/movil-resumen.png" alt="Un servidor en el celular" width="220"> <img src="docs/img/movil-hoy.png" alt="Hoy en el celular" width="220"></p>
 
 ## Funciones
 
@@ -37,7 +39,7 @@
 |---|---|
 | **Servidores** | Vanilla, Paper y similares, Fabric, Forge y NeoForge. Crear uno con pocas preguntas; los que quieras, sin límites |
 | **Contenido** | Plugins, mods y modpacks de Modrinth, Hangar y CurseForge (con tu clave). De un modpack se instalan solo los mods de servidor |
-| **Panel** | Consola en vivo, jugadores (con la skin de cada uno en *Jugadores*), portería, archivos con papelera, medidores y gráficas de CPU, memoria y jugadores (1 h, 24 h y 7 días) |
+| **Panel** | Consola en vivo, jugadores (con la skin de cada uno en *Jugadores*), permiso para entrar, archivos con papelera, medidores y gráficas de CPU, memoria y jugadores (1 h, 24 h y 7 días) |
 | **Cuentas y compartir** | Cada cuenta crea sus servidores privados (ni la dueña del equipo los ve en el panel), los comparte eligiendo áreas y permisos y ve su propia auditoría. Entrada con usuario, correo o Google |
 | **Tus datos y la nube** | Copias comprobadas y restaurables, tareas programadas, actualizaciones con vuelta atrás, mundos y copias cifradas en tu Google Drive (con tu clave de recuperación) |
 | **En varios equipos** (en pruebas) | El mismo servidor en varios equipos tuyos a través de tu Google Drive, cifrado; solo se enciende en uno a la vez y nunca pisa un mundo |
@@ -72,7 +74,7 @@ Descarga de la [última versión](https://github.com/skulls562/colmena/releases/
 | Ubuntu o Debian | `colmena_<versión>_amd64.deb` (o `arm64`) | `sudo apt install ./colmena_<versión>_amd64.deb` |
 | Otros Linux | `colmena-linux-amd64` (o `arm64`) | `chmod +x colmena-linux-amd64 && ./colmena-linux-amd64 serve` (sin servicio automático) |
 
-**macOS** no está probado y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
+**macOS** pasa las pruebas automáticas, pero no se ha probado en un Mac real y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
 **Primer arranque:** abre <http://127.0.0.1:8420> y crea la primera cuenta (la dueña del equipo) con un usuario y una contraseña, o con Google. Hazlo nada más
 arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para actualizar,
@@ -87,17 +89,17 @@ dirección lista para copiar. **Ninguna se ha probado todavía por internet.**
 | Vía | Cuándo | Ojo |
 |---|---|---|
 | Red local | Juegan en tu casa | Nada que configurar fuera |
-| [Playit.gg](https://playit.gg), con el botón *Conectar con Playit* | No puedes tocar el router | Se salta la portería; aún sin probar con una cuenta real |
+| [Playit.gg](https://playit.gg), con el botón *Conectar con Playit* | No puedes tocar el router | Se salta el permiso para entrar; aún sin probar con una cuenta real |
 | Tailscale o ZeroTier | Grupo pequeño de confianza | Todos instalan el programa |
-| Abrir el puerto `25565` + portería | Tienes IP pública | Tus amigos conocen la IP de tu casa |
+| Abrir el puerto `25565` + permiso para entrar | Tienes IP pública | Tus amigos conocen la IP de tu casa |
 
 <details>
-<summary><b>Playit, portería y relay propio</b></summary>
+<summary><b>Playit, permiso para entrar y relay propio</b></summary>
 
 - **Playit:** el botón lo tiene el dueño de cada servidor. Colmena baja el agente oficial (versión fija, huella comprobada), lo
   mantiene en marcha, te da el enlace para aprobarlo en **tu** cuenta y recoge la dirección. El túnel lo creas en playit.gg.
   Como Colmena no ve la dirección real de quien llega, usa `online-mode=true` y la lista blanca.
-- **Portería:** solo entra quien apruebes, por nombre y dirección.
+- **Pedir permiso para entrar:** solo entra quien apruebes, por nombre y dirección.
 - **Relay propio** (`colmena-relay`): avanzado y opcional, solo si ya tienes un servidor con IP pública; se compila desde
   el código y no se ha probado en un VPS. Colmena no ofrece ninguno.
 
@@ -112,9 +114,9 @@ Guía completa: [docs/RELAY.md](docs/RELAY.md).
 
 | Área | Estado |
 |---|---|
-| Instancias, consola, archivos, copias, tareas, cuentas con sus servidores, compartir y 2FA | Funciona |
+| Servidores, consola, archivos, copias, tareas, cuentas con sus servidores, compartir y 2FA | Funciona |
 | Paper y un modpack Forge de CurseForge | Probados en Ubuntu con un jugador real en la red local |
-| Portería | Probada en Ubuntu desde otro equipo |
+| Pedir permiso para entrar | Probada en Ubuntu desde otro equipo |
 | Mundos, reinicio con aviso, actualizaciones, recetas, TPS, gráficas | Probado en local y a mano |
 | Copias en Google Drive, bot de Discord (`/panel` y avisos), skins | Funcionan; sincronización entre equipos **en pruebas** |
 | Avisos en el dispositivo | Probados en Edge de escritorio; **sin probar en iPhone, Android ni Firefox** |
