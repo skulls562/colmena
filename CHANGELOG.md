@@ -8,6 +8,13 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ## [Sin publicar]
 
+### Arreglado
+- **Instalar en Linux con `install.sh` no funcionaba:** la descarga no traía las unidades de systemd. Ahora van en la release, con el desinstalador, y `colmena update` avisa si a tu instalación le faltan.
+- «Hoy» ya no dice que no hay servidores o solicitudes cuando en realidad falló la consulta; avisa y deja reintentar.
+- Jugadores conserva la lista ante un fallo puntual, y la ficha y la página de error distinguen «no existe» de otros fallos.
+- En el móvil la barra inferior ya no tapa los avisos, y el buscador no sale cortado.
+- La pestaña Jugadores solo aparece en servidores de Minecraft.
+
 ## [1.1.0] - 2026-12-30
 
 ### Al empezar

@@ -3,8 +3,8 @@
 # (/var/lib/colmena-relay) salvo que lo pidas con --purge. Eso no se puede deshacer: todas las
 # Colmena emparejadas tendrían que emparejarse otra vez.
 #
-#   curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall-relay.sh | sudo sh
-#   curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall-relay.sh | sudo sh -s -- --purge
+#   sudo sh dist/uninstall-relay.sh
+#   sudo sh dist/uninstall-relay.sh --purge
 #
 # DESTDIR=/ruta desinstala de esa carpeta (para pruebas).
 set -eu
