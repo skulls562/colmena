@@ -32,7 +32,7 @@
 
 	<nav class="sections" aria-label={t('nav.sections')}>
 		{#each SECTIONS as s (s.href)}
-			<a class="it" href={s.href} aria-current={path === s.href ? 'page' : undefined}><Block name={s.art} width={30} /><span class="txt"><strong class="up">{t(s.label)}</strong></span></a>
+			<a class="it" href={s.href} aria-current={path === s.href || path.startsWith(`${s.href}/`) ? 'page' : undefined}><Block name={s.art} width={30} /><span class="txt"><strong class="up">{t(s.label)}</strong></span></a>
 		{/each}
 	</nav>
 

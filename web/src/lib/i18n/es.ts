@@ -18,6 +18,7 @@ import seal from './es.seal';
 import packs from './es.packs';
 import guard from './es.guard';
 import discord from './es.discord';
+import sets from './es.sets';
 
 // Textos de la interfaz (español). Para otro idioma: crear <idioma>.ts parcial y registrarlo en index.ts.
 const es = {
@@ -853,7 +854,8 @@ const es = {
 	...sync,
 	...loan,
 	...google,
-	...signin
+	...signin,
+	...sets
 } as const;
 
 export default es as Record<keyof typeof es, string>;

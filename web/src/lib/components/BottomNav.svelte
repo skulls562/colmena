@@ -16,7 +16,7 @@
 	<a href="/" aria-current={onInstances ? 'page' : undefined}><SquaresFour size={22} weight={onInstances ? 'fill' : 'regular'} /><span>{t('nav.library')}</span></a>
 	<a href="/hoy" aria-current={path === '/hoy' ? 'page' : undefined}><Sun size={22} weight={path === '/hoy' ? 'fill' : 'regular'} /><span>{t('nav.today')}</span></a>
 	{#each SECTIONS as s (s.href)}
-		<a href={s.href} aria-current={path === s.href ? 'page' : undefined}><Block name={s.art} width={22} /><span>{t(s.label)}</span></a>
+		<a href={s.href} aria-current={path === s.href || path.startsWith(`${s.href}/`) ? 'page' : undefined}><Block name={s.art} width={22} /><span>{t(s.label)}</span></a>
 	{/each}
 </nav>
 
