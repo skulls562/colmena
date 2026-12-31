@@ -99,7 +99,9 @@ type itemView struct {
 	UpdateTo      string          `json:"update_to,omitempty"`
 	UpdateChannel content.Channel `json:"update_channel,omitempty"`
 	// Requested es false si se instaló solo porque otro lo necesita.
-	Requested   bool      `json:"requested"`
+	Requested bool `json:"requested"`
+	// Enabled es false si está desactivado: sigue en la carpeta, pero el servidor no lo carga.
+	Enabled     bool      `json:"enabled"`
 	Managed     bool      `json:"managed"`
 	Missing     bool      `json:"missing"`
 	InstalledBy string    `json:"installed_by"`
@@ -110,7 +112,7 @@ func viewItem(i content.Item) itemView {
 	v := itemView{
 		ID: i.ID, Source: i.Source, Name: i.Name, Kind: i.Kind, Version: i.Version, VersionID: i.VersionID, File: i.File, Size: i.Size,
 		Loaders: append([]string{}, i.Loaders...), MCVersions: append([]string{}, i.MCVersions...), Side: i.Side.Known(),
-		Dependencies: viewDependencies(i.Dependencies), Requested: i.Requested, Managed: i.Managed, Missing: i.Missing,
+		Dependencies: viewDependencies(i.Dependencies), Requested: i.Requested, Enabled: !i.Disabled(), Managed: i.Managed, Missing: i.Missing,
 		InstalledBy: i.InstalledBy, InstalledAt: i.InstalledAt,
 	}
 	if i.Update != nil {
@@ -448,6 +450,42 @@ func (s *Server) removeContent(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// toggleContent activa o desactiva plugins o mods sin borrarlos.
+func (s *Server) toggleContent(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Items   []content.Ref `json:"items"`
+		Enabled *bool         `json:"enabled"`
+		Force   bool          `json:"force"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.Enabled == nil {
+		return badRequest("enabled", "es obligatorio: true para activar, false para desactivar")
+	}
+	var ids []string
+	for _, i := range in.Items {
+		ids = append(ids, i.ID)
+	}
+	action, detail := "content.disable", strings.Join(ids, ", ")
+	if *in.Enabled {
+		action = "content.enable"
+	}
+	var out content.Toggled
+	err := s.changeContent(w, r, action, &detail, func(ctx context.Context, place content.Place, _ *task.Progress) (err error) {
+		out, err = s.Library.Content.Toggle(ctx, place, in.Items, *in.Enabled, in.Force)
+		if err == nil && len(out.Changed) > 0 {
+			detail = names(out.Changed)
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"changed": viewItems(out.Changed), "warnings": append([]string{}, out.Warnings...)})
 	return nil
 }
 

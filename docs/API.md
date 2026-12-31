@@ -1439,13 +1439,14 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `POST /api/instances/{id}/content/upload?force=&replace=` | operator con permiso | files | `multipart/form-data`, uno o más `file` (`.jar`, o `.zip` con varios `.jar`) → `201` **ContentChange** |
 | `POST /api/instances/{id}/content/update` | operator con permiso | files | `{ids?, dry_run?, confirm?}` → **ContentUpdate**. Sin `ids`, todo |
 | `POST /api/instances/{id}/content/update-all` | operator con permiso | files | `{dry_run?, confirm?}` → **ContentUpdate** |
+| `POST /api/instances/{id}/content/toggle` | operator con permiso | files | Activa o desactiva sin borrar. `{items: [{source, id}], enabled, force?}` → `{changed: [ContentItem], warnings: [texto]}` |
 | `POST /api/instances/{id}/content/rollback` | operator con permiso | files | Deshace el último cambio. `{undone, items, undo}` |
 | `GET /api/instances/{id}/content/audit` | viewer | files | `{findings: [Finding]}`. No usa Internet |
 | `GET /api/settings/minecraft/curseforge` | dueña del equipo | global | `{key_set}`. La clave nunca se devuelve |
 | `PUT /api/settings/minecraft/curseforge` | dueña del equipo | global | `{key}` → `{key_set, verified}`. Vacía la borra. Una que CurseForge rechaza no se guarda (`400`, `field: "key"`); `verified: false` si no se pudo preguntar |
 
-**Cómo se hacen los cambios.** Instalar, quitar, actualizar, subir y deshacer son tareas de la instancia (`kind`: `content.install`,
-`content.remove`, `content.update`, `content.upload`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
+**Cómo se hacen los cambios.** Instalar, quitar, actualizar, subir, activar, desactivar y deshacer son tareas de la instancia (`kind`: `content.install`,
+`content.remove`, `content.update`, `content.upload`, `content.enable`, `content.disable`, `content.rollback`): se ve su avance por el WebSocket y chocan (`409`) con otra
 tarea en marcha. La respuesta llega cuando terminan, así que puede tardar minutos. Mientras tanto la instancia no se puede encender. Cada
 cambio entra entero o no entra. Con el servidor **encendido** solo se puede añadir (`restart_required: true`); lo demás da `409`.
 
@@ -1457,6 +1458,12 @@ Errores con código propio, todos `409`:
 | `wrong_loader` | No es para ese servidor | Buscar la versión correcta; `force: true` lo pone igual |
 | `manual_download` | Su autor no deja que lo descargue un programa. `message` lleva la página | Descargarlo a mano y usar `upload` |
 | `key_missing` | Falta la clave de CurseForge | Enviar a la dueña del equipo a Administración → Contenido |
+
+**Activar y desactivar.** Lo desactivado se queda en la carpeta con `.disabled` al final del nombre (`enabled: false`) y el servidor no lo carga; también se
+reconoce lo que alguien renombró a mano. Varios a la vez son **un solo cambio**, que se deshace de una vez, y lo que ya estaba como se pide no cuenta.
+Desactivar algo que otro activado necesita da `409` salvo que vaya en la misma petición o con `force: true`. Activar trae de vuelta lo desactivado que haga
+falta (lo dice en `warnings`) y da `409` si se lleva mal con algo activado (`force: true` lo pone igual) o si hay otra copia activada (siempre).
+Lo desactivado no frena un cambio de versión ni sale en la revisión, y «actualizar todo» no lo toca; pedido por su id se actualiza y sigue desactivado.
 
 En `upload`, un `409` con `field: "replace"` significa que ya hay uno: repite con `replace=true`.
 
@@ -1470,15 +1477,15 @@ esa se elige al instalar, para la versión y el cargador del servidor.
 ```
 
 **ContentItem**. `managed: false` es un jar que alguien copió a mano (`source: "local"`); `missing: true`, uno anotado cuyo archivo ya no
-está; `requested: false`, uno que se instaló solo porque otro lo necesita. `source` puede ser también `modpack`. Una lista vacía en
+está; `requested: false`, uno que se instaló solo porque otro lo necesita; `enabled: false`, uno desactivado. `source` puede ser también `modpack`. Una lista vacía en
 `mc_versions` significa que no se sabe, no que no sirva.
 ```json
 {"id": "NpvuJQoq", "source": "modrinth", "name": "ViaBackwards", "kind": "plugin", "version": "5.13.2", "version_id": "abc", "file": "plugins/ViaBackwards-5.13.2.jar",
  "size": 1442227, "loaders": ["folia", "paper"], "mc_versions": ["26.3"], "side": {"client": "optional", "server": "optional"},
  "dependencies": [{"id": "P1OZGk5p", "name": "ViaVersion", "kind": "required"}], "update_to": "5.13.3", "update_channel": "release",
- "requested": true, "managed": true, "missing": false, "installed_by": "admin", "installed_at": "2026-12-24T20:00:00Z"}
+ "requested": true, "enabled": true, "managed": true, "missing": false, "installed_by": "admin", "installed_at": "2026-12-24T20:00:00Z"}
 ```
-`undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update` o `remove`) o es `null`. Se guardan los
+`undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update`, `remove`, `enable` o `disable`) o es `null`. Se guardan los
 10 últimos cambios y se deshacen de uno en uno. Vuelven los jar y la lista, **no la configuración ni los datos** que el plugin o mod haya
 cambiado al arrancar: para eso están las copias de la instancia.
 
@@ -1498,7 +1505,7 @@ el servidor recalcula el plan y, si ya no coincide (salió otra versión, cambi�
 vuelve a pedir la vista previa. **`confirm` es opcional**: sin él se aplica como siempre, sin comprobar. Un sello que no vale queda en la auditoría como `content.update` fallida.
 
 **Finding**: `{id, severity, code, title, detail, fix, action?, items}`. `severity` es `bad` o `warn`; `items`, los archivos; `action`, el arreglo con
-un botón: `{action: "install"|"update"|"remove", source, id}`. `code`: `duplicate`, `client_only`, `missing_dependency`, `wrong_loader`,
+un botón: `{action: "install"|"update"|"remove"|"enable", source, id}`. `code`: `duplicate`, `client_only`, `missing_dependency`, `wrong_loader`,
 `wrong_version`, `incompatible`, `not_recognized`, `missing_file`, `changed_file`, `wrong_folder` o `manual_download`.
 
 **ModpackPreview**:

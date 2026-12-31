@@ -402,6 +402,7 @@ var routes = []route{
 	{"POST", "/api/instances/{id}/content/upload", editor, inFiles, (*Server).uploadContent},
 	{"POST", "/api/instances/{id}/content/update", editor, inFiles, (*Server).updateContent},
 	{"POST", "/api/instances/{id}/content/update-all", editor, inFiles, (*Server).updateAllContent},
+	{"POST", "/api/instances/{id}/content/toggle", editor, inFiles, (*Server).toggleContent},
 	{"POST", "/api/instances/{id}/content/rollback", editor, inFiles, (*Server).rollbackContent},
 	{"GET", "/api/instances/{id}/content/audit", viewer, inFiles, (*Server).auditContent},
 	{"GET", "/api/settings/minecraft/curseforge", machine, global, (*Server).getCurseForge},

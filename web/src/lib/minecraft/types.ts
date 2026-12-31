@@ -156,12 +156,14 @@ export interface ContentItem {
 	missing?: boolean;
 	/** `false`: se instaló solo porque otro lo necesita. */
 	requested?: boolean;
+	/** `false`: desactivado, sigue en la carpeta pero el servidor no lo carga. Falta en servidores viejos. */
+	enabled?: boolean;
 	installed_by?: string;
 }
 /** Lo que se puede deshacer con `rollback`. */
 export interface ContentUndo {
 	id: string;
-	action: 'install' | 'update' | 'remove';
+	action: 'install' | 'update' | 'remove' | 'enable' | 'disable';
 	names: string[];
 	user: string;
 	at: string;
