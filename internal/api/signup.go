@@ -15,8 +15,12 @@ const (
 	signupIsOpen      = "1"
 )
 
-var errSignupClosed = fault.WithCode(fault.Forbidden("las cuentas se crean desde el mismo equipo donde está Colmena; para crearlas desde aquí, su dueña tiene que permitirlo en Administración, Seguridad"),
-	"api.signup_closed", nil)
+var (
+	errSignupClosed = fault.WithCode(fault.Forbidden("las cuentas se crean desde el mismo equipo donde está Colmena; para crearlas desde aquí, su dueña tiene que permitirlo en Administración, Seguridad"),
+		"api.signup_closed", nil)
+	errSetupLocal = fault.WithCode(fault.Forbidden("la primera cuenta solo se crea desde el mismo equipo donde está Colmena, o en la terminal con «colmena init»"),
+		"api.setup_local", nil)
+)
 
 // SignupOpen dice si la dueña del equipo dejó crear cuentas desde fuera.
 func (s *Server) SignupOpen(ctx context.Context) (bool, error) {
@@ -32,20 +36,35 @@ func (s *Server) setSignupOpen(ctx context.Context, open bool) error {
 	return s.Store.SetSetting(ctx, settingSignupOpen, value)
 }
 
-// signupAllowed dice si quien pide puede crear una cuenta. La primera de todas no pasa por aquí: ver setup.
+// signupAllowed dice si quien pide puede crear una cuenta. Sin cuentas todavía, la primera solo desde este equipo.
 func (s *Server) signupAllowed(r *http.Request) (bool, error) {
 	if s.atHome(r) {
 		return true, nil
 	}
-	if has, err := s.Store.HasUsers(r.Context()); err != nil || !has {
-		return err == nil, err
+	has, err := s.Store.HasUsers(r.Context())
+	if err != nil || !has {
+		return false, err
 	}
 	return s.SignupOpen(r.Context())
 }
 
 func (s *Server) checkSignup(r *http.Request) error {
-	if ok, err := s.signupAllowed(r); err != nil || ok {
+	if s.atHome(r) {
+		return nil
+	}
+	has, err := s.Store.HasUsers(r.Context())
+	if err != nil {
 		return err
+	}
+	if !has {
+		return errSetupLocal
+	}
+	open, err := s.SignupOpen(r.Context())
+	if err != nil {
+		return err
+	}
+	if open {
+		return nil
 	}
 	return errSignupClosed
 }

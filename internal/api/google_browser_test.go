@@ -288,6 +288,7 @@ func TestGooglePickerFromTheApp(t *testing.T) {
 func TestFirstAccountWithGoogle(t *testing.T) {
 	h := setup(t, "")
 	f := newFakeGoogleAlone(t, h)
+	h.api.TrustProxy = false
 	useBuiltins(h)
 	b := h.local()
 	start := b.startPicker("/api/register/google", body(m{"drive": true}))
