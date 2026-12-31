@@ -17,6 +17,7 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/backup"
+	"github.com/skulls562/colmena/internal/cloudauth"
 	"github.com/skulls562/colmena/internal/disk"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/files"
@@ -106,10 +107,11 @@ type Sealer interface {
 	OpenSecret(name, sealed string) (string, error)
 }
 
-// Accounts sabe de la conexión con Drive (auth.Service).
+// Accounts sabe de la nube de cada cuenta (auth.Service).
 type Accounts interface {
-	Drive(ctx context.Context, user string) (state, email string, err error)
-	DisconnectDrive(ctx context.Context, user string) error
+	// CloudLink dice qué nube usa la cuenta («drive», «dropbox», «onedrive» o vacío), cómo está y con qué nombre.
+	CloudLink(ctx context.Context, user string) (provider, state, account string, err error)
+	DisconnectCloud(ctx context.Context, user string) error
 }
 
 // Options configura el servicio.
@@ -157,11 +159,12 @@ func New(o Options) (*Service, error) {
 
 func (s *Service) tmp() string { return filepath.Join(s.Dir, "tmp") }
 
-// Status es cómo está la nube de una cuenta.
+// Status es cómo está la nube de una cuenta. Drive es el estado de la conexión, sea cual sea la nube.
 type Status struct {
-	Drive string   `json:"drive"`
-	Email string   `json:"email"`
-	Key   KeyState `json:"key"`
+	Drive    string   `json:"drive"`
+	Email    string   `json:"email"`
+	Key      KeyState `json:"key"`
+	Provider string   `json:"provider,omitempty"`
 }
 
 // Ready indica si se puede subir y traer.
@@ -169,18 +172,30 @@ func (s Status) Ready() bool { return s.Drive == store.DriveOK && s.Key == KeyRe
 
 // Status dice cómo está la conexión y la clave de una cuenta.
 func (s *Service) Status(ctx context.Context, user string) (Status, error) {
-	state, email, err := s.Accounts.Drive(ctx, user)
+	provider, state, account, err := s.Accounts.CloudLink(ctx, user)
 	if err != nil {
 		return Status{}, err
 	}
 	_, key, err := s.key(ctx, user)
-	return Status{state, email, key}, err
+	return Status{state, account, key, provider}, err
 }
 
-// Disconnect olvida el permiso de Drive de una cuenta. La clave se conserva.
+// name es cómo se llama la nube de una cuenta.
+func (s *Service) name(ctx context.Context, user string) string {
+	if s.Accounts == nil {
+		return cloudauth.Name("")
+	}
+	provider, _, _, err := s.Accounts.CloudLink(ctx, user)
+	if err != nil {
+		return cloudauth.Name("")
+	}
+	return cloudauth.Name(provider)
+}
+
+// Disconnect olvida el permiso de la nube de una cuenta. La clave se conserva.
 func (s *Service) Disconnect(ctx context.Context, user string) error {
 	s.Forget(user)
-	return s.Accounts.DisconnectDrive(ctx, user)
+	return s.Accounts.DisconnectCloud(ctx, user)
 }
 
 // Forget olvida lo que hay en memoria de la nube de una cuenta que ya no está conectada.
@@ -205,15 +220,20 @@ func (s *Service) connect(ctx context.Context, user string) (Remote, error) {
 // Open abre la nube de una cuenta para la sincronización. La primera vez comprueba que la clave abre lo que hay: con
 // otra parecería que no hay nada, y quien sincroniza no puede confundir eso con una nube vacía.
 func (s *Service) Open(ctx context.Context, user string) (Remote, error) {
+	var provider, email string
+	if s.Accounts != nil {
+		var err error
+		if provider, _, email, err = s.Accounts.CloudLink(ctx, user); err != nil {
+			return nil, err
+		}
+	}
+	// Antes que nada: sin las fechas que pone Google no se puede saber con seguridad quién tiene el turno.
+	if provider == "dropbox" || provider == "onedrive" {
+		return nil, errSyncProvider
+	}
 	k, err := s.RevealKey(ctx, user)
 	if err != nil {
 		return nil, err
-	}
-	var email string
-	if s.Accounts != nil {
-		if _, email, err = s.Accounts.Drive(ctx, user); err != nil {
-			return nil, err
-		}
 	}
 	remote, err := s.Connect(ctx, user, k)
 	if err != nil {
@@ -249,7 +269,9 @@ func (s *Service) Explain(ctx context.Context, err error) error {
 	return s.failure(ctx, err)
 }
 
-var errRemote = fault.WithCode(fault.Unavailable("no se pudo usar Google Drive; revisa la conexión y el registro de Colmena"), "cloud.unreachable", nil)
+var errRemote = fault.WithCode(fault.Unavailable("no se pudo usar la nube; revisa la conexión y el registro de Colmena"), "cloud.unreachable", nil)
+
+var errSyncProvider = fault.WithCode(fault.Conflict("la sincronización entre equipos solo funciona con Google Drive: Dropbox y OneDrive no dan una fecha fiable para saber qué equipo tiene el turno"), "sync.provider", nil)
 
 // failure deja en el registro lo que pasó (sin secretos) y devuelve algo que se puede enseñar.
 func (s *Service) failure(ctx context.Context, err error) error {
@@ -423,7 +445,8 @@ func (s *Service) upload(ctx context.Context, owner, instanceID, backupID, name 
 	if _, err := s.entries(ctx, remote); err != nil {
 		return err
 	}
-	p.StepCoded("Subiendo a Google Drive", "backup.step.cloud_upload", nil, 0)
+	cloudName := s.name(ctx, owner)
+	p.StepCoded("Subiendo a "+cloudName, "backup.step.cloud_upload", map[string]string{"provider": cloudName}, 0)
 	// El descriptor va primero: una copia que aparece en la lista siempre tiene el suyo.
 	if err := remote.Put(ctx, about.Name(), out.Name+descriptorSuffix); err != nil {
 		return s.failure(ctx, err)
@@ -475,7 +498,7 @@ func (l *limit) Reset() error {
 var _ Resetter = (*limit)(nil)
 
 // download baja una copia a un archivo de paso. Quien llama lo borra con drop.
-func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.Progress) (file string, drop func(), err error) {
+func (s *Service) download(ctx context.Context, remote Remote, provider string, c Copy, p *task.Progress) (file string, drop func(), err error) {
 	if err := s.room(c.Size); err != nil {
 		return "", nil, err
 	}
@@ -483,7 +506,7 @@ func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.P
 	if err != nil {
 		return "", nil, err
 	}
-	p.StepCoded("Bajando de Google Drive", "backup.step.cloud_download", nil, c.Size)
+	p.StepCoded("Bajando de "+provider, "backup.step.cloud_download", map[string]string{"provider": provider}, c.Size)
 	w := &limit{w: f, left: c.Size, p: p}
 	err = remote.Get(ctx, c.path, w)
 	if w.left < 0 {
@@ -500,8 +523,8 @@ func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.P
 }
 
 // copyName lleva la hora en UTC y lo dice: quien la lee puede estar en otra zona que este equipo.
-func copyName(c Copy) string {
-	return "Google Drive " + c.CreatedAt.UTC().Format("2006-01-02 15:04 UTC")
+func copyName(provider string, c Copy) string {
+	return provider + " " + c.CreatedAt.UTC().Format("2006-01-02 15:04 UTC")
 }
 
 // Fetch trae en segundo plano una copia de la nube de la dueña del servidor y la añade a las del servidor, para restaurarla como
@@ -515,14 +538,15 @@ func (s *Service) Fetch(ctx context.Context, instanceID, id, user string) (task.
 	if err != nil {
 		return task.Task{}, err
 	}
+	provider := s.name(ctx, inst.Owner())
 	return s.Tasks.Start(task.Spec{Instance: instanceID, Kind: "backup_fetch", User: user, Ref: id, Network: true,
 		Run: func(ctx context.Context, p *task.Progress) error {
-			file, drop, err := s.download(ctx, remote, c, p)
+			file, drop, err := s.download(ctx, remote, provider, c, p)
 			if err != nil {
 				return err
 			}
 			defer drop()
-			_, err = s.Backups.Import(ctx, instanceID, file, copyName(c), user, p)
+			_, err = s.Backups.Import(ctx, instanceID, file, copyName(provider, c), user, p)
 			return files.Explain(err)
 		},
 		After: func(err error) { s.Audit(user, "backup.fetch_end", instanceID, id, err) }})
@@ -562,6 +586,7 @@ func (s *Service) Recover(ctx context.Context, owner, server, id, name, user str
 	if err != nil {
 		return Recovering{}, err
 	}
+	provider := s.name(ctx, owner)
 	inst, release, err := s.Manager.Recreate(ctx, owner, cmp.Or(strings.TrimSpace(name), truncate(d.Name, maxName)), d.Server)
 	if err != nil {
 		return Recovering{}, err
@@ -577,12 +602,12 @@ func (s *Service) Recover(ctx context.Context, owner, server, id, name, user str
 	}
 	t, err := s.Tasks.Start(task.Spec{Instance: inst.ID(), Kind: "backup_recover", User: user, Ref: id, Network: true,
 		Run: func(ctx context.Context, p *task.Progress) error {
-			file, drop, err := s.download(ctx, remote, c, p)
+			file, drop, err := s.download(ctx, remote, provider, c, p)
 			if err != nil {
 				return err
 			}
 			defer drop()
-			b, err := s.Backups.Import(ctx, inst.ID(), file, copyName(c), user, p)
+			b, err := s.Backups.Import(ctx, inst.ID(), file, copyName(provider, c), user, p)
 			if err != nil {
 				return files.Explain(err)
 			}
@@ -635,5 +660,45 @@ func DriveBackend(token func(context.Context, string) (auth.DriveAccess, error))
 			"client_secret": a.Credential.ClientSecret, "token": string(data),
 		}
 		return env, []string{a.Access, a.Refresh, a.Credential.ClientSecret}, nil
+	}
+}
+
+// Tokens da los accesos a las nubes (auth.Service).
+type Tokens interface {
+	CloudLink(ctx context.Context, user string) (provider, state, account string, err error)
+	DriveToken(ctx context.Context, user string) (auth.DriveAccess, error)
+	CloudToken(ctx context.Context, user string) (auth.CloudAccess, error)
+}
+
+// AccountBackend es la conexión base con la nube que use cada cuenta.
+func AccountBackend(t Tokens) Backend {
+	drive := DriveBackend(t.DriveToken)
+	return func(ctx context.Context, user string) (map[string]string, []string, error) {
+		provider, _, _, err := t.CloudLink(ctx, user)
+		if err != nil {
+			return nil, nil, err
+		}
+		if provider != cloudauth.Dropbox && provider != cloudauth.OneDrive {
+			return drive(ctx, user)
+		}
+		a, err := t.CloudToken(ctx, user)
+		if err != nil {
+			return nil, nil, err
+		}
+		data, err := json.Marshal(map[string]string{
+			"access_token": a.Access, "token_type": "Bearer", "refresh_token": a.Refresh,
+			"expiry": a.Expires.UTC().Format(time.RFC3339),
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		// Sin secreto de app: son clientes públicos, y rclone quita el suyo cuando se le da otro identificador.
+		env := map[string]string{"type": provider, "client_id": a.ClientID, "token": string(data)}
+		if provider == cloudauth.OneDrive {
+			// La raíz es la carpeta de la aplicación, con su disco delante: sin él, rclone direccionaría desde la raíz del
+			// disco, a la que el permiso no llega.
+			env["drive_id"], env["drive_type"], env["root_folder_id"] = a.DriveID, a.DriveType, a.DriveID+"#"+a.RootID
+		}
+		return env, []string{a.Access, a.Refresh}, nil
 	}
 }

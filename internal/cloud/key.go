@@ -71,9 +71,9 @@ var (
 	errNoKey        = fault.WithCode(fault.Conflict("falta la clave de recuperación: créala o escribe la que ya tienes"), "cloud.no_key", nil)
 	errKeyExists    = fault.WithCode(fault.Conflict("ya hay una clave de recuperación; con otra no se podrían abrir las copias subidas"), "cloud.key_exists", nil)
 	errKeyUnknown   = fault.WithCode(fault.Conflict("la clave guardada no se puede leer: vuelve a escribirla"), "cloud.key_unreadable", nil)
-	errKeyElsewhere = fault.WithCode(fault.Conflict("en ese Drive ya hay copias de Colmena: escribe la clave con la que se subieron"), "cloud.key_elsewhere", nil)
-	errWrongKey     = fault.WithCode(fault.Conflict("esa clave no es la de las copias que hay en tu Drive"), "cloud.wrong_key", nil)
-	errKeyUnchecked = fault.WithCode(fault.Conflict("conecta Google Drive para comprobar la nueva clave antes de sustituir la actual"), "cloud.key_unverified", nil)
+	errKeyElsewhere = fault.WithCode(fault.Conflict("en esa nube ya hay copias de Colmena: escribe la clave con la que se subieron"), "cloud.key_elsewhere", nil)
+	errWrongKey     = fault.WithCode(fault.Conflict("esa clave no es la de las copias que hay en tu nube"), "cloud.wrong_key", nil)
+	errKeyUnchecked = fault.WithCode(fault.Conflict("conecta tu nube para comprobar la nueva clave antes de sustituir la actual"), "cloud.key_unverified", nil)
 )
 
 func (s *Service) key(ctx context.Context, user string) (Key, KeyState, error) {
@@ -106,8 +106,8 @@ func (s *Service) moveLegacyKey(ctx context.Context) error {
 	return s.Store.MoveLegacyCloudKey(ctx, user, sealed)
 }
 
-// checkFolder comprueba que en el Drive de la cuenta no haya copias antes de darle una clave nueva: quedarían
-// mezcladas dos claves. Sin Drive conectado no hay qué mirar; entries lo dirá al listar.
+// checkFolder comprueba que en la nube de la cuenta no haya copias antes de darle una clave nueva: quedarían
+// mezcladas dos claves. Sin nube conectada no hay qué mirar; entries lo dirá al listar.
 func (s *Service) checkFolder(ctx context.Context, user string, k Key) error {
 	remote, err := s.connected(ctx, user, k)
 	if err != nil || remote == nil {
@@ -123,9 +123,9 @@ func (s *Service) checkFolder(ctx context.Context, user string, k Key) error {
 	return nil
 }
 
-// connected abre la nube de la cuenta con k, o nil si no tiene Drive en marcha.
+// connected abre la nube de la cuenta con k, o nil si no tiene ninguna en marcha.
 func (s *Service) connected(ctx context.Context, user string, k Key) (Remote, error) {
-	state, _, err := s.Accounts.Drive(ctx, user)
+	_, state, _, err := s.Accounts.CloudLink(ctx, user)
 	if err != nil || state != store.DriveOK {
 		return nil, err
 	}

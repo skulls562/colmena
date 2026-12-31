@@ -335,11 +335,11 @@ func TestDriveLimitsAreRecognized(t *testing.T) {
 		"googleapi: Error 403: User Rate Limit Exceeded, userRateLimitExceeded":                         ErrBusy,
 		"googleapi: Error 429: Too many requests":                                                       ErrBusy,
 	} {
-		if err := classify(&exitError{1, text}); !errors.Is(err, want) {
+		if err := classify(&exitError{1, text}, "Google Drive"); !errors.Is(err, want) {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
-	if err := classify(&exitError{1, "dial tcp: no such host"}); errors.Is(err, ErrFull) || errors.Is(err, ErrBusy) {
+	if err := classify(&exitError{1, "dial tcp: no such host"}, "Google Drive"); errors.Is(err, ErrFull) || errors.Is(err, ErrBusy) {
 		t.Errorf("%v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -16,7 +17,7 @@ import (
 // El nombre de una copia traída dice en qué zona va su hora, sea cual sea la de este equipo.
 func TestCopyNameSaysItsZone(t *testing.T) {
 	at := time.Date(2026, 12, 30, 11, 48, 0, 0, time.FixedZone("", -5*3600))
-	if got := copyName(Copy{CreatedAt: at}); got != "Google Drive 2026-12-30 16:48 UTC" {
+	if got := copyName("Google Drive", Copy{CreatedAt: at}); got != "Google Drive 2026-12-30 16:48 UTC" {
 		t.Error(got)
 	}
 }
@@ -36,15 +37,17 @@ func (f fakeSealer) OpenSecret(name, sealed string) (string, error) {
 }
 
 type fakeAccounts struct {
-	state string
-	email string
-	err   error
+	// provider es la nube que usa la cuenta; vacío, Drive.
+	provider string
+	state    string
+	email    string
+	err      error
 }
 
-func (a *fakeAccounts) Drive(context.Context, string) (string, string, error) {
-	return a.state, a.email, a.err
+func (a *fakeAccounts) CloudLink(context.Context, string) (string, string, string, error) {
+	return cmp.Or(a.provider, "drive"), a.state, a.email, a.err
 }
-func (a *fakeAccounts) DisconnectDrive(context.Context, string) error { return nil }
+func (a *fakeAccounts) DisconnectCloud(context.Context, string) error { return nil }
 
 type stubRemote struct {
 	entries []Entry

@@ -279,7 +279,7 @@ func Run(ctx context.Context, cfg Config) error {
 			api.Audit(c.store, cfg.Log, "", user, action, target, detail, err)
 		},
 		Connect: (&cloud.Rclone{
-			Dir: filepath.Join(c.dir, "cloud", "rclone"), Fetch: games.installer, Backend: cloud.DriveBackend(c.auth.DriveToken),
+			Dir: filepath.Join(c.dir, "cloud", "rclone"), Fetch: games.installer, Backend: cloud.AccountBackend(c.auth),
 		}).Connect,
 	})
 	if err != nil {

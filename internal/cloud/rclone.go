@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/skulls562/colmena/internal/cloudauth"
 	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/install"
 )
@@ -59,7 +60,7 @@ type Fetcher interface {
 }
 
 // Backend da las variables que definen la conexión base de una cuenta y, aparte, lo que en ellas es secreto. Es la
-// costura por proveedor: hoy solo Google Drive.
+// costura por proveedor (AccountBackend).
 type Backend func(ctx context.Context, user string) (env map[string]string, secrets []string, err error)
 
 // run ejecuta rclone; las pruebas lo cambian.
@@ -217,7 +218,7 @@ func (r *Rclone) Connect(ctx context.Context, user string, k Key) (Remote, error
 	if err != nil {
 		return nil, err
 	}
-	c := &connection{bin: bin, run: r.run, secrets: append(slices.Clone(secrets), string(k), k.salt())}
+	c := &connection{bin: bin, name: cloudauth.Name(base["type"]), run: r.run, secrets: append(slices.Clone(secrets), string(k), k.salt())}
 	if c.run == nil {
 		c.run = execRun
 	}
@@ -277,7 +278,9 @@ func (r *Rclone) obscure(ctx context.Context, c *connection, k Key) ([2]string, 
 }
 
 type connection struct {
-	bin     string
+	bin string
+	// name es la nube, para los mensajes.
+	name    string
 	env     []string
 	secrets []string
 	run     run
@@ -302,7 +305,7 @@ func (c *connection) doWithRetries(ctx context.Context, retries string, stdin io
 				exit.stderr = strings.ReplaceAll(exit.stderr, s, "***")
 			}
 		}
-		return classify(exit)
+		return classify(exit, c.name)
 	}
 	return err
 }
@@ -379,26 +382,34 @@ func retryable(ctx context.Context, err error) bool {
 }
 
 var (
-	// ErrFull: no cabe más en la nube.
-	ErrFull = fault.WithCode(fault.NoSpace("no queda espacio en Google Drive"), "cloud.full", nil)
+	// ErrFull: no cabe más en la nube. Lo de esta constante es lo que dice de Drive, donde sincroniza tandem; el
+	// mensaje de cada nube lo pone classify.
+	ErrFull = fault.WithCode(fault.NoSpace("no queda espacio en Google Drive"), "cloud.full", map[string]string{"provider": "Google Drive"})
 	// ErrBusy: la nube pide ir más despacio.
-	ErrBusy = fault.WithCode(fault.Unavailable("Google Drive pide esperar un poco antes de seguir"), "cloud.busy", nil)
+	ErrBusy = fault.WithCode(fault.Unavailable("Google Drive pide esperar un poco antes de seguir"), "cloud.busy", map[string]string{"provider": "Google Drive"})
 )
 
-// classify reconoce los fallos de Drive que cambian lo que hay que hacer.
-func classify(exit *exitError) error {
+// classify reconoce los fallos de cada nube que cambian lo que hay que hacer. name es la nube, para el mensaje.
+func classify(exit *exitError, name string) error {
 	text := strings.ToLower(exit.stderr)
-	for _, sign := range []string{"storagequotaexceeded", "teamdrivefilelimitexceeded", "quota has been exceeded"} {
+	for _, sign := range []string{"storagequotaexceeded", "teamdrivefilelimitexceeded", "quota has been exceeded",
+		"insufficient_space", "quotalimitreached"} {
 		if strings.Contains(text, sign) {
-			return fmt.Errorf("%w: %w", ErrFull, exit)
+			return named(ErrFull, fault.NoSpace("no queda espacio en %s", name), "cloud.full", name, exit)
 		}
 	}
-	for _, sign := range []string{"ratelimitexceeded", "dailylimitexceeded", "too many requests", "error 429"} {
+	for _, sign := range []string{"ratelimitexceeded", "dailylimitexceeded", "too many requests", "error 429",
+		"too_many_requests", "too_many_write_operations", "activitylimitreached"} {
 		if strings.Contains(text, sign) {
-			return fmt.Errorf("%w: %w", ErrBusy, exit)
+			return named(ErrBusy, fault.Unavailable("%s pide esperar un poco antes de seguir", name), "cloud.busy", name, exit)
 		}
 	}
 	return exit
+}
+
+// named envuelve el fallo con el mensaje de su nube; errors.Is lo sigue reconociendo como kind.
+func named(kind, shown error, code, name string, exit *exitError) error {
+	return fmt.Errorf("%w: %w: %w", fault.WithCode(shown, code, map[string]string{"provider": name}), kind, exit)
 }
 
 func (c *connection) List(ctx context.Context) ([]Entry, error) { return c.list(ctx, cryptRemote+":") }
