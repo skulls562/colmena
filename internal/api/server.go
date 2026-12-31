@@ -140,6 +140,8 @@ type Server struct {
 	avatarUploads perUserLimit
 	// discordCodes limita los códigos de enlace a Discord por cuenta.
 	discordCodes perUserLimit
+	// cloudLists limita los listados contra la nube por cuenta.
+	cloudLists perUserLimit
 	// imageDecode limita las decodificaciones simultáneas de imágenes (hasta ~192 MB cada una).
 	imageDecode chan struct{}
 	// accounts avisa a los WebSocket abiertos de que alguna cuenta cambió.
@@ -445,6 +447,7 @@ func New(o Options) (*Server, error) {
 		shareTries:    perUserLimit{max: sharesPerMinute, window: time.Minute},
 		avatarUploads: perUserLimit{max: avatarsPerMinute, window: time.Minute},
 		discordCodes:  perUserLimit{max: discordCodesPerMinute, window: time.Minute},
+		cloudLists:    perUserLimit{max: cloudListsPerMinute, window: time.Minute},
 		imageDecode:   make(chan struct{}, 1), accounts: make(chan struct{})}
 	if s.https() && !s.TLS && !s.TrustProxy {
 		s.warnProxy()

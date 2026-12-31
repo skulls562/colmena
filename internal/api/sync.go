@@ -92,6 +92,9 @@ func (s *Server) putDevice(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listCloudServers(w http.ResponseWriter, r *http.Request) error {
+	if err := s.limitCloudLists(w, r); err != nil {
+		return err
+	}
 	list, err := s.Sync.Servers(r.Context(), currentUser(r).ID)
 	if err != nil {
 		return err

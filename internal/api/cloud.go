@@ -2,9 +2,30 @@ package api
 
 import (
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/skulls562/colmena/internal/cloud"
 )
+
+// cloudListsPerMinute es cuántas consultas a los listados de la nube puede hacer cada usuario por minuto.
+const cloudListsPerMinute = 20
+
+func (s *Server) limitCloudLists(w http.ResponseWriter, r *http.Request) error {
+	ok, wait := s.cloudLists.allow(currentUser(r).ID)
+	if ok {
+		return nil
+	}
+	secs := strconv.Itoa(int(wait/time.Second) + 1)
+	w.Header().Set("Retry-After", secs)
+	return &apiError{
+		Status:        http.StatusTooManyRequests,
+		Code:          "too_many_requests",
+		Message:       "has consultado la nube demasiadas veces; espera " + secs + " s y vuelve a probar",
+		MessageCode:   "api.cloud_rate_limit",
+		MessageParams: map[string]string{"seconds": secs},
+	}
+}
 
 // Copias en la nube (docs/API.md). Cada cuenta tiene la suya (Drive y clave) y aquí nunca se usa la de otra, salvo en
 // un servidor compartido, que usa la de su dueña. La clave de recuperación solo sale a su cuenta cuando acaba de
@@ -93,6 +114,9 @@ func (s *Server) disconnectDrive(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) listCloud(w http.ResponseWriter, r *http.Request) error {
+	if err := s.limitCloudLists(w, r); err != nil {
+		return err
+	}
 	list, err := s.Cloud.List(r.Context(), currentUser(r).ID, "")
 	if err != nil {
 		return err
@@ -121,6 +145,9 @@ func (s *Server) recoverCloud(w http.ResponseWriter, r *http.Request) error {
 func (s *Server) listServerCloud(w http.ResponseWriter, r *http.Request) error {
 	inst, err := s.Manager.Get(r.PathValue("id"))
 	if err != nil {
+		return err
+	}
+	if err := s.limitCloudLists(w, r); err != nil {
 		return err
 	}
 	st, err := s.Cloud.Status(r.Context(), inst.Owner())
