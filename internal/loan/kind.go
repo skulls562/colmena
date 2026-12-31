@@ -43,8 +43,9 @@ var (
 		// imágenes y sonido
 		".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg",
 	}
-	// controls son los ajustes que deciden quién manda o qué se arranca: el restart-script de Spigot ejecuta un programa.
-	controls = []string{"ops.json", "whitelist.json", "permissions.yml", "bukkit.yml", "spigot.yml", "commands.yml", "paper.yml", "config/paper-global.yml", "velocity.toml"}
+	// controls son los ajustes que deciden quién manda o qué se arranca: el restart-script de Spigot ejecuta un programa, y
+	// Minecraft convierte al arrancar las listas de antes (ops.txt) en las de ahora.
+	controls = []string{"ops.json", "whitelist.json", "ops.txt", "white-list.txt", "permissions.yml", "bukkit.yml", "spigot.yml", "commands.yml", "paper.yml", "config/paper-global.yml", "velocity.toml"}
 
 	// code son los principios de un archivo que delatan un programa, se llame como se llame: zip y jar, Windows, Linux,
 	// macOS, clase de Java, objeto de Java guardado (al leerlo puede ejecutar código), guion, WebAssembly y Android.
@@ -57,8 +58,15 @@ var (
 // headSize es lo que hace falta del principio de un archivo para reconocerlo.
 const headSize = 16
 
+// unfolded son las letras que los discos de Mac leen como varias corrientes: «conﬁg» es config.
+var unfolded = strings.NewReplacer("ß", "ss", "ﬀ", "ff", "ﬁ", "fi", "ﬂ", "fl", "ﬃ", "ffi", "ﬄ", "ffl", "ﬅ", "st", "ﬆ", "st")
+
 // fold iguala los nombres que Windows o macOS confunden.
-func fold(name string) string { return strings.ToLower(strings.ToUpper(name)) }
+func fold(name string) string { return unfolded.Replace(strings.ToLower(strings.ToUpper(name))) }
+
+// remade dice si es un archivo que el juego rehace y que no se toma de nadie: usercache.json dice qué cuenta es cada nombre, y
+// con uno ajeno nombrar operador a alguien nombraría a otro.
+func remade(name string) bool { return fold(name) == "usercache.json" }
 
 // kindOf dice qué es un archivo por su nombre y su principio.
 func kindOf(name string, head []byte) Kind {

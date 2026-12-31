@@ -181,7 +181,8 @@ func (s *Service) settle(ctx context.Context, x *parcel, owner store.User, accep
 	if err != nil {
 		s.Log.Warn("leer cómo era un servidor prestado", "instance", like, "error", err)
 	}
-	inst, release, err := s.Manager.Import(ctx, owner.ID, name, x.Server, accepted)
+	// Solo la plantilla y sus variables: los puertos, las etiquetas y la zona horaria son de quien recibe.
+	inst, release, err := s.Manager.Import(ctx, owner.ID, name, instance.Portable{Template: x.Server.Template, Variables: x.Server.Variables}, accepted)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -258,18 +259,25 @@ func (s *Service) unpack(ctx context.Context, inst *instance.Instance, x *parcel
 		if kind := kindOf(name, head); kind != KindData && (mine.Files[name].Sent != f.SHA256) {
 			return h.hold(Item{name, kind, ChangeNew, f.Size, f.SHA256}, r)
 		}
+		if remade(name) {
+			return nil
+		}
 		if name == props.FileName {
 			data, err := readProps(r)
 			if err != nil {
 				return err
 			}
-			// Con un nivel más alto, un paquete de datos podría nombrar operadores.
-			data = props.Parse(data).Without("function-permission-level").Bytes()
-			r = bytes.NewReader(backup.Harmless(root, data))
+			r = bytes.NewReader(harmless(root, data))
 		}
 		return create(root, name, e.ModTime, r)
 	})
 	return h.items(), files.Explain(err)
+}
+
+// harmless prepara un server.properties ajeno para usarlo entero.
+func harmless(root *os.Root, data []byte) []byte {
+	// Con un nivel más alto, un paquete de datos podría nombrar operadores.
+	return backup.Harmless(root, props.Parse(data).Without("function-permission-level").Bytes())
 }
 
 func readProps(r io.Reader) ([]byte, error) {
@@ -340,7 +348,7 @@ func (s *Service) comeBack(ctx context.Context, inst *instance.Instance, x *parc
 		}
 		return s.beside(ctx, x, owner, accepted, id, p) // esta es otra
 	}
-	if !ok || here != digest(base.locals()) || !fits(x.letter, now) {
+	if !ok || here != digest(base.locals()) || !fits(x.letter, now) || s.switched(inst, x.Server.Variables) {
 		return s.beside(ctx, x, owner, accepted, id, p)
 	}
 	r, err = s.revert(ctx, id, r) // de un intento anterior
@@ -361,7 +369,7 @@ func (s *Service) beside(ctx context.Context, x *parcel, owner store.User, accep
 		return err
 	}
 	name := made.View().Name
-	p.MessageCoded("Lo de aquí cambió desde que lo prestaste, así que no se tocó. La devolución quedó en otro servidor: «"+name+"»", "loan.msg.beside", map[string]string{"name": name})
+	p.MessageCoded("Lo que volvió no encaja con lo que hay aquí, así que no se tocó. La devolución quedó en otro servidor: «"+name+"»", "loan.msg.beside", map[string]string{"name": name})
 	s.Audit("", "loan.beside", like, made.ID(), nil)
 	return nil
 }
@@ -437,6 +445,14 @@ func (s *Service) place(ctx context.Context, inst *instance.Instance, x *parcel,
 		return false, undo(files.Explain(err))
 	}
 	return false, s.finish(ctx, inst, r, p)
+}
+
+// switched dice si volvió con otro software. Pasar de Paper a Vanilla, por ejemplo, apagaría los plugins de aquí, también los
+// que protegen el servidor, sin que nadie lo apruebe.
+func (s *Service) switched(inst *instance.Instance, theirs map[string]any) bool {
+	mine, known := s.pinned(inst)["software"]
+	other, came := theirs["software"]
+	return known && came && !reflect.DeepEqual(mine, other)
 }
 
 // version compara el programa instalado con el que usó la otra persona.
@@ -522,7 +538,10 @@ func (s *Service) assemble(ctx context.Context, inst *instance.Instance, x *parc
 			return nil // aquí se queda lo de aquí
 		}
 		old, had := base.Files[name]
-		if had && old.Sent == f.SHA256 {
+		if !had && remade(name) {
+			return nil
+		}
+		if had && (old.Sent == f.SHA256 || remade(name)) {
 			keep = append(keep, name) // sigue igual, y aquí están sus claves
 			return nil
 		}
@@ -568,7 +587,7 @@ func (s *Service) assemble(ctx context.Context, inst *instance.Instance, x *parc
 		if kind == KindData && base.Files[name].cleared() {
 			kind = KindSecret
 		}
-		if name == props.FileName {
+		if name == props.FileName || remade(name) {
 			keep = append(keep, name)
 			continue
 		}
@@ -622,7 +641,7 @@ var ownProps = []string{"text-filtering", "resource-pack", "bug-report-link"}
 func mergeProps(root *os.Root, data []byte, l letter) ([]byte, error) {
 	f, _, err := archive.OpenRegular(root, props.FileName)
 	if errors.Is(err, fs.ErrNotExist) {
-		return backup.Harmless(root, data), nil
+		return harmless(root, data), nil
 	}
 	if err != nil {
 		return nil, err

@@ -109,7 +109,7 @@ export const CODED_MESSAGES_EN: Record<string, TaskTextFn> = {
 	'backup.msg.restored_leftovers':
 		'Restored; leftovers from the previous files will be deleted when Colmena restarts',
 	'loan.msg.beside': (p) =>
-		p.name ? `What is here changed since you lent it, so it was not touched. The return is in another server: “${p.name}”` : undefined,
+		p.name ? `What came back does not fit what is here, so it was not touched. The return is in another server: “${p.name}”` : undefined,
 	'files.msg.skipped_special': 'Skipped symlinks or special files from the archive',
 	'instance.move.msg.leftover': (p) =>
 		p.dir
