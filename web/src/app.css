@@ -1064,3 +1064,39 @@ textarea.input {
 .comb-panel .empty h2 {
 	font-size: 21px;
 }
+
+/* Respuesta al pasar y pulsar en toda la app. Refero 889337e0-2d2c-4980-a9b5-2bca2cb5394d (Tapbots, «Primary pill»):
+   transición 0.15s ease-out, scale(1.05) al pasar y translateY(2px) al pulsar (esto último ya lo hace .btn). */
+@media (prefers-reduced-motion: no-preference) {
+	.btn,
+	.chip,
+	.arrow-link {
+		transition:
+			transform 0.15s ease-out,
+			filter var(--t),
+			background-color var(--t),
+			box-shadow var(--t);
+	}
+	@media (hover: hover) {
+		.btn:hover:not(:disabled):not(:active),
+		.chip:hover:not(:disabled):not(:active),
+		.arrow-link:hover:not(:active) {
+			transform: scale(1.05);
+		}
+	}
+	.chip:active:not(:disabled),
+	.arrow-link:active,
+	.tab:active,
+	a.card:active {
+		transform: translateY(2px);
+	}
+	.page {
+		animation: page-in 0.22s var(--ease-out) backwards;
+	}
+	@keyframes page-in {
+		from {
+			opacity: 0;
+			translate: 0 8px;
+		}
+	}
+}
