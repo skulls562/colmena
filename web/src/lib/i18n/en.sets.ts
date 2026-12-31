@@ -44,7 +44,7 @@ export default {
 	'sets.off': 'Disabled',
 	'sets.enableName': '{name} enabled',
 	'sets.pinned': 'Version {version}',
-	'sets.anyVersion': 'Best one for each server',
+	'sets.anyVersion': 'Version picked per server',
 	'sets.saving': 'Saving the profile…',
 	'sets.noItemsTitle': 'This profile is empty',
 	'sets.noItemsBody': 'Drag from the store onto here, or use “Add”.',

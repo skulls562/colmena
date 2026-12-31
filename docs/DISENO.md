@@ -2,7 +2,7 @@
 
 Encargo: que se sienta como el lanzador de Minecraft (captura de referencia del dueño), juvenil y muy fácil de usar.
 Se toman **solo la composición y los colores**. **Prohibido** usar logotipos, texturas, arte, iconos o la fuente de
-Mojang, Minecraft u otras marcas. Sin abejas (el nombre Colmena no se ilustra), sin mascotas ni aspecto infantil. Arte y
+Mojang, Minecraft u otras marcas. Las abejas son solo el sprite «Buzzy Bees» (web/static/bees), pequeñas y ligadas a lo que se hace: llevar, descargar, esperar; nada más de mascotas ni aspecto infantil. Arte y
 fuentes con licencia libre, guardados en el repo (ver `web/static/arte/CREDITOS.md`).
 
 Recetas de Refero (se copian recetas, no identidad): IFTTT `5b6fe855-d622-4ed8-a989-5062996487dd` (tarjetas),

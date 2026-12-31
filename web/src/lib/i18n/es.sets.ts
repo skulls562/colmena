@@ -44,7 +44,7 @@ export default {
 	'sets.off': 'Desactivado',
 	'sets.enableName': '{name} activado',
 	'sets.pinned': 'Versión {version}',
-	'sets.anyVersion': 'La mejor para cada servidor',
+	'sets.anyVersion': 'Versión según el servidor',
 	'sets.saving': 'Guardando el perfil…',
 	'sets.noItemsTitle': 'Este perfil está vacío',
 	'sets.noItemsBody': 'Arrastra aquí desde la tienda o usa «Añadir».',
