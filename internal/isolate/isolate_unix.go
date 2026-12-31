@@ -4,22 +4,33 @@ package isolate
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"syscall"
+	"time"
 )
 
 // Respaldo para macOS y otros Unix sin cgroups ni Job Objects. Agrupa los procesos del
-// juego para poder cerrarlos juntos, pero no limita recursos. Un subproceso que cree
-// su propio grupo (setsid) escaparía del cierre; a diferencia de Linux no hay marca de
-// entorno ni Pdeathsig, así que si Colmena muere de golpe el juego puede seguir vivo.
+// juego para poder cerrarlos juntos, pero no limita recursos. No hay Pdeathsig, así que si Colmena
+// muere de golpe el juego sigue vivo: en macOS se le reconoce por una marca en su entorno y se cierra al
+// volver a arrancar o antes de encender esa instancia. En los demás Unix no.
+
+// markerEnv marca cada proceso del juego, como en Linux.
+const markerEnv = "COLMENA_INSTANCE"
 
 const noLimitsWarning = "este sistema no tiene aislamiento de recursos: los límites de RAM y CPU no se aplican"
 
 type unixIsolator struct{ opts Options }
 
 // New crea el aislador de Unix genérico.
-func New(o Options) (Isolator, error) { return unixIsolator{o}, nil }
+func New(o Options) (Isolator, error) {
+	// Lo que dejara una Colmena que murió de golpe. Si algo no se cierra, se reintenta al encender esa instancia.
+	_ = sweep(markerEnv+"=", true)
+	return unixIsolator{o}, nil
+}
 
 func (unixIsolator) Name() string { return "unix-pgroup" }
 
@@ -36,6 +47,12 @@ func (i unixIsolator) Start(spec Spec) (Process, error) {
 	if err := i.opts.admit(i.Confinement()); err != nil {
 		return nil, err
 	}
+	// Dos servidores sobre el mismo mundo lo dañarían.
+	prefix := fmt.Sprintf("%s=%s-", markerEnv, spec.ID)
+	if err := sweep(prefix, false); err != nil {
+		return nil, err
+	}
+	spec.Env = append(slices.Clone(spec.Env), prefix+strconv.FormatInt(time.Now().UnixNano(), 10))
 	b, err := launch(spec, &syscall.SysProcAttr{Setpgid: true})
 	if err != nil {
 		return nil, err
@@ -124,5 +141,5 @@ func MaybeRunHelper() {}
 // TotalRAMMB devuelve la memoria física del equipo, o 0 si no se sabe.
 func TotalRAMMB() int { return totalRAMMB() }
 
-// FreeRAMMB devuelve 0: en estos sistemas no se sabe cuánta memoria queda.
-func FreeRAMMB() int { return 0 }
+// FreeRAMMB devuelve la memoria que se puede usar, o 0 si no se sabe (solo se sabe en macOS).
+func FreeRAMMB() int { return freeRAMMB() }
