@@ -112,6 +112,9 @@ func (c *Client) Run(ctx context.Context, h Handler) error {
 			if err != nil {
 				return err
 			}
+			if h.Interaction == nil {
+				continue
+			}
 			select {
 			case slots <- struct{}{}:
 				work.Go(func() {
@@ -125,7 +128,9 @@ func (c *Client) Run(ctx context.Context, h Handler) error {
 			if err != nil {
 				return err
 			}
-			h.Unlinked(life, p.Person)
+			if h.Unlinked != nil {
+				h.Unlinked(life, p.Person)
+			}
 		case TypeResult:
 			r, err := Decode[Result](f.Data)
 			if err != nil {

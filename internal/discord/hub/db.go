@@ -96,6 +96,14 @@ func (d *database) isBlocked(ctx context.Context, person string) (yes bool, err 
 	return yes, err
 }
 
+func (d *database) isDisabled(ctx context.Context, id string) (yes bool, err error) {
+	err = d.QueryRowContext(ctx, "SELECT disabled FROM colmenas WHERE id = ?", id).Scan(&yes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return yes, err
+}
+
 // people son las personas unidas a una Colmena, y si está suspendida.
 func (d *database) people(ctx context.Context, id string) (list []string, disabled bool, err error) {
 	err = d.QueryRowContext(ctx, "SELECT disabled FROM colmenas WHERE id = ?", id).Scan(&disabled)

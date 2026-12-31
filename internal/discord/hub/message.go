@@ -33,8 +33,65 @@ const (
 	tagSize = 16
 )
 
-// plain quita los enlaces: el bot es de todos y una Colmena no puede usar su nombre para llevar a nadie a otra parte.
-var plain = strings.NewReplacer("://", ":\u200b//", "](", "]\u200b(")
+var discordLinks = []struct {
+	pattern string
+	cut     int
+}{
+	{"discord.gg/", len("discord")},
+	{"discord.gift/", len("discord")},
+	{"discord.new/", len("discord")},
+	{"discord.com/invite/", len("discord")},
+	{"discordapp.com/invite/", len("discordapp")},
+}
+
+// sanitize quita los enlaces y las invitaciones de Discord: el bot es de todos y una Colmena no puede usar su nombre
+// para llevar a nadie a otra parte.
+func sanitize(s string) string {
+	lower := make([]byte, len(s))
+	for i := range len(s) {
+		b := s[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		lower[i] = b
+	}
+	low := string(lower)
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		cut := 0
+		switch {
+		case strings.HasPrefix(s[i:], "://"):
+			cut = 1
+		case strings.HasPrefix(s[i:], "]("):
+			cut = 1
+		default:
+			for _, d := range discordLinks {
+				if strings.HasPrefix(low[i:], d.pattern) {
+					cut = d.cut
+					break
+				}
+			}
+		}
+		if cut > 0 {
+			if out.Len() == 0 {
+				out.Grow(len(s) + 16)
+				out.WriteString(s[:i])
+			}
+			out.WriteString(s[i : i+cut])
+			out.WriteString("\u200b")
+			i += cut
+			continue
+		}
+		if out.Len() > 0 {
+			out.WriteByte(s[i])
+		}
+		i++
+	}
+	if out.Len() == 0 {
+		return s
+	}
+	return out.String()
+}
 
 // size indica si s tiene entre least y most caracteres.
 func size(s string, least, most int) bool {
@@ -45,11 +102,12 @@ func size(s string, least, most int) bool {
 // rebuild vuelve a montar un mensaje de una Colmena copiando solo lo que se admite, y marca sus botones con el vínculo
 // de quien lo recibe. Sin tag no admite botones.
 func rebuild(m hublink.Message, tag string) (hublink.Message, bool) {
-	if !size(m.Content, 0, maxContent) || len(m.Embeds) > 1 || len(m.Components) > maxRows || m.Content == "" && len(m.Embeds) == 0 ||
-		tag == "" && len(m.Components) > 0 {
+	content := sanitize(m.Content)
+	if !size(content, 0, maxContent) || len(m.Embeds) > 1 || len(m.Components) > maxRows ||
+		strings.TrimSpace(content) == "" && len(m.Embeds) == 0 || tag == "" && len(m.Components) > 0 {
 		return hublink.Message{}, false
 	}
-	out := hublink.Message{Content: plain.Replace(m.Content)}
+	out := hublink.Message{Content: content}
 	for _, e := range m.Embeds {
 		clean, ok := rebuildEmbed(e)
 		if !ok {
@@ -57,8 +115,9 @@ func rebuild(m hublink.Message, tag string) (hublink.Message, bool) {
 		}
 		out.Embeds = append(out.Embeds, clean)
 	}
+	seenIDs := map[string]bool{}
 	for _, row := range m.Components {
-		clean, ok := rebuildRow(row, tag)
+		clean, ok := rebuildRow(row, tag, seenIDs)
 		if !ok {
 			return hublink.Message{}, false
 		}
@@ -68,23 +127,25 @@ func rebuild(m hublink.Message, tag string) (hublink.Message, bool) {
 }
 
 func rebuildEmbed(e hublink.Embed) (hublink.Embed, bool) {
-	total := utf8.RuneCountInString(e.Title) + utf8.RuneCountInString(e.Description)
-	if !size(e.Title, 0, maxTitle) || !size(e.Description, 0, maxDescription) || len(e.Fields) > maxFields || e.Color < 0 || e.Color > maxColor {
+	title, desc := sanitize(e.Title), sanitize(e.Description)
+	total := utf8.RuneCountInString(title) + utf8.RuneCountInString(desc)
+	if !size(title, 0, maxTitle) || !size(desc, 0, maxDescription) || len(e.Fields) > maxFields || e.Color < 0 || e.Color > maxColor {
 		return hublink.Embed{}, false
 	}
-	out := hublink.Embed{Title: plain.Replace(e.Title), Description: plain.Replace(e.Description), Color: e.Color}
+	out := hublink.Embed{Title: title, Description: desc, Color: e.Color}
 	for _, f := range e.Fields {
-		total += utf8.RuneCountInString(f.Name) + utf8.RuneCountInString(f.Value)
-		if !size(f.Name, 1, maxFieldName) || !size(f.Value, 1, maxFieldValue) {
+		name, val := sanitize(f.Name), sanitize(f.Value)
+		total += utf8.RuneCountInString(name) + utf8.RuneCountInString(val)
+		if !size(name, 1, maxFieldName) || !size(val, 1, maxFieldValue) {
 			return hublink.Embed{}, false
 		}
-		out.Fields = append(out.Fields, hublink.Field{Name: plain.Replace(f.Name), Value: plain.Replace(f.Value)})
+		out.Fields = append(out.Fields, hublink.Field{Name: name, Value: val})
 	}
 	return out, total > 0 && total <= maxEmbedText
 }
 
 // rebuildRow admite una fila con botones o con un solo menú.
-func rebuildRow(row hublink.Component, tag string) (hublink.Component, bool) {
+func rebuildRow(row hublink.Component, tag string, seenIDs map[string]bool) (hublink.Component, bool) {
 	n := len(row.Components)
 	if row.Type != componentRow || n == 0 || n > maxButtons {
 		return hublink.Component{}, false
@@ -92,20 +153,37 @@ func rebuildRow(row hublink.Component, tag string) (hublink.Component, bool) {
 	out := hublink.Component{Type: componentRow}
 	for _, c := range row.Components {
 		id, ok := tagged(tag, c.CustomID)
-		if !ok {
+		if !ok || seenIDs[id] {
 			return hublink.Component{}, false
 		}
+		seenIDs[id] = true
 		clean := hublink.Component{Type: c.Type, CustomID: id, Disabled: c.Disabled}
 		switch {
-		case c.Type == componentButton && c.Style >= 1 && c.Style <= lastPlainStyle && size(c.Label, 1, maxLabel):
-			clean.Style, clean.Label = c.Style, plain.Replace(c.Label)
-		case c.Type == componentSelect && n == 1 && len(c.Options) > 0 && len(c.Options) <= maxOptions && size(c.Placeholder, 0, maxPlaceholder):
-			clean.Placeholder = plain.Replace(c.Placeholder)
+		case c.Type == componentButton && c.Style >= 1 && c.Style <= lastPlainStyle:
+			label := sanitize(c.Label)
+			if !size(label, 1, maxLabel) {
+				return hublink.Component{}, false
+			}
+			clean.Style, clean.Label = c.Style, label
+		case c.Type == componentSelect && n == 1 && len(c.Options) > 0 && len(c.Options) <= maxOptions:
+			placeholder := sanitize(c.Placeholder)
+			if !size(placeholder, 0, maxPlaceholder) {
+				return hublink.Component{}, false
+			}
+			clean.Placeholder = placeholder
+			seenVals, defaults := map[string]bool{}, 0
 			for _, o := range c.Options {
-				if !size(o.Label, 1, maxOption) || !size(o.Value, 1, maxOption) {
+				label := sanitize(o.Label)
+				if !size(label, 1, maxOption) || !size(o.Value, 1, maxOption) || seenVals[o.Value] {
 					return hublink.Component{}, false
 				}
-				clean.Options = append(clean.Options, hublink.Option{Label: plain.Replace(o.Label), Value: o.Value, Default: o.Default})
+				seenVals[o.Value] = true
+				if o.Default {
+					if defaults++; defaults > 1 {
+						return hublink.Component{}, false
+					}
+				}
+				clean.Options = append(clean.Options, hublink.Option{Label: label, Value: o.Value, Default: o.Default})
 			}
 		default:
 			return hublink.Component{}, false
@@ -128,10 +206,11 @@ func rebuildChoices(list []hublink.Choice) ([]hublink.Choice, bool) {
 	}
 	out := make([]hublink.Choice, len(list))
 	for i, c := range list {
-		if !size(c.Name, 1, maxOption) || !size(c.Value, 1, maxOption) {
+		name := sanitize(c.Name)
+		if !size(name, 1, maxOption) || !size(c.Value, 1, maxOption) {
 			return nil, false
 		}
-		out[i] = hublink.Choice{Name: plain.Replace(c.Name), Value: c.Value}
+		out[i] = hublink.Choice{Name: name, Value: c.Value}
 	}
 	return out, true
 }

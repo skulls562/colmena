@@ -257,6 +257,46 @@ func TestEncodeRefusesHugeFrames(t *testing.T) {
 	}
 }
 
+func TestRunIgnoresMessagesWithoutHandlers(t *testing.T) {
+	hub := newKey(t)
+	address, _ := central(t, hub, "", func(ctx context.Context, c *Conn) {
+		for _, frame := range []struct {
+			kind string
+			data any
+		}{
+			{TypeInteraction, Interaction{Ref: "r1", Kind: KindCommand, Person: "1", Name: "estado"}},
+			{TypeUnlinked, Person{Person: "1"}},
+		} {
+			out, err := Encode(frame.kind, 0, frame.data)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if err := c.Write(ctx, out); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+		f, err := c.Read(ctx)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		out, _ := Encode(TypeResult, f.ID, Result{})
+		_ = c.Write(ctx, out)
+	})
+	c, err := Dial(soon(t), address, pub(hub), newKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Run(soon(t), Handler{}) }()
+	if err := c.Do(soon(t), TypeUnlink, Person{"1"}); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}
+
 // FuzzDecode comprueba que nada de lo que mande un extraño hace fallar la lectura, y que lo leído se puede repetir.
 func FuzzDecode(f *testing.F) {
 	for _, s := range []string{`{"type":"edit","id":1,"data":{"ref":"a","message":{"content":"x","embeds":null,"components":[{"type":1}]}}}`,

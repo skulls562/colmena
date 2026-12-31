@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -81,6 +82,9 @@ func TestCentralOnlyAnswersInPrivate(t *testing.T) {
 	in := take(t, got, "la orden")
 	if data, _ := json.Marshal(in); strings.Contains(string(data), "secreto") {
 		t.Errorf("el token de la interacción sale en %s", data)
+	}
+	if printed := fmt.Sprintf("%v %+v %#v", in, in, in); strings.Contains(printed, "secreto") {
+		t.Errorf("el token de la interacción se imprime en %s", printed)
 	}
 	if in.Kind != hublink.KindCommand || in.Person != "7" || !reflect.DeepEqual(in.Options, map[string]string{"servidor": "Casa"}) {
 		t.Errorf("%+v", in)

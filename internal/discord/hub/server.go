@@ -151,7 +151,7 @@ func (h *Hub) Serve(ctx context.Context, o Options) error {
 	}
 	web.SetKeepAlivesEnabled(false)
 	s.work.Go(func() {
-		if err := web.Serve(capped{ln, make(chan struct{}, s.conns+extraConns)}); !errors.Is(err, http.ErrServerClosed) {
+		if err := web.Serve(newCapped(ln, s.conns+extraConns)); !errors.Is(err, http.ErrServerClosed) {
 			s.log.Error("la central dejó de escuchar", "error", err)
 			cancel()
 		}
@@ -298,7 +298,13 @@ func (s *server) dropCodes(x *session) {
 
 // stop cierra una conexión diciendo por qué, sin esperar. Solo se llama desde algo que work ya cuenta.
 func (s *server) stop(x *session, why websocket.StatusCode) {
-	s.work.Go(func() { x.conn.Close(why) })
+	x.end()
+	x.stopOnce.Do(func() {
+		s.work.Go(func() {
+			x.conn.Close(why)
+			x.conn.CloseNow()
+		})
+	})
 }
 
 func (s *server) session(id string) *session {

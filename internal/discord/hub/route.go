@@ -50,7 +50,7 @@ func (s *server) interaction(ctx context.Context, in discord.Incoming) {
 	case in.Kind == hublink.KindButton:
 		problem = s.button(ctx, in)
 	case in.Name == "vincular":
-		problem = s.redeem(in)
+		problem = s.redeem(ctx, in)
 	case in.Name == "desvincular":
 		problem = s.leaveColmena(ctx, in)
 	case commands[in.Name]:
@@ -120,10 +120,11 @@ func (s *server) deliver(ctx context.Context, in discord.Incoming, tag string) *
 	}
 	out := hublink.Interaction{Kind: in.Kind, Person: in.Person, Locale: in.Locale, Private: in.Private}
 	if in.Kind == hublink.KindButton {
-		if tag != to.tag {
+		id, ok := strings.CutPrefix(in.CustomID, to.tag+":")
+		if tag != to.tag || !ok || id == "" {
 			return oldButton(in)
 		}
-		out.CustomID, out.Values = strings.TrimPrefix(in.CustomID, tag+":"), in.Values
+		out.CustomID, out.Values = id, in.Values
 	} else {
 		out.Name, out.Options = in.Name, serverOption(in)
 	}
@@ -143,6 +144,7 @@ func (s *server) hand(x *session, in discord.Incoming, out hublink.Interaction, 
 	id, r := x.add(in, linking)
 	out.Ref = id
 	if !s.tell(x, hublink.TypeInteraction, 0, out) {
+		x.drop(id)
 		m := offline(in)
 		return &m
 	}
@@ -156,6 +158,9 @@ func (s *server) hand(x *session, in discord.Incoming, out hublink.Interaction, 
 			return
 		case <-late.C:
 		}
+		if linking {
+			x.expireLinking(id)
+		}
 		ctx, cancel := context.WithTimeout(s.ctx, restWithin)
 		defer cancel()
 		s.explain(ctx, in, say(in, "Tu Colmena no contestó a tiempo. Mira cómo va con /panel.", "Your Colmena did not answer in time. Check with /panel."))
@@ -168,7 +173,9 @@ func (s *server) suggestions(ctx context.Context, in discord.Incoming) {
 	x, _, problem := s.target(ctx, in)
 	if problem == nil && commands[in.Name] {
 		id, r := x.add(in, false)
-		if s.tell(x, hublink.TypeInteraction, 0, hublink.Interaction{Ref: id, Kind: in.Kind, Person: in.Person, Locale: in.Locale, Name: in.Name, Options: serverOption(in)}) {
+		if !s.tell(x, hublink.TypeInteraction, 0, hublink.Interaction{Ref: id, Kind: in.Kind, Person: in.Person, Locale: in.Locale, Name: in.Name, Options: serverOption(in)}) {
+			x.drop(id)
+		} else {
 			s.work.Go(func() {
 				late := time.NewTimer(s.suggest)
 				defer late.Stop()
@@ -193,20 +200,35 @@ func (s *server) suggestions(ctx context.Context, in discord.Incoming) {
 }
 
 // redeem entrega un código a la Colmena que lo anunció. Que valga y para qué cuenta lo dice ella.
-func (s *server) redeem(in discord.Incoming) *hublink.Message {
+func (s *server) redeem(ctx context.Context, in discord.Incoming) *hublink.Message {
 	if !s.tries.allow(in.Person) {
 		m := say(in, "Demasiados intentos; espera unos minutos.", "Too many attempts; wait a few minutes.")
 		return &m
 	}
+	invalid := func() *hublink.Message {
+		m := say(in, "Ese código no vale o ya caducó; pide otro en Colmena.", "That code is not valid or has expired; get a new one in Colmena.")
+		return &m
+	}
 	typed := in.Options["codigo"]
+	if len(typed) > maxCode {
+		return invalid()
+	}
 	hash := hublink.CodeHash(typed)
+	if hash == emptyCodeHash {
+		return invalid()
+	}
 	s.mu.Lock()
 	c, ok := s.codes[hash]
 	delete(s.codes, hash) // sirve una vez, valga o no
 	s.mu.Unlock()
-	if !ok || len(typed) > maxCode || time.Now().After(c.expires) {
-		m := say(in, "Ese código no vale o ya caducó; pide otro en Colmena.", "That code is not valid or has expired; get a new one in Colmena.")
-		return &m
+	if !ok || time.Now().After(c.expires) {
+		return invalid()
+	}
+	if disabled, err := s.db.isDisabled(ctx, c.from.id); err != nil || disabled {
+		if err != nil {
+			s.log.Error("comprobar una Colmena", "error", err)
+		}
+		return invalid()
 	}
 	name := []rune(in.Username)
 	return s.hand(c.from, in, hublink.Interaction{

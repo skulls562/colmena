@@ -18,21 +18,26 @@ import (
 )
 
 const (
-	outQueue = 64
-	maxOps   = 8 // respuestas de una Colmena que se mandan a Discord a la vez
+	outQueue      = 64
+	maxOps        = 8 // respuestas de una Colmena que se mandan a Discord a la vez
+	maxRefEdits   = 16
+	maxRefFollows = 8
 )
+
+var emptyCodeHash = hublink.CodeHash("")
 
 // session es la conexión de una Colmena. Las interacciones que se le entregan viven aquí dentro: otra Colmena no tiene
 // forma de nombrarlas.
 type session struct {
-	id    string
-	conn  *hublink.Conn
-	since time.Time
-	out   chan []byte
-	done  chan struct{}
-	end   func()
-	pace  *rate.Limiter
-	ops   chan struct{}
+	id       string
+	conn     *hublink.Conn
+	since    time.Time
+	out      chan []byte
+	done     chan struct{}
+	end      func()
+	stopOnce sync.Once
+	pace     *rate.Limiter
+	ops      chan struct{}
 
 	stranger bool // sin nadie vinculado; con el cerrojo de server
 
@@ -46,6 +51,8 @@ type ref struct {
 	expires time.Time
 	// linking es que lleva un código y aún no se confirmó: quien escribió todavía no está unido a esta Colmena.
 	linking      bool
+	edits        int
+	follows      int
 	answered     chan struct{} // se cierra con la primera respuesta admitida
 	markAnswered func()
 }
@@ -91,6 +98,63 @@ func (x *session) answer(id string, suggest bool) (r *ref, linking, ok bool) {
 		r.markAnswered()
 	}
 	return r, r.linking, true
+}
+
+// drop olvida una interacción entregada que falló o no llegó a enviarse.
+func (x *session) drop(id string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if r := x.refs[id]; r != nil {
+		r.linking = false
+		delete(x.refs, id)
+	}
+}
+
+// expireLinking anula un /vincular que ya caducó sin confirmarse.
+func (x *session) expireLinking(id string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if r := x.refs[id]; r != nil && r.linking {
+		r.linking = false
+		delete(x.refs, id)
+	}
+}
+
+// consumeLinking gasta el único aviso de rechazo de un /vincular no confirmado, impidiendo confirmarlo o reeditarlo.
+func (x *session) consumeLinking(id string) (*ref, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	r := x.refs[id]
+	if r == nil || !r.linking || time.Until(r.expires) < refLife-linkWithin {
+		return nil, false
+	}
+	r.linking = false
+	delete(x.refs, id)
+	r.markAnswered()
+	return r, true
+}
+
+// reserve descuenta una edición o mensaje aparte de una interacción ya vinculada.
+func (x *session) reserve(id string, follow bool) (*ref, hublink.Refusal) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	r := x.refs[id]
+	if r == nil || r.linking || time.Now().After(r.expires) || r.in.Kind == hublink.KindSuggest {
+		return nil, hublink.Expired
+	}
+	if follow {
+		if r.follows >= maxRefFollows {
+			return nil, hublink.Busy
+		}
+		r.follows++
+	} else {
+		if r.edits >= maxRefEdits {
+			return nil, hublink.Busy
+		}
+		r.edits++
+	}
+	r.markAnswered()
+	return r, ""
 }
 
 // confirm gasta la espera de un código. Solo vale para una interacción que lo llevaba, a tiempo y una vez.
@@ -215,7 +279,7 @@ func (s *server) frame(ctx context.Context, x *session, f hublink.Frame, work *s
 
 func (s *server) announce(x *session, in hublink.Code) hublink.Refusal {
 	if raw, err := hex.DecodeString(in.Hash); err != nil || len(raw) != 32 || in.Hash != strings.ToLower(in.Hash) ||
-		in.Seconds < 1 || in.Seconds > int(hublink.MaxCodeLife/time.Second) {
+		in.Hash == emptyCodeHash || in.Seconds < 1 || in.Seconds > int(hublink.MaxCodeLife/time.Second) {
 		return hublink.Refused
 	}
 	s.mu.Lock()
@@ -244,6 +308,7 @@ func (s *server) linked(ctx context.Context, x *session, id string) hublink.Refu
 	}
 	before, err := s.db.link(ctx, person, x.id, time.Now())
 	if err != nil {
+		x.drop(id)
 		if !errors.Is(err, errNotNow) {
 			s.log.Error("guardar un vínculo", "error", err)
 			return hublink.Failed
@@ -279,23 +344,47 @@ func (s *server) message(ctx context.Context, x *session, in hublink.Answer, fol
 	if !ok {
 		return hublink.Expired
 	}
-	tag := ""
 	if linking {
-		// Con el código sin confirmar solo cabe decir por escrito que no valía.
+		// Con el código sin confirmar solo cabe decir por escrito una vez que no valía.
 		if follow {
 			return hublink.Refused
 		}
-	} else {
-		var why hublink.Refusal
-		if tag, why = s.tagFor(ctx, x, r.in.Person); why != "" {
-			return why
+		m, ok := rebuild(in.Message, "")
+		if !ok {
+			return hublink.Refused
 		}
+		blocked, err := s.db.isBlocked(ctx, r.in.Person)
+		if err != nil {
+			s.log.Error("buscar a una persona", "error", err)
+			return hublink.Failed
+		}
+		disabled, err := s.db.isDisabled(ctx, x.id)
+		if err != nil {
+			s.log.Error("comprobar una Colmena", "error", err)
+			return hublink.Failed
+		}
+		if blocked || disabled {
+			x.expireLinking(in.Ref)
+			return hublink.Unlinked
+		}
+		r, ok = x.consumeLinking(in.Ref)
+		if !ok {
+			return hublink.Expired
+		}
+		return s.sent(s.discord.Edit(ctx, r.in, m))
+	}
+	tag, why := s.tagFor(ctx, x, r.in.Person)
+	if why != "" {
+		return why
 	}
 	m, ok := rebuild(in.Message, tag)
 	if !ok {
 		return hublink.Refused
 	}
-	r.markAnswered()
+	r, why = x.reserve(in.Ref, follow)
+	if why != "" {
+		return why
+	}
 	do := s.discord.Edit
 	if follow {
 		do = s.discord.Follow

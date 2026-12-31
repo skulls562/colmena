@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/time/rate"
 )
@@ -19,8 +20,9 @@ type quota struct {
 	every rate.Limit
 	burst int
 
-	mu   sync.Mutex
-	list map[string]*rate.Limiter
+	mu        sync.Mutex
+	list      map[string]*rate.Limiter
+	lastClean time.Time
 }
 
 func newQuota(every rate.Limit, burst int) *quota {
@@ -32,8 +34,9 @@ func (q *quota) allow(key string) bool {
 	defer q.mu.Unlock()
 	l := q.list[key]
 	if l == nil {
-		if len(q.list) >= maxKeys {
+		if len(q.list) >= maxKeys && time.Since(q.lastClean) >= time.Second {
 			// Quien ya recuperó todo su ritmo no necesita recordarse.
+			q.lastClean = time.Now()
 			maps.DeleteFunc(q.list, func(_ string, l *rate.Limiter) bool { return l.Tokens() >= float64(q.burst) })
 		}
 		if len(q.list) >= maxKeys {
@@ -65,17 +68,33 @@ func caller(r *http.Request) string {
 // capped limita las conexiones abiertas a la vez, también las que aún no han dicho nada.
 type capped struct {
 	net.Listener
-	slots chan struct{}
+	slots  chan struct{}
+	closed chan struct{}
+	stop   func()
 }
 
-func (c capped) Accept() (net.Conn, error) {
-	c.slots <- struct{}{}
+func newCapped(ln net.Listener, size int) *capped {
+	closed := make(chan struct{})
+	return &capped{Listener: ln, slots: make(chan struct{}, size), closed: closed, stop: sync.OnceFunc(func() { close(closed) })}
+}
+
+func (c *capped) Accept() (net.Conn, error) {
+	select {
+	case c.slots <- struct{}{}:
+	case <-c.closed:
+		return nil, net.ErrClosed
+	}
 	conn, err := c.Listener.Accept()
 	if err != nil {
 		<-c.slots
 		return nil, err
 	}
 	return &cappedConn{Conn: conn, release: sync.OnceFunc(func() { <-c.slots })}, nil
+}
+
+func (c *capped) Close() error {
+	c.stop()
+	return c.Listener.Close()
 }
 
 type cappedConn struct {

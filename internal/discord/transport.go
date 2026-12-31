@@ -69,10 +69,32 @@ func (t restTransport) send(ctx context.Context, channel string, m reply) error 
 // entrega cada interacción a quien las reparte y solo sabe contestar en privado: no hay forma de escribir en un canal.
 type Central struct{ b *Bot }
 
+// interactionToken protege el token de una interacción para que no salga en registros ni al imprimir Incoming.
+type interactionToken struct{ value *string }
+
+func (t interactionToken) reveal() string {
+	if t.value == nil {
+		return ""
+	}
+	return *t.value
+}
+
+func (interactionToken) String() string               { return hidden }
+func (interactionToken) GoString() string             { return hidden }
+func (interactionToken) MarshalText() ([]byte, error) { return []byte(hidden), nil }
+func (interactionToken) LogValue() slog.Value         { return slog.StringValue(hidden) }
+
 // Incoming es una interacción recibida. Lleva dentro su token, que no sale de este paquete.
 type Incoming struct {
 	hublink.Interaction
-	i interaction
+	i     interaction
+	token interactionToken
+}
+
+func (in Incoming) raw() interaction {
+	i := in.i
+	i.Token = in.token.reveal()
+	return i
 }
 
 // maxCentral son las interacciones que se reparten a la vez. Repartir no espera a ninguna Colmena.
@@ -99,7 +121,9 @@ func incoming(i interaction) (Incoming, bool) {
 	if !safeID(i.ID) || !safeID(i.ApplicationID) || !safeID(who.ID) || !safeToken(i.Token) {
 		return Incoming{}, false
 	}
-	in := Incoming{i: i, Interaction: hublink.Interaction{Person: who.ID, Username: who.Username, Locale: i.Locale, Name: i.Data.Name}}
+	tok := i.Token
+	i.Token = ""
+	in := Incoming{i: i, token: interactionToken{&tok}, Interaction: hublink.Interaction{Person: who.ID, Username: who.Username, Locale: i.Locale, Name: i.Data.Name}}
 	switch i.Type {
 	case kindCommand:
 		in.Kind = hublink.KindCommand
@@ -130,7 +154,7 @@ func (c *Central) Admit(ctx context.Context, in Incoming) error {
 	if in.Kind == hublink.KindButton && in.Private {
 		body = map[string]any{"type": answerDeferredUpdate}
 	}
-	return c.b.out.admit(ctx, in.i, "admitir la interacción", body)
+	return c.b.out.admit(ctx, in.raw(), "admitir la interacción", body)
 }
 
 // Suggest contesta con sugerencias a quien está escribiendo una orden.
@@ -139,7 +163,7 @@ func (c *Central) Suggest(ctx context.Context, in Incoming, list []hublink.Choic
 		list = []hublink.Choice{}
 	}
 	body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": list}}
-	return c.b.out.admit(ctx, in.i, "sugerir servidores", body)
+	return c.b.out.admit(ctx, in.raw(), "sugerir servidores", body)
 }
 
 // Edit cambia la respuesta a una orden o el mensaje en el que se pulsó.
@@ -148,7 +172,7 @@ func (c *Central) Edit(ctx context.Context, in Incoming, m hublink.Message) erro
 	if err != nil {
 		return err
 	}
-	return c.b.out.edit(ctx, in.i, "contestar en privado", r)
+	return c.b.out.edit(ctx, in.raw(), "contestar en privado", r)
 }
 
 // Follow manda otro mensaje, que solo ve quien pulsó.
@@ -157,7 +181,7 @@ func (c *Central) Follow(ctx context.Context, in Incoming, m hublink.Message) er
 	if err != nil {
 		return err
 	}
-	_, err = c.b.followUp(ctx, in.i, r, true)
+	_, err = c.b.followUp(ctx, in.raw(), r, true)
 	return err
 }
 
