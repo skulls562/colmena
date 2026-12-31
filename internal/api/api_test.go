@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -807,12 +808,30 @@ func TestBehindAProxy(t *testing.T) {
 }
 
 // TestCookieBehindHTTPS: con HTTPS la cookie lleva el prefijo __Host-, que ningún otro subdominio
-// puede poner, y no vale con el nombre corriente. Entrando por la IP, sin HTTPS, sigue el de siempre.
+// puede poner, y no vale con el nombre corriente. Entrando por la IP, sin HTTPS, sigue el de siempre
+// y sin la marca Secure para que funcione por HTTP en la red local.
 func TestCookieBehindHTTPS(t *testing.T) {
 	h := setup(t, "https://juegos.example")
 	c := &client{h: h}
-	c.want(201, "POST", "/api/setup", creds("admin", password))
+	setupReply := c.want(201, "POST", "/api/setup", creds("admin", password))
+	if set := setupReply.header.Get("Set-Cookie"); !strings.HasPrefix(set, cookieName+"=") || strings.Contains(set, "Secure") {
+		t.Fatalf("cookie en loopback HTTP con PublicURL HTTPS: %s", set)
+	}
 	c.want(200, "GET", "/api/me", "")
+
+	lanReply := (&client{h: h}).request("POST", "/api/login", creds("admin", password), func(r *http.Request) {
+		r.Host = "192.168.1.20:8420"
+		r.Header.Set("Origin", "http://192.168.1.20:8420")
+	})
+	if set := lanReply.header.Get("Set-Cookie"); lanReply.status != 200 || !strings.HasPrefix(set, cookieName+"=") || strings.Contains(set, "Secure") {
+		t.Fatalf("cookie en red local HTTP: %d %s", lanReply.status, set)
+	}
+
+	tlsReq := httptest.NewRequest("GET", "https://192.168.1.20:8420/api/me", nil)
+	tlsReq.TLS = &tls.ConnectionState{}
+	if ck := h.api.sessionCookie(tlsReq, "tok", 60); ck.Name != hostCookieName || !ck.Secure {
+		t.Fatalf("cookie con TLS directo: %+v", ck)
+	}
 
 	as := func(name, value string) func(*http.Request) {
 		return func(r *http.Request) {
