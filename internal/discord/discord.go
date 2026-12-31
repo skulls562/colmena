@@ -157,6 +157,8 @@ type Bot struct {
 	wsClient *http.Client
 	handles  sync.WaitGroup
 	busy     chan struct{}
+	// forward, si existe, recibe las interacciones en lugar de este bot: transport.go, Central.
+	forward func(context.Context, interaction)
 
 	registerState atomic.Int32
 
