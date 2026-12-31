@@ -531,9 +531,30 @@ export interface CloudServer {
 	size: number;
 }
 /* ---------- Copias en la nube ---------- */
+/** Las nubes que se conectan fuera de la cuenta de Google. */
+export type CloudProvider = 'dropbox' | 'onedrive';
+export const CLOUD_NAMES = { drive: 'Google Drive', dropbox: 'Dropbox', onedrive: 'OneDrive' } as const;
+export interface CloudStart {
+	/** Con `url` se autoriza y se pega el código; sin ella se escribe `user_code` en `verification_url`. */
+	url?: string;
+	user_code?: string;
+	verification_url?: string;
+	interval?: number;
+	expires_at: string;
+}
+export interface CloudApp {
+	source: 'builtin' | 'custom' | 'none';
+	client_id: string;
+}
 export interface CloudStatus {
 	/** Hay credencial de Google con la que conectar Drive. */
 	google: boolean;
+	/** Hay app de Dropbox o de OneDrive con la que conectar. */
+	dropbox: boolean;
+	onedrive: boolean;
+	/** La nube conectada; falta si no hay ninguna. */
+	provider?: 'drive' | CloudProvider;
+	/** Estado de la conexión, sea cual sea la nube. */
 	drive: 'off' | 'ok' | 'broken';
 	email: string;
 	key: 'none' | 'ready' | 'unreadable';
@@ -715,9 +736,15 @@ export interface Backend extends MinecraftBackend, DiscordBackend {
 	showCloudKey(proof: AdminProof): Promise<{ key: string }>;
 	importCloudKey(key: string, proof: AdminProof): Promise<CloudStatus>;
 	disconnectDrive(): Promise<CloudStatus>;
+	cloudConnect(provider: CloudProvider, proof: AdminProof): Promise<CloudStart>;
+	cloudConnectFinish(provider: CloudProvider, code: string): Promise<CloudStatus>;
+	cloudConnectPoll(provider: CloudProvider): Promise<{ status: 'pending' | 'done'; interval?: number }>;
+	getCloudApp(provider: CloudProvider): Promise<CloudApp>;
+	putCloudApp(provider: CloudProvider, id: string, proof: AdminProof): Promise<CloudApp>;
+	deleteCloudApp(provider: CloudProvider, proof: AdminProof): Promise<CloudApp>;
 	listAllCloud(): Promise<CloudCopy[]>;
 	recoverCloud(server: string, copy: string, name: string): Promise<{ instance: string; task: Task }>;
-	listCloud(id: string): Promise<{ ready: boolean; backups: CloudCopy[] }>;
+	listCloud(id: string): Promise<{ ready: boolean; sync: boolean; backups: CloudCopy[] }>;
 	uploadBackup(id: string, backup: string): Promise<Task>;
 	fetchCloud(id: string, copy: string): Promise<Task>;
 

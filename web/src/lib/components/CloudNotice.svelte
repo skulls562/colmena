@@ -31,7 +31,7 @@
 			<p>{t(state_ === 'key' ? 'signin.cloudKey' : state_ === 'nogoogle' ? 'signin.cloudNoGoogle' : 'signin.cloudBody')}</p>
 		</div>
 		<div class="acts">
-			{#if state_ === 'connect'}<a class="btn primary" href="/cuenta?conectar=drive">{t('cloud.connect')}</a>{/if}
+			{#if state_ === 'connect'}<a class="btn primary" href="/cuenta?conectar=drive">{t('cloud.choose')}</a>{/if}
 			{#if state_ === 'key'}<a class="btn primary" href="/cuenta?conectar=clave">{t('cloud.keyCreate')}</a>{/if}
 			<button type="button" class="btn ghost" onclick={dismiss}>{t('signin.dismiss')}</button>
 		</div>

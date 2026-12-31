@@ -337,7 +337,7 @@ const part: Record<string, string> = {
 	'admin.totpMissing': 'Needs to be enabled',
 	'admin.delete': 'Delete',
 	'admin.deleteTitle': 'Delete {name}',
-	'admin.deleteBody': 'The account ceases to exist and its sessions are signed out. This cannot be undone. The backups they uploaded stay in their Google Drive.',
+	'admin.deleteBody': 'The account ceases to exist and its sessions are signed out. This cannot be undone. The backups they uploaded stay in their cloud.',
 	'admin.deleted': '{name} was deleted.',
 	'reauth.title': 'Confirm with your password',
 	'reauth.lead': 'This action gives or takes away power over an account. Enter your password to confirm it is you.',

@@ -9,7 +9,8 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import SyncLine from './SyncLine.svelte';
 
-	let { instance, ready }: { instance: Instance; ready: boolean } = $props();
+	/** `syncable`: la nube de quien es dueño da las fechas que hacen falta (solo Google Drive). */
+	let { instance, ready, syncable = true }: { instance: Instance; ready: boolean; syncable?: boolean } = $props();
 	const s = $derived(syncs.map[instance.id]);
 	const owns = $derived(can.owns(instance));
 	let busy = $state(false);
@@ -54,6 +55,8 @@
 		<p class="muted">{t('sync.what')} {t('sync.backupToo')}</p>
 		{#if !owns}
 			<p class="note" role="note">{t('sync.ownerOnly')}</p>
+		{:else if !syncable}
+			<p class="note" role="note">{t('sync.onlyDrive')}</p>
 		{:else if !ready}
 			<p class="muted">{t('sync.needCloud')}</p>
 			<div><a class="btn" href="/cuenta?conectar=drive">{t('sync.goCloud')}</a></div>

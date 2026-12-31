@@ -12,7 +12,8 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
 	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
-	import type { CloudCopy, CloudStatus, GoogleStart, GoogleStep } from '#lib/types.ts';
+	import { CLOUD_NAMES, type CloudCopy, type CloudProvider, type CloudStart, type CloudStatus, type GoogleStart, type GoogleStep } from '#lib/types.ts';
+	import CloudLink from './CloudLink.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import FormDialog from './FormDialog.svelte';
 	import GoogleCode from './GoogleCode.svelte';
@@ -30,6 +31,12 @@
 	/** Este navegador está en el equipo y se elige la cuenta sin código. */
 	let picker = $state(false);
 	const parts = $derived(status ? cloudParts(status, picker) : null);
+	const others = ['dropbox', 'onedrive'] as const;
+	const name = $derived(status?.provider ? CLOUD_NAMES[status.provider] : '');
+	/** La sincronización entre equipos solo existe con Google Drive. */
+	const syncable = $derived(status?.provider !== 'dropbox' && status?.provider !== 'onedrive');
+	/* Conectar Dropbox u OneDrive */
+	let other = $state<{ provider: CloudProvider; start: CloudStart } | null>(null);
 
 	/* Conectar Drive */
 	let asking = $state(false);
@@ -75,14 +82,33 @@
 		const back = page.url.searchParams.get('google') === 'drive';
 		if (back) start = { interval: 1, expires_at: '' };
 		await load();
-		if (wanted === 'drive' && parts?.connect && status?.drive !== 'ok') asking = true;
+		// Con una sola nube posible se va directo; con varias se elige.
+		if (wanted === 'drive' && parts?.drive && !status?.dropbox && !status?.onedrive && status?.drive !== 'ok') asking = true;
 		if (!wanted && !back) return;
 		document.getElementById(wanted === 'clave' ? 'h-key' : 'h-drive')?.scrollIntoView({ block: 'start' });
 		goto(page.url.pathname, { replace: true, reset: false });
 	});
 
+	function connectOther(provider: CloudProvider) {
+		error = '';
+		proof?.ask({
+			title: t('cloud.connectTitle', { provider: CLOUD_NAMES[provider] }),
+			lead: t('cloud.proofLead'),
+			run: async (p) => {
+				other = { provider, start: await api.cloudConnect(provider, p) };
+			}
+		});
+	}
+	async function otherDone() {
+		const done = other?.provider;
+		other = null;
+		if (done) toast(t('cloud.connectedToast', { provider: CLOUD_NAMES[done] }));
+		await load();
+	}
+
 	function reset(message = '') {
 		asking = false;
+		other = null;
 		start = null;
 		email = password = code = '';
 		error = message;
@@ -116,12 +142,13 @@
 	const confirm = () => run(async () => {
 		await api.googleLinkConfirm();
 		reset();
-		toast(t('cloud.connectedToast'));
+		toast(t('cloud.connectedToast', { provider: CLOUD_NAMES.drive }));
 		await load();
 	});
 	const disconnect = () => run(async () => {
+		const was = name;
 		await show(await api.disconnectDrive());
-		toast(t('cloud.disconnected'));
+		toast(t('cloud.disconnected', { provider: was }));
 	});
 
 	function askKey(get: 'createCloudKey' | 'showCloudKey') {
@@ -166,7 +193,7 @@
 	}
 </script>
 
-<Panel id="h-drive" title="Google Drive" lead={t('cloud.lead')} icon={CloudArrowUp} hue="sky" badge={status ? t(status.drive === 'ok' ? 'hive.connected' : status.drive === 'broken' ? 'hive.broken' : parts?.connect ? 'hive.disconnected' : 'hive.unavailable') : ''} badgeHue={status?.drive === 'ok' ? 'leaf' : status?.drive === 'broken' ? 'clay' : 'dim'}>
+<Panel id="h-drive" title={name || t('cloud.title')} lead={t('cloud.lead')} icon={CloudArrowUp} hue="sky" badge={status ? t(status.drive === 'ok' ? 'hive.connected' : status.drive === 'broken' ? 'hive.broken' : parts?.connect ? 'hive.disconnected' : 'hive.unavailable') : ''} badgeHue={status?.drive === 'ok' ? 'leaf' : status?.drive === 'broken' ? 'clay' : 'dim'}>
 {#if !status}
 	{#if !error}<div class="skeleton" style="height:80px" aria-busy="true"></div>{/if}
 {:else if start}
@@ -195,23 +222,40 @@
 			<button class="btn primary" disabled={busy}>{t('wizard.next')}</button>
 		</div>
 	</form>
+{:else if other}
+	<CloudLink provider={other.provider} name={CLOUD_NAMES[other.provider]} start={other.start} ondone={otherDone} oncancel={() => (other = null)} />
 {:else}
 	{#if status.drive === 'ok'}
 		<p>{t('cloud.connected', { email: status.email })}</p>
+		{#if !syncable}<p class="hint">{t('sync.onlyDrive')}</p>{/if}
 		<div class="acts"><button type="button" class="btn danger" disabled={busy} onclick={() => (disconnectOpen = true)}>{t('cloud.disconnect')}</button></div>
+	{:else if status.drive === 'broken'}
+		<p class="note bad" role="alert">{t('cloud.broken', { provider: name })}</p>
+		<div class="acts">
+			<button type="button" class="btn danger" disabled={busy} onclick={() => (disconnectOpen = true)}>{t('cloud.disconnect')}</button>
+			{#if status.provider === 'dropbox' || status.provider === 'onedrive'}
+				{@const provider = status.provider}
+				{#if status[provider]}<button type="button" class="btn primary" onclick={() => connectOther(provider)}>{t('cloud.reconnect')}</button>{/if}
+			{:else if parts?.drive}
+				<button type="button" class="btn primary" onclick={() => ((asking = true), (error = ''))}>{t('cloud.reconnect')}</button>
+			{/if}
+		</div>
 	{:else}
-		{#if status.drive === 'broken'}<p class="note bad" role="alert">{t('cloud.broken')}</p>{/if}
-		{#if parts?.connect}
-			<div class="acts">
-				<button type="button" class="btn primary" onclick={() => ((asking = true), (error = ''))}>{t(status.drive === 'broken' ? 'cloud.reconnect' : 'cloud.connect')}</button>
-			</div>
-		{:else}
-			<p class="muted">{t(can.machine ? 'cloud.noGoogle' : 'cloud.noGoogleOther')}</p>
-			{#if can.machine}<div class="acts"><a class="btn" href="/admin?seccion=conexiones">{t('hive.goConnections')}</a></div>{/if}
-		{/if}
+		<p class="muted">{t('cloud.pickOne')}</p>
+		<div class="acts">
+			{#if parts?.drive}<button type="button" class="btn primary" onclick={() => ((asking = true), (error = ''))}>{t('cloud.connect')}</button>{/if}
+			{#each others as provider (provider)}
+				{#if status[provider]}<button type="button" class="btn" onclick={() => connectOther(provider)}>{t('cloud.connectOther', { provider: CLOUD_NAMES[provider] })}</button>{/if}
+			{/each}
+		</div>
+		{#if !parts?.drive}<p class="hint">{t(can.machine ? 'cloud.noGoogle' : 'cloud.noGoogleOther')}</p>{/if}
+		{#each others as provider (provider)}
+			{#if !status[provider]}<p class="hint">{t(can.machine ? 'cloud.noApp' : 'cloud.noAppOther', { provider: CLOUD_NAMES[provider] })}</p>{/if}
+		{/each}
+		{#if can.machine && !(parts?.drive && status.dropbox && status.onedrive)}<div class="acts"><a class="btn" href="/admin?seccion=conexiones">{t('hive.goConnections')}</a></div>{/if}
 	{/if}
 	{#if parts && !parts.copies && (parts.connect || status.drive === 'ok')}<p class="hint">{t('cloud.listNotReady')}</p>{/if}
-	{#if status.drive !== 'off'}<p class="hint">{t('google.permissions')} <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{t('google.permissionsLink')}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>.</p>{/if}
+	{#if status.drive !== 'off'}<p class="hint">{t('google.permissions')} <a href={status.provider === 'dropbox' ? 'https://www.dropbox.com/account/connected_apps' : status.provider === 'onedrive' ? 'https://account.live.com/consent/Manage' : 'https://myaccount.google.com/permissions'} target="_blank" rel="noopener noreferrer">{t('cloud.permissionsLink', { provider: name })}<span class="sr-only"> {t('admin.cf.newTab')}</span></a>.</p>{/if}
 {/if}
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 </Panel>
@@ -248,7 +292,7 @@
 {/if}
 
 {#if parts?.copies}
-	<SyncServers />
+	{#if syncable}<SyncServers />{/if}
 	<Panel id="h-copies" title={t('cloud.list')} lead={`${t('cloud.note')} ${t('cloud.otherComputer')}`} icon={Archive} hue="pollen" wide>
 	{#if listError}
 		<p class="err" role="alert">{listError}</p>
@@ -274,7 +318,7 @@
 {/if}
 
 <ProofAsk bind:this={proof} />
-<ConfirmDialog bind:open={disconnectOpen} title={t('cloud.disconnectTitle')} body={t('cloud.disconnectBody')} confirmLabel={t('cloud.disconnect')} onconfirm={disconnect} />
+<ConfirmDialog bind:open={disconnectOpen} title={t('cloud.disconnectTitle', { provider: name })} body={t('cloud.disconnectBody', { provider: name })} confirmLabel={t('cloud.disconnect')} onconfirm={disconnect} />
 <FormDialog
 	bind:open={recoverOpen}
 	title={t('cloud.recover')}

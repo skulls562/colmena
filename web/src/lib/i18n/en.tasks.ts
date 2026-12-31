@@ -9,8 +9,8 @@ export type TaskTextFn = string | ((p: Record<string, string>) => string | undef
 export const CODED_STEPS_EN: Record<string, TaskTextFn> = {
 	'backup.step.save_game': 'Asking the game to save',
 	'backup.step.cloud_pack': 'Preparing what gets uploaded',
-	'backup.step.cloud_upload': 'Uploading to Google Drive',
-	'backup.step.cloud_download': 'Downloading from Google Drive',
+	'backup.step.cloud_upload': (p) => `Uploading to ${p.provider ?? 'the cloud'}`,
+	'backup.step.cloud_download': (p) => `Downloading from ${p.provider ?? 'the cloud'}`,
 	'sync.step.check': 'Checking whether it runs on another computer',
 	'sync.step.compare': 'Comparing the files',
 	'sync.step.aside': 'Setting aside what this computer has',

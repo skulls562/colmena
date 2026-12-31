@@ -526,7 +526,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	/* copias en la nube */
 	if (path.startsWith('/api/cloud')) {
 		if (CLOUD.owner && CLOUD.owner !== user.username) return c.fail(409, 'conflict', 'la nube de este equipo es de otra cuenta; todavía solo se puede conectar una');
-		const view = () => c.json(200, { google: true, drive: CLOUD.email ? 'ok' : 'off', email: CLOUD.email, key: CLOUD.key ? 'ready' : 'none' });
+		const view = () => c.json(200, { google: true, dropbox: false, onedrive: false, ...(CLOUD.email ? { provider: 'drive' } : {}), drive: CLOUD.email ? 'ok' : 'off', email: CLOUD.email, key: CLOUD.key ? 'ready' : 'none' });
 		if (path === '/api/cloud') return view();
 		if (path === '/api/cloud/drive') return (CLOUD.email = ''), CLOUD.key || (CLOUD.owner = ''), view();
 		if (path.startsWith('/api/cloud/key')) {
@@ -742,7 +742,7 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 	}
 
 	/* copias */
-	if (rest === 'cloud') return c.json(200, { ready: !!(CLOUD.email && CLOUD.key), backups: CLOUD.copies.filter((x) => x.server === id) });
+	if (rest === 'cloud') return c.json(200, { ready: !!(CLOUD.email && CLOUD.key), sync: true, backups: CLOUD.copies.filter((x) => x.server === id) });
 	let up: RegExpExecArray | null;
 	if ((up = /^backups\/([a-z0-9]+)\/upload$/.exec(rest))) {
 		const b = backupsOf(id).find((x) => x.id === up![1]);

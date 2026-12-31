@@ -101,7 +101,7 @@ const guard = {
 	'admin.pluginsNote': 'Toda cuenta puede crear servidores e instalar plugins, y un plugin es un programa que se ejecuta en este equipo. Abre Colmena solo a gente de confianza.',
 	'admin.usage': 'Uso',
 	'admin.usageN': 'Servidores: {n}, encendidos: {on}',
-	'admin.deleteServersBody': 'La cuenta deja de existir y se borran sus servidores ({n}). Las carpetas van a la papelera de este equipo. No se puede deshacer desde aquí. Las copias que subió siguen en su Google Drive.',
+	'admin.deleteServersBody': 'La cuenta deja de existir y se borran sus servidores ({n}). Las carpetas van a la papelera de este equipo. No se puede deshacer desde aquí. Las copias que subió siguen en su nube.',
 	'admin.upOthers': 'Al hacerlo se apagan también servidores encendidos de otras cuentas: {n}.'
 } as const;
 

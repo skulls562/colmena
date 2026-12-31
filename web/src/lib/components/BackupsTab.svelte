@@ -31,7 +31,7 @@
 	let error = $state<string | null>(null);
 	let hidden = $state<Set<string>>(new Set());
 	let seq = 0;
-	let cloud = $state<{ ready: boolean; backups: CloudCopy[] } | null>(null);
+	let cloud = $state<{ ready: boolean; sync: boolean; backups: CloudCopy[] } | null>(null);
 	let cloudError = $state('');
 
 	const rows = $derived(sortBackups(list ?? []));
@@ -232,7 +232,7 @@
 	</section>
 {/if}
 
-<SyncCard {instance} ready={!!cloud?.ready} />
+<SyncCard {instance} ready={!!cloud?.ready} syncable={cloud?.sync ?? true} />
 <LoanCard {instance} {watcher} />
 
 <section class="settings" aria-labelledby="bk-set">

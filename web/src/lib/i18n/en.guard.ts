@@ -101,7 +101,7 @@ const guard = {
 	'admin.pluginsNote': 'Every account can create servers and install plugins, and a plugin is a program that runs on this computer. Only open Colmena to people you trust.',
 	'admin.usage': 'Usage',
 	'admin.usageN': 'Servers: {n}, running: {on}',
-	'admin.deleteServersBody': 'The account stops existing and its servers ({n}) are deleted. Their folders go to the trash of this computer. This cannot be undone from here. The backups they uploaded stay in their Google Drive.',
+	'admin.deleteServersBody': 'The account stops existing and its servers ({n}) are deleted. Their folders go to the trash of this computer. This cannot be undone from here. The backups they uploaded stay in their cloud.',
 	'admin.upOthers': 'This also stops running servers of other accounts: {n}.'
 } as const;
 

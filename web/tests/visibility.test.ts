@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloudNotice, cloudParts, googleView, recovery, tabFromUrl } from '../src/lib/visibility';
 import type { CloudStatus } from '../src/lib/types';
 
-const cloud = (o: Partial<CloudStatus> = {}): CloudStatus => ({ google: false, drive: 'off', email: '', key: 'none', ...o });
+const cloud = (o: Partial<CloudStatus> = {}): CloudStatus => ({ google: false, dropbox: false, onedrive: false, drive: 'off', email: '', key: 'none', ...o });
 const at = (path: string) => tabFromUrl(new URL(path, 'http://x'));
 
 describe('qué se enseña en Mi cuenta', () => {
@@ -28,11 +28,15 @@ describe('qué se enseña en Mi cuenta', () => {
 		expect(googleView(false, true)).toBe('linked-off');
 	});
 	it('la nube esconde lo que no puede funcionar', () => {
-		expect(cloudParts(cloud(), false)).toEqual({ connect: false, key: false, copies: false });
+		expect(cloudParts(cloud(), false)).toEqual({ drive: false, connect: false, key: false, copies: false });
 		expect(cloudParts(cloud(), true).connect).toBe(true);
-		expect(cloudParts(cloud({ google: true }), false)).toEqual({ connect: true, key: true, copies: false });
+		expect(cloudParts(cloud({ google: true }), false)).toEqual({ drive: true, connect: true, key: true, copies: false });
 		expect(cloudParts(cloud({ key: 'ready' }), false).key).toBe(true);
 		expect(cloudParts(cloud({ drive: 'ok', key: 'ready' }), false).copies).toBe(true);
+	});
+	it('Dropbox u OneDrive bastan para conectar aunque no haya Google', () => {
+		expect(cloudParts(cloud({ dropbox: true }), false)).toEqual({ drive: false, connect: true, key: true, copies: false });
+		expect(cloudNotice(cloud({ onedrive: true }))).toBe('connect');
 	});
 	it('el aviso del inicio pide lo que le falta a la nube propia', () => {
 		expect(cloudNotice(cloud({ google: true }))).toBe('connect');

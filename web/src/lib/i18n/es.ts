@@ -780,7 +780,7 @@ const es = {
 	'admin.totpMissing': 'Falta activarla',
 	'admin.delete': 'Eliminar',
 	'admin.deleteTitle': 'Eliminar a {name}',
-	'admin.deleteBody': 'La cuenta deja de existir y se cierran sus sesiones. No se puede deshacer. Las copias que subió siguen en su Google Drive.',
+	'admin.deleteBody': 'La cuenta deja de existir y se cierran sus sesiones. No se puede deshacer. Las copias que subió siguen en su nube.',
 	'admin.deleted': 'Se eliminó a {name}.',
 	'reauth.title': 'Confirma con tu contraseña',
 	'reauth.lead': 'Esta acción da o quita poder sobre una cuenta. Escribe tu contraseña para confirmar que eres tú.',

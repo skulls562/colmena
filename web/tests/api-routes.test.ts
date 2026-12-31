@@ -193,6 +193,12 @@ describe('copias en la nube', () => {
 		await h.api.listCloud('i1');
 		await h.api.uploadBackup('i1', 'b1');
 		await h.api.fetchCloud('i1', 'c1');
+		await h.api.cloudConnect('dropbox', proof);
+		await h.api.cloudConnectFinish('dropbox', 'abc');
+		await h.api.cloudConnectPoll('onedrive');
+		await h.api.getCloudApp('dropbox');
+		await h.api.putCloudApp('dropbox', 'key', proof);
+		await h.api.deleteCloudApp('onedrive', proof);
 		expect(h.calls().map(([u, i]) => `${i.method} ${u}`)).toEqual([
 			'GET /api/cloud',
 			'POST /api/cloud/key',
@@ -203,7 +209,13 @@ describe('copias en la nube', () => {
 			'POST /api/cloud/backups/s1/c1/recover',
 			'GET /api/instances/i1/cloud',
 			'POST /api/instances/i1/backups/b1/upload',
-			'POST /api/instances/i1/cloud/c1/fetch'
+			'POST /api/instances/i1/cloud/c1/fetch',
+			'POST /api/cloud/connect/dropbox',
+			'POST /api/cloud/connect/dropbox/finish',
+			'POST /api/cloud/connect/onedrive/poll',
+			'GET /api/settings/cloud/dropbox',
+			'PUT /api/settings/cloud/dropbox',
+			'DELETE /api/settings/cloud/onedrive'
 		]);
 		expect(JSON.parse(h.calls()[3][1].body as string)).toEqual({ key: 'AAAAA', admin_password: 'x' });
 	});
