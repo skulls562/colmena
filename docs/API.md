@@ -240,11 +240,13 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/smtp` | dueña del equipo | global | `200` `{configured, host, port, security, username, from, password_set}` |
 | `PUT /api/settings/smtp` | dueña del equipo | global | `200` igual. Cuerpo `{host, port, security, username, password, from}` y la prueba de identidad |
 | `DELETE /api/settings/smtp` | dueña del equipo | global | `200` igual: quita el envío. Pide la prueba de identidad en el cuerpo |
-| `GET /api/settings/discord` | dueña del equipo | global | `200` `{token_set, connected, name, invite_url, problem, problem_code}` (ver *Bot de Discord*). El token nunca se devuelve |
-| `PUT /api/settings/discord` | dueña del equipo | global | `200` igual. Cuerpo `{token}` y la prueba de identidad; arranca o reinicia el bot |
-| `DELETE /api/settings/discord` | dueña del equipo | global | `200` igual: borra el token y para el bot. Pide la prueba de identidad en el cuerpo |
-| `GET /api/me/discord` | sesión | global | `200` `{enabled, bot_name, linked, discord_name, linked_at}` |
-| `POST /api/me/discord/code` | viewer | global | `200` `{code, expires_at}` para `/vincular`; anula el anterior. `409` sin bot configurado |
+| `GET /api/settings/discord` | dueña del equipo | global | `200` `{mode, hub, token_set, connected, idle, name, invite_url, problem, problem_code}` (ver *Bot de Discord*). El token nunca se devuelve |
+| `PUT /api/settings/discord` | dueña del equipo | global | `200` igual. Cuerpo `{mode, token}` y la prueba de identidad: `{token}` pone el bot propio y lo arranca; `{mode}` cambia entre `off`, `shared` y `own` (con el token ya guardado). `409` si se pide `shared` sin central |
+| `DELETE /api/settings/discord` | dueña del equipo | global | `200` igual: borra el token y, si estaba en marcha, para el bot propio. Pide la prueba de identidad en el cuerpo |
+| `PUT /api/settings/discord/hub` | dueña del equipo | global | `200` igual. Cuerpo `{address, key, invite_url}` y la prueba de identidad: la central del bot compartido. No lo enciende |
+| `DELETE /api/settings/discord/hub` | dueña del equipo | global | `200` igual: quita esa central y vuelve a la incluida al compilar; si no hay, el bot compartido se apaga. Pide la prueba de identidad en el cuerpo |
+| `GET /api/me/discord` | sesión | global | `200` `{enabled, mode, bot_name, linked, discord_name, linked_at}` y, con el bot compartido, `hub`, `invite_url` y `problem_code` |
+| `POST /api/me/discord/code` | viewer | global | `200` `{code, expires_at}` para `/vincular`; anula el anterior. `409` sin bot configurado; `503` si la central del bot compartido no contesta |
 | `DELETE /api/me/discord` | sesión | global | `204`: quita el vínculo y el código pendiente, también si no había |
 | `GET /api/users` | dueña del equipo | global | `200` User[] |
 | `DELETE /api/users/{id}` | dueña del equipo | global | `204` (pide la prueba de identidad en el cuerpo, ver *User*; sin cuerpo da `415`) |
@@ -385,6 +387,14 @@ sin nombres, y cada botón se comprueba con quien lo pulsa. El mensaje se actual
 Los avisos por mensaje directo (listo, apagado, caído, entradas y salidas) se activan en el panel; de lo mismo, uno al minuto y cada vez
 más espaciados, y como mucho 20 por persona cada 10 minutos. El vínculo se quita al quitar
 la cuenta o cambiar su contraseña.
+
+`mode` es `off`, `own` (bot propio) o `shared` (bot compartido, [BOT-COMPARTIDO.md](BOT-COMPARTIDO.md)); nunca corren dos a la vez. `hub`
+es `{address, key, invite_url, custom}`, o `null` si no hay central, y entonces el compartido no se ofrece. `address` es
+`wss://equipo/colmena`; `key`, la clave pública de la central; `invite_url`, una invitación `https://discord.gg/…` opcional al Discord donde
+está el bot; `custom` dice si la puso la dueña o viene con Colmena. Con el compartido, `idle` es que no hay nadie vinculado ni código
+pendiente, y por eso no está conectado. Sus `problem_code` son `hub_offline`, `hub_refused`, `hub_version`, `hub_identity` y `hub_replaced`.
+Los vínculos de cada bot van aparte: al cambiar de uno a otro hay que vincularse otra vez, y al volver siguen los de antes. Cambiar la clave
+pública de la central borra los del compartido.
 
 ### User
 ```json

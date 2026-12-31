@@ -422,6 +422,8 @@ var routes = []route{
 	{"GET", "/api/settings/discord", machine, global, discordRoute((*DiscordService).getSettings)},
 	{"PUT", "/api/settings/discord", machine, global, discordRoute((*DiscordService).putSettings)},
 	{"DELETE", "/api/settings/discord", machine, global, discordRoute((*DiscordService).deleteSettings)},
+	{"PUT", "/api/settings/discord/hub", machine, global, discordRoute((*DiscordService).putHub)},
+	{"DELETE", "/api/settings/discord/hub", machine, global, discordRoute((*DiscordService).deleteHub)},
 	{"GET", "/api/me/discord", anySession, global, discordRoute((*DiscordService).getAccount)},
 	{"POST", "/api/me/discord/code", viewer, global, discordRoute((*DiscordService).newCode)},
 	{"DELETE", "/api/me/discord", anySession, global, discordRoute((*DiscordService).unlinkAccount)},

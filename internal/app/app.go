@@ -199,7 +199,7 @@ func ResetPassword(ctx context.Context, dataDir, username, password string, drop
 	if u, err = c.auth.SetPassword(ctx, u.ID, password); err != nil {
 		return "", err
 	}
-	if err := discord.NewLinks(c.store).Unlink(context.WithoutCancel(ctx), u.ID); err != nil {
+	if err := discord.UnlinkAll(context.WithoutCancel(ctx), c.store, u.ID); err != nil {
 		return "", err
 	}
 	if dropFactor {
@@ -263,7 +263,7 @@ func Run(ctx context.Context, cfg Config) error {
 	notices := push.New(push.Options{Store: c.store, Sealer: c.auth, Log: cfg.Log, Name: manager.Name, Allowed: api.NoticeAllowed(c.auth)})
 	// El doctor vigila la consola de los servidores de Minecraft y lleva el historial de jugadores.
 	tracker := players.NewTracker(c.store, cfg.Log)
-	bot := api.NewDiscord(api.DiscordOptions{Store: c.store, Auth: c.auth, Manager: manager, Players: tracker, Log: cfg.Log, Version: cfg.Version})
+	bot := api.NewDiscord(api.DiscordOptions{Store: c.store, Auth: c.auth, Manager: manager, Players: tracker, Log: cfg.Log, Version: cfg.Version, Hub: discord.CompiledHub()})
 	jobs, err := newJobs(ctx, c, cfg.Log, manager, notices, bot.Observe)
 	if err != nil {
 		return err

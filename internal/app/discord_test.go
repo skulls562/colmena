@@ -26,11 +26,15 @@ func TestResetPasswordUnlinksDiscord(t *testing.T) {
 		c.close()
 		t.Fatal(err)
 	}
-	links := discord.NewLinks(c.store)
-	code, _ := links.NewCode(u.ID)
-	if _, err := links.Redeem(ctx, code, "dc-admin", "Admin"); err != nil {
-		c.close()
-		t.Fatal(err)
+	both := func(c *core) []*discord.Links {
+		return []*discord.Links{discord.NewLinks(c.store), discord.NewSharedLinks(c.store)}
+	}
+	for _, links := range both(c) {
+		code, _ := links.NewCode(u.ID)
+		if _, err := links.Redeem(ctx, code, "dc-admin", "Admin"); err != nil {
+			c.close()
+			t.Fatal(err)
+		}
 	}
 	c.close()
 
@@ -42,8 +46,10 @@ func TestResetPasswordUnlinksDiscord(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.close()
-	if got, err := discord.NewLinks(c.store).Account(ctx, "dc-admin"); err != nil || got != "" {
-		t.Fatalf("el vínculo sobrevivió a ResetPassword: %q %v", got, err)
+	for _, links := range both(c) {
+		if got, err := links.Account(ctx, "dc-admin"); err != nil || got != "" {
+			t.Fatalf("el vínculo sobrevivió a ResetPassword: %q %v", got, err)
+		}
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 
 	"github.com/skulls562/colmena/internal/auth"
 	"github.com/skulls562/colmena/internal/discord"
-	"github.com/skulls562/colmena/internal/fault"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/mc/players"
 	"github.com/skulls562/colmena/internal/store"
@@ -27,7 +26,7 @@ const (
 	discordCodesPerMinute = 5
 )
 
-// discordRunner es lo que se usa de discord.Bot; las pruebas ponen uno que no se conecta.
+// discordRunner es lo que se usa de discord.Bot y discord.Shared; las pruebas ponen uno que no se conecta.
 type discordRunner interface {
 	Run(context.Context) error
 	Status() discord.Status
@@ -42,19 +41,24 @@ type DiscordOptions struct {
 	Players *players.Tracker
 	Log     *slog.Logger
 	Version string
+	// Hub es la central del bot compartido incluida al compilar; la de cero si no hay.
+	Hub discord.Hub
 
-	newBot func(discord.Config) (discordRunner, error)
+	newBot    func(discord.Config) (discordRunner, error)
+	newShared func(discord.SharedConfig) (discordRunner, error)
+	codeWait  time.Duration
 }
 
-// DiscordService enciende y apaga el bot según haya token, y es su puerta a Colmena.
+// DiscordService enciende y apaga el bot elegido, propio o compartido, y es su puerta a Colmena.
 type DiscordService struct {
-	o     DiscordOptions
-	links *discord.Links
-	panel discord.Panel
+	o DiscordOptions
+	// links son los vínculos del bot propio y shared, los del compartido: cambiar de bot exige vincularse otra vez.
+	links, shared *discord.Links
+	panel         discord.Panel
 	// server es la API, para contar de un servidor lo mismo que la web. La pone api.New antes de Start.
 	server *Server
 
-	// opMu ordena Start, setToken y Shutdown: nunca hay dos bots a la vez.
+	// opMu ordena Start, los cambios y Shutdown: nunca hay dos bots a la vez.
 	opMu sync.Mutex
 
 	// mu protege el estado que lee status(); nunca se retiene esperando a <-done.
@@ -72,7 +76,7 @@ type DiscordService struct {
 	codeHashes map[string]string
 }
 
-// NewDiscord prepara el bot; no abre ninguna conexión hasta Start o hasta que se ponga un token.
+// NewDiscord prepara el bot; no abre ninguna conexión hasta Start o hasta que se elija uno.
 func NewDiscord(o DiscordOptions) *DiscordService {
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -80,12 +84,18 @@ func NewDiscord(o DiscordOptions) *DiscordService {
 	if o.newBot == nil {
 		o.newBot = func(c discord.Config) (discordRunner, error) { return discord.New(c) }
 	}
-	d := &DiscordService{o: o, links: discord.NewLinks(o.Store), codeHashes: map[string]string{}}
+	if o.codeWait == 0 {
+		o.codeWait = hubCodeWait
+	}
+	if o.newShared == nil {
+		o.newShared = func(c discord.SharedConfig) (discordRunner, error) { return discord.NewShared(c) }
+	}
+	d := &DiscordService{o: o, links: discord.NewLinks(o.Store), shared: discord.NewSharedLinks(o.Store), codeHashes: map[string]string{}}
 	d.panel = &discordPanel{o: o, service: d}
 	return d
 }
 
-// Start enciende el bot si hay un token guardado. Que no se pueda no impide arrancar Colmena.
+// Start enciende el bot elegido, si lo hay. Que no se pueda no impide arrancar Colmena.
 func (d *DiscordService) Start(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
@@ -98,36 +108,45 @@ func (d *DiscordService) Start(ctx context.Context) {
 	if skip {
 		return
 	}
-	sealed, err := d.o.Store.Setting(ctx, discordTokenSetting)
+	if err := d.launch(ctx); err != nil && ctx.Err() == nil {
+		d.o.Log.Warn("arrancar el bot de Discord", "error", err)
+	}
+}
+
+// launch arranca el bot elegido, si lo hay. Con opMu cogido y ninguno en marcha.
+func (d *DiscordService) launch(ctx context.Context) error {
+	mode, hub, err := d.choice(ctx)
 	if err != nil {
-		if ctx.Err() == nil {
-			d.o.Log.Warn("leer el token del bot de Discord", "error", err)
-		}
-		return
+		return err
 	}
 	d.mu.Lock()
 	d.started = true
-	closed := d.closed
 	d.mu.Unlock()
-	if closed || sealed == "" {
-		return
-	}
-	token, err := d.o.Auth.OpenSecret(discordTokenSetting, sealed)
-	if err != nil {
-		d.mu.Lock()
-		if !d.closed {
-			d.badKey = true
+	var bot discordRunner
+	switch mode {
+	case discordOff:
+		return nil
+	case discordShared:
+		bot, err = d.buildShared(ctx, hub)
+	case discordOwn:
+		var sealed, token string
+		if sealed, err = d.o.Store.Setting(ctx, discordTokenSetting); err != nil {
+			return err
 		}
-		d.mu.Unlock()
-		d.o.Log.Warn("no se puede leer el token del bot de Discord: vuelve a ponerlo", "error", err)
-		return
+		if token, err = d.o.Auth.OpenSecret(discordTokenSetting, sealed); err != nil {
+			d.mu.Lock()
+			d.badKey = !d.closed
+			d.mu.Unlock()
+			d.o.Log.Warn("no se puede leer el token del bot de Discord: vuelve a ponerlo", "error", err)
+			return nil
+		}
+		bot, err = d.build(discord.NewToken(token))
 	}
-	bot, err := d.build(discord.NewToken(token))
 	if err != nil {
-		d.o.Log.Warn("arrancar el bot de Discord", "error", err)
-		return
+		return err
 	}
 	d.run(bot)
+	return nil
 }
 
 // botEvents son los sucesos que le interesan al bot; el texto de la consola no le llega nunca.
@@ -164,19 +183,19 @@ func (d *DiscordService) Shutdown() {
 	d.stop()
 }
 
-// Unlink separa una cuenta de Discord y anula su código. Hay que llamarlo al quitarla y al cambiar su contraseña.
+// Unlink separa una cuenta de los dos bots y anula sus códigos. Hay que llamarlo al quitarla y al cambiar su contraseña.
 func (d *DiscordService) Unlink(ctx context.Context, accountID string) error {
 	d.codeMu.Lock()
 	defer d.codeMu.Unlock()
 	delete(d.codeHashes, accountID)
-	return d.links.Unlink(ctx, accountID)
+	return errors.Join(d.links.Unlink(ctx, accountID), d.shared.Unlink(ctx, accountID))
 }
 
-func (d *DiscordService) newCodeFor(u store.User) (string, time.Time) {
+func (d *DiscordService) newCodeFor(links *discord.Links, u store.User) (string, time.Time) {
 	d.codeMu.Lock()
 	defer d.codeMu.Unlock()
 	d.codeHashes[u.ID] = u.PasswordHash
-	return d.links.NewCode(u.ID)
+	return links.NewCode(u.ID)
 }
 
 func (d *DiscordService) samePassword(accountID, hash string) bool {
@@ -222,15 +241,34 @@ func (d *DiscordService) stop() {
 	<-done
 }
 
-// setToken guarda el token cifrado (vacío lo quita) y cambia el bot.
+func (d *DiscordService) isClosed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.closed
+}
+
+// replace para el bot en marcha y arranca bot, si no es nil. Con opMu cogido.
+func (d *DiscordService) replace(bot discordRunner) {
+	d.stop()
+	d.mu.Lock()
+	d.started = true
+	d.badKey = false
+	d.mu.Unlock()
+	if bot != nil {
+		d.run(bot)
+	}
+}
+
+// setToken guarda el token cifrado y pasa al bot propio; vacío, lo quita y lo para.
 func (d *DiscordService) setToken(ctx context.Context, text string) error {
 	d.opMu.Lock()
 	defer d.opMu.Unlock()
-	d.mu.Lock()
-	closed := d.closed
-	d.mu.Unlock()
-	if closed {
-		return fault.Unavailable("Colmena se está apagando")
+	if d.isClosed() {
+		return errClosing
+	}
+	mode, _, err := d.choice(ctx)
+	if err != nil {
+		return err
 	}
 	var bot discordRunner
 	sealed := ""
@@ -246,17 +284,20 @@ func (d *DiscordService) setToken(ctx context.Context, text string) error {
 	if err := d.o.Store.SetSetting(ctx, discordTokenSetting, sealed); err != nil {
 		return err
 	}
-	d.stop()
-	d.mu.Lock()
-	d.started = true
-	d.badKey = false
-	closed = d.closed
-	d.mu.Unlock()
-	if closed {
-		return fault.Unavailable("Colmena se está apagando")
+	switch {
+	case bot != nil:
+		mode = discordOwn
+	case mode == discordOwn:
+		mode = discordOff
+	default: // el token guardado no era el del bot en marcha
+		return nil
 	}
-	if bot != nil {
-		d.run(bot)
+	if err := d.o.Store.SetSetting(ctx, discordModeSetting, string(mode)); err != nil {
+		return err
+	}
+	d.replace(bot)
+	if d.isClosed() {
+		return errClosing
 	}
 	return nil
 }
@@ -267,20 +308,32 @@ func discordTrim(token string) string { return strings.TrimSpace(token) }
 // ---- lo que ve la web ----
 
 type discordSettingsView struct {
-	TokenSet  bool   `json:"token_set"`
-	Connected bool   `json:"connected"`
-	Name      string `json:"name"`
-	// InviteURL solo está cuando Discord ya dijo qué aplicación es.
+	Mode discordMode `json:"mode"`
+	// Hub es la central del bot compartido; sin ella, el bot compartido no se ofrece.
+	Hub       *discordHubView `json:"hub"`
+	TokenSet  bool            `json:"token_set"`
+	Connected bool            `json:"connected"`
+	Name      string          `json:"name"`
+	// Idle: el bot compartido se conectará cuando alguien pida un código.
+	Idle bool `json:"idle"`
+	// InviteURL añade el bot propio a un Discord, y solo está cuando Discord ya dijo qué aplicación es. Con el
+	// compartido, lleva al Discord donde está el bot.
 	InviteURL string `json:"invite_url"`
 	Problem   string `json:"problem"`
-	// ProblemCode es token, refused, key o connection, para traducirlo.
+	// ProblemCode es token, refused, key o connection con el bot propio, y uno de discord.Hub* con el compartido.
 	ProblemCode string `json:"problem_code,omitempty"`
 }
 
 type discordAccountView struct {
-	// Enabled: la dueña del equipo puso un token.
-	Enabled     bool       `json:"enabled"`
-	BotName     string     `json:"bot_name"`
+	// Enabled: la dueña del equipo eligió un bot.
+	Enabled bool        `json:"enabled"`
+	Mode    discordMode `json:"mode"`
+	BotName string      `json:"bot_name"`
+	// Hub, InviteURL y ProblemCode son del bot compartido: el equipo que lleva la central, el Discord donde está el
+	// bot y qué le pasa a la conexión.
+	Hub         string     `json:"hub,omitempty"`
+	InviteURL   string     `json:"invite_url,omitempty"`
+	ProblemCode string     `json:"problem_code,omitempty"`
 	Linked      bool       `json:"linked"`
 	DiscordName string     `json:"discord_name"`
 	LinkedAt    *time.Time `json:"linked_at"`
@@ -308,22 +361,26 @@ func (d *DiscordService) status() (discord.Status, bool) {
 	return bot.Status(), false
 }
 
-func (d *DiscordService) configured(ctx context.Context) (bool, error) {
-	sealed, err := d.o.Store.Setting(ctx, discordTokenSetting)
-	return sealed != "", err
-}
-
 func (d *DiscordService) settings(ctx context.Context) discordSettingsView {
 	st, badKey := d.status()
-	set, err := d.configured(ctx)
-	if err != nil {
-		d.o.Log.Warn("leer el token del bot de Discord", "error", err)
+	mode, _, err := d.choice(ctx)
+	token, err2 := d.o.Store.Setting(ctx, discordTokenSetting)
+	hub, custom, err3 := d.hub(ctx)
+	if err := errors.Join(err, err2, err3); err != nil {
+		d.o.Log.Warn("leer los ajustes del bot de Discord", "error", err)
 	}
-	v := discordSettingsView{TokenSet: set, Connected: st.Connected, Name: st.Name, Problem: st.Problem}
-	if st.ApplicationID != "" {
+	v := discordSettingsView{Mode: mode, TokenSet: token != "", Connected: st.Connected, Idle: st.Idle, Name: st.Name, Problem: st.Problem}
+	if !hub.IsZero() {
+		v.Hub = &discordHubView{Address: hub.Address, Key: hub.PublicKey(), InviteURL: hub.Invite, Custom: custom}
+	}
+	if mode == discordShared {
+		v.InviteURL = hub.Invite
+	} else if st.ApplicationID != "" {
 		v.InviteURL = discord.InviteURL(st.ApplicationID)
 	}
 	switch {
+	case st.Code != "":
+		v.ProblemCode = st.Code
 	case badKey:
 		v.ProblemCode, v.Problem = "key", "no se puede leer el token guardado: vuelve a ponerlo"
 	case st.Connected || st.Problem == "":
@@ -357,7 +414,7 @@ func (s *Server) unlinkDiscord(ctx context.Context, accountID string) {
 	if s.Discord != nil {
 		err = s.Discord.Unlink(ctx, accountID)
 	} else if s.Store != nil {
-		err = discord.NewLinks(s.Store).Unlink(ctx, accountID)
+		err = discord.UnlinkAll(ctx, s.Store, accountID)
 	}
 	if err != nil {
 		s.Log.Error("quitar el vínculo de Discord", "error", err)
@@ -371,16 +428,25 @@ func (d *DiscordService) getSettings(s *Server, w http.ResponseWriter, r *http.R
 
 func (d *DiscordService) putSettings(s *Server, w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Token string `json:"token"`
+		// Mode es opcional: un token solo ya elige el bot propio.
+		Mode  discordMode `json:"mode"`
+		Token string      `json:"token"`
 		adminProof
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	if discordTrim(in.Token) == "" {
-		return errDiscordToken
+	if in.Mode == "" || in.Mode == discordOwn && in.Token != "" {
+		if discordTrim(in.Token) == "" {
+			return errDiscordToken
+		}
+		return d.change(s, w, r, in.adminProof, "se puso el token del bot", func(ctx context.Context) error { return d.setToken(ctx, in.Token) })
 	}
-	return d.change(s, w, r, in.adminProof, in.Token, "se puso el token del bot")
+	detail, ok := map[discordMode]string{discordOff: "se apagó el bot", discordShared: "se eligió el bot compartido", discordOwn: "se eligió el bot propio"}[in.Mode]
+	if !ok || in.Token != "" {
+		return errDiscordMode
+	}
+	return d.change(s, w, r, in.adminProof, detail, func(ctx context.Context) error { return d.setMode(ctx, in.Mode) })
 }
 
 func (d *DiscordService) deleteSettings(s *Server, w http.ResponseWriter, r *http.Request) error {
@@ -388,14 +454,14 @@ func (d *DiscordService) deleteSettings(s *Server, w http.ResponseWriter, r *htt
 	if err := readJSON(w, r, &in); err != nil {
 		return err
 	}
-	return d.change(s, w, r, in, "", "se quitó el bot")
+	return d.change(s, w, r, in, "se quitó el bot", func(ctx context.Context) error { return d.setToken(ctx, "") })
 }
 
-func (d *DiscordService) change(s *Server, w http.ResponseWriter, r *http.Request, p adminProof, token, detail string) error {
+func (d *DiscordService) change(s *Server, w http.ResponseWriter, r *http.Request, p adminProof, detail string, apply func(context.Context) error) error {
 	if err := s.confirmActor(r, p, "settings.discord", ""); err != nil {
 		return err
 	}
-	if err := d.setToken(r.Context(), token); err != nil {
+	if err := apply(r.Context()); err != nil {
 		return err
 	}
 	s.audited(r, "settings.discord", "", detail, nil)
@@ -403,16 +469,19 @@ func (d *DiscordService) change(s *Server, w http.ResponseWriter, r *http.Reques
 }
 
 func (d *DiscordService) getAccount(s *Server, w http.ResponseWriter, r *http.Request) error {
-	set, err := d.configured(r.Context())
+	mode, hub, err := d.choice(r.Context())
 	if err != nil {
 		return err
 	}
-	link, linked, err := d.links.Of(r.Context(), currentUser(r).ID)
+	link, linked, err := d.linksOf(mode).Of(r.Context(), currentUser(r).ID)
 	if err != nil {
 		return err
 	}
 	st, _ := d.status()
-	v := discordAccountView{Enabled: set, BotName: st.Name, Linked: linked, DiscordName: link.DiscordName}
+	v := discordAccountView{Enabled: mode != discordOff, Mode: mode, BotName: st.Name, Linked: linked, DiscordName: link.DiscordName}
+	if mode == discordShared {
+		v.Hub, v.InviteURL, v.ProblemCode = hub.Host(), hub.Invite, st.Code
+	}
 	if linked {
 		v.LinkedAt = &link.LinkedAt
 	}
@@ -421,11 +490,11 @@ func (d *DiscordService) getAccount(s *Server, w http.ResponseWriter, r *http.Re
 }
 
 func (d *DiscordService) newCode(s *Server, w http.ResponseWriter, r *http.Request) error {
-	set, err := d.configured(r.Context())
+	mode, _, err := d.choice(r.Context())
 	if err != nil {
 		return err
 	}
-	if !set {
+	if mode == discordOff {
 		return errDiscordOff
 	}
 	var in reauthInput
@@ -449,16 +518,23 @@ func (d *DiscordService) newCode(s *Server, w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return err
 	}
-	code, expires := d.newCodeFor(u)
-	s.writeJSON(w, http.StatusOK, discordCodeView{code, expires})
+	code, err := d.codeFor(r.Context(), mode, u)
+	if err != nil {
+		return err
+	}
+	s.writeJSON(w, http.StatusOK, code)
 	return nil
 }
 
 func (d *DiscordService) unlinkAccount(s *Server, w http.ResponseWriter, r *http.Request) error {
 	u := currentUser(r)
-	_, linked, err := d.links.Of(r.Context(), u.ID)
-	if err != nil {
-		return err
+	linked := false
+	for _, links := range []*discord.Links{d.links, d.shared} {
+		_, yes, err := links.Of(r.Context(), u.ID)
+		if err != nil {
+			return err
+		}
+		linked = linked || yes
 	}
 	if err := d.Unlink(r.Context(), u.ID); err != nil {
 		return err
