@@ -171,11 +171,25 @@ func (h *helper) apply(ctx context.Context, c *change, version string) (string, 
 		return StateOK, nil
 	}
 	h.say("La versión %s no funciona: %v. Se vuelve a la %s.", version, err, h.Version)
-	// Aunque falle un paso se intentan los demás: encendida a medias se arregla mejor que apagada.
-	if back := errors.Join(h.stop(ctx), c.undo(ctx), h.restoreDatabase(ctx), h.resume(ctx)); back != nil {
+	if back := h.revert(ctx, c); back != nil {
 		return StateBroken, errors.Join(err, ErrRestoreFailed, back)
 	}
 	return StateReverted, err
+}
+
+// revert deshace la instalación en orden: si falla parar, devolver el programa o restaurar la base,
+// se detiene para no tocar archivos con el servicio en marcha ni arrancar una versión con la base de otra.
+func (h *helper) revert(ctx context.Context, c *change) error {
+	if err := h.stop(ctx); err != nil {
+		return err
+	}
+	if err := c.undo(ctx); err != nil {
+		return err
+	}
+	if err := h.restoreDatabase(ctx); err != nil {
+		return err
+	}
+	return h.resume(ctx)
 }
 
 // resume enciende la versión de antes y comprueba que atiende.
