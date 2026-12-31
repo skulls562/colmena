@@ -134,6 +134,13 @@ En cualquier Linux con systemd (amd64 o arm64), el instalador descarga el binari
 curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install.sh | sudo sh
 ```
 
+Repetir la orden **actualiza** el programa y las unidades y conserva tus datos y `/etc/default/colmena`. Para quitarlo (tus
+datos se conservan; `sudo sh -s -- --purge` los borra):
+
+```sh
+curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/uninstall.sh | sudo sh
+```
+
 Sin servicio, puedes bajar el programa suelto y arrancarlo tú con tu usuario:
 
 ```sh
@@ -492,7 +499,8 @@ sus firmas, prueba que la nueva arranca, para el servicio (y con él los servido
 enciende. Si la nueva no se mantiene en marcha, vuelve la de antes con su base de datos y el panel lo dice. Después se encienden solo los servidores con
 arranque automático.
 
-- **La primera vez hay que hacerlo a mano**, porque las versiones anteriores a la 1.1 no traen esta pieza: `sudo colmena update` y la orden que te diga.
+- **La primera vez hay que hacerlo a mano**, porque las versiones anteriores a la 1.1 no traen esta pieza. Con el `.deb`: `sudo colmena update` y la orden que te
+  diga. Con `install.sh`: repite el [instalador](#otros-linux-instalador-systemd-o-programa-suelto), que pone las unidades que faltan; `colmena update` avisa si no están.
 - **Quién lo hace:** no es Colmena, que sigue sin permisos, sino una unidad aparte del sistema, `colmena-update.service`
   ([qué puede y qué no](SEGURIDAD.md#actualizar-desde-el-panel-en-linux)). Su registro: `journalctl -u colmena-update`. También sirve sin el panel:
   `sudo systemctl start colmena-update`.

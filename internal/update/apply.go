@@ -31,7 +31,24 @@ func (u *Updater) say(format string, args ...any) { fmt.Fprintf(u.Out, format+"\
 // Run instala la versión más nueva, si la hay.
 func (u *Updater) Run(ctx context.Context) error {
 	_, err := u.run(ctx)
+	if err == nil {
+		u.warnUnits()
+	}
 	return err
+}
+
+// warnUnits avisa a una instalación de install.sh a la que le faltan las unidades del actualizador (las de antes de la
+// 1.1 no las traían). Solo ellas: un programa suelto sin servicio no las necesita.
+func (u *Updater) warnUnits() {
+	const units = "/etc/systemd/system/" // donde las deja install.sh
+	if u.goos != "linux" || u.exe != "/usr/local/bin/colmena" || !u.exists(units+"colmena.service") {
+		return
+	}
+	if u.exists(units+"colmena-update.service") && u.exists(units+"colmena-update.path") {
+		return
+	}
+	u.say("Aviso: faltan las unidades de systemd que permiten actualizar desde el panel. Repite el instalador, que conserva tus datos:\n\n"+
+		"  curl -fsSL https://github.com/%s/releases/latest/download/install.sh | sudo sh\n", repo)
 }
 
 func (u *Updater) run(ctx context.Context) (string, error) {

@@ -1,10 +1,12 @@
 #!/bin/sh
-# Instala el relay de Colmena en un servidor Linux con systemd, con una línea:
+# Instala el relay de Colmena en un servidor Linux con systemd. El relay no se publica compilado: desde una copia del
+# código (docs/RELAY.md),
 #
-#   curl -fsSL https://github.com/skulls562/colmena/releases/latest/download/install-relay.sh | sudo COLMENA_RELAY_DOMAIN=juegos.ejemplo.com sh
+#   sh scripts/build.sh
+#   sudo COLMENA_BASE_URL=file://$PWD/dist COLMENA_RELAY_DOMAIN=juegos.ejemplo.com sh dist/install-relay.sh
 #
 # Qué hace:
-#   - descarga colmena-relay y su unidad systemd de la release y verifica su sha256 contra SHA256SUMS,
+#   - copia colmena-relay y su unidad systemd y verifica su sha256 contra SHA256SUMS,
 #   - crea el usuario de sistema «colmena-relay» (sin shell ni contraseña) y /var/lib/colmena-relay,
 #   - la primera vez, crea la clave y la configuración del relay para tu dominio,
 #   - instala y arranca el servicio. No toca el cortafuegos: la guía dice qué abrir (docs/RELAY.md).
@@ -13,15 +15,11 @@
 # Variables:
 #   COLMENA_RELAY_DOMAIN=juegos.ejemplo.com  dominio con comodín (obligatoria la primera vez)
 #   COLMENA_RELAY_PUBLIC=host:puerto         dirección para las Colmena (por defecto relay.<dominio>:7443)
-#   COLMENA_VERSION=0.1.0                    versión concreta (por defecto, la última)
-#   COLMENA_REPO=dueño/repo                  repositorio de GitHub (por defecto skulls562/colmena)
 #   COLMENA_NO_START=1                       instala pero no inicia el servicio
-#   COLMENA_BASE_URL=...                     otra dirección https:// (o file://carpeta) con los archivos; para pruebas
+#   COLMENA_BASE_URL=file://carpeta          dónde están los archivos y su SHA256SUMS (obligatoria; también https://)
 #   DESTDIR=/ruta                            instala bajo esa carpeta en vez de /; para pruebas
 set -eu
 
-REPO=${COLMENA_REPO:-skulls562/colmena}
-VERSION=${COLMENA_VERSION:-latest}
 DOMAIN=${COLMENA_RELAY_DOMAIN:-}
 PUBLIC=${COLMENA_RELAY_PUBLIC:-}
 DESTDIR=${DESTDIR:-}
@@ -67,13 +65,8 @@ as_relay() {
 main() {
 	[ "$(uname -s)" = Linux ] || die "este instalador es solo para Linux"
 	[ -n "$DESTDIR" ] || [ "$(id -u)" -eq 0 ] || die "ejecútalo como administrador: curl ... | sudo COLMENA_RELAY_DOMAIN=... sh"
-	case "$VERSION" in
-		latest) ;;
-		*[!A-Za-z0-9.+-]* | '') die "versión no válida: $VERSION" ;;
-	esac
-	case "$REPO" in
-		*[!A-Za-z0-9._/-]* | */*/* | '' | /* | */) die "repositorio no válido: $REPO" ;;
-	esac
+	BASE_URL=${COLMENA_BASE_URL:-}
+	[ -n "$BASE_URL" ] || die "falta COLMENA_BASE_URL: el relay no se publica compilado; compílalo (docs/RELAY.md) y usa COLMENA_BASE_URL=file://\$PWD/dist"
 	case "$DOMAIN$PUBLIC" in
 		*[!]A-Za-z0-9.:[-]*) die "dominio o dirección no válidos: $DOMAIN $PUBLIC" ;;
 	esac
@@ -90,19 +83,11 @@ main() {
 	[ -n "$DESTDIR" ] || [ -d /run/systemd/system ] || die "este instalador necesita systemd; sin él, sigue los pasos a mano de docs/RELAY.md"
 	arch=$(detect_arch)
 
-	PROTO='=https' # tampoco se aceptan redirecciones a http
-	if [ -n "${COLMENA_BASE_URL:-}" ]; then
-		BASE_URL=$COLMENA_BASE_URL
-		PROTO='=https,file'
-	elif [ "$VERSION" = latest ]; then
-		BASE_URL="https://github.com/$REPO/releases/latest/download"
-	else
-		BASE_URL="https://github.com/$REPO/releases/download/v$VERSION"
-	fi
+	PROTO='=https,file' # tampoco se aceptan redirecciones a http
 
 	TMP=$(mktemp -d)
 	trap 'rm -rf "$TMP"' EXIT INT TERM
-	say "Descargando colmena-relay ($VERSION, linux/$arch)..."
+	say "Copiando colmena-relay (linux/$arch) de $BASE_URL..."
 	fetch SHA256SUMS
 	verified "colmena-relay-linux-$arch"
 	verified colmena-relay.service
@@ -145,7 +130,7 @@ main() {
 	say "  3. Crea un código para emparejar tu Colmena:"
 	say "       sudo -u $RUN_AS colmena-relay code create --label Casa"
 	say "Estado: systemctl status colmena-relay   |   Registro: journalctl -u colmena-relay -f"
-	say "Desinstalar: curl -fsSL https://github.com/$REPO/releases/latest/download/uninstall-relay.sh | sudo sh"
+	say "Desinstalar: sudo sh dist/uninstall-relay.sh"
 }
 
 main "$@"

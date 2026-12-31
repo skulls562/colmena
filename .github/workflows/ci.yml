@@ -75,6 +75,20 @@ jobs:
         run: sh scripts/build.sh 0.0.0-ci --paquetes
       - name: Comprobar las huellas
         run: cd dist && sha256sum -c SHA256SUMS
+      - name: Instalar desde la carpeta que se publicaría
+        # El instalador de Windows solo se compila en Windows: aquí ocupa su sitio un archivo vacío.
+        run: |
+          touch dist/colmena-0.0.0-ci-windows-amd64-setup.exe
+          sh packaging/linux/publicar.sh 0.0.0-ci dist release
+          (cd release && sha256sum -c SHA256SUMS)
+          export DESTDIR="$RUNNER_TEMP/raiz" COLMENA_BASE_URL="file://$PWD/release"
+          sh release/install.sh
+          "$DESTDIR/usr/local/bin/colmena" version
+          for u in colmena.service colmena-update.service colmena-update.path; do
+            test -f "$DESTDIR/etc/systemd/system/$u"
+          done
+          sh release/uninstall.sh --purge
+          test ! -e "$DESTDIR/usr/local/bin/colmena"
 
   scripts-windows:
     name: Scripts e instalador (Windows)

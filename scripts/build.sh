@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compila Colmena y deja en dist/ todo lo que se publica en una release:
+# Compila Colmena y deja en dist/ todo lo compilado; de ahí, packaging/linux/publicar.sh elige lo que se publica:
 #   - binarios: Windows amd64 (con su aplicación, colmena-app), Linux amd64/arm64 y, si compilan, macOS arm64/amd64
 #   - la versión portable de Windows (zip)
 #   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
