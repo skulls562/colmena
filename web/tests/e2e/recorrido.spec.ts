@@ -234,7 +234,7 @@ test('presta un servidor, lo revisan, lo devuelven y vuelve a su sitio', async (
 for (const [device, viewport] of [['escritorio', DESKTOP], ['móvil', MOBILE]] as const) {
 	test(`las pantallas principales cargan bien en ${device}`, async () => {
 		await page.setViewportSize(viewport);
-		for (const path of ['/', '/hoy', '/jugadores', '/copias', '/archivos', '/nuevo', '/cuenta', '/admin', serverPath]) {
+		for (const path of ['/', '/hoy', '/jugadores', '/copias', '/archivos', '/perfiles', '/nuevo', '/cuenta', '/admin', serverPath]) {
 			await test.step(path, async () => {
 				await page.goto(path);
 				await expect(page.locator('main h1, main h2').first()).toBeVisible();
@@ -246,3 +246,98 @@ for (const [device, viewport] of [['escritorio', DESKTOP], ['móvil', MOBILE]] a
 		}
 	});
 }
+
+// Perfiles de mods. Crear, renombrar y borrar van contra el programa de verdad; la tienda y los cambios de la lista se
+// contestan aquí, porque el programa saldría a Internet a preguntar por cada mod.
+test('arma un perfil arrastrando, con el dedo y con el teclado', async ({ browser }) => {
+	const phone = await browser.newContext({ viewport: MOBILE, hasTouch: true, serviceWorkers: 'block' });
+	const desk = await browser.newContext({ viewport: DESKTOP, serviceWorkers: 'block' });
+	const mods = ['Lithium', 'Sodium', 'Iris'];
+	type Item = { id: string; enabled: boolean };
+	let kept: unknown[] = [];
+	const fake = async (p: Page) => {
+		watch(p, true);
+		p.setDefaultTimeout(10_000);
+		await p.route('**/api/minecraft/versions?*', (r) => r.fulfill({ json: { versions: [{ id: '1.21.4', stable: true, java_major: 21, released_at: null }], cached_at: '', offline: false } }));
+		await p.route('**/api/minecraft/content/sources', (r) => r.fulfill({ json: [{ id: 'modrinth', name: 'Modrinth', available: true, needs_key: false, key_set: false, kinds: ['mod', 'plugin'] }] }));
+		await p.route('**/api/minecraft/content/search?*', (r) =>
+			r.fulfill({ json: { total: mods.length, hits: mods.map((name) => ({ id: name, source: 'modrinth', name, summary: name, author: 'alguien', downloads: 1, kind: 'mod', loaders: ['fabric'], mc_versions: ['1.21.4'], side: { client: 'optional', server: 'required' }, latest: { version: '1', dependencies: [] }, icon: '' })) } })
+		);
+		await p.route('**/api/minecraft/sets/*', async (r) => {
+			const method = r.request().method();
+			const body = method === 'PATCH' ? r.request().postDataJSON() : null;
+			if (method === 'DELETE' || body?.name) return r.fallback();
+			const real = await (await r.fetch({ method: 'GET', postData: undefined })).json();
+			if (body) kept = body.items.map((i: Item) => ({ ...i, slug: i.id, name: i.id, version_id: '', version: '', icon: '' }));
+			await r.fulfill({ json: { ...real, items: kept, count: kept.length } });
+		});
+		await p.goto('/login');
+		await p.getByLabel('Usuario', { exact: true }).fill(owner.name);
+		await p.getByLabel('Contraseña', { exact: true }).fill(owner.password);
+		await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+		await expect(p).not.toHaveURL(/\/login$/);
+	};
+	const rows = (p: Page) => p.locator('[data-drop-row] .txt strong');
+
+	const d = await desk.newPage();
+	await fake(d);
+	await d.goto('/perfiles');
+	await d.getByRole('button', { name: 'Nuevo perfil' }).first().click();
+	const dialog = d.getByRole('dialog');
+	await dialog.getByLabel('Nombre del perfil').fill('Ligero');
+	await dialog.getByRole('button', { name: 'Crear perfil' }).click();
+	await expect(d.getByRole('heading', { name: 'Ligero', level: 1 })).toBeVisible();
+	const editor = new URL(d.url()).pathname;
+	await d.getByRole('button', { name: 'Renombrar' }).click();
+	await d.getByRole('textbox', { name: 'Nombre del perfil' }).fill('Rápido');
+	await d.getByRole('button', { name: 'Guardar cambios' }).click();
+	await expect(d.getByRole('heading', { name: 'Rápido', level: 1 })).toBeVisible();
+
+	// Con el ratón, de la tienda al perfil; y con el botón.
+	await d.locator('.store li .grab').first().hover();
+	await d.mouse.down();
+	const column = (await d.locator('section[data-drop="profile"]').boundingBox())!;
+	await d.mouse.move(column.x + column.width / 2, column.y + 120, { steps: 10 });
+	await d.mouse.up();
+	await expect(rows(d)).toHaveText(['Lithium']);
+	await d.getByRole('button', { name: 'Añadir Sodium' }).click();
+	await expect(rows(d)).toHaveText(['Lithium', 'Sodium']);
+
+	// Con el teclado: bajar, desactivar y quitar.
+	const handle = d.locator('[data-drop-row] [data-drag]').first();
+	await handle.focus();
+	await d.keyboard.press('ArrowDown');
+	await expect(rows(d)).toHaveText(['Sodium', 'Lithium']);
+	await expect(d.locator('[data-drop-row] [data-drag]').nth(1)).toBeFocused();
+	await d.getByRole('switch', { name: 'Sodium activado' }).click();
+	await expect(d.getByRole('switch', { name: 'Sodium activado' })).not.toBeChecked();
+	await d.getByRole('button', { name: 'Quitar Lithium' }).click();
+	await expect(rows(d)).toHaveText(['Sodium']);
+	await expect(d.getByText('Guardando el perfil…')).toHaveCount(0);
+
+	// Con el dedo, en el móvil: se suelta en la franja que aparece abajo.
+	const m = await phone.newPage();
+	await fake(m);
+	await m.goto(editor);
+	const cdp = await phone.newCDPSession(m);
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+	const grab = m.getByRole('listitem').filter({ hasText: 'Iris' }).locator('[data-drag]');
+	await grab.scrollIntoViewIfNeeded();
+	const from = (await grab.boundingBox())!;
+	await touch('touchStart', from.x + 20, from.y + 20);
+	await touch('touchMove', from.x + 40, from.y + 40);
+	const dock = m.getByText('Suelta aquí para añadir');
+	await expect(dock).toBeVisible();
+	await expect.poll(async () => (await dock.boundingBox())!.y + 60).toBeLessThan(MOBILE.height);
+	const to = (await dock.boundingBox())!;
+	await touch('touchMove', to.x + to.width / 2, to.y + to.height / 2);
+	await touch('touchEnd');
+	await m.getByRole('button', { name: 'Perfil 2' }).click();
+	await expect(rows(m)).toHaveText(['Sodium', 'Iris']);
+
+	await d.getByRole('button', { name: 'Borrar perfil' }).click();
+	await d.getByRole('dialog').getByRole('button', { name: 'Borrar perfil' }).click();
+	await expect(d.getByRole('heading', { name: 'Todavía no hay perfiles' })).toBeVisible();
+	await phone.close();
+	await desk.close();
+});
