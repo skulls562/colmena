@@ -70,18 +70,38 @@ let toastId = 0;
 export function toast(text: string, kind: Toast['kind'] = 'info') {
 	const id = ++toastId;
 	toasts.list = [...toasts.list, { id, text, kind }];
-	setTimeout(() => dismissToast(id), kind === 'error' ? 7000 : 4000);
+	timers.set(id, { left: kind === 'error' ? 7000 : 4000, since: 0 });
+	resumeToast(id);
+}
+/** Lo que le queda a cada aviso; con el puntero o el foco encima, el reloj se para. */
+const timers = new Map<number, { left: number; since: number; timer?: ReturnType<typeof setTimeout> }>();
+export function pauseToast(id: number) {
+	const x = timers.get(id);
+	if (!x?.timer) return;
+	clearTimeout(x.timer);
+	x.timer = undefined;
+	x.left -= Date.now() - x.since;
+}
+export function resumeToast(id: number) {
+	const x = timers.get(id);
+	if (!x || x.timer) return;
+	x.since = Date.now();
+	x.timer = setTimeout(() => dismissToast(id), x.left);
 }
 export function dismissToast(id: number) {
+	clearTimeout(timers.get(id)?.timer);
+	timers.delete(id);
 	toasts.list = toasts.list.filter((x) => x.id !== id);
 }
 
 /* ---------- Instancias ---------- */
-export const instances = $state<{ list: Instance[]; loading: boolean; error: string | null; loaded: boolean }>({
+export const instances = $state<{ list: Instance[]; loading: boolean; error: string | null; loaded: boolean; updatedAt: number }>({
 	list: [],
 	loading: false,
 	error: null,
-	loaded: false
+	loaded: false,
+	/** Cuándo salió bien la última consulta; 0 si todavía ninguna. */
+	updatedAt: 0
 });
 
 export function errorMessage(e: unknown): string {
@@ -95,6 +115,7 @@ export async function refreshInstances() {
 		instances.list = await api.listInstances();
 		instances.error = null;
 		instances.loaded = true;
+		instances.updatedAt = Date.now();
 	} catch (e) {
 		instances.error = errorMessage(e);
 	} finally {

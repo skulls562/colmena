@@ -17,6 +17,12 @@ export function lastLines(lines: readonly LogLine[], n: number = HOY_LINES): Log
 	return lines.length > n ? lines.slice(lines.length - n) : lines.slice();
 }
 
+/** Un servidor que no contestó conserva las solicitudes que ya se veían; `order` es el de la lista. */
+export function keepFailed<T extends { inst: { id: string } }>(prev: readonly T[], next: readonly T[], failed: readonly string[], order: readonly string[]): T[] {
+	const kept = prev.filter((g) => failed.includes(g.inst.id));
+	return [...kept, ...next].sort((a, b) => order.indexOf(a.inst.id) - order.indexOf(b.inst.id));
+}
+
 export interface BackupSummary {
 	count: number;
 	totalBytes: number;

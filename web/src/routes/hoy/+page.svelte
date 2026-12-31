@@ -7,10 +7,11 @@
 	import { onMount, tick } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/EmptyState.svelte';
 	import StateLabel from '#lib/components/StateLabel.svelte';
 	import { actionsFor } from '#lib/filters.ts';
 	import { formatBytes, relativeTime } from '#lib/format.ts';
-	import { defaultSelected, hasGate, lastLines, summarizeBackups, type BackupSummary } from '#lib/hoy.ts';
+	import { defaultSelected, hasGate, keepFailed, lastLines, summarizeBackups, type BackupSummary } from '#lib/hoy.ts';
 	import { t, tSystemLine } from '#lib/i18n/index.ts';
 	import { cleanAddr, cleanName, needsConfirm } from '#lib/minecraft/access.ts';
 	import type { AccessRequest } from '#lib/minecraft/types.ts';
@@ -25,7 +26,6 @@
 	let stopFor = $state<Instance | null>(null);
 	let stopOpen = $state(false);
 	let now = $state(Date.now());
-	let refreshedAt = $state(Date.now());
 
 	async function toggle(i: Instance) {
 		if (i.state === 'running' || i.state === 'starting') {
@@ -53,6 +53,7 @@
 	}
 	let groups = $state<Group[]>([]);
 	let reqError = $state(false);
+	let reqLoaded = $state(false);
 	let reqBusy = $state<string | null>(null);
 	let sure = $state<{ inst: Instance; req: AccessRequest } | null>(null);
 	let sureOpen = $state(false);
@@ -65,7 +66,7 @@
 	async function loadRequests() {
 		const mine = instances.list.filter(gated);
 		const out: Group[] = [];
-		let failed = 0;
+		const failed: string[] = [];
 		await Promise.all(
 			mine.map(async (inst) => {
 				try {
@@ -74,14 +75,15 @@
 					const requests = await api.mcAccessRequests(inst.id);
 					if (requests.length) out.push({ inst, requests });
 				} catch {
-					failed++;
+					failed.push(inst.id);
 				}
 			})
 		);
-		const order = new Map(mine.map((m, idx) => [m.id, idx]));
-		groups = out.sort((a, b) => (order.get(a.inst.id) ?? 0) - (order.get(b.inst.id) ?? 0));
-		reqError = mine.length > 0 && failed === mine.length;
+		groups = keepFailed(groups, out, failed, mine.map((m) => m.id));
+		reqError = failed.length > 0;
+		reqLoaded = true;
 	}
+	const reload = () => refreshInstances().then(() => (instances.loaded ? loadRequests() : undefined));
 
 	async function decide(inst: Instance, r: AccessRequest, allow: boolean) {
 		reqBusy = r.id;
@@ -177,11 +179,10 @@
 	});
 
 	onMount(() => {
-		refreshInstances().then(loadRequests);
+		reload();
 		const poll = setInterval(() => {
-			if (document.visibilityState !== 'visible') return;
-			loadRequests();
-			refreshedAt = Date.now();
+			// Sin la lista, pedir solicitudes diría «no hay» sin haber preguntado.
+			if (document.visibilityState === 'visible' && instances.loaded) loadRequests();
 		}, POLL_MS);
 		const clock = setInterval(() => (now = Date.now()), 10000);
 		return () => {
@@ -197,8 +198,22 @@
 <div class="page hoy">
 	<header class="head">
 		<h1>{t('hoy.title')}</h1>
-		<p class="muted"><span class="dim stamp">{t('hoy.refreshed', { when: relativeTime(refreshedAt, now) })}</span></p>
+		{#if instances.updatedAt}<p class="muted"><span class="dim stamp">{t('hoy.refreshed', { when: relativeTime(instances.updatedAt, now) })}</span></p>{/if}
 	</header>
+
+	{#if !instances.loaded && !instances.error}
+		<div class="cols" aria-busy="true" aria-label={t('common.loading')}>
+			<div class="col"><div class="skeleton" style="height:172px"></div><div class="skeleton" style="height:88px"></div></div>
+			<div class="col"><div class="skeleton" style="height:300px"></div></div>
+		</div>
+	{:else if !instances.loaded}
+		<EmptyState tone="error" title={t('hoy.loadError')} body={instances.error ?? ''}>
+			<button class="btn" onclick={reload}>{t('common.retry')}</button>
+		</EmptyState>
+	{:else}
+	{#if instances.error}
+		<p class="note warn stale" role="alert">{t('hoy.stale')} <button type="button" class="btn sm" onclick={reload}>{t('common.retry')}</button></p>
+	{/if}
 
 	<div class="cols">
 		<div class="col">
@@ -206,7 +221,7 @@
 			     punto de estado con halo, control a la derecha y fondos interiores un tono más oscuros. -->
 			<section aria-labelledby="h-srv" class="blk">
 				<h2 id="h-srv">{t('hoy.servers')}</h2>
-				{#if instances.loaded && instances.list.length === 0}
+				{#if instances.list.length === 0}
 					<p class="muted">{t('hoy.noServers')}</p>
 				{:else}
 					<ul class="srv-list">
@@ -245,9 +260,13 @@
 			<section aria-labelledby="h-req" class="blk">
 				<h2 id="h-req">{t('hoy.requests')}{#if total}<span class="count mono">{t('hoy.requestsCount', { n: total })}</span>{/if}</h2>
 				{#if reqError}
-					<p class="note warn">{t('hoy.requestsError')}</p>
+					<p class="note warn" role="alert">{t('hoy.requestsError')} <button type="button" class="btn sm" onclick={loadRequests}>{t('common.retry')}</button></p>
+				{/if}
+				{#if !reqLoaded}
+					<div class="skeleton" style="height:44px" aria-busy="true"></div>
 				{:else if total === 0}
-					<p class="muted">{gateCount === 0 ? t('hoy.requestsNoGate') : t('hoy.requestsNone')}</p>
+					<!-- Con un fallo no se puede afirmar que no hay ninguna. -->
+					{#if !reqError}<p class="muted">{gateCount === 0 ? t('hoy.requestsNoGate') : t('hoy.requestsNone')}</p>{/if}
 				{:else}
 					{#if groups.some((g) => !can.act(g.inst, 'players'))}<p class="note">{t('console.viewerOnly')}</p>{/if}
 					{#each groups as g (g.inst.id)}
@@ -309,7 +328,7 @@
 				{:else if !mayCopies}
 					<p class="muted">{t('perm.noArea')}</p>
 				{:else if backupError}
-					<p class="note warn">{t('hoy.backupError')}</p>
+					<p class="note warn" role="alert">{t('hoy.backupError')} <button type="button" class="btn sm" onclick={() => loadBackups(selId)}>{t('common.retry')}</button></p>
 				{:else if backups === null}
 					<p class="muted">{t('common.loading')}…</p>
 				{:else}
@@ -329,6 +348,7 @@
 			{/if}
 		</div>
 	</div>
+	{/if}
 </div>
 
 <ConfirmDialog
@@ -351,6 +371,9 @@
 		display: grid;
 		gap: 4px;
 		margin-bottom: 20px;
+	}
+	.stale {
+		margin: 0 0 16px;
 	}
 	.stamp {
 		font-size: 12px;

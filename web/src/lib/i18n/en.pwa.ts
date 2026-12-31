@@ -72,6 +72,8 @@ const pwa: Record<string, string> = {
 	'hoy.backupFailed': 'The last backup failed. Check it under Backups.',
 	'hoy.backupGo': 'View backups',
 	'hoy.backupError': 'Could not read the backups.',
-	'hoy.refreshed': 'Updated {when}'
+	'hoy.refreshed': 'Updated {when}',
+	'hoy.loadError': 'Could not load Today',
+	'hoy.stale': 'Could not update.'
 };
 export default pwa;

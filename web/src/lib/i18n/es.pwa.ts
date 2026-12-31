@@ -73,6 +73,8 @@ const pwa = {
 	'hoy.backupFailed': 'La última copia falló. Revísala en Copias.',
 	'hoy.backupGo': 'Ver copias',
 	'hoy.backupError': 'No se pudieron leer las copias.',
-	'hoy.refreshed': 'Actualizado {when}'
+	'hoy.refreshed': 'Actualizado {when}',
+	'hoy.loadError': 'No se pudo cargar Hoy',
+	'hoy.stale': 'No se pudo actualizar.'
 };
 export default pwa;
