@@ -29,8 +29,11 @@ const (
 	letterSchema = 1
 	maxLetter    = 64 << 20
 	maxFiles     = 200_000
-	maxContent   = 1 << 50 // evita desbordamientos al sumar tamaños ajenos
-	signSize     = 64
+	// maxParts es cuántas piezas puede tener el JSON de una carta: seis por archivo y una por carpeta, con margen. Sin tope,
+	// 64 MB de listas vacías ocuparían casi 2 GB al leerlos.
+	maxParts   = 8 * maxFiles
+	maxContent = 1 << 50 // evita desbordamientos al sumar tamaños ajenos
+	signSize   = 64
 
 	kindLoan   = "loan"
 	kindReturn = "return"
@@ -177,6 +180,9 @@ func openParcel(in io.Reader, plain *os.File, me friend.Identity, known map[frie
 	if !author.Signed(text, signature) || who.To != me.Public().Code() {
 		return nil, errHostile
 	}
+	if parts(text) > maxParts {
+		return nil, errHostile
+	}
 	p := &parcel{author: author, name: name, file: plain, sum: sumOf(text), from: from, size: info.Size() - from}
 	if json.Unmarshal(text, &p.letter) != nil {
 		return nil, errHostile
@@ -185,6 +191,22 @@ func openParcel(in io.Reader, plain *os.File, me friend.Identity, known map[frie
 		return nil, errVersion
 	}
 	return p, p.check()
+}
+
+// parts cuenta las piezas de un JSON: lo que ocupa al leerlo depende de ellas y no de su tamaño.
+func parts(text []byte) (n int) {
+	quoted := false
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case !quoted && (c == ',' || c == ':' || c == '[' || c == '{'):
+			n++
+		}
+	}
+	return n
 }
 
 // check no se fía de nada de lo que dice la carta, aunque la firme un amigo.
@@ -214,11 +236,13 @@ func (l letter) check() error {
 // dos nombres que solo cambian en las mayúsculas.
 func distinct(names []string, dirs []string) bool {
 	spelled, isFile := map[string]string{}, map[string]bool{}
+	// Un solo nombre puede pedir cientos de carpetas, así que se cuentan también las que nadie nombra.
+	most := 2*maxFiles + len(names)
 	add := func(name string) bool {
 		key := fold(name)
 		old, ok := spelled[key]
 		spelled[key] = name
-		return !ok || old == name && !isFile[key]
+		return len(spelled) <= most && (!ok || old == name && !isFile[key])
 	}
 	for _, name := range names {
 		if _, ok := spelled[fold(name)]; ok || !add(name) {

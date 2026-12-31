@@ -24,8 +24,8 @@ tuyo. Hay que prestarlo **antes** de irse: con tu equipo apagado nadie puede sac
   queda el tuyo hasta que decidas.
 - **Cómo se ejecuta lo decides tú.** Las opciones de Java, la memoria, los puertos y las condiciones aceptadas nunca vienen de fuera, y
   el programa del servidor lo descarga cada Colmena de su sitio oficial.
-- **Tu mundo no se pisa.** La devolución solo se coloca encima si tu carpeta está exactamente como la prestaste, y antes se guarda una
-  copia. Si no, entra aparte.
+- **Tu mundo no se pisa.** La devolución solo se coloca encima si tu carpeta está exactamente como la prestaste y vuelve con el mismo
+  software (de Paper a Vanilla, tus plugins dejarían de protegerlo), y antes se guarda una copia. Si no, entra aparte.
 
 ## Qué no te protege
 
@@ -36,6 +36,7 @@ Presta y recibe solo con gente de confianza. En particular:
 - **Quién puede entrar viene del original.** Si el servidor que te prestan no comprueba las cuentas de Minecraft o no tiene lista
   blanca, el tuyo tampoco: míralo en Ajustes antes de abrirlo a Internet.
 - **Un plugin aprobado puede hacer lo que quiera** con los permisos del servidor. Colmena no sabe si es bueno: si dudas, bájalo tú.
+- **Los vetos vuelven como los deje la otra persona.** Si quitó alguno mientras lo tenía, al volver tampoco está: repásalos en Jugadores.
 - **Pueden irse contraseñas.** Colmena vacía las que reconoce en los ajustes; las que un plugin guarde en su base de datos o con un nombre
   raro van dentro.
 - **Prestar es dar una copia.** Recuperar el servidor o quitar a un amigo no borra lo que ya descargó, y lo que mandaste antes lo podrá

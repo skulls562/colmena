@@ -606,11 +606,13 @@ comparar de viva voz los números (`number`), que son los mismos en los dos lado
   (`loan.review_first`) hasta decidir. `kind`: `program`, `script`, `control` (operadores, lista blanca, permisos y ajustes que pueden
   arrancar programas), `secret` (ajustes que salieron sin sus claves) o `unknown`. `change`: `new`, `changed` o `removed`; rechazar
   deja lo que hubiera aquí. Las opciones de Java, la memoria, los puertos y las condiciones aceptadas no se toman nunca de fuera.
+- **No se toma** `usercache.json` (qué cuenta es cada nombre): se queda el de aquí o lo rehace el juego.
 - **No viajan** las variables secretas, los archivos que son claves ni el programa del servidor, y se vacían las contraseñas
   reconocidas, como en *Descargar e importar un servidor*. Al volver, los ajustes que no cambiaron conservan aquí sus claves.
 - **Nunca se pisa nada.** Una devolución solo se coloca en su sitio (`returned: true`) si el préstamo sigue abierto con esa persona y
-  la carpeta de aquí está exactamente como se prestó; antes se guarda una copia. En cualquier otro caso entra como un servidor
-  nuevo, «… (devuelto)». De los ajustes del que vuelve solo se toman la versión instalada y, en `server.properties`, los del juego.
+  la carpeta de aquí está exactamente como se prestó y vuelve con el mismo software; antes se guarda una copia. En cualquier otro caso
+  entra como un servidor nuevo, «… (devuelto)». De los ajustes del que vuelve solo se toman la versión instalada y, en
+  `server.properties`, los del juego.
 - Comparte tope con descargar e importar. Con el ajuste apagado sigue pudiéndose recuperar, revisar y recibir una devolución.
 
 Loan es `{role, state, friend?, at?, cleared?, left_out?, review, author?, blocked}`. `role`: `lent`, `borrowed` o vacío. `state`:
