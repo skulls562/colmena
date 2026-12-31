@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/skulls562/colmena/internal/store"
+
 	"github.com/skulls562/colmena/internal/instance"
 )
 
@@ -87,7 +89,12 @@ func TestSaveAndApplySet(t *testing.T) {
 		Set  setView
 		Left []presentView `json:"left_out"`
 	}
+	before := look.want(200, "GET", base+"?updates=false", "").body
 	look.want(201, "POST", base+"/save-set", `{"name":"De la vista"}`) // ver el contenido basta para guardarlo
+	if after := look.want(200, "GET", base+"?updates=false", "").body; after != before {
+		t.Errorf("guardar un conjunto cambió el servidor:\n%s\n%s", before, after)
+	}
+	h.shareWith("sinarchivos", store.Grant{Caps: store.CapView, Level: store.LevelViewer}).want(403, "POST", base+"/save-set", `{"name":"x"}`)
 	op.want(201, "POST", base+"/save-set", `{"name":"El bueno"}`).into(t, &saved)
 	if saved.Set.Count != 1 || saved.Set.Items[0].ID != "main" || saved.Set.Items[0].VersionID != "mainv1" || len(saved.Left) != 1 || saved.Left[0].Name != "Mio" {
 		t.Fatalf("%+v", saved)
