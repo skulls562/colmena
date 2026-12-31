@@ -1472,6 +1472,8 @@ Solo en instancias de la plantilla `minecraft-java` (en otras, `404`). Los plugi
 | `GET /api/minecraft/sets` | viewer | global | Los conjuntos de la cuenta. `{sets: [ModSet], max_sets, max_items}`; cada uno trae solo sus 6 primeros `items` |
 | `POST /api/minecraft/sets` | viewer | global | `{name, software, mc_version, items?: [SetItemInput]}` → `201` **ModSet** |
 | `GET /api/minecraft/sets/{set}` | viewer | global | **ModSet** entero |
+| `GET /api/minecraft/sets/{set}/export` | viewer | global | El conjunto como archivo para pasárselo a otra persona o equipo (ver **Archivo de perfil**) |
+| `POST /api/minecraft/sets/import` | viewer | global | `multipart/form-data` con un solo `file`: un archivo de perfil o un `.mrpack`. Devuelve la vista previa **Import** y no guarda nada |
 | `PATCH /api/minecraft/sets/{set}` | viewer | global | `{rev, name?, software?, mc_version?, items?: [SetItemInput]}` → **ModSet**. `items` es la lista entera: así se quita, se reordena y se cambia. `409` si `rev` ya no es la última |
 | `DELETE /api/minecraft/sets/{set}` | viewer | global | `204`. Los servidores donde se aplicó no cambian |
 | `POST /api/minecraft/sets/{set}/items` | viewer | global | Añade uno al final. **SetItemInput** → **ModSet**. `409` si ya está |
@@ -1577,6 +1579,19 @@ Primero se pide con `dry_run: true`, que devuelve `confirm`; para aplicar ese se
 remove: [Present], kept: [Present], manual: [Present], same, skipped: [{name, reason}], warnings: [texto], needs_stop, restart_required, confirm?}`; al aplicar trae también `installed: [ContentItem]`.
 `same` es cuántos del conjunto ya están como se pide y `needs_stop`, que hay que apagar el servidor antes (con él encendido solo se puede añadir). Tras descargar puede quedarse fuera algo cuyo
 jar no sirve, o quedarse algo que hacía falta: se dice en `warnings`.
+
+**Archivo de perfil** (`<nombre>.colmena.json`, hasta 256 KB): solo la lista, sin jar, rutas, cuentas ni nada del equipo.
+```json
+{"format": "colmena-profile", "version": 1, "name": "Técnico", "software": "fabric", "mc_version": "26.3",
+ "items": [{"source": "modrinth", "id": "gvQqBUqZ", "version_id": "XQJjwOzZ", "enabled": true}]}
+```
+`version_id` falta si no hay versión fijada. Al importar no se admiten otros campos ni otra `version`, y los identificadores y topes son los de la API.
+
+**Import** (vista previa de `sets/import`): `{format: "colmena"|"mrpack", name, software, mc_version, items: [ModSet.items], left_out: [{source, name, reason}]}`. `reason` es `missing`
+(no existe en la tienda), `incompatible`, `version` (la versión fijada no existe o es de otra cosa), `store` (tienda no disponible aquí), `client` (solo para el juego) o
+`unknown` (Modrinth no reconoce el archivo). De un `.mrpack` (hasta 128 MB) **solo se lee `modrinth.index.json`**: cada mod se reconoce por su SHA-512 y se fija su versión; las
+direcciones que traiga nunca se descargan, y los jar metidos en `overrides/` no entran. Para crear el perfil se manda `items` a `POST /api/minecraft/sets`, que vuelve a validarlo y
+aplica el tope de 50. Comparte el tope de consultas a las tiendas.
 
 **ModpackPreview**:
 ```json
