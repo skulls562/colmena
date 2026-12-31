@@ -102,9 +102,6 @@ func describe(ctx context.Context, src Source, t Target, x SetItem, found []Proj
 		return x, nil
 	}
 	v, ok := exact[x.VersionID]
-	if !ok && exact != nil { // ya se preguntó por ella: volver a hacerlo una a una gastaría el cupo de la tienda
-		return x, fault.NotFound("eso no existe en %s", src.Info().Name)
-	}
 	if !ok {
 		var err error
 		if v, err = src.Version(ctx, p.ID, x.VersionID); err != nil {

@@ -56,6 +56,15 @@ func (s *Service) Screen(ctx context.Context, t Target, list []SetItem) (ok []Se
 		if err != nil {
 			return nil, nil, err
 		}
+		if exact != nil {
+			// Las que faltan no existen: sin apuntarlas, describe preguntaría por cada una y un archivo con cientos de
+			// versiones inventadas gastaría el cupo de la tienda.
+			for _, id := range pinned {
+				if _, ok := exact[id]; !ok {
+					exact[id] = Version{}
+				}
+			}
+		}
 		err = each(ctx, len(out), func(ctx context.Context, n int) (err error) {
 			x := list[n]
 			if x.Source != src.Info().ID || why[n].Why != "" {
