@@ -9,7 +9,6 @@
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { GROUPS, layout, move, togglePin, toggleHidden } from '#lib/minecraft/actions.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McActionDef, McActionGroup, McActionPrefs, McPlayers } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -21,7 +20,6 @@
 	let actions = $state<McActionDef[] | null>(null);
 	let prefs = $state<McActionPrefs>({ order: [], pinned: [], hidden: [] });
 	let players = $state<McPlayers | null>(null);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 	let group = $state<McActionGroup>('players');
 	let open = $state<string | null>(null);
@@ -34,8 +32,7 @@
 			prefs = r.prefs;
 			error = null;
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	async function loadPlayers() {
@@ -111,9 +108,7 @@
 {/snippet}
 
 <aside class="acts" aria-label={t('mc.console.actions')}>
-	{#if soon}
-		<p class="note">{t('mc.console.actionsSoon')}</p>
-	{:else if error && !actions}
+	{#if error && !actions}
 		<p class="err" role="alert">{error}</p>
 		<button class="btn sm" onclick={load}>{t('common.retry')}</button>
 	{:else if !actions}

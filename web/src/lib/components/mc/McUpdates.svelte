@@ -7,12 +7,10 @@
 	import { relativeTime } from '#lib/format.ts';
 	import { t, tUpdateChange, tUpdateError, tUpdateNote, tUpdateRevertNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { revertConfirmation } from '#lib/minecraft/guards.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, hasUpdateInFlight, updateOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McUpdateEntry, McUpdatePreview, McUpdateRequest, McUpdatesView, McVersion } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, Task } from '#lib/types.ts';
-	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import McTaskLive from './McTaskLive.svelte';
@@ -21,7 +19,6 @@
 
 	let view = $state<McUpdatesView | null>(null);
 	let versions = $state<McVersion[]>([]);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 
 	let targetVersion = $state('');
@@ -58,25 +55,26 @@
 			: { head: '', body: t('mc.up.revertBody'), requireText: '' }
 	);
 
+	let versionsError = $state<string | null>(null);
+
 	async function load() {
 		try {
 			const r = await api.mcUpdates(inst.id);
 			announceOutcomes(view?.updates ?? [], r.updates);
 			view = r;
 			if (hasUpdateInFlight(r.updates)) follower.poke();
-			soon = false;
 			error = null;
 			const sw = r.current?.software || String(inst.variables.software ?? 'paper');
 			api
 				.mcVersions(sw)
 				.then((vs) => {
+					versionsError = null;
 					versions = vs.versions;
 					if (!targetVersion) targetVersion = r.current?.mc_version || vs.versions.find((x) => x.stable)?.id || '';
 				})
-				.catch(() => {});
+				.catch((e) => (versionsError = errorMessage(e)));
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(load);
@@ -144,9 +142,7 @@
 	}
 </script>
 
-{#if soon}
-	<ComingSoon title={t('mc.up.soonTitle')} body={t('mc.up.soonBody')} />
-{:else if error}
+{#if error}
 	<EmptyState tone="error" title={t('mc.up.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if !view}
 	<div class="skeleton" style="height:200px"></div>
@@ -183,6 +179,7 @@
 						{/each}
 					</select>
 				</div>
+				{#if versionsError}<p class="note bad" role="alert">{t('mc.fail.versions')} {versionsError} <button class="btn sm" onclick={load}>{t('common.retry')}</button></p>{/if}
 				<label class="check"><input type="checkbox" bind:checked={removeStuck} disabled={!can.owns(inst)} /><span>{t('mc.up.removeStuck')}</span></label>
 				<button
 					class="btn sm"

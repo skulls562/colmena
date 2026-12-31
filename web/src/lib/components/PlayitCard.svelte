@@ -11,14 +11,20 @@
 	let link = $state<PlayitState | null>(null);
 	let busy = $state(false);
 
-	const take = (s: PlayitState) => (link = s);
+	let failed = $state<string | null>(null);
+	let retry = $state(0);
+	const take = (s: PlayitState) => {
+		failed = null;
+		link = s;
+	};
 	$effect(() => {
 		const current = id;
+		retry;
 		const load = () =>
 			api
 				.playit(current)
 				.then(take)
-				.catch(() => {});
+				.catch((e) => (failed = errorMessage(e)));
 		load();
 		const timer = setInterval(() => document.visibilityState === 'visible' && load(), 3_000);
 		return () => clearInterval(timer);
@@ -44,6 +50,9 @@
 	}
 </script>
 
+{#if failed && (!link || link.supported)}
+	<p class="warn-text" role="alert">{t('mc.fail.playit')} {failed} <button class="btn sm" onclick={() => retry++}>{t('common.retry')}</button></p>
+{/if}
 {#if link?.supported}
 	<div class="playit" aria-live="polite">
 		{#if link.status === 'off'}

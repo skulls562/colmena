@@ -1,7 +1,6 @@
 import { api } from '../api';
 import { t } from '../i18n';
 import { errorMessage, toast } from '../stores.svelte';
-import { isSoon } from './soon';
 import type { McActionPreview } from './types';
 
 /**
@@ -34,7 +33,7 @@ async function send(instanceId: string, action: string, params: Record<string, s
 		toast(r.output.length ? t('mc.action.doneOut', { cmd: pv.command, out: r.output[0].slice(0, 120) }) : t('mc.action.done', { cmd: pv.command }));
 		return true;
 	} catch (e) {
-		toast(isSoon(e) ? t('mc.action.soon') : errorMessage(e), 'error');
+		toast(errorMessage(e), 'error');
 		return false;
 	}
 }
@@ -48,7 +47,7 @@ export async function runAction(instanceId: string, action: string, params: Reco
 	try {
 		pv = await api.mcActionPreview(instanceId, { action, params });
 	} catch (e) {
-		toast(isSoon(e) ? t('mc.action.soon') : errorMessage(e), 'error');
+		toast(errorMessage(e), 'error');
 		return false;
 	}
 	if (!pv.available) {

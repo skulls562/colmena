@@ -11,7 +11,6 @@
 	import { api } from '#lib/api.ts';
 	import { Cooldown } from '#lib/cooldown.svelte.ts';
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
-	import ComingSoon from '#lib/components/ComingSoon.svelte';
 	import ModReasons from '#lib/components/mc/ModReasons.svelte';
 	import PlanHelper from '#lib/components/mc/PlanHelper.svelte';
 	import Sparkle from 'phosphor-svelte/lib/Sparkle';
@@ -73,7 +72,7 @@
 		{ id: 'modrinth', name: 'Modrinth' },
 		{ id: 'curseforge', name: 'CurseForge' }
 	];
-	let modpacksSoon = $state(false);
+	let packError = $state<string | null>(null);
 	/** Pausa tras un `429` de la tienda de modpacks: mientras dura no se busca y al acabar se busca sola. */
 	const packWait = new Cooldown(() => {});
 	let packLimited = $state(false);
@@ -209,25 +208,25 @@
 	}
 	async function loadModpacks() {
 		const mine = ++packSeq;
+		packError = null;
 		try {
 			const hits = await api.mcModpacks(modpackQuery, packSource);
 			// Una respuesta vieja (de la otra tienda o de lo escrito antes) no pisa a la nueva.
 			if (mine !== packSeq) return;
 			modpacks = hits;
-			modpacksSoon = false;
+			packError = null;
 			packLimited = false;
 			packKeyMissing = false;
 		} catch (err) {
 			if (mine !== packSeq) return;
-			const { status, code } = err as { status?: number; code?: string };
+			const { code } = err as { code?: string };
 			if (code === 'key_missing') {
 				modpacks = [];
 				packKeyMissing = true;
 			} else if (isRateLimited(err)) {
 				packLimited = true;
 				packWait.start(rateWait(err));
-			} else if (status === 404 || status === 501) modpacksSoon = true;
-			else softwareError = errorMessage(err);
+			} else packError = errorMessage(err);
 		}
 	}
 	function pickSource(s: ModpackSource) {
@@ -600,9 +599,9 @@
 					{:else if preview && d.modpack.startsWith('file:')}
 						<p class="note" role="status">{t('mc.cr.packFileReady', { name: preview.name })}</p>
 					{/if}
-					{#if modpacksSoon}
-						<ComingSoon title={t('mc.cr.packSoonTitle')} body={t('mc.cr.packSoonBody')}><button class="btn" onclick={() => { pickKind('mods'); }}>{t('mc.cr.packUseMods')}</button></ComingSoon>
-					{:else}
+										{#if packError}
+						<p class="note bad" role="alert">{t('mc.fail.packs')} {packError} <button type="button" class="btn sm" onclick={() => packRetry++}>{t('common.retry')}</button></p>
+					{/if}
 						<div class="seg" role="group" aria-label={t('mc.ct.source')}>
 					{#each SOURCES as s (s.id)}
 						<button type="button" class="btn" class:on={packSource === s.id} aria-pressed={packSource === s.id} disabled={previewing} onclick={() => pickSource(s.id)}>{s.name}</button>
@@ -626,7 +625,6 @@
 							</div>
 						{/if}
 						{#if e('modpack')}<p class="err" role="alert">{e('modpack')}</p>{/if}
-					{/if}
 					{#if previewing}<p class="note" role="status">{t('mc.cr.packReading')}</p>{/if}
 					{#if previewError}<p class="err" role="alert">{previewError}</p>{/if}
 				{:else if step === 'software'}

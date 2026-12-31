@@ -4,7 +4,6 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { isBedrockName, isValidName, layout, playerActions, playerState } from '#lib/minecraft/actions.ts';
 	import { localizeReason } from '#lib/minecraft/actionsText.en.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McActionDef, McPlayers } from '#lib/minecraft/types.ts';
 	import type { Instance } from '#lib/types.ts';
 	import Dialog from '../Dialog.svelte';
@@ -15,9 +14,12 @@
 
 	let actions = $state<McActionDef[] | null>(null);
 	let failed = $state(false);
+	/** Sube al pulsar «Reintentar»: el efecto lo lee y vuelve a pedir el catálogo. */
+	let retry = $state(0);
 	$effect(() => {
 		if (!open) return;
 		inst.state;
+		retry;
 		api
 			.mcActions(inst.id)
 			.then((r) => {
@@ -25,9 +27,9 @@
 				actions = [...l.pinned, ...l.rest, ...l.hidden].filter((a, i, all) => all.indexOf(a) === i);
 				failed = false;
 			})
-			.catch((e) => {
+			.catch(() => {
 				actions = [];
-				failed = !isSoon(e);
+				failed = true;
 			});
 	});
 
@@ -75,7 +77,7 @@
 		<section aria-labelledby="sheet-a">
 			<h3 id="sheet-a">{t('mc.sheet.actions')}</h3>
 			{#if failed}
-				<p class="err" role="alert">{t('mc.sheet.noActions')}</p>
+				<p class="err" role="alert">{t('mc.sheet.noActions')} <button class="btn sm" onclick={() => ((actions = null), (failed = false), retry++)}>{t('common.retry')}</button></p>
 			{:else if !actions}
 				<div class="skeleton" style="height:90px"></div>
 			{:else if list.length === 0}

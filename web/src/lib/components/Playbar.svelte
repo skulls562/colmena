@@ -13,7 +13,7 @@
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { shareAddresses } from '#lib/minecraft/access.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
-	import { can, toast } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, InstanceAction } from '#lib/types.ts';
 
 	let {
@@ -49,8 +49,13 @@
 	let address = $state('');
 	const main = $derived(shared[0]);
 	const local = $derived(shared.length > 1 ? shared[shared.length - 1] : undefined);
+	let addressError = $state<string | null>(null);
+	/** Sube al pulsar «Reintentar». */
+	let retry = $state(0);
 	$effect(() => {
 		const current = id;
+		retry;
+		addressError = null;
 		shared = [];
 		address = !isMc && port ? `${location.hostname}:${port}` : '';
 		if (!isMc) return;
@@ -61,7 +66,9 @@
 				shared = shareAddresses(o.address);
 				address = shared[0].v;
 			})
-			.catch(() => {});
+			.catch((e) => {
+				if (current === id) addressError = errorMessage(e);
+			});
 	});
 	async function copy() {
 		try {
@@ -99,6 +106,7 @@
 			{#if local}<span class="where">{t('mc.ov.addr.local')}: <span class="mono">{local.v}</span></span>{/if}
 			{#if !instance.asleep && main && (instance.state === 'stopped' || instance.state === 'crashed')}<span class="where">{t('mc.ov.addr.off')}</span>{/if}
 		{/if}
+		{#if addressError && !noAddress}<span class="where" role="alert">{t('mc.fail.address')} {addressError} <button type="button" class="btn sm" onclick={() => retry++}>{t('common.retry')}</button></span>{/if}
 		{#if instance.asleep}<span class="where">{t('sleep.hint')}</span>{/if}
 	</div>
 </div>

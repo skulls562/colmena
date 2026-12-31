@@ -2,7 +2,6 @@
 	import { api } from '#lib/api.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { checkCurseKey, CURSEFORGE_CONSOLE } from '#lib/minecraft/curseforge.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { errorMessage, toast } from '#lib/stores.svelte.ts';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
@@ -13,7 +12,6 @@
 	 */
 	let keySet = $state<boolean | null>(null);
 	let error = $state<string | null>(null);
-	let soon = $state(false);
 	let value = $state('');
 	let busy = $state(false);
 	let showErrors = $state(false);
@@ -26,8 +24,7 @@
 		try {
 			keySet = (await api.mcCurseforge()).key_set;
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	$effect(() => {
@@ -71,9 +68,7 @@
 	}
 </script>
 
-{#if soon}
-	<EmptyState title={t('mc.adm.soonTitle')} body={t('mc.adm.soonBody')} />
-{:else if error}
+{#if error}
 	<EmptyState tone="error" title={t('admin.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if keySet === null}
 	<div class="skeleton" style="height:200px" aria-busy="true"></div>

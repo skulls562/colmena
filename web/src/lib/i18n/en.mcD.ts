@@ -32,8 +32,6 @@ const part: Record<string, string> = {
 	/* Instancias de prueba / Staging (M7b) */
 	'mc.set.staging': 'Staging',
 	'mc.st.lead': 'An isolated copy to test updates or mods without risking the original world.',
-	'mc.st.soonTitle': 'Staging instances are coming soon',
-	'mc.st.soonBody': 'This version of Colmena does not include staging copies yet.',
 	'mc.st.errorTitle': 'Could not read the staging copies',
 	'mc.st.isCopy': 'This instance is a staging copy.',
 	'mc.st.openOriginal': 'Go to the original server',
@@ -64,7 +62,6 @@ const part: Record<string, string> = {
 	/* Rendimiento / Spark (M7b) */
 	'mc.pf.open': 'Performance and Spark',
 	'mc.pf.title': 'Performance',
-	'mc.pf.soonTitle': 'Profiling is not available yet',
 	'mc.pf.spark.bundled': 'Spark bundled',
 	'mc.pf.spark.installed': 'Spark installed',
 	'mc.pf.spark.missing': 'Spark not installed',
@@ -94,8 +91,6 @@ const part: Record<string, string> = {
 
 	/* Red y túnel (M6) */
 	'mc.net.errorTitle': 'Could not read access settings',
-	'mc.net.missingTitle': 'This Colmena server does not have access control',
-	'mc.net.missingBody': 'The Colmena version that is responding does not include the Gate or the tunnel. Update it to see them here.',
 	'mc.net.tabs': 'Network and tunnel',
 	'mc.net.tabWho': 'Who can join',
 	'mc.net.tabOpen': 'Open to friends',
@@ -358,7 +353,6 @@ const part: Record<string, string> = {
 	'mc.act.done': 'Done',
 	'mc.act.arrangeHelp': 'Move actions up or down, pin or hide them. Saved for this server.',
 	'mc.act.none': 'There are no actions in this group.',
-	'mc.console.actionsSoon': 'This version of Colmena does not offer the action catalog yet. Meanwhile, use advanced mode.',
 	'mc.group.settings': 'Settings',
 
 	'mc.inc.bad': 'Critical',

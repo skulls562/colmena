@@ -6,7 +6,6 @@
 	import { relativeTime } from '#lib/format.ts';
 	import { t, tPerfAdvice, tPerfNote, tPerfTitle, tPerfUploadNotice, tSavedError, tUpdateNote, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { safeSparkLink } from '#lib/minecraft/guards.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome, type Follower } from '#lib/minecraft/taskFollow.ts';
 	import type { McPerformanceView, McUpdatePreview } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
@@ -18,7 +17,6 @@
 
 	let perf = $state<McPerformanceView | null>(null);
 	let loading = $state(false);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 
 	let sparkPreview = $state<McUpdatePreview | null>(null);
@@ -43,12 +41,10 @@
 	async function load() {
 		loading = true;
 		error = null;
-		soon = false;
 		try {
 			perf = await api.mcPerformance(inst.id);
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		} finally {
 			loading = false;
 		}
@@ -153,10 +149,8 @@
 		<h2 {@attach focusHeading}>{t('mc.pf.title')}</h2>
 		{#if loading && !perf}
 			<div class="skeleton" style="height:180px"></div>
-		{:else if soon}
-			<p class="muted">{t('mc.pf.soonTitle')}</p>
 		{:else if error}
-			<p class="note bad">{error}</p>
+			<p class="note bad" role="alert">{error} <button class="btn sm" onclick={load}>{t('common.retry')}</button></p>
 		{:else if perf}
 			<McTaskLive tasks={active} />
 			<p class="sr-only" role="status" aria-live="polite">{reportNote}</p>

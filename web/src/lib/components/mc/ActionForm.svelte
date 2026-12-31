@@ -4,7 +4,6 @@
 	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import { blockedReason, initialValues, optionLabel, requestParams, suggestions, validateParams, type ParamError } from '#lib/minecraft/actions.ts';
 	import { runAction } from '#lib/minecraft/runflow.svelte.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McActionDef, McActionPreview, McPlayers } from '#lib/minecraft/types.ts';
 	import { can, errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -44,9 +43,12 @@
 	// Vista previa del servidor cuando los datos son válidos; un contador descarta las respuestas viejas. Depende de un texto
 	// (no del objeto `params`) para que un redibujado del padre con los mismos datos no la borre ni la repita.
 	const paramsKey = $derived(JSON.stringify(params));
+	/** Sube al pulsar «Reintentar» para volver a pedir la vista previa. */
+	let retry = $state(0);
 	$effect(() => {
 		const body = { action: action.id, params: JSON.parse(paramsKey) as Record<string, string> };
 		const ok = ready;
+		retry;
 		clearTimeout(timer);
 		pv = null;
 		pvError = null;
@@ -57,7 +59,7 @@
 				const r = await api.mcActionPreview(inst.id, body);
 				if (mine === seq) pv = r;
 			} catch (e) {
-				if (mine === seq) pvError = isSoon(e) ? t('mc.action.soon') : errorMessage(e);
+				if (mine === seq) pvError = errorMessage(e);
 			}
 		}, 300);
 	});
@@ -134,7 +136,7 @@
 			{#if pv.warning}<p class="warnt">{pv.warning}</p>{/if}
 		</div>
 	{:else if pvError}
-		<p class="err" role="alert">{pvError}</p>
+		<p class="err" role="alert">{pvError} <button type="button" class="btn sm" onclick={() => retry++}>{t('common.retry')}</button></p>
 	{/if}
 
 	{#if blockedText}<p class="why">{blockedText}</p>{/if}

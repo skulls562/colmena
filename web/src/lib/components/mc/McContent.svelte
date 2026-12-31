@@ -18,11 +18,10 @@
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
-	import ComingSoon from '../ComingSoon.svelte';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import EmptyState from '../EmptyState.svelte';
 	import RateLimitNote from '../RateLimitNote.svelte';
 	import McContentUpdate from './McContentUpdate.svelte';
+	import McContentUpload from './McContentUpload.svelte';
 	import McRecipes from './McRecipes.svelte';
 	import ModReasons from './ModReasons.svelte';
 
@@ -60,8 +59,6 @@
 	/** Una instalación o baja que el servidor dejó en pausa porque pide confirmación (`409` con código propio). */
 	let force = $state<{ open: boolean; hit?: ContentHit; item?: ContentItem; code: string; message: string }>({ open: false, code: '', message: '' });
 	let loadError = $state<string | null>(null);
-	/** El servidor aún no tiene la tienda (M2): se dice y no se simulan resultados. */
-	let soon = $state(false);
 	let busy = $state<Record<string, boolean>>({});
 	let removing = $state<{ open: boolean; item: ContentItem | null }>({ open: false, item: null });
 
@@ -79,17 +76,40 @@
 			undo = r.undo;
 			leftOut = r.left_out ?? [];
 			loadError = null;
-			api.mcContentAudit(inst.id).then((f) => (serverFindings = f)).catch(() => (serverFindings = null));
+			loadAudit();
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else loadError = errorMessage(e);
+			loadError = errorMessage(e);
 		}
 	}
+	/** La revisión del servidor falló: se enseña la calculada aquí, avisando. */
+	let auditError = $state<string | null>(null);
+	function loadAudit() {
+		api
+			.mcContentAudit(inst.id)
+			.then((f) => {
+				serverFindings = f;
+				auditError = null;
+			})
+			.catch((e) => {
+				serverFindings = null;
+				auditError = errorMessage(e);
+			});
+	}
+	let sourcesError = $state<string | null>(null);
+	function loadSources() {
+		api
+			.mcContentSources()
+			.then((s) => {
+				sources = s;
+				sourcesError = null;
+			})
+			.catch((e) => {
+				sources = [];
+				sourcesError = errorMessage(e);
+			});
+	}
 	onMount(() => {
-		api.mcContentSources().then((s) => (sources = s)).catch((e) => {
-			sources = [];
-			if (isSoon(e)) soon = true;
-		});
+		loadSources();
 		loadInstalled();
 	});
 
@@ -100,7 +120,7 @@
 		const only = onlyCompatible;
 		const s = source;
 		retryTick;
-		if (!kind || soon) return;
+		if (!kind) return;
 		const mine = ++seq;
 		if (searchWait.left > 0) return;
 		const timer = setTimeout(async () => {
@@ -211,9 +231,7 @@
 	const sideText = (i: ContentItem) => (i.side.server === 'unsupported' ? t('mc.ct.clientOnly') : i.side.client === 'unsupported' ? t('mc.ct.serverOnly') : t('mc.ct.bothSides'));
 </script>
 
-{#if soon}
-	<ComingSoon title={t('mc.ct.soonTitle')} body={t('mc.ct.soonBody')} />
-{:else if !kind}
+{#if !kind}
 	<EmptyState title={t('mc.ct.vanillaTitle')} body={t('mc.ct.vanillaBody')}>
 		<a class="btn" href="/nuevo/minecraft">{t('mc.ct.newServer')}</a>
 	</EmptyState>
@@ -228,6 +246,9 @@
 		{#if running}<p class="note">{t('mc.ct.restartNote')}</p>{/if}
 		{#if can.act(inst, 'files') && !can.modifyOn(inst)}<p class="note" role="note">{t('perm.needModify')}</p>{/if}
 
+		<!-- Siempre montado: cambiar de pestaña no corta una subida en curso. -->
+		<div hidden={view !== 'installed'}><McContentUpload {inst} onuploaded={loadInstalled} /></div>
+
 		{#if view === 'store'}
 			<div class="store">
 				<aside class="filters" aria-label={t('mc.ct.filters')}>
@@ -239,7 +260,7 @@
 						<label for="ct-src">{t('mc.ct.source')}</label>
 						<select id="ct-src" class="input" bind:value={source}>
 							{#each sources.length ? sources : [{ id: 'modrinth', name: 'Modrinth', available: true, needs_key: false, key_set: false }] as s (s.id)}
-								<option value={s.id}>{s.name}{s.available ? '' : ` (${t('mc.ct.soon')})`}</option>
+								<option value={s.id}>{s.name}{s.available ? '' : ` (${t('mc.ct.unavailable')})`}</option>
 							{/each}
 						</select>
 					</div>
@@ -251,10 +272,11 @@
 				</aside>
 
 				<div class="results" aria-busy={searching}>
+					{#if sourcesError}<p class="note bad" role="alert">{t('mc.fail.sources')} {sourcesError} <button class="btn sm" onclick={loadSources}>{t('common.retry')}</button></p>{/if}
 					{#if keyMissing || (src && src.needs_key && !src.key_set)}
 						<div class="note warn" role="status"><strong>{t('mc.ct.cfTitle')}</strong> {t('mc.ct.cfBody')} {#if can.machine}<a href={CURSEFORGE_SETTINGS_PATH}>{t('mc.ct.cfAdd')}</a>{:else}{t('mc.ct.cfAskAdmin')}{/if}</div>
 					{:else if src && !src.available}
-						<div class="note" role="status">{t('mc.ct.sourceSoon', { name: src.name })}</div>
+						<div class="note" role="status">{t('mc.ct.sourceUnavailable', { name: src.name })}</div>
 					{:else if searchLimited}
 						<RateLimitNote left={searchWait.left} total={searchWait.total} onretry={() => ((searchLimited = false), retryTick++)} />
 					{:else if searchError}
@@ -327,7 +349,8 @@
 			{/if}
 		{:else}
 			<p class="muted audit-intro">{t('mc.ct.auditIntro')}</p>
-			{#if !findings.length}
+			{#if auditError}<p class="note bad" role="alert">{t('mc.fail.audit')} {auditError} <button class="btn sm" onclick={loadAudit}>{t('common.retry')}</button></p>{/if}
+			{#if !findings.length && !auditError}
 				<div class="note" role="status"><strong>{t('mc.ct.auditOk')}</strong> {t('mc.ct.auditOkBody', { n: installed.length })}</div>
 			{:else}
 				<ul class="finds">

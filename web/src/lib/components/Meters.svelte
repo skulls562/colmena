@@ -3,7 +3,7 @@
 	import { api } from '#lib/api.ts';
 	import { formatBytes, formatMb } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { instances } from '#lib/stores.svelte.ts';
+	import { errorMessage, instances } from '#lib/stores.svelte.ts';
 	import type { HostUsage, Instance } from '#lib/types.ts';
 	import Meter from './Meter.svelte';
 
@@ -12,15 +12,24 @@
 
 	let host = $state<HostUsage | null>(null);
 	const id = $derived(instance?.id);
+	let failed = $state<string | null>(null);
+	/** Sube al pulsar «Reintentar». */
+	let retry = $state(0);
 	$effect(() => {
 		const current = id;
+		retry;
 		host = null;
+		failed = null;
 		let alive = true;
 		const load = () =>
 			api
 				.hostUsage(current)
-				.then((h) => alive && (host = h))
-				.catch(() => {});
+				.then((h) => {
+					if (!alive) return;
+					host = h;
+					failed = null;
+				})
+				.catch((e) => alive && (failed = errorMessage(e)));
 		load();
 		const timer = setInterval(() => document.visibilityState === 'visible' && load(), 5_000);
 		return () => {
@@ -44,10 +53,15 @@
 		<Meter label={t('meter.disk')} value={host?.disk_used ?? 0} max={host?.disk_total ?? 0} text={host?.disk_total ? `${Math.round((host.disk_used / host.disk_total) * 100)}%` : '—'} detail={host?.disk_total ? `${formatBytes(host.disk_used)} / ${formatBytes(host.disk_total)}` : ''} tight={80} full={92} />
 		{#if !noPlayers}<Meter label={t('field.players')} value={players} max={playersMax} text={playersMax ? `${players}/${playersMax}` : String(players)} tight={90} full={100} />{/if}
 	</div>
+	{#if failed}<p class="fail" role="alert">{t('mc.fail.usage')} {failed} <button class="btn sm" onclick={() => retry++}>{t('common.retry')}</button></p>{/if}
 	{@render children?.()}
 </section>
 
 <style>
+	.fail {
+		font-size: 13px;
+		color: var(--bad-text);
+	}
 	.meters {
 		padding: 14px 16px;
 		display: grid;

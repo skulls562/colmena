@@ -3,7 +3,6 @@
 	import { api } from '#lib/api.ts';
 	import { t, tIncident } from '#lib/i18n/index.ts';
 	import { sortIncidents, summarize } from '#lib/minecraft/doctor.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McAutoRestart, McIncident } from '#lib/minecraft/types.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
@@ -18,7 +17,6 @@
 
 	let list = $state<McIncident[]>([]);
 	let auto = $state<McAutoRestart | null>(null);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 	let loaded = $state(false);
 
@@ -30,8 +28,7 @@
 			error = null;
 		} catch (e) {
 			list = [];
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		} finally {
 			loaded = true;
 		}
@@ -58,15 +55,12 @@
 {/snippet}
 
 {#if variant === 'card'}
-	{#if soon}
-		<p class="muted small">{t('mc.ov.alertsSoon')}</p>
-	{:else if error && !loaded}
-		<p class="err" role="alert">{error}</p>
-	{:else if !loaded}
+	{#if !loaded}
 		<div class="skeleton" style="height:60px"></div>
 	{:else}
-		{#if error}<p class="err" role="alert">{error}</p>{/if}
-		{#if list.length === 0}
+		{#if error}
+			<p class="err" role="alert">{error} <button class="btn sm" onclick={load}>{t('common.retry')}</button></p>
+		{:else if list.length === 0}
 			<p class="muted small">{emptyText || t('mc.ov.noAlerts')}</p>
 		{:else}
 			{@render cards()}
@@ -76,7 +70,9 @@
 		{/if}
 		{#if auto}<AutoRestartControl {inst} status={auto} onchange={(a) => (auto = a)} />{/if}
 	{/if}
-{:else if loaded && !soon && (list.length > 0 || auto?.enabled)}
+{:else if error}
+	<p class="err" role="alert">{error} <button class="btn sm" onclick={load}>{t('common.retry')}</button></p>
+{:else if loaded && (list.length > 0 || auto?.enabled)}
 	<details class="strip" data-st={sum.bad ? 'bad' : 'warn'}>
 		<summary>
 			<span class="dot" aria-hidden="true"></span>

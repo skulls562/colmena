@@ -3,7 +3,6 @@ const part: Record<string, string> = {
 	'mc.moreActions': 'More actions',
 	'mc.confirm.body': 'This exact command will be sent to the server:',
 	'mc.confirm.command': 'Command',
-	'mc.action.soon': 'This version of Colmena cannot run in-game actions from the interface yet. Coming soon.',
 	'mc.action.invalid': 'Some data is missing or invalid.',
 	'mc.action.done': 'Sent: {cmd}',
 
@@ -79,7 +78,6 @@ const part: Record<string, string> = {
 	'mc.ov.okCount': '{n} checks passed',
 	'mc.ov.okCountOne': '1 check passed',
 	'mc.ov.alerts': 'Alerts',
-	'mc.ov.alertsSoon': 'Alerts are coming soon: this version of Colmena does not watch the log yet. Meanwhile, check the console.',
 	'mc.ov.noAlerts': 'No alerts. If something goes wrong, it will show up here with an explanation.',
 
 	/* Console */
@@ -192,13 +190,11 @@ const part: Record<string, string> = {
 	'mc.ct.searchPluginPh': 'Permissions, protection…',
 	'mc.ct.searchModPh': 'Performance, maps…',
 	'mc.ct.source': 'Source',
-	'mc.ct.soon': 'coming soon',
 	'mc.ct.onlyCompatible': 'Compatible only',
 	'mc.ct.compatHelp': 'Hides anything that does not work with {software} {version}.',
 	'mc.ct.poweredBy': 'Files are downloaded to your computer from the official source and verified against their checksum.',
 	'mc.ct.cfTitle': 'CurseForge needs your own key.',
 	'mc.ct.cfBody': 'Its terms require each person to use their own; Colmena ships none. Add yours in Administration → Content and you will be able to search here.',
-	'mc.ct.sourceSoon': '{name} is not available yet. In the meantime, use Modrinth.',
 	'mc.ct.searchError': 'Could not search',
 	'mc.ct.noResults': 'No results',
 	'mc.ct.noResultsFor': 'Nothing for “{q}” with these filters.',
@@ -246,8 +242,6 @@ const part: Record<string, string> = {
 
 	/* Worlds */
 	'mc.wd.errorTitle': 'Could not read the world',
-	'mc.wd.soonTitle': 'World management is coming soon',
-	'mc.wd.soonBody': 'This version of Colmena cannot upload, reset or manage worlds yet. What you see below is visible but not usable.',
 	'mc.wd.active': 'Active world',
 	'mc.wd.notCreated': 'Will be created on start',
 	'mc.wd.saved': 'Saved',
@@ -276,7 +270,6 @@ const part: Record<string, string> = {
 	'mc.wd.dpAddedRestart': 'Datapack added. Restart the server to apply it.',
 	'mc.wd.dpReplace': 'A datapack with that name already exists. Replace it?',
 	'mc.wd.dpReplaceNamed': '{msg}',
-	'mc.wd.unknown': 'Not available',
 	'mc.wd.upload': 'Upload a world',
 	'mc.wd.uploadHelp': 'Accepts .zip, .tar.gz or .tar.zst. The server must be stopped, and a backup is made first.',
 	'mc.wd.uploadPick': 'Choose file',
@@ -295,7 +288,6 @@ const part: Record<string, string> = {
 	'mc.wd.addPackHelp': '.zip file with pack.mcmeta at its root (up to 128 MB).',
 	'mc.wd.addPackPick': 'Upload .zip',
 	'mc.wd.backupNote': 'Backup created beforehand: {id}',
-	'mc.wd.soon': 'Coming soon',
 	'mc.wd.reset': 'Reset the world',
 	'mc.wd.resetHelp': 'Deletes this world and creates a new one. A backup is made first.',
 	'mc.wd.resetSeed': 'New seed (optional)',
@@ -362,8 +354,6 @@ const part: Record<string, string> = {
 	'mc.ct.recipes': 'Recipes',
 	'mc.rec.lead': 'Plugins or mods that work together. They are checked on Modrinth for your version before installing.',
 	'mc.rec.empty': 'There are no recipes for {software} yet.',
-	'mc.rec.soonTitle': 'Recipes are coming soon',
-	'mc.rec.soonBody': 'This version of Colmena does not include the recipe catalog yet.',
 	'mc.rec.errorTitle': 'Could not load the recipes',
 	'mc.rec.optional': 'optional',
 	'mc.rec.preview': 'Preview',
@@ -385,8 +375,6 @@ const part: Record<string, string> = {
 	/* Safe updates (M7b) */
 	'mc.set.updates': 'Updates',
 	'mc.up.lead': 'Every change stops the server, makes a full backup, applies the change and checks that it starts again.',
-	'mc.up.soonTitle': 'Safe updates are coming soon',
-	'mc.up.soonBody': 'This version of Colmena does not include the update engine with rollback yet.',
 	'mc.up.errorTitle': 'Could not read the update history',
 	'mc.up.current': 'Current version',
 	'mc.up.serverTitle': 'Change Minecraft version',

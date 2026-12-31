@@ -60,6 +60,8 @@
 	const opActive = $derived(isRestartActive(op));
 	const opCancelable = $derived(isRestartCancelable(op));
 
+	let restartError = $state<string | null>(null);
+
 	async function load() {
 		try {
 			ov = await api.mcOverview(inst.id);
@@ -70,8 +72,11 @@
 		}
 		api
 			.mcRestartGet(inst.id)
-			.then((r) => setRestartOp(inst.id, r.operation))
-			.catch(() => {});
+			.then((r) => {
+				setRestartOp(inst.id, r.operation);
+				restartError = null;
+			})
+			.catch((e) => (restartError = errorMessage(e)));
 	}
 	async function cancelOp() {
 		cancelingRestart = true;
@@ -147,6 +152,8 @@
 					<IncidentsPanel {inst} variant="card" emptyText={tInstanceError(inst) || t('detail.exitCode', { n: inst.exit_code ?? 0 })} />
 				</section>
 			{/if}
+
+			{#if restartError}<p class="note bad" role="alert">{t('mc.fail.restart')} {restartError} <button class="btn sm" onclick={load}>{t('common.retry')}</button></p>{/if}
 
 			{#if op && opActive}
 				<section class="wait" role="status" aria-label={t('mc.rs.titleRestart')}>

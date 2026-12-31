@@ -6,19 +6,16 @@
 	import { isPlanChanged, isRateLimited, rateWait } from '#lib/errors.ts';
 	import { formatBytes } from '#lib/format.ts';
 	import { t, tContentReason, tContentWarning, tRecipe, tRecipeNote, tRecipeWhy, tSavedError, tUpdateRisk, type MessageKey } from '#lib/i18n/index.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McRecipe, McRecipePreview } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, Task } from '#lib/types.ts';
-	import ComingSoon from '../ComingSoon.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import McTaskLive from './McTaskLive.svelte';
 
 	let { inst, software }: { inst: Instance; software: string } = $props();
 
 	let recipes = $state<McRecipe[] | null>(null);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 	let chosen = $state<Record<string, Record<string, boolean>>>({});
 	let previewing = $state<string | null>(null);
@@ -61,11 +58,9 @@
 				next[r.id] = Object.fromEntries(r.items.map((it) => [it.id, !it.optional]));
 			}
 			chosen = next;
-			soon = false;
 			error = null;
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(() => {
@@ -120,9 +115,7 @@
 	}
 </script>
 
-{#if soon}
-	<ComingSoon title={t('mc.rec.soonTitle')} body={t('mc.rec.soonBody')} />
-{:else if error}
+{#if error}
 	<EmptyState tone="error" title={t('mc.rec.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if !recipes}
 	<div class="skeleton" style="height:180px"></div>

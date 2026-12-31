@@ -8,11 +8,9 @@
 	import { isReason, isValidName, normalizeName, REASONS } from '#lib/minecraft/actions.ts';
 	import { localizeReason } from '#lib/minecraft/actionsText.en.ts';
 	import { runAction } from '#lib/minecraft/runflow.svelte.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { McPlayers } from '#lib/minecraft/types.ts';
 	import { can, errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
-	import ComingSoon from '../ComingSoon.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import PlayerSheet from './PlayerSheet.svelte';
 
@@ -22,7 +20,6 @@
 
 	let data = $state<McPlayers | null>(null);
 	let error = $state<string | null>(null);
-	let soon = $state(false);
 	let view = $state<View>('online');
 	let name = $state('');
 	let reason = $state('');
@@ -40,12 +37,11 @@
 			data = await api.mcPlayers(inst.id);
 			error = null;
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(() => {
-		const timer = setInterval(() => !soon && document.visibilityState === 'visible' && load(), 8000);
+		const timer = setInterval(() => document.visibilityState === 'visible' && load(), 8000);
 		return () => clearInterval(timer);
 	});
 	$effect(() => {
@@ -88,9 +84,7 @@
 	const removeLabel = { ops: 'mc.pl.deop', whitelist: 'mc.pl.remove', banned: 'mc.act.pardon' } as const;
 </script>
 
-{#if soon}
-	<ComingSoon title={t('mc.pl.soonTitle')} body={t('mc.pl.soonBody')} />
-{:else if error && !data}
+{#if error && !data}
 	<EmptyState tone="error" title={t('mc.pl.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else}
 	<div class="pl">

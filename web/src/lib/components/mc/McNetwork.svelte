@@ -5,7 +5,6 @@
 	import { badgeText, sortRequests } from '#lib/minecraft/access.ts';
 	import { accessAlerts, setPending } from '#lib/minecraft/accessAlerts.svelte.ts';
 	import type { AccessList, AccessRequest, AccessSession, McAccess } from '#lib/minecraft/types.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import EmptyState from '../EmptyState.svelte';
@@ -23,7 +22,6 @@
 	let requests = $state<AccessRequest[]>([]);
 	let list = $state<AccessList>({ allowed: [], denied: [] });
 	let sessions = $state<AccessSession[]>([]);
-	let missing = $state(false);
 	let error = $state<string | null>(null);
 	let view = $state('who');
 
@@ -47,11 +45,9 @@
 			list = l;
 			sessions = s;
 			error = null;
-			missing = false;
 		} catch (e) {
 			if (quiet && access) return;
-			if (isSoon(e)) missing = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(() => {
@@ -66,9 +62,7 @@
 	});
 </script>
 
-{#if missing}
-	<EmptyState title={t('mc.net.missingTitle')} body={t('mc.net.missingBody')} />
-{:else if error && !access}
+{#if error && !access}
 	<EmptyState tone="error" title={t('mc.net.errorTitle')} body={error}><button class="btn" onclick={() => load()}>{t('common.retry')}</button></EmptyState>
 {:else if !access}
 	<div class="skeleton" style="height:260px"></div>

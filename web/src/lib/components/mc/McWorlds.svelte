@@ -13,7 +13,6 @@
 	import type { McChangedWorlds, McDatapack, McWorld, McWorldUploadHandle } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
-	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import Dialog from '../Dialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
@@ -23,7 +22,6 @@
 	let nextSeed = $state('');
 	let seedDraft = $state('');
 	let savingSeed = $state(false);
-	let fallback = $state(false);
 	let error = $state<string | null>(null);
 	let lastNotes = $state<string[]>([]);
 	let lastBackup = $state('');
@@ -59,19 +57,9 @@
 	async function load() {
 		try {
 			applyView(await api.mcWorlds(inst.id));
-			fallback = false;
 			error = null;
 		} catch (e) {
-			const status = (e as { status?: number }).status;
-			if (status === 404 || status === 501) {
-				try {
-					const ov = await api.mcOverview(inst.id);
-					worlds = [{ name: ov.world.name, size_bytes: ov.world.size_bytes, seed: ov.world.seed, active: true, datapacks: [] }];
-					fallback = true;
-				} catch (e2) {
-					error = errorMessage(e2);
-				}
-			} else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(load);
@@ -138,7 +126,7 @@
 	async function startWorldUpload(file: File, replace: boolean, name?: string) {
 		// El servidor avisa con un 409 que nombra el mundo, pero si responde antes de leer un archivo grande el navegador solo ve un corte de red:
 		// con el mundo de destino ya conocido se pide la confirmación antes de enviar nada, con el mismo texto.
-		const target = replace || fallback ? undefined : worlds?.find((w) => (name ? w.name === name : w.active) && w.exists !== false);
+		const target = replace ? undefined : worlds?.find((w) => (name ? w.name === name : w.active) && w.exists !== false);
 		if (target) {
 			uploadPending = { world: name ?? '', file };
 			replaceMsg = t('mc.wd.willReplace', { name: target.name });
@@ -241,8 +229,6 @@
 	<div class="skeleton" style="height:200px"></div>
 {:else}
 	<div class="wd">
-		{#if fallback}<ComingSoon title={t('mc.wd.soonTitle')} body={t('mc.wd.soonBody')} />{/if}
-
 		{#if lastBackup || lastNotes.length}
 			<div class="note">
 				{#if lastBackup}<p class="mono">{t('mc.wd.backupNote', { id: lastBackup })}</p>{/if}
@@ -250,15 +236,13 @@
 			</div>
 		{/if}
 
-		{#if !fallback}
-			<form class="seedbox" onsubmit={saveSeed}>
-				<div class="field">
-					<div class="shead"><label for="next-seed">{t('mc.wd.nextSeed')}</label><Help topic={t('mc.wd.nextSeed')} text={t('mc.wd.nextSeedHelp')} /></div>
-					<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.act(inst, 'files')} />
-				</div>
-				<button class="btn sm" type="submit" disabled={!can.act(inst, 'files') || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
-			</form>
-		{/if}
+		<form class="seedbox" onsubmit={saveSeed}>
+			<div class="field">
+				<div class="shead"><label for="next-seed">{t('mc.wd.nextSeed')}</label><Help topic={t('mc.wd.nextSeed')} text={t('mc.wd.nextSeedHelp')} /></div>
+				<input id="next-seed" class="input mono" bind:value={seedDraft} placeholder={t('mc.wd.nextSeedPh')} autocomplete="off" spellcheck="false" disabled={!can.act(inst, 'files')} />
+			</div>
+			<button class="btn sm" type="submit" disabled={!can.act(inst, 'files') || savingSeed || seedDraft.trim() === nextSeed}>{t('mc.wd.nextSeedSave')}</button>
+		</form>
 
 		{#each worlds as w (w.name)}
 			<section class="world">
@@ -295,7 +279,7 @@
 										{#if d.id !== 'overworld'}
 											<button
 												class="btn sm tall ghost danger-txt"
-												disabled={fallback || !stopped || !can.owns(inst)}
+												disabled={!stopped || !can.owns(inst)}
 												onclick={() => (dimReset = { open: true, world: w.name, dim: d.id })}
 											>{t('mc.wd.dimReset')}</button>
 										{/if}
@@ -309,7 +293,7 @@
 				<div class="subsec">
 					<div class="subhead">
 						<h4>{t('mc.wd.datapacks')}</h4>
-						<button class="btn sm" disabled={fallback || !can.modifyOn(inst) || dpPct !== null} title={can.act(inst, 'files') && !can.modifyOn(inst) ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
+						<button class="btn sm" disabled={!can.modifyOn(inst) || dpPct !== null} title={can.act(inst, 'files') && !can.modifyOn(inst) ? t('perm.needModify') : undefined} onclick={() => pickDatapack(w.name)}>
 							<UploadSimple size={15} />{dpPct !== null ? `${dpPct}%` : t('mc.wd.addPackPick')}
 						</button>
 					</div>
@@ -330,7 +314,7 @@
 										<button
 											class="btn sm tall icon ghost danger-txt"
 											aria-label={t('mc.wd.dpRemove')}
-											disabled={fallback || !can.modifyOn(inst)}
+											disabled={!can.modifyOn(inst)}
 											onclick={() => (dpRemove = { open: true, world: w.name, pack: p.file })}
 										><Trash size={15} /></button>
 									</span>
@@ -340,7 +324,7 @@
 					{:else if w.datapacks.length}
 						<p class="small muted">{w.datapacks.join(', ')}</p>
 					{:else}
-						<p class="small dim">{fallback ? t('mc.wd.unknown') : t('mc.wd.noDatapacks')}</p>
+						<p class="small dim">{t('mc.wd.noDatapacks')}</p>
 					{/if}
 				</div>
 
@@ -348,11 +332,9 @@
 					<div class="act">
 						<div class="actinfo">
 							<div class="shead"><strong>{t('mc.wd.upload')}</strong><Help topic={t('mc.wd.upload')} text={t('mc.wd.uploadHelp')} /></div>
-							{#if !fallback}
-								<div class="opts">
-									<label class="check"><input type="checkbox" bind:checked={uploadActivate} /><span>{t('mc.wd.uploadActivate')}</span></label>
-								</div>
-							{/if}
+							<div class="opts">
+								<label class="check"><input type="checkbox" bind:checked={uploadActivate} /><span>{t('mc.wd.uploadActivate')}</span></label>
+							</div>
 							{#if uploadPct !== null}
 								<div class="upprog">
 									<div class="progress"><i style="width:{uploadPct}%"></i></div>
@@ -361,15 +343,15 @@
 								</div>
 							{/if}
 						</div>
-						<button class="btn sm" disabled={fallback || !stopped || !can.owns(inst) || uploadPct !== null} onclick={() => pickWorldFile(w.active ? '' : w.name)}>
-							<UploadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.uploadPick')}
+						<button class="btn sm" disabled={!stopped || !can.owns(inst) || uploadPct !== null} onclick={() => pickWorldFile(w.active ? '' : w.name)}>
+							<UploadSimple size={15} />{t('mc.wd.uploadPick')}
 						</button>
 					</div>
 
 					<div class="act">
 						<div class="shead"><strong>{t('mc.wd.download')}</strong><Help topic={t('mc.wd.download')} text={t('wd.downloadHot')} /></div>
-						<button class="btn sm" disabled={fallback || !(stopped || inst.state === 'running') || !can.act(inst, 'files') || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
-							<DownloadSimple size={15} />{fallback ? t('mc.wd.soon') : t('mc.wd.downloadBtn')}
+						<button class="btn sm" disabled={!(stopped || inst.state === 'running') || !can.act(inst, 'files') || w.exists === false} onclick={() => api.mcWorldDownload(inst.id, w.name)}>
+							<DownloadSimple size={15} />{t('mc.wd.downloadBtn')}
 						</button>
 					</div>
 
@@ -377,10 +359,10 @@
 						<div>
 							<strong>{t('mc.wd.reset')}</strong>
 							<p class="hint">{t('mc.wd.resetHelp')}</p>
-							{#if !stopped && !fallback}<p class="warnt">{t('mc.wd.stopFirst')}</p>{/if}
+							{#if !stopped}<p class="warnt">{t('mc.wd.stopFirst')}</p>{/if}
 						</div>
-						<button class="btn sm tall danger" disabled={fallback || !stopped || !can.owns(inst)} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
-							{fallback ? t('mc.wd.soon') : t('mc.wd.resetBtn')}
+						<button class="btn sm tall danger" disabled={!stopped || !can.owns(inst)} onclick={() => (reset = { open: true, world: w.name, seed: '', dropPacks: false })}>
+							{t('mc.wd.resetBtn')}
 						</button>
 					</div>
 				</div>

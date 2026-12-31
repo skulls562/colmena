@@ -6,7 +6,6 @@
 	import { t, tPlanDrop, tPlanNote, tPlanStep, tPlanSummary, tPlanWhy, type MessageKey } from '#lib/i18n/index.ts';
 	import { defaultSelection, dependencyItems, emptyPlanForm, formatCount, planAnswers, planExpired, safeHref, stepByKey, type PlanForm } from '#lib/minecraft/planner.ts';
 	import { oneLine } from '#lib/minecraft/text.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import type { PlanDraft, PlanGuide } from '#lib/minecraft/types.ts';
 	import { errorMessage } from '#lib/stores.svelte.ts';
 	import EmptyState from '../EmptyState.svelte';
@@ -26,18 +25,18 @@
 	let guide = $state<PlanGuide | null>(null);
 	let form = $state<PlanForm>(emptyPlanForm());
 	let loadError = $state<string | null>(null);
-	let soon = $state(false);
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
 
-	onMount(async () => {
+	async function load() {
+		loadError = null;
 		try {
 			guide = await api.mcPlanGuide();
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else loadError = errorMessage(e);
+			loadError = errorMessage(e);
 		}
-	});
+	}
+	onMount(load);
 
 	const step = (k: string) => {
 		const s = guide ? stepByKey(guide.questions, k) : undefined;
@@ -67,7 +66,7 @@
 			draft = await api.mcPlanDraft(planAnswers(form));
 			picked = defaultSelection(draft);
 		} catch (e) {
-			failure = isSoon(e) ? t('mc.plan.soonBody') : errorMessage(e);
+			failure = errorMessage(e);
 		} finally {
 			busy = false;
 		}
@@ -89,10 +88,8 @@
 		<button class="btn sm ghost" onclick={onclose}>{t('mc.plan.manual')}</button>
 	</header>
 
-	{#if soon}
-		<EmptyState title={t('mc.plan.soonTitle')} body={t('mc.plan.soonBody')}><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
-	{:else if loadError}
-		<EmptyState tone="error" title={t('mc.cr.loadError')} body={loadError}><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
+	{#if loadError}
+		<EmptyState tone="error" title={t('mc.cr.loadError')} body={loadError}><button class="btn" onclick={load}>{t('common.retry')}</button><button class="btn" onclick={onclose}>{t('mc.plan.manual')}</button></EmptyState>
 	{:else if !guide}
 		<div class="skeleton" style="height:240px" aria-busy="true"></div>
 	{:else if !draft}

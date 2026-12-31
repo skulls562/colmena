@@ -7,8 +7,8 @@ firmes y **ya se probaron contra el ejecutable real** (ver «Qué difería de la
 
 Reglas generales: errores con la forma de `docs/API.md` (`{"error":{"code","message","field"}}`); permisos como en el resto de la API
 (según [API.md](API.md): cada servidor pertenece a su dueño y se comparte eligiendo áreas y nivel —`viewer` mira, `operator`
-maneja, `editor` instala y cambia archivos—; la dueña del equipo solo controla los ajustes globales). **Un `404` o `501` en una ruta marcada «llega pronto»
-hace que la pantalla enseñe «Llega pronto» en vez de un error**: así el modo real es honesto mientras el backend no la tenga.
+maneja, `editor` instala y cambia archivos—; la dueña del equipo solo controla los ajustes globales). **Todas las rutas existen en el servidor: un fallo (también
+`404` o `501`) se enseña como error, con «Reintentar»** donde hay algo que volver a pedir.
 
 ## Firme (M1)
 | Método y ruta | Respuesta |
@@ -53,8 +53,9 @@ Las rutas y formas que proponía la interfaz se respetaron. Los campos de más s
 **Lo que la interfaz aún no usa y conviene añadir:**
 - **Deshacer** (`POST …/content/rollback`): `undo` dice qué se desharía; con él se puede ofrecer «Deshacer» tras cada cambio.
 - **Vista previa de «Actualizar todo»** (`dry_run:true`): enseña `updates`, `adds` y `skipped` antes de confirmar.
-- **Subir** (`POST …/content/upload`, `multipart/form-data`): para `409 manual_download`, que trae la página en el mensaje. Si responde `409` con
-  `field:"replace"`, preguntar y repetir con `?replace=true`.
+- **Subir** (`POST …/content/upload`, `multipart/form-data`, varios campos `file`): en *Instalados*, botón y arrastrar y soltar
+  (`McContentUpload`). Admite `.jar` y `.zip` con jar dentro; 50 archivos, 512 MB cada uno y 1 GB en total (`upload.ts`). Con `409` y
+  `field:"replace"` pregunta y repite con `?replace=true`; con `client_only` o `wrong_loader`, con `?force=true`.
 - **`409 client_only` y `409 wrong_loader`**: enseñar el mensaje; `force:true` solo si la persona insiste.
 - **Revisión**: `GET …/content/audit` mira además dentro de cada jar y encuentra más que `auditContent` (archivos dañados, cambiados o en la
   carpeta equivocada, dependencias declaradas en el propio jar, lo que falta de un modpack) y trae `fix` y `action`. Al usar `auditContent`, no avisar de versión si
@@ -156,7 +157,7 @@ Pinta `questions` tal cual llegan. El borrador se enseña como tarjetas: servido
 - `GET …/versions` marca `stable: false` y `released_at` puede ser `null`. Esas versiones salen apagadas, con su motivo, y la selección por defecto es la última estable.
 - Los pasos de `install.step` reales son «Descargando Java 25», «Instalando Java 25», «Descargando servidor»; la barra de progreso del asistente los agrupa en Java → servidor → mundo → listo.
 - Una instancia de Minecraft no tiene vista de pestañas, así que el nombre, el puerto, la memoria, el reinicio y **eliminar** se alcanzan desde Ajustes → «Instancia» (`SettingsTab`).
-- **Contenido (M2), probado contra el ejecutable real**: la tienda busca en Modrinth, instalar trae las dependencias obligatorias (`requested:false`), quitar algo que otro necesita da `409` y la interfaz ofrece «Quitar igualmente» (`force`), `client_only` y `wrong_loader` ofrecen «Instalar igualmente», «Deshacer» usa `undo`/`rollback` y la revisión sale de `content/audit` (la interfaz solo recurre a su propia `auditContent` si el servidor no tiene la ruta).
+- **Contenido (M2), probado contra el ejecutable real**: la tienda busca en Modrinth, instalar trae las dependencias obligatorias (`requested:false`), quitar algo que otro necesita da `409` y la interfaz ofrece «Quitar igualmente» (`force`), `client_only` y `wrong_loader` ofrecen «Instalar igualmente», «Deshacer» usa `undo`/`rollback` y la revisión sale de `content/audit` (si la ruta falla, la interfaz enseña el error y su propia `auditContent`).
 - **Modpacks**: el asistente lee el paquete con `preview` al pasar del paso «Versión» (trae `software`, `mc_version`, `recommended_ram_mb`, `scripts`) y crea con `install {token, name, variables, ports, limits, restart, tags, keep_scripts: []}`; los guiones del paquete se enseñan pero nunca se conservan. **`install.status` pasa a `ready` antes de que termine la tarea `modpack.install`** (sigue «Descargando N archivos», «Extrayendo la configuración», «Reconociendo los mods…»): la interfaz espera a esa tarea (`GET …/tasks`) antes de decir «listo». `mods` vale 0 en las búsquedas (es aproximado): no se enseña.
 - **Jugadores, acciones y alertas (M4) están conectados** y probados contra el ejecutable real (Paper 1.21.11, Windows): la interfaz pide `GET …/actions` (catálogo, disponibilidad por fase y motivo, preferencias), pide la **vista previa** del servidor al llenar el formulario, y ejecuta mandando el mismo `command` (en las peligrosas, tras un diálogo con ese texto; `danger` lo dice la vista previa, no el catálogo, por `whitelist_toggle`). Los motivos de `kick` y `ban` son la lista cerrada, el nombre acepta `^\.?[A-Za-z0-9_]{1,16}$` y no hay `ping_ms`. Las alertas salen de `GET …/incidents` (agrupadas, con gravedad, «cómo arreglarlo» y los `fixes` con su comando; «Aplicar» pasa por vista previa), con descartar y el interruptor de autoencendido (solo dueño). Un fix con `needs` (p. ej. `whitelist_add` sin jugador) se enseña desactivado: hoy no tiene formulario propio.
 - **Mundos, Gráficas y Cabezas de jugadores (1.1):** la sección *Mundos* (`McWorlds.svelte`) está conectada a las rutas reales; la navegación añade *Gráficas* (`graficas`, con periodos `1h`, `24h` y `7d` desde `GET /api/instances/{id}/metrics`), y la sección general *Jugadores* muestra cabezas con skin desde `GET /api/minecraft/heads/{name}` (apagable por la dueña del equipo en *Administración → Conexiones* con `PUT /api/settings/heads`).

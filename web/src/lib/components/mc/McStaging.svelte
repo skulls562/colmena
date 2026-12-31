@@ -5,12 +5,10 @@
 	import { api } from '#lib/api.ts';
 	import { getLocale, t, tSavedError, tStagingWarning, tUpdateRisk, tUpdateTitle, type MessageKey } from '#lib/i18n/index.ts';
 	import { parseStagingPort } from '#lib/minecraft/guards.ts';
-	import { isSoon } from '#lib/minecraft/soon.ts';
 	import { createFollower, finalOutcome } from '#lib/minecraft/taskFollow.ts';
 	import type { McStagingCopy, McStagingView, McUpdatePreview } from '#lib/minecraft/types.ts';
 	import { can, errorMessage, toast } from '#lib/stores.svelte.ts';
 	import type { Instance, Task } from '#lib/types.ts';
-	import ComingSoon from '../ComingSoon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import McTaskLive from './McTaskLive.svelte';
@@ -18,7 +16,6 @@
 	let { inst }: { inst: Instance } = $props();
 
 	let view = $state<McStagingView | null>(null);
-	let soon = $state(false);
 	let error = $state<string | null>(null);
 
 	let name = $state('');
@@ -74,11 +71,9 @@
 			view = await api.mcStagingList(inst.id);
 			if (view.copies.some((c) => c.state === 'creating')) follower.poke();
 			if (!name) name = `${inst.name} (${getLocale() === 'en' ? 'staging' : 'pruebas'})`;
-			soon = false;
 			error = null;
 		} catch (e) {
-			if (isSoon(e)) soon = true;
-			else error = errorMessage(e);
+			error = errorMessage(e);
 		}
 	}
 	onMount(load);
@@ -169,9 +164,7 @@
 	}
 </script>
 
-{#if soon}
-	<ComingSoon title={t('mc.st.soonTitle')} body={t('mc.st.soonBody')} />
-{:else if error}
+{#if error}
 	<EmptyState tone="error" title={t('mc.st.errorTitle')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
 {:else if !view}
 	<div class="skeleton" style="height:180px"></div>
