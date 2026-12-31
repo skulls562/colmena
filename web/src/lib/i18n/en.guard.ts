@@ -8,6 +8,7 @@ const guard = {
 	'area.backups': 'Backups',
 	'area.players': 'Players',
 	'error.lost': 'That page does not exist.',
+	'error.failed': 'Could not load the page.',
 	'error.home': 'Back to home',
 	'perm.needModify': 'The owner of this server has not allowed you to install or change files.',
 	'admin.signupTitle': 'Creating accounts',

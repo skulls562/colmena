@@ -8,6 +8,7 @@ const guard = {
 	'area.backups': 'Copias',
 	'area.players': 'Jugadores',
 	'error.lost': 'Esa página no existe.',
+	'error.failed': 'No se pudo cargar la página.',
 	'error.home': 'Volver al inicio',
 	'perm.needModify': 'El dueño de este servidor no te ha dado permiso para instalar ni cambiar archivos.',
 	'admin.signupTitle': 'Crear cuentas',

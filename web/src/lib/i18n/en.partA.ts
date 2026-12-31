@@ -115,6 +115,7 @@ const part: Record<string, string> = {
 	'install.failedTitle': 'The installation failed',
 	'install.failedBody': 'No further details. Retry or check the Colmena log.',
 	'install.retry': 'Retry installation',
+	'detail.loadError': 'Could not load the instance',
 	'detail.missingTitle': 'That instance does not exist',
 	'detail.missingBody': 'It may have been deleted. Go back to the list to see what is available.',
 	'tab.console': 'Console',
@@ -305,8 +306,6 @@ const part: Record<string, string> = {
 
 	'detail.restoringTitle': 'A backup is being restored',
 	'detail.restoringBody': 'While it lasts, the instance cannot be started and its files cannot be changed.',
-	'players.title': 'Comes with each game\'s template',
-	'players.body': 'This template does not read the player list yet. The console and metrics do show how many are online.',
 
 	'task.list': 'Tasks in progress',
 	'task.restoreAdmin': 'Only the owner of the server can cancel it',

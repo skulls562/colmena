@@ -13,7 +13,6 @@
 	import McRestartDialog from '#lib/components/mc/McRestartDialog.svelte';
 	import Meters from '#lib/components/Meters.svelte';
 	import MetricsTab from '#lib/components/MetricsTab.svelte';
-	import PlayersTab from '#lib/components/PlayersTab.svelte';
 	import SchedulerTab from '#lib/components/SchedulerTab.svelte';
 	import SettingsTab from '#lib/components/SettingsTab.svelte';
 	import { actionsFor } from '#lib/filters.ts';
@@ -24,13 +23,13 @@
 	import { TaskWatcher } from '#lib/tasks.svelte.ts';
 	import type { Cap, InstanceAction } from '#lib/types.ts';
 
+	// Jugadores solo existe en Minecraft, que tiene su propia ficha (McInstance).
 	const TABS = [
 		{ key: 'consola', label: 'tab.console', area: 'console' },
 		{ key: 'metricas', label: 'tab.metrics', area: 'view' },
 		{ key: 'archivos', label: 'tab.files', area: 'files' },
 		{ key: 'copias', label: 'tab.backups', area: 'backups' },
 		{ key: 'programador', label: 'tab.scheduler', area: 'power' },
-		{ key: 'jugadores', label: 'tab.players', area: 'players' },
 		{ key: 'ajustes', label: 'tab.settings', area: 'view' }
 	] as const satisfies readonly { key: string; label: MessageKey; area: Cap }[];
 	type TabKey = (typeof TABS)[number]['key'];
@@ -66,18 +65,23 @@
 	const restoringNow = $derived(!!watcher && restoring(watcher.list));
 
 	// Si se entra directo por enlace, la lista aún puede no tenerla: se pide sola.
-	$effect(() => {
+	// `listed` solo cambia cuando aparece o desaparece: así el sondeo de la lista no vuelve a pedirla ni hace parpadear el aviso.
+	const listed = $derived(instances.list.some((i) => i.id === id));
+	function load() {
 		const current = id;
-		if (!current || instances.list.some((i) => i.id === current)) return;
 		missing = false;
 		loadError = null;
 		api
 			.getInstance(current)
 			.then(upsertInstance)
 			.catch((e) => {
+				if (current !== id) return;
 				if (e instanceof ApiError && e.status === 404) missing = true;
 				else loadError = errorMessage(e);
 			});
+	}
+	$effect(() => {
+		if (id && !listed) load();
 	});
 
 	function setTab(k: TabKey) {
@@ -175,8 +179,6 @@
 			<div id="panel-copias" role="tabpanel" aria-labelledby="tab-copias"><BackupsTab instance={inst} {watcher} /></div>
 		{:else if tab === 'programador'}
 			<div id="panel-programador" role="tabpanel" aria-labelledby="tab-programador"><SchedulerTab instance={inst} /></div>
-		{:else if tab === 'jugadores'}
-			<div id="panel-jugadores" role="tabpanel" aria-labelledby="tab-jugadores"><PlayersTab /></div>
 		{:else if tab === 'ajustes'}
 			<div id="panel-ajustes" role="tabpanel" aria-labelledby="tab-ajustes"><SettingsTab instance={inst} /></div>
 		{/if}
@@ -198,7 +200,8 @@
 	</div>
 {:else if loadError}
 	<div class="page">
-		<EmptyState tone="error" title={t('lib.errorTitle')} body={loadError}>
+		<EmptyState tone="error" title={t('detail.loadError')} body={loadError}>
+			<button class="btn primary" onclick={load}>{t('common.retry')}</button>
 			<a class="btn" href="/">{t('nav.library')}</a>
 		</EmptyState>
 	</div>

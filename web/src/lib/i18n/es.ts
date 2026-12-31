@@ -135,6 +135,7 @@ const es = {
 	'install.failedTitle': 'La instalación falló',
 	'install.failedBody': 'No hay más detalles. Reintenta o revisa el registro de Colmena.',
 	'install.retry': 'Reintentar instalación',
+	'detail.loadError': 'No se pudo cargar la instancia',
 	'detail.missingTitle': 'Esa instancia no existe',
 	'detail.missingBody': 'Puede que la hayan eliminado. Vuelve a la lista para ver las que hay.',
 	'tab.console': 'Consola',
@@ -325,8 +326,6 @@ const es = {
 
 	'detail.restoringTitle': 'Se está restaurando una copia',
 	'detail.restoringBody': 'Mientras dura no se puede encender la instancia ni cambiar sus archivos.',
-	'players.title': 'Llega con la plantilla de cada juego',
-	'players.body': 'Esta plantilla todavía no lee la lista de jugadores. La consola y las métricas sí muestran cuántos hay conectados.',
 
 	'task.list': 'Tareas en curso',
 	'task.restoreAdmin': 'Solo el dueño del servidor puede cancelarla',

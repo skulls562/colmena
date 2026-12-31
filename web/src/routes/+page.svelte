@@ -343,7 +343,8 @@
 	}
 	.find {
 		position: relative;
-		flex: 1 1 130px;
+		/* Con menos, el texto de ayuda del buscador sale cortado: antes de eso baja de línea. */
+		flex: 1 1 220px;
 		color: var(--dim);
 	}
 	.find :global(svg) {
