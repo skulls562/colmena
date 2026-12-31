@@ -20,6 +20,12 @@ import (
 // farewell es lo que tienen los jugadores para leer que el servidor sigue en otro equipo.
 const farewell = 10 * time.Second
 
+// farewellLines lo dicen en el chat del juego. Ahí no se sabe el idioma de cada jugador: va en los dos.
+var farewellLines = []string{
+	"Este servidor sigue en otro equipo. Aquí se apaga en unos segundos.",
+	"This server continues on another computer. It will shut down here in a few seconds.",
+}
+
 // newSync monta la sincronización entre equipos y le da la última palabra sobre qué se enciende.
 func newSync(ctx context.Context, c *core, log *slog.Logger, m *instance.Manager, j *jobs, copies *cloud.Service, mc *server.Module) (*tandem.Service, error) {
 	host, _ := os.Hostname() // sin nombre se usa uno genérico
@@ -50,8 +56,13 @@ func newSync(ctx context.Context, c *core, log *slog.Logger, m *instance.Manager
 		},
 		Farewell: func(ctx context.Context, id string) {
 			i, err := m.Get(id)
-			if err != nil || !isMinecraft(i) || m.Command(id, "say Este servidor sigue en otro equipo. Aquí se apaga en unos segundos.") != nil {
+			if err != nil || !isMinecraft(i) {
 				return
+			}
+			for _, line := range farewellLines {
+				if m.Command(id, "say "+line) != nil {
+					return
+				}
 			}
 			select {
 			case <-ctx.Done():
