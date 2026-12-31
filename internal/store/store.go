@@ -390,6 +390,20 @@ CREATE TABLE mod_sets (
 	updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX mod_sets_user ON mod_sets (user_id, updated_at);
+`, `
+-- Copias en Dropbox u OneDrive. Google Drive sigue en google_accounts: quien lo usa no nota nada. Una cuenta usa una
+-- sola nube (store.SaveCloudLink y LinkGoogle). El token de renovación va cifrado.
+CREATE TABLE cloud_links (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	provider TEXT NOT NULL CHECK (provider IN ('dropbox','onedrive')),
+	account TEXT NOT NULL,
+	sealed TEXT NOT NULL,
+	state TEXT NOT NULL CHECK (state IN ('ok','broken')),
+	drive_id TEXT NOT NULL DEFAULT '',
+	drive_type TEXT NOT NULL DEFAULT '',
+	root_id TEXT NOT NULL DEFAULT '',
+	linked_at INTEGER NOT NULL
+) STRICT;
 `}
 
 // firstNote son datos que una migración borra y que hace falta apuntar justo antes de aplicarla. La clave es su índice.
