@@ -22,6 +22,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 
 ### Seguridad
 - Importar trata el archivo como no confiable: no toma ajustes de arranque ni de Java, apaga el control remoto de `server.properties` y rechaza enlaces, rutas que salen de la carpeta y archivos comprimidos tramposos.
+- Poner o deshacer un conjunto ya no puede perder un jar: ni con nombres raros, ni si se actualizó solo, ni si el cambio falla y tampoco se puede volver atrás.
+- Los iconos enormes que trae un jar se redibujan con un tope por usuario.
 
 ## [1.2.0] - 2026-12-30
 

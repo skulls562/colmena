@@ -313,8 +313,9 @@ func (s *Service) List(ctx context.Context, dir string, updates bool) (items []I
 	if updates {
 		ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 		defer cancel()
+		refs := refsOf(items) // antes de empezar: updates escribe en items
 		var wg sync.WaitGroup
-		wg.Go(func() { s.WarmIcons(ctx, refsOf(items)) })
+		wg.Go(func() { _ = safely(func() error { s.WarmIcons(ctx, refs); return nil }) }) // sin iconos no pasa nada
 		offline = s.updates(ctx, items, t) != nil
 		wg.Wait()
 	}

@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -128,6 +129,14 @@ func validFile(name, dir string) bool {
 	return err == nil && clean == name && path.Dir(name) == dir && (isJar(name) || isOff(name))
 }
 
+// jarIn es validFile para lo que ya estaba en dir: quien lo copió a mano pudo ponerle un nombre que Colmena no usaría.
+func jarIn(name, dir string) bool {
+	base := path.Base(name)
+	// En Windows «\» separa carpetas y «:» abre un flujo del archivo.
+	odd := filepath.Separator == '\\' && strings.ContainsAny(base, `\:`)
+	return name == dir+"/"+base && !odd && (isJar(base) || isOff(base))
+}
+
 func isJar(name string) bool { return strings.HasSuffix(strings.ToLower(name), jarSuffix) }
 
 // isOff indica si es el nombre de un jar desactivado.
@@ -167,6 +176,7 @@ func readEntries(root *os.Root, t Target) ([]Entry, error) {
 			continue
 		}
 		files[fold(e.File)] = true
+		e.Slug = tidy(e.Slug)
 		e.Dependencies = slices.DeleteFunc(e.Dependencies[:min(len(e.Dependencies), maxDeps)], func(d Dependency) bool { return !ValidID(d.ID) })
 		for i := range e.Dependencies {
 			e.Dependencies[i].Name = tidy(e.Dependencies[i].Name)

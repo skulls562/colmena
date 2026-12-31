@@ -295,7 +295,7 @@ func TestTamperedFilesAreHarmless(t *testing.T) {
 	f.write(historyDir+"/9999999999999-aaaaaaaaaa/"+changeFile, "{}")
 	for name, c := range map[string]change{
 		"borrar otra cosa": {Added: []string{"server.jar"}}, "salir": {Added: []string{"../x.jar"}},
-		"robar": {Moved: []moved{{"plugins/x.jar", "server.properties"}}}, "colar": {Before: bad},
+		"robar": {Moved: []moved{{File: "plugins/x.jar", Stored: "server.properties"}}}, "colar": {Before: bad},
 	} {
 		data, _ := json.Marshal(c)
 		f.write(dir+"/"+changeFile, string(data))

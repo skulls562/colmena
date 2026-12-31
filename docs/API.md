@@ -1501,12 +1501,12 @@ está; `requested: false`, uno que se instaló solo porque otro lo necesita; `en
 ```
 `undo` dice qué desharía `rollback` (`{id, action, names, user, at}`, con `action` `install`, `update`, `remove`, `enable`, `disable` o `set`) o es `null`. Se guardan los
 10 últimos cambios y se deshacen de uno en uno. Vuelven los jar y la lista, **no la configuración ni los datos** que el plugin o mod haya
-cambiado al arrancar: para eso están las copias de la instancia.
+cambiado al arrancar: para eso están las copias de la instancia. Vuelve el jar que había, también si el plugin se había actualizado solo.
 
 **Iconos.** ContentHit, ContentItem, los `items` de un conjunto, **Present** y `install` de SetPlan traen `icon`: una **ruta de Colmena** lista para un `<img>`, o vacía si se sabe que no tiene. Vale también para lo
 instalado antes de que hubiera iconos, porque sale de la tienda y el id. Mientras no se sabe viene la ruta y puede contestar `204`: enseña entonces el dibujo de siempre (`onerror`). La web no carga imágenes de
 fuera (`img-src 'self'`): las trae el servidor, con una dirección que solo da la tienda (nunca quien pide), por HTTPS y únicamente de `cdn.modrinth.com`, `hangarcdn.papermc.io` y `media.forgecdn.net`, sin
-seguir redirecciones a otro sitio, hasta 512 KB y comprobando que sea una imagen; SVG no se admite. Se guardan una semana. Tope propio de 600 por minuto y usuario (60 si hay que preguntar antes a la tienda); al pasarlo, `204`.
+seguir redirecciones a otro sitio, hasta 512 KB y comprobando que sea una imagen; SVG no se admite. Se guardan una semana. Tope propio de 600 por minuto y usuario (60 si hay que preguntar antes a la tienda, o si el icono de un jar pasa de 1024×1024 píxeles); al pasarlo, `204`.
 
 **Límite de ritmo de las tiendas**: las rutas que consultan Modrinth, CurseForge o Hangar por orden de una persona (búsqueda y ficha de plugins, mods y modpacks, `modpacks/preview`, `modpacks/install` sin `token`,
 `content/update` y `update-all`, `POST …/minecraft/updates` con `kind` `content` o `modpack`, las vistas previas y aplicaciones de recetas, y `apply-set` y los cambios de `items` de un conjunto) comparten un tope de **30 peticiones por minuto y usuario**
