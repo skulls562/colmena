@@ -73,6 +73,7 @@ var (
 	errKeyUnknown   = fault.WithCode(fault.Conflict("la clave guardada no se puede leer: vuelve a escribirla"), "cloud.key_unreadable", nil)
 	errKeyElsewhere = fault.WithCode(fault.Conflict("en ese Drive ya hay copias de Colmena: escribe la clave con la que se subieron"), "cloud.key_elsewhere", nil)
 	errWrongKey     = fault.WithCode(fault.Conflict("esa clave no es la de las copias que hay en tu Drive"), "cloud.wrong_key", nil)
+	errKeyUnchecked = fault.WithCode(fault.Conflict("conecta Google Drive para comprobar la nueva clave antes de sustituir la actual"), "cloud.key_unverified", nil)
 )
 
 func (s *Service) key(ctx context.Context, user string) (Key, KeyState, error) {
@@ -173,19 +174,44 @@ func (s *Service) RevealKey(ctx context.Context, user string) (Key, error) {
 	return k, nil
 }
 
-// ImportKey guarda la clave que trae la persona, por ejemplo al restaurar en otro equipo. Si en su Drive hay copias
-// que esa clave no abre, no se guarda; si no se puede mirar, se dirá al listar.
+// ImportKey guarda la clave que trae la persona, por ejemplo al restaurar en otro equipo. Si ya hay una clave lista,
+// no se sustituye sin haber podido comprobar la nueva contra Drive; sin clave lista, si en Drive hay copias que no
+// abre no se guarda y, si no se puede mirar, se dirá al listar.
 func (s *Service) ImportKey(ctx context.Context, user, text string) error {
 	k, err := ParseKey(text)
 	if err != nil {
 		return err
 	}
-	if remote, err := s.connected(ctx, user, k); err == nil && remote != nil {
-		if _, err := s.entries(ctx, remote); errors.Is(err, errWrongKey) {
-			return err
+	cur, state, err := s.key(ctx, user)
+	if err != nil {
+		return err
+	}
+	replacing := state == KeyReady && cur != k
+	remote, err := s.connected(ctx, user, k)
+	if err != nil && (replacing || ctx.Err() != nil) {
+		return err
+	}
+	checked := false
+	switch {
+	case remote != nil:
+		if _, err := s.entries(ctx, remote); err != nil {
+			if replacing || errors.Is(err, errWrongKey) || ctx.Err() != nil {
+				return err
+			}
+		} else {
+			checked = true
 		}
+	case replacing:
+		return errKeyUnchecked
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	cur, state, err = s.key(ctx, user)
+	if err != nil {
+		return err
+	}
+	if !checked && state == KeyReady && cur != k {
+		return errKeyUnchecked
+	}
 	return s.saveKey(ctx, user, k)
 }
