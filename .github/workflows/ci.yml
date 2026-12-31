@@ -40,6 +40,17 @@ jobs:
         run: for n in 2 3 4 9; do sudo ifconfig lo0 alias 127.0.0.$n up; done
       - run: go vet ./...
       - run: go test -timeout 10m ./...
+      - name: Agente de Playit de verdad
+        run: go test -run TestDownloadRealMacAgent -count=1 -v ./internal/playit
+        env: {COLMENA_PRUEBA_PLAYIT: '1'}
+      - name: Compilar y preparar la carpeta que se publicaría
+        # Los .deb y el instalador de Windows se hacen en otros sistemas: aquí ocupan su sitio archivos vacíos.
+        run: |
+          sh scripts/build.sh 0.0.0-ci
+          touch dist/colmena-0.0.0-ci-windows-amd64-setup.exe dist/colmena_0.0.0-ci_amd64.deb dist/colmena_0.0.0-ci_arm64.deb
+          sh packaging/linux/publicar.sh 0.0.0-ci dist release
+      - name: Instalar, arrancar y desinstalar
+        run: sh packaging/macos/prueba-ci.sh release
 
   actualizar:
     name: Actualizar con systemd (${{ matrix.instalador }})
@@ -121,7 +132,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - name: Revisar los scripts de Linux
-        run: shellcheck scripts/*.sh packaging/linux/*.sh packaging/linux/scripts/*.sh packaging/relay/*.sh
+        run: shellcheck scripts/*.sh packaging/linux/*.sh packaging/linux/scripts/*.sh packaging/macos/*.sh packaging/relay/*.sh
       - name: nfpm (paquetes .deb y .rpm)
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2

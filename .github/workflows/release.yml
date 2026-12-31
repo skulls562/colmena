@@ -137,7 +137,7 @@ jobs:
           [ -s notes.md ] || echo "Versión $VERSION. Consulta CHANGELOG.md." >notes.md
           {
             echo
-            echo "**Windows:** el instalador (\`setup.exe\`) o el \`portable.zip\`. **Ubuntu y Debian:** el \`.deb\`. **Otros Linux:** \`install.sh\` o el programa suelto."
+            echo "**Windows:** el instalador (\`setup.exe\`) o el \`portable.zip\`. **Ubuntu y Debian:** el \`.deb\`. **Otros Linux:** \`install.sh\` o el programa suelto. **macOS (beta, sin firma de Apple):** \`colmena-macos-arm64.tar.gz\` o \`-amd64\`; lee antes docs/INSTALACION.md."
             echo "Verifica la descarga con \`SHA256SUMS\` (consulta docs/INSTALACION.md), firmado con minisign 2: \`colmena update\` lo comprueba solo."
             echo "Para comprobar que un archivo salió de este repositorio: \`gh attestation verify <archivo> --repo $GITHUB_REPOSITORY\`."
           } >>notes.md
