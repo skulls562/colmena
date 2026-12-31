@@ -231,7 +231,7 @@ func previous(e Entry, items []Item) (Item, bool) {
 		return x, true
 	}
 	i := slices.IndexFunc(items, func(o Item) bool {
-		return fold(o.File) == fold(e.File) || o.Managed && o.Source == e.Source && o.ID == e.ID
+		return fold(turned(o.File, true)) == fold(e.File) || o.Managed && o.Source == e.Source && o.ID == e.ID
 	})
 	if i < 0 {
 		return Item{}, false

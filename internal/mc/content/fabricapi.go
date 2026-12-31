@@ -33,7 +33,7 @@ func wantsFabricAPI(t Target, have []Item) (Item, bool) {
 	for _, i := range have {
 		own, _ := i.jar.For(t)
 		for _, id := range own.Depends {
-			if fabricAPIPart(t, id) && !i.Missing && !a.has("", "", id) && !named(i.jar.Bundled, id) {
+			if fabricAPIPart(t, id) && !i.Missing && !i.Disabled() && !a.has("", "", id) && !named(i.jar.Bundled, id) {
 				return i, true
 			}
 		}
@@ -52,10 +52,14 @@ func (s *Service) fabricAPI(ctx context.Context, t Target, have []Item) (*source
 	if err != nil {
 		return nil, nil
 	}
-	pl := &planner{src: src, t: t, have: entriesOf(have, false)}
+	pl := &planner{src: src, t: t}
+	pl.have, pl.idle = split(have)
 	todo, err := pl.resolve(ctx, []want{{id: fabricAPIID, needed: by.Name}})
-	if err != nil || len(todo.picks) == 0 {
+	if err != nil || len(todo.picks) == 0 && len(todo.wake) == 0 {
 		return nil, ctx.Err()
+	}
+	if len(todo.picks) == 0 {
+		return &sourcePlan{src, todo}, nil
 	}
 	todo.warn("«" + by.Name + "» necesita " + fabricAPIName + " aunque su tienda no lo diga: se instala también")
 	return &sourcePlan{src, todo}, nil

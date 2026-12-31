@@ -3,6 +3,7 @@ package content
 import (
 	"cmp"
 	"context"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -21,7 +22,7 @@ const (
 
 // Fix es lo que arreglaría un hallazgo con un botón.
 type Fix struct {
-	// Action es install, update o remove.
+	// Action es install, update, remove o enable.
 	Action string `json:"action"`
 	Source string `json:"source"`
 	ID     string `json:"id"`
@@ -55,7 +56,7 @@ type auditor struct {
 func newAuditor(t Target, items []Item) *auditor {
 	a := &auditor{t: t, items: items, list: []Finding{}, ids: map[string]bool{}, names: map[string]bool{}, left: map[string]bool{}}
 	for _, i := range items {
-		if i.Missing {
+		if i.Missing || i.Disabled() {
 			continue
 		}
 		a.ids[i.Source+"/"+i.ID] = true
@@ -124,11 +125,21 @@ func (s *Service) Audit(ctx context.Context, dir string) ([]Finding, error) {
 	if err := a.known(); err != nil {
 		return nil, err
 	}
-	if err := a.misplaced(func(dir string) (int, error) { list, err := jarFiles(root, dir); return len(list), err }); err != nil {
+	if err := a.misplaced(func(dir string) (int, error) { return activeJars(root, dir) }); err != nil {
 		return nil, files.Explain(err)
 	}
 	slices.SortStableFunc(a.list, func(x, y Finding) int { return cmp.Compare(rank(x.Severity), rank(y.Severity)) })
 	return a.list, nil
+}
+
+func activeJars(root *os.Root, dir string) (n int, err error) {
+	list, err := jarFiles(root, dir)
+	for _, i := range list {
+		if isJar(i.Name()) {
+			n++
+		}
+	}
+	return n, err
 }
 
 func rank(severity string) int {
@@ -146,6 +157,9 @@ func (a *auditor) file(i Item) {
 			Detail: "Está anotado como instalado, pero alguien borró o movió su jar.", Fix: "Quítalo de la lista e instálalo otra vez si lo quieres.",
 			Params: map[string]string{"name": i.Name}, Action: fix}, i)
 		return
+	}
+	if i.Disabled() {
+		return // el servidor no lo carga: que no sirva da igual
 	}
 	d, ok := i.jar.For(a.t)
 	switch {
@@ -217,7 +231,7 @@ func (a *auditor) duplicates() {
 		if len(i.Declares) > 0 {
 			key = plain(i.Declares[0])
 		}
-		if i.Missing || key == "" {
+		if i.Missing || i.Disabled() || key == "" {
 			continue
 		}
 		if groups[key] == nil {
@@ -264,6 +278,7 @@ func (a *auditor) dependencies() {
 		fix    *Fix
 		by     []Item
 		severe bool
+		off    bool // está, pero desactivado
 	}
 	gaps, order := map[string]*gap{}, []string{}
 	miss := func(name string, by Item, fix *Fix, severe bool) {
@@ -277,12 +292,19 @@ func (a *auditor) dependencies() {
 			g.fix, g.name = fix, name
 		}
 		g.severe = g.severe || severe
+		source, id := "", ""
+		if fix != nil {
+			source, id = fix.Source, fix.ID
+		}
+		if off, ok := a.resting(source, id, name); ok {
+			g.fix, g.off = &Fix{ActionEnable, off.Source, off.ID}, true
+		}
 		if !slices.ContainsFunc(g.by, func(i Item) bool { return i.File == by.File }) {
 			g.by = append(g.by, by)
 		}
 	}
 	for _, i := range a.items {
-		if i.Missing || i.Side.Server == SupportUnsupported {
+		if i.Missing || i.Disabled() || i.Side.Server == SupportUnsupported {
 			continue
 		}
 		own, _ := i.jar.For(a.t)
@@ -314,6 +336,9 @@ func (a *auditor) dependencies() {
 		limit := min(len(names), 5)
 		f.Detail = "Lo necesita " + joinAnd(names[:limit]) + "."
 		f.Params = map[string]string{"name": g.name, "by": strings.Join(rawNames[:limit], "\n")}
+		if g.off {
+			f.Detail, f.Fix, f.Params["disabled"] = f.Detail+" Está instalado, pero desactivado.", "Actívalo.", "true"
+		}
 		if g.severe {
 			f.Severity = Bad
 		}
@@ -331,14 +356,23 @@ func (a *auditor) has(source, id, name string) bool {
 	return a.ids[source+"/"+id] || key != "" && a.names[key]
 }
 
+// resting busca entre lo desactivado algo que cubra una dependencia.
+func (a *auditor) resting(source, id, name string) (Item, bool) {
+	i := slices.IndexFunc(a.items, func(i Item) bool { return i.Disabled() && !i.Missing && i.covers(source, id, name) })
+	if i < 0 {
+		return Item{}, false
+	}
+	return a.items[i], true
+}
+
 func (a *auditor) incompatible() {
 	for _, i := range a.items {
 		for _, d := range i.Dependencies {
-			if d.Kind != Incompatible || i.Missing || !a.ids[i.Source+"/"+d.ID] {
+			if d.Kind != Incompatible || i.Missing || i.Disabled() || !a.ids[i.Source+"/"+d.ID] {
 				continue
 			}
 			for _, o := range a.items {
-				if o.Source == i.Source && o.ID == d.ID && !o.Missing && (d.VersionID == "" || d.VersionID == o.VersionID) {
+				if o.Source == i.Source && o.ID == d.ID && !o.Missing && !o.Disabled() && (d.VersionID == "" || d.VersionID == o.VersionID) {
 					a.add(Finding{ID: "clash:" + i.ID + ":" + o.ID, Severity: Bad, Code: "incompatible", Title: "«" + i.Name + "» no funciona junto a «" + o.Name + "»",
 						Detail: "Lo dice el autor de «" + i.Name + "».", Fix: "Quita uno de los dos.",
 						Params: map[string]string{"name": i.Name, "other": o.Name}, Action: removing(i)}, i, o)
@@ -367,7 +401,7 @@ func (a *auditor) misplaced(count func(dir string) (int, error)) error {
 func (a *auditor) manual(list []ManualFile) {
 	for _, m := range list[:min(len(list), maxEntries)] {
 		there := slices.ContainsFunc(a.items, func(i Item) bool {
-			return !i.Missing && (m.SHA1 != "" && i.SHA1 == m.SHA1 || fold(path.Base(i.File)) == fold(m.File))
+			return !i.Missing && (m.SHA1 != "" && i.SHA1 == m.SHA1 || fold(path.Base(turned(i.File, true))) == fold(m.File))
 		})
 		if !there {
 			page := tidy(m.URL)

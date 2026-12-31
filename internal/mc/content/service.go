@@ -98,7 +98,9 @@ type Item struct {
 // Result es lo que hizo una instalación o una actualización.
 type Result struct {
 	Installed []Item
-	Warnings  []string
+	// Switched es lo que ya estaba y se activó o se desactivó.
+	Switched []Item
+	Warnings []string
 	// Optional son dependencias opcionales que no están instaladas.
 	Optional []Dependency
 	// RestartRequired indica que no hará efecto hasta reiniciar.
@@ -200,8 +202,18 @@ func (s *Service) scan(ctx context.Context, root *os.Root, t Target) ([]Item, er
 		return nil, files.Explain(err)
 	}
 	items := []Item{}
-	for _, e := range entries {
-		there := slices.ContainsFunc(found, func(i os.FileInfo) bool { return fold(t.Dir+"/"+i.Name()) == fold(e.File) })
+	onDisk := func(name string) bool {
+		return slices.ContainsFunc(found, func(i os.FileInfo) bool { return fold(t.Dir+"/"+i.Name()) == fold(name) })
+	}
+	noted := func(name string) bool {
+		return slices.ContainsFunc(entries, func(e Entry) bool { return fold(e.File) == fold(name) })
+	}
+	for i, e := range entries {
+		there := onDisk(e.File)
+		// Alguien lo activó o desactivó a mano, cambiándole el nombre.
+		if other := e.turn(e.Disabled()); !there && onDisk(other.File) && !noted(other.File) {
+			e, entries[i], there = other, other, true
+		}
 		item := Item{Entry: e, Managed: true, Missing: !there}
 		if there {
 			c, err := s.inspect(ctx, root, e.File, t, false)
@@ -214,7 +226,7 @@ func (s *Service) scan(ctx context.Context, root *os.Root, t Target) ([]Item, er
 	}
 	for _, info := range found[:min(len(found), maxEntries)] {
 		name := t.Dir + "/" + info.Name()
-		if slices.ContainsFunc(entries, func(e Entry) bool { return fold(e.File) == fold(name) }) {
+		if noted(name) {
 			continue
 		}
 		c, err := s.inspect(ctx, root, name, t, false)
@@ -222,6 +234,9 @@ func (s *Service) scan(ctx context.Context, root *os.Root, t Target) ([]Item, er
 			return nil, files.Explain(err)
 		}
 		e := localEntry(name, c.jar, t)
+		if slices.ContainsFunc(items, func(i Item) bool { return i.Source == e.Source && i.ID == e.ID }) {
+			e.ID = exactID(name) // está dos veces, activado y desactivado
+		}
 		e.Size, e.InstalledAt = info.Size(), info.ModTime().UTC().Truncate(time.Second)
 		items = append(items, Item{Entry: e, jar: c.jar})
 	}
@@ -231,7 +246,7 @@ func (s *Service) scan(ctx context.Context, root *os.Root, t Target) ([]Item, er
 // localEntry describe un jar solo con lo que dice él mismo.
 func localEntry(file string, j Jar, t Target) Entry {
 	e := Entry{
-		Source: Local, ID: localID(file), Name: tidy(path.Base(file)), Kind: t.Kind, File: file,
+		Source: Local, ID: localID(file), Name: tidy(path.Base(turned(file, true))), Kind: t.Kind, File: file,
 		Loaders: j.Loaders(), MCVersions: []string{}, Dependencies: []Dependency{}, Requested: true,
 	}
 	d, ok := j.For(t)
@@ -256,6 +271,19 @@ func (e Entry) declare(j Jar, t Target) Entry {
 		}
 	}
 	return e
+}
+
+// split separa lo que el servidor carga de lo desactivado.
+func split(items []Item) (on, off []Entry) {
+	on, off = []Entry{}, []Entry{}
+	for _, i := range items {
+		if i.Disabled() && !i.Missing {
+			off = append(off, i.Entry)
+		} else {
+			on = append(on, i.Entry)
+		}
+	}
+	return on, off
 }
 
 func entriesOf(items []Item, managed bool) []Entry {
@@ -475,6 +503,9 @@ func (s *Service) stage(ctx context.Context, root *os.Root, tmp string, t Target
 			return fault.Conflict("lo que se descargó como «%s» no es un jar válido", x.project.Name)
 		}
 		entries[i] = entryFor(src.Info().ID, t, x.project, x.version, sum).declare(jars[i], t)
+		if x.off {
+			entries[i] = entries[i].turn(false)
+		}
 		entries[i].Requested = x.requested
 		if x.replaces != nil {
 			entries[i].Requested = x.replaces.Requested

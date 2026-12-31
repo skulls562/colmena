@@ -128,6 +128,12 @@ func (s *Service) delta(ctx context.Context, dst, copied *instance.Instance, n n
 		if x.From.File != "" {
 			c.Action, c.From = updates.ActionUpdate, x.From.Version
 		}
+		switch {
+		case x.To.Disabled() && !x.From.Disabled():
+			c.Detail = "queda desactivado"
+		case x.From.Disabled() && !x.To.Disabled():
+			c.Detail = "se activa"
+		}
 		p.Changes = append(p.Changes, c)
 	}
 	for _, m := range d.Remove {

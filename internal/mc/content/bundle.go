@@ -41,17 +41,18 @@ func (s *Service) InstallAll(ctx context.Context, place Place, source string, li
 	if err != nil {
 		return Result{}, err
 	}
-	pl := &planner{src: src, t: t, have: entriesOf(items, false), force: force}
+	pl := &planner{src: src, t: t, force: force}
+	pl.have, pl.idle = split(items)
 	todo, err := pl.resolve(ctx, wants)
 	if err != nil {
 		return Result{}, err
 	}
-	return s.carry(ctx, root, t, place, ActionInstall, items, []sourcePlan{{src, todo}}, force, p)
+	return s.carry(ctx, root, t, place, haul{action: ActionInstall, items: items, plans: []sourcePlan{{src, todo}}, force: force}, p)
 }
 
-// Installed busca entre lo instalado un contenido por su id en la tienda o por su nombre.
+// Installed busca entre lo instalado y activado un contenido por su id en la tienda o por su nombre.
 func Installed(items []Item, source, id string, names ...string) (Item, bool) {
-	i := slices.IndexFunc(items, func(x Item) bool { return !x.Missing && x.covers(source, id, names...) })
+	i := slices.IndexFunc(items, func(x Item) bool { return !x.Missing && !x.Disabled() && x.covers(source, id, names...) })
 	if i < 0 {
 		return Item{}, false
 	}
@@ -85,13 +86,13 @@ func (s *Service) Prospect(ctx context.Context, dir string, t Target) (Outlook, 
 		return Outlook{}, err
 	}
 	out := Outlook{}
-	if out.UpdateResult, _, err = s.planUpdates(ctx, t, items, func(i Item) bool { return i.Update != nil }); err != nil {
+	if out.UpdateResult, _, err = s.planUpdates(ctx, t, items, func(i Item) bool { return i.Update != nil && !i.Disabled() }); err != nil {
 		return Outlook{}, err
 	}
 	for _, i := range items {
 		planned := slices.ContainsFunc(out.Updates, func(u Update) bool { return u.Item.File == i.File })
 		switch {
-		case i.Missing || planned:
+		case i.Missing || planned || i.Disabled():
 		case !i.Managed || i.Source == Local || i.Source == Bundled:
 			out.Unknown = append(out.Unknown, i)
 		case !t.Accepts(i.Loaders) || !t.Matches(i.MCVersions):
