@@ -39,6 +39,8 @@ var rcloneBuilds = map[string]struct{ name, sum string }{
 	"linux/arm64":   {"linux-arm64", "3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698"},
 	"linux/arm":     {"linux-arm-v7", "e50314809549402de2f8aa6173fb48d31af0f0c3bb05abebdd8a4cdbc3c5c05d"},
 	"linux/386":     {"linux-386", "a0fce142e66a6f380e1dfde7810d0ab37e8f5bc0399897491f4f208c555969c7"},
+	"darwin/amd64":  {"osx-amd64", "e87e6578a46f1f4fc6c47f06cc998b738c6ef4499ead8409f1a85fef63386213"},
+	"darwin/arm64":  {"osx-arm64", "f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292"},
 }
 
 // Los nombres de las dos conexiones que se definen por variables de entorno: baseRemote es la nube y

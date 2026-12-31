@@ -16,6 +16,11 @@ for f in \
 	"colmena-$version-windows-amd64-setup.exe" \
 	"colmena-$version-windows-amd64-portable.zip" \
 	colmena-windows-amd64.exe \
+	colmena-app-windows-amd64.exe \
+	install.ps1 \
+	uninstall.ps1 \
+	integracion.ps1 \
+	colmena.ico \
 	"colmena_${version}_amd64.deb" \
 	"colmena_${version}_arm64.deb" \
 	colmena-linux-amd64 \

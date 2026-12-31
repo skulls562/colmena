@@ -23,6 +23,39 @@ jobs:
       - run: go test -timeout 10m -cover ./...
       - run: go test -race -timeout 10m ./...
 
+  mac:
+    name: Go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      # arm64 e Intel.
+      matrix: {os: [macos-15, macos-15-intel]}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: go vet ./...
+      - run: go test -timeout 10m ./...
+
+  actualizar:
+    name: Actualizar con systemd (${{ matrix.instalador }})
+    strategy:
+      fail-fast: false
+      matrix: {instalador: [install, deb]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - name: nfpm (paquetes .deb)
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+      - name: Actualizar y volver atrás
+        run: sh packaging/linux/prueba-actualizar.sh ${{ matrix.instalador }}
+
   vulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
@@ -103,5 +136,17 @@ jobs:
       - name: Inno Setup
         # Versión fija, venga lo que venga en la máquina: el instalador que se publica sale de aquí.
         run: choco install innosetup --version=6.7.1 -y --no-progress --allow-downgrade
-      - name: Compilar el instalador (versión de prueba)
-        run: scripts\build.ps1 -Version 0.0.0-ci -Instalador
+      - name: Compilar dos versiones de prueba del instalador
+        run: |
+          scripts\build.ps1 -Version 0.0.1 -Instalador -Salida dist-anterior
+          scripts\build.ps1 -Version 0.0.2 -Instalador -Salida dist
+      - name: Carpeta que se publicaría
+        # Los .deb se hacen en Linux: aquí ocupan su sitio archivos vacíos.
+        shell: bash
+        run: |
+          touch dist/colmena_0.0.2_amd64.deb dist/colmena_0.0.2_arm64.deb
+          sh packaging/linux/publicar.sh 0.0.2 dist release
+      - name: Instalar, arrancar, actualizar encima y desinstalar
+        run: >-
+          packaging\windows\prueba-ci.ps1 -Anterior dist-anterior\colmena-0.0.1-windows-amd64-setup.exe
+          -Nuevo dist\colmena-0.0.2-windows-amd64-setup.exe -Release release
