@@ -23,6 +23,39 @@ jobs:
       - run: go test -timeout 10m -cover ./...
       - run: go test -race -timeout 10m ./...
 
+  mac:
+    name: Go (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      # arm64 e Intel.
+      matrix: {os: [macos-15, macos-15-intel]}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - run: go vet ./...
+      - run: go test -timeout 10m ./...
+
+  actualizar:
+    name: Actualizar con systemd (${{ matrix.instalador }})
+    strategy:
+      fail-fast: false
+      matrix: {instalador: [install, deb]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      - name: nfpm (paquetes .deb)
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+      - name: Actualizar y volver atrás
+        run: sh packaging/linux/prueba-actualizar.sh ${{ matrix.instalador }}
+
   vulncheck:
     name: govulncheck
     runs-on: ubuntu-latest
