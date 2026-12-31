@@ -158,7 +158,7 @@ terceros, Colmena te dice qué página abrir. Modrinth y Hangar no piden clave.
 | Documento | Contenido |
 |---|---|
 | [Instalación](docs/INSTALACION.md) · [iPhone y avisos](docs/INSTALAR-IPHONE.md) | Primer arranque, red, HTTPS, actualizar, app en el móvil |
-| [Relay y túneles](docs/RELAY.md) | Cómo abrir tu servidor |
+| [Relay y túneles](docs/RELAY.md) · [Bot compartido](docs/BOT-COMPARTIDO.md) | Cómo abrir tu servidor y un bot de Discord para varias Colmena |
 | [Seguridad](docs/SEGURIDAD.md) · [Legal](docs/LEGAL.md) | Modelo de amenazas y límites |
 | [Arquitectura](docs/ARQUITECTURA.md) · [API](docs/API.md) · [Plantillas](docs/PLANTILLAS.md) | Por dentro |
 | [Diseño](docs/DISENO.md) · [Minecraft UI](docs/MINECRAFT-UI.md) · [Firma](docs/FIRMA.md) | Interfaz y publicación |

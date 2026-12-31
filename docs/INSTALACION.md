@@ -498,7 +498,7 @@ esto, se crean cuentas con nombre de usuario o con Google.
 ## Bot de Discord (opcional)
 
 Permite ver y manejar tus servidores desde Discord sin abrir puertos (Colmena se conecta hacia fuera). Cada instalación usa su
-propio bot, gratis:
+propio bot, gratis (o, si alguien de confianza lleva uno para varias, [el compartido](BOT-COMPARTIDO.md)):
 
 1. La dueña del equipo entra en el [portal de desarrolladores de Discord](https://discord.com/developers/applications), pulsa
    **New Application**, va a **Bot**, pulsa **Reset Token** y copia el token.

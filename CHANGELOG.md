@@ -12,6 +12,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - Descargar un servidor como un solo archivo e importarlo en otro equipo, sin contraseñas ni claves.
 - macOS en beta: paquete `.tar.gz` para Apple Silicon e Intel, con instalador sin permisos de administrador y arranque al iniciar sesión. Sin firma de Apple y sin probar en un Mac real.
 
+- Bot de Discord compartido (avanzado): la dueña del equipo elige entre apagado, su propio bot o el de una central ajena. No se ofrece mientras no haya una central puesta, y avisa antes de lo que esa central puede ver y hacer. Quien quiera llevar una tiene `colmena-bot`, con instalador y guía en `docs/BOT-COMPARTIDO.md`.
+
 ### Seguridad
 - Importar trata el archivo como no confiable: no toma ajustes de arranque ni de Java, apaga el control remoto de `server.properties` y rechaza enlaces, rutas que salen de la carpeta y archivos comprimidos tramposos.
 

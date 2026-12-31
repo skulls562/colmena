@@ -157,7 +157,7 @@ The documentation is in Spanish for now.
 | Document | Contents |
 |---|---|
 | [Installation](docs/INSTALACION.md) · [iPhone and alerts](docs/INSTALAR-IPHONE.md) | First run, network, HTTPS, updating, mobile app |
-| [Relay and tunnels](docs/RELAY.md) | Opening your server |
+| [Relay and tunnels](docs/RELAY.md) · [Shared bot](docs/BOT-COMPARTIDO.md) | Opening your server, and one Discord bot for several Colmenas |
 | [Security](docs/SEGURIDAD.md) · [Legal](docs/LEGAL.md) | Threat model and limits |
 | [Architecture](docs/ARQUITECTURA.md) · [API](docs/API.md) · [Templates](docs/PLANTILLAS.md) | Internals |
 | [Design](docs/DISENO.md) · [Minecraft UI](docs/MINECRAFT-UI.md) · [Signing](docs/FIRMA.md) | Interface and releases |
