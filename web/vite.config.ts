@@ -16,5 +16,5 @@ export default defineConfig({
 		})
 	],
 	server: { proxy: { '/api': { target: backend, ws: true } } },
-	test: { include: ['tests/**/*.test.ts'], environment: 'node' }
+	test: { include: ['tests/**/*.test.ts'], exclude: ['tests/e2e/**'], environment: 'node' }
 });
