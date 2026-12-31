@@ -85,7 +85,7 @@ func setup(t *testing.T, templateID string) *fixture {
 	data := t.TempDir()
 	db, err := store.Open(filepath.Join(data, "a.db"))
 	must(t, err)
-	catalog, err := template.LoadCatalog(templates.FS, fstest.MapFS{"zip.yaml": {Data: []byte(zipTemplate)}, "lento.yaml": {Data: []byte(slowTemplate)}, "no-sabe.yaml": {Data: []byte(refusedTemplate)}})
+	catalog, err := template.LoadCatalog(templates.FS, fstest.MapFS{"zip.yaml": {Data: []byte(zipTemplate)}, "lento.yaml": {Data: []byte(slowTemplate)}, "no-sabe.yaml": {Data: []byte(refusedTemplate)}, "importa.yaml": {Data: []byte(importTemplate)}})
 	must(t, err)
 	iso, err := isolate.New(isolate.Options{Confine: true})
 	must(t, err)

@@ -66,7 +66,7 @@ func (m *Manager) Settle(ctx context.Context, owner string, in Travel) (created 
 	if in, err = m.allowed(ctx, owner, t, in); err != nil {
 		return nil, nil, err
 	}
-	return m.recreate(ctx, owner, in.Name, Portable{Template: t.ID, Variables: in.Variables, Limits: t.Limits, Restart: t.Restart, Tags: in.Tags}, in.Secrets)
+	return m.recreate(ctx, owner, in.Name, Portable{Template: t.ID, Variables: in.Variables, Limits: t.Limits, Restart: t.Restart, Tags: in.Tags}, in.Secrets, fromCloud)
 }
 
 // Adopt pone en una instancia apagada los ajustes que tenía el servidor en el otro equipo.

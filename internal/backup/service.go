@@ -160,6 +160,8 @@ type Service struct {
 	open func(dir string) (Destination, error)
 
 	mu sync.Mutex
+	// importing deja un solo archivo de servidor en marcha.
+	importing sync.Mutex
 	// holds cuenta quién necesita cada copia: mientras, ni se borra ni caduca (ver Hold).
 	holds map[string]int
 }

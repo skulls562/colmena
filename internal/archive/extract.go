@@ -36,6 +36,8 @@ type Limits struct {
 	// Trusted quita el tope por proporción y por número: el archivo lo hizo Colmena y Bytes ya
 	// dice cuánto ocupa.
 	Trusted bool
+	// NoExec crea todos los archivos sin permiso de ejecución.
+	NoExec bool
 }
 
 // Summary es el resultado de una extracción.
@@ -89,6 +91,9 @@ func Extract(ctx context.Context, root *os.Root, dir string, f Format, src io.Re
 			if r, mine, err = visit(e, name, r); mine || err != nil {
 				return err
 			}
+		}
+		if l.NoExec {
+			e.Exec = false
 		}
 		target := path.Join(dir, name)
 		if e.Dir {
