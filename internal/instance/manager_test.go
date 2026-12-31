@@ -278,7 +278,8 @@ func TestFullLifecycle(t *testing.T) {
 	wantKind(t, err, fault.KindConflict, "")
 	wantKind(t, f.Command(id, "say x"), fault.KindConflict, "")
 	points, err := f.store.Metrics(ctx, id, time.Now().Add(-time.Hour), time.Millisecond)
-	if err != nil || len(points) == 0 || points[len(points)-1].RAMMB == 0 {
+	// El último punto puede caer cuando el proceso ya salía, sin memoria: basta con que alguno la tenga.
+	if err != nil || !slices.ContainsFunc(points, func(p store.MetricPoint) bool { return p.RAMMB > 0 }) {
 		t.Errorf("no se guardaron métricas: %v, %v", points, err)
 	}
 }
