@@ -306,7 +306,9 @@ func (s *server) dropCodes(x *session) {
 func (s *server) stop(x *session, why websocket.StatusCode) {
 	x.end()
 	x.stopOnce.Do(func() {
+		x.told.Add(1)
 		s.work.Go(func() {
+			defer x.told.Done()
 			x.conn.Close(why)
 			x.conn.CloseNow()
 		})

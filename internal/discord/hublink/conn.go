@@ -96,7 +96,8 @@ func (c *Conn) read(ctx context.Context) ([]byte, error) {
 
 // Write manda lo que preparó Encode.
 func (c *Conn) Write(ctx context.Context, frame []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	// Sin la cancelación de quien llama: la biblioteca cortaría la conexión entera, y al apagar se perdería el aviso.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 	defer cancel()
 	return c.ws.Write(ctx, websocket.MessageText, frame)
 }

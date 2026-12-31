@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"github.com/coder/websocket"
 	"maps"
 	"slices"
 	"strings"
@@ -36,6 +37,7 @@ type session struct {
 	done     chan struct{}
 	end      func()
 	stopOnce sync.Once
+	told     sync.WaitGroup // el cierre con motivo, para no cortarlo antes de que salga
 	pace     *rate.Limiter
 	ops      chan struct{}
 
@@ -175,7 +177,14 @@ func (s *server) attend(x *session) {
 	var work sync.WaitGroup
 	defer work.Wait()
 	defer cancel()
-	defer x.conn.CloseNow()
+	defer func() {
+		if s.ctx.Err() != nil { // al parar hay que decir por qué: cortar aquí se adelantaría al aviso
+			s.stop(x, websocket.StatusGoingAway)
+			x.told.Wait()
+			return
+		}
+		x.conn.CloseNow()
+	}()
 	work.Go(func() { x.conn.KeepAlive(ctx) })
 	work.Go(func() {
 		for {
