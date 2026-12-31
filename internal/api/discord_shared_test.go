@@ -289,6 +289,43 @@ func TestSharedDiscordStartsOverWithAnotherHub(t *testing.T) {
 	}
 }
 
+// Elegir el compartido valía para la central que había: tras quitarla, poner otra no lo enciende sin preguntar, ni
+// entonces ni en el siguiente arranque.
+func TestSharedDiscordStaysOffAfterTheHubWasRemoved(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	d, _, shared := h.sharedDiscord(discord.Hub{})
+	first, other := testHub(t, "wss://central.ejemplo.test/colmena"), testHub(t, "wss://otra.ejemplo.test/colmena")
+	adm.want(200, "PUT", "/api/settings/discord/hub", hubBody(first))
+	adm.want(200, "PUT", "/api/settings/discord", setMode(discordShared))
+	adm.want(200, "DELETE", "/api/settings/discord/hub", body(m{"admin_password": password}))
+
+	adm.want(200, "PUT", "/api/settings/discord/hub", hubBody(other))
+	if v := adm.discordSettings(); v.Mode != discordOff || v.Hub == nil {
+		t.Fatalf("poner otra central encendió el bot compartido: %+v", v)
+	}
+	d.Shutdown()
+	again, _, shared2 := h.sharedDiscord(discord.Hub{})
+	again.Start(ctx)
+	if len(shared.all()) != 1 || len(shared2.all()) != 0 {
+		t.Fatal("el bot compartido arrancó sin que nadie lo eligiera")
+	}
+
+	// Lo mismo si la elección quedó guardada de antes sin ninguna central.
+	adm.want(200, "DELETE", "/api/settings/discord/hub", body(m{"admin_password": password}))
+	if err := h.api.Store.SetSetting(ctx, discordModeSetting, string(discordShared)); err != nil {
+		t.Fatal(err)
+	}
+	adm.want(200, "PUT", "/api/settings/discord/hub", hubBody(other))
+	if v := adm.discordSettings(); v.Mode != discordOff {
+		t.Fatalf("%+v", v)
+	}
+	adm.want(200, "PUT", "/api/settings/discord", setMode(discordShared))
+	if len(shared2.all()) != 1 {
+		t.Fatal("no se pudo volver a elegir")
+	}
+}
+
 // Con el cliente de verdad y nadie al otro lado: lo dice, no se cuelga y se deja parar.
 func TestSharedDiscordWithTheHubDown(t *testing.T) {
 	h := setup(t, "")

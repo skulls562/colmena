@@ -297,6 +297,42 @@ func TestRunIgnoresMessagesWithoutHandlers(t *testing.T) {
 	<-done
 }
 
+// El motivo de una negativa acaba en el registro de Colmena: solo puede ser uno de los conocidos.
+func TestDoDoesNotRepeatAnInventedRefusal(t *testing.T) {
+	hub := newKey(t)
+	address, _ := central(t, hub, "", func(ctx context.Context, c *Conn) {
+		for _, why := range []Refusal{Refusal(strings.Repeat("x", 60<<10)), Busy} {
+			f, err := c.Read(ctx)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			out, err := Encode(TypeResult, f.ID, Result{Error: why})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = c.Write(ctx, out)
+		}
+		_, _ = c.Read(ctx)
+	})
+	c, err := Dial(soon(t), address, pub(hub), newKey(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(soon(t))
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx, Handler{}) }()
+	if err := c.Do(soon(t), TypeUnlink, Person{"1"}); !errors.Is(err, Failed) {
+		t.Errorf("repitió lo que dijo la central (%d letras)", len(err.Error()))
+	}
+	if err := c.Do(soon(t), TypeUnlink, Person{"1"}); !errors.Is(err, Busy) {
+		t.Error(err)
+	}
+	cancel()
+	<-done
+}
+
 // FuzzDecode comprueba que nada de lo que mande un extraño hace fallar la lectura, y que lo leído se puede repetir.
 func FuzzDecode(f *testing.F) {
 	for _, s := range []string{`{"type":"edit","id":1,"data":{"ref":"a","message":{"content":"x","embeds":null,"components":[{"type":1}]}}}`,

@@ -200,6 +200,15 @@ func (d *DiscordService) setHub(ctx context.Context, hub discord.Hub) error {
 	if err != nil {
 		return err
 	}
+	// Elegir el compartido valía para la central que había. Si no queda ninguna, o ya no la había, la elección se borra:
+	// si no, al poner otra se encendería sin que nadie lo pidiera.
+	if saved, err := d.o.Store.Setting(ctx, discordModeSetting); err != nil {
+		return err
+	} else if discordMode(saved) == discordShared && (before != discordShared || hub.IsZero() && d.o.Hub.IsZero()) {
+		if err := d.o.Store.SetSetting(ctx, discordModeSetting, string(discordOff)); err != nil {
+			return err
+		}
+	}
 	text := ""
 	if !hub.IsZero() {
 		data, err := json.Marshal(savedHub{hub.Address, hub.PublicKey(), hub.Invite})

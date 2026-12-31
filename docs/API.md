@@ -407,7 +407,7 @@ es `{address, key, invite_url, custom}`, o `null` si no hay central, y entonces 
 está el bot; `custom` dice si la puso la dueña o viene con Colmena. Con el compartido, `idle` es que no hay nadie vinculado ni código
 pendiente, y por eso no está conectado. Sus `problem_code` son `hub_offline`, `hub_refused`, `hub_version`, `hub_identity` y `hub_replaced`.
 Los vínculos de cada bot van aparte: al cambiar de uno a otro hay que vincularse otra vez, y al volver siguen los de antes. Cambiar la clave
-pública de la central borra los del compartido.
+pública de la central borra los del compartido. Con el compartido, `/panel` no lleva la dirección de la red de casa.
 
 ### User
 ```json
