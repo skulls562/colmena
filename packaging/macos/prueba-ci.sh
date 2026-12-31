@@ -16,6 +16,7 @@ url=http://127.0.0.1:8420
 data=$HOME/.local/share/colmena
 log=$HOME/Library/Logs/Colmena/colmena.log
 work=$(mktemp -d)
+status=0
 trap 'status=$?; [ "$status" -eq 0 ] || cat "$log" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 up() { curl -fsS -o /dev/null --max-time 5 "$url/api/health"; }
