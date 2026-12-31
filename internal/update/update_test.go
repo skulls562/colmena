@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -553,5 +554,34 @@ func TestSwapRestoreFailed(t *testing.T) {
 	t.Setenv(fakeRemoveEnv, previousPath(exe))
 	if err := u.Run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
 		t.Fatalf("esperaba ErrRestoreFailed, obtuve: %v", err)
+	}
+}
+
+// Una instalación de install.sh sin las unidades del actualizador (las de 1.0) se entera al actualizar.
+func TestWarnsAboutMissingUnits(t *testing.T) {
+	const units = "/etc/systemd/system/"
+	all := []string{units + "colmena.service", units + "colmena-update.service", units + "colmena-update.path"}
+	for _, c := range []struct {
+		name, exe string
+		present   []string
+		warns     bool
+	}{
+		{"faltan las dos", "/usr/local/bin/colmena", all[:1], true},
+		{"falta una", "/usr/local/bin/colmena", all[:2], true},
+		{"están todas", "/usr/local/bin/colmena", all, false},
+		{"programa suelto sin servicio", "/usr/local/bin/colmena", nil, false},
+		{"programa en otra carpeta", "/home/ana/colmena", all[:1], false},
+	} {
+		g := github{}
+		g.list(`[]`)
+		u, out := updater(t, g, "0.1.0")
+		u.exe, u.goos = c.exe, "linux"
+		u.exists = func(path string) bool { return slices.Contains(c.present, path) }
+		if err := u.Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.String(), "install.sh | sudo sh"); got != c.warns {
+			t.Errorf("%s: avisó=%v\n%s", c.name, got, out)
+		}
 	}
 }
