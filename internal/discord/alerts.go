@@ -120,22 +120,22 @@ func names(list []string) string {
 	return strings.Join(out, ", ")
 }
 
-func alertText(name string, kind EventKind, m moves) string {
+func alertText(l lang, name string, kind EventKind, m moves) string {
 	n := "**" + clip(escape(name), 200) + "**"
 	switch kind {
 	case EventReady:
-		return "🟢 " + n + " está encendido y listo."
+		return "🟢 " + n + l.pick(" está encendido y listo.", " is up and ready.")
 	case EventStopped:
-		return "⚪ " + n + " se apagó."
+		return "⚪ " + n + l.pick(" se apagó.", " stopped.")
 	case EventCrashed:
-		return "🔴 " + n + " se cerró con un fallo."
+		return "🔴 " + n + l.pick(" se cerró con un fallo.", " crashed.")
 	}
 	lines := []string{n}
 	if len(m.joined) > 0 {
-		lines = append(lines, "➡️ Entró: "+clip(names(m.joined), 1000))
+		lines = append(lines, l.pick("➡️ Entró: ", "➡️ Joined: ")+clip(names(m.joined), 1000))
 	}
 	if len(m.left) > 0 {
-		lines = append(lines, "⬅️ Salió: "+clip(names(m.left), 1000))
+		lines = append(lines, l.pick("⬅️ Salió: ", "⬅️ Left: ")+clip(names(m.left), 1000))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -162,7 +162,6 @@ func (b *Bot) deliver(ctx context.Context, a alert) error {
 	if at < 0 {
 		return nil // lo borraron mientras tanto
 	}
-	text := alertText(all[at].Name, a.kind, m)
 	for _, p := range people {
 		if !b.links.stillSubscribed(ctx, p.DiscordID, p.AccountID) {
 			continue
@@ -173,13 +172,14 @@ func (b *Bot) deliver(ctx context.Context, a alert) error {
 		if b.panel.Permit(ctx, p.AccountID, a.server, need) != nil || !b.allowAlert(p.DiscordID) {
 			continue
 		}
+		l := langOf(string(p.Lang))
 		var buttons []component
 		if (a.kind == EventStopped || a.kind == EventCrashed) && b.panel.Permit(ctx, p.AccountID, a.server, NeedPower) == nil {
-			buttons = append(buttons, btn(styleSuccess, "Encender de nuevo", "n:start:"+a.server, false))
+			buttons = append(buttons, btn(styleSuccess, l.pick("Encender de nuevo", "Start again"), "n:start:"+a.server, false))
 		}
-		buttons = append(buttons, btn(styleSecondary, "🎛️ Abrir panel", "n:panel:"+a.server, false))
+		buttons = append(buttons, btn(styleSecondary, l.pick("🎛️ Abrir panel", "🎛️ Open panel"), "n:panel:"+a.server, false))
 		dmCtx, cancel := context.WithTimeout(ctx, drawWithin)
-		err := b.dm(dmCtx, p.DiscordID, embedReply(embed{Description: text}, row(buttons...)))
+		err := b.dm(dmCtx, p.DiscordID, embedReply(embed{Description: alertText(l, all[at].Name, a.kind, m)}, row(buttons...)))
 		cancel()
 		if err != nil {
 			b.log.Warn("mandar un aviso de Discord", "error", err)
@@ -211,24 +211,21 @@ func (b *Bot) allowAlert(person string) bool {
 // dm escribe por mensaje directo a una persona.
 func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 	if !safeID(person) {
-		return &Refusal{"esa persona de Discord no vale"}
+		return &Refusal{Message: "esa persona de Discord no vale"}
 	}
 	m.AllowedMentions = noMentions
 	b.follow.mu.Lock()
 	channel := b.follow.dms[person]
 	b.follow.mu.Unlock()
 	if channel == "" {
-		var out struct {
-			ID string `json:"id"`
-		}
-		body := map[string]string{"recipient_id": person}
-		if err := b.request(ctx, "POST", "/users/@me/channels", "abrir un mensaje directo", true, body, &out); err != nil {
+		id, err := b.out.openDM(ctx, person)
+		if err != nil {
 			return err
 		}
-		if !safeID(out.ID) {
-			return &Refusal{"Discord no abrió el mensaje directo"}
+		if !safeID(id) {
+			return &Refusal{Message: "Discord no abrió el mensaje directo"}
 		}
-		channel = out.ID
+		channel = id
 		b.follow.mu.Lock()
 		if len(b.follow.dms) >= maxFollow {
 			clear(b.follow.dms)
@@ -236,30 +233,34 @@ func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 		b.follow.dms[person] = channel
 		b.follow.mu.Unlock()
 	}
-	return b.request(ctx, "POST", "/channels/"+channel+"/messages", "mandar un mensaje directo", true, m, nil)
+	return b.out.send(ctx, channel, m)
 }
 
 // toggleAlerts activa o quita los avisos de quien pulsa. Al activarlos le escribe: así se sabe que Discord le deja.
 func (b *Bot) toggleAlerts(ctx context.Context, i interaction, who discordUser) error {
+	l := i.lang()
 	if b.links.AlertsOn(ctx, who.ID) {
 		if err := b.links.SetAlerts(ctx, who.ID, false); err != nil {
 			return err
 		}
-		b.tell(ctx, i, "Avisos desactivados.")
+		b.tell(ctx, i, l.pick("Avisos desactivados.", "Alerts turned off."))
 		return nil
 	}
 	if !b.allowAlert(who.ID) {
-		return &Refusal{"Has cambiado los avisos demasiadas veces seguidas. Espera unos minutos."}
+		return &Refusal{"Has cambiado los avisos demasiadas veces seguidas. Espera unos minutos.",
+			"You changed alerts too many times in a row. Wait a few minutes."}
 	}
-	hello := embedReply(embed{Description: "Avisos activados. Te escribiré aquí cuando un servidor tuyo se encienda, se apague o falle, y cuando entre o salga gente."})
+	hello := embedReply(embed{Description: l.pick("Avisos activados. Te escribiré aquí cuando un servidor tuyo se encienda, se apague o falle, y cuando entre o salga gente.",
+		"Alerts turned on. I'll message you here when one of your servers starts, stops or crashes, and when people join or leave.")})
 	if err := b.dm(ctx, who.ID, hello); err != nil {
 		b.log.Warn("mandar un mensaje directo de Discord", "error", err)
-		return &Refusal{"Discord no me deja escribirte por privado. Permite los mensajes directos de los miembros del servidor y vuelve a pulsar."}
+		return &Refusal{"Discord no me deja escribirte por privado. Permite los mensajes directos de los miembros del servidor y vuelve a pulsar.",
+			"Discord won't let me message you. Allow direct messages from server members and press again."}
 	}
 	if err := b.links.SetAlerts(ctx, who.ID, true); err != nil {
 		return err
 	}
-	b.tell(ctx, i, "Avisos activados. Te llegan por mensaje directo.")
+	b.tell(ctx, i, l.pick("Avisos activados. Te llegan por mensaje directo.", "Alerts turned on. They arrive by direct message."))
 	return nil
 }
 
@@ -285,5 +286,5 @@ func (b *Bot) alertClick(ctx context.Context, who discordUser, i interaction, c 
 	if err := b.panel.Permit(ctx, account, c.server, NeedPower); err != nil {
 		return err
 	}
-	return b.power(ctx, account, list[at], ActionStart, []drawer{b.textTarget(i, who.ID, account, c.server)})
+	return b.power(ctx, account, list[at], ActionStart, []drawer{b.textTarget(i, i.lang(), who.ID, account, c.server)})
 }

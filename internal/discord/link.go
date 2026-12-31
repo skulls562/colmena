@@ -49,6 +49,8 @@ type Link struct {
 	LinkedAt    time.Time `json:"linked_at"`
 	// Alerts: quiere avisos por mensaje directo. Apagado hasta que lo pide.
 	Alerts bool `json:"alerts,omitempty"`
+	// Lang es el último idioma visto en su Discord, para escribirle sin que haya pulsado nada; vacío es español.
+	Lang lang `json:"lang,omitempty"`
 }
 
 type pending struct {
@@ -239,6 +241,34 @@ func (l *Links) SetAlerts(ctx context.Context, discordID string, on bool) error 
 	return l.save(ctx, all)
 }
 
+// rememberLang guarda el idioma de una persona ya vinculada, solo si cambió.
+func (l *Links) rememberLang(ctx context.Context, discordID string, to lang) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	if err != nil {
+		return err
+	}
+	x, ok := all[discordID]
+	if !ok || x.Lang == to || (x.Lang == "" && to == spanish) {
+		return nil
+	}
+	x.Lang = to
+	all[discordID] = x
+	return l.save(ctx, all)
+}
+
+// langFor es el idioma recordado de una persona.
+func (l *Links) langFor(ctx context.Context, discordID string) lang {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	all, err := l.load(ctx)
+	if err != nil || all[discordID].Lang == "" {
+		return spanish
+	}
+	return all[discordID].Lang
+}
+
 // AlertsOn dice si esa persona tiene los avisos activados.
 func (l *Links) AlertsOn(ctx context.Context, discordID string) bool {
 	l.mu.Lock()
@@ -305,6 +335,7 @@ type pinned struct {
 	Account  string    `json:"account,omitempty"` // cuenta de Colmena con la que se fijó
 	LinkedAt time.Time `json:"linked_at,omitempty"`
 	At       time.Time `json:"at"`
+	Lang     lang      `json:"lang,omitempty"` // el panel lo lee todo el canal: el de quien lo fijó
 }
 
 func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
@@ -323,10 +354,10 @@ func (l *Links) panels(ctx context.Context) (map[string]pinned, error) {
 
 // AddPanel recuerda un panel fijado; al pasar de maxPinned se olvida el más viejo.
 func (l *Links) AddPanel(ctx context.Context, messageID, discordID string) error {
-	return l.addPanel(ctx, messageID, discordID, "")
+	return l.addPanel(ctx, messageID, discordID, "", spanish)
 }
 
-func (l *Links) addPanel(ctx context.Context, messageID, discordID, accountID string) error {
+func (l *Links) addPanel(ctx context.Context, messageID, discordID, accountID string, in lang) error {
 	if !safeID(messageID) || !safeID(discordID) {
 		return errOldPanel
 	}
@@ -344,7 +375,7 @@ func (l *Links) addPanel(ctx context.Context, messageID, discordID, accountID st
 	if err != nil {
 		return err
 	}
-	all[messageID] = pinned{Owner: discordID, Account: link.AccountID, LinkedAt: link.LinkedAt, At: l.now().UTC()}
+	all[messageID] = pinned{Owner: discordID, Account: link.AccountID, LinkedAt: link.LinkedAt, At: l.now().UTC(), Lang: in}
 	for len(all) > maxPinned {
 		oldest := slices.MinFunc(slices.Collect(maps.Keys(all)), func(a, b string) int { return all[a].At.Compare(all[b].At) })
 		delete(all, oldest)

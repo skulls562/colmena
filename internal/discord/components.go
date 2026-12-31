@@ -1,9 +1,6 @@
 package discord
 
-import (
-	"context"
-	"net/url"
-)
+import "context"
 
 // Componentes y embeds: https://docs.discord.com/developers/components/reference
 // Límites usados: 5 filas, 5 botones por fila, 25 opciones por menú, 100 caracteres de custom_id, 6000 entre los embeds.
@@ -86,14 +83,10 @@ func btn(style int, label, id string, disabled bool) component {
 	return component{Type: componentButton, Style: style, Label: label, CustomID: id, Disabled: disabled}
 }
 
-func original(i interaction) string {
-	return "/webhooks/" + i.ApplicationID + "/" + url.PathEscape(i.Token) + "/messages/@original"
-}
-
 // edit cambia la respuesta a una orden o el mensaje en el que se pulsó.
 func (b *Bot) edit(ctx context.Context, i interaction, m reply) {
 	m.AllowedMentions = noMentions
-	if err := b.request(ctx, "PATCH", original(i), "actualizar el mensaje", false, m, nil); err != nil {
+	if err := b.out.edit(ctx, i, "actualizar el mensaje", m); err != nil {
 		b.log.Warn("contestar a Discord", "error", err)
 	}
 }
@@ -104,12 +97,7 @@ func (b *Bot) followUp(ctx context.Context, i interaction, m reply, private bool
 	if private {
 		m.Flags = ephemeral
 	}
-	var out struct {
-		ID string `json:"id"`
-	}
-	path := "/webhooks/" + i.ApplicationID + "/" + url.PathEscape(i.Token)
-	err := b.request(ctx, "POST", path, "mandar un mensaje", false, m, &out)
-	return out.ID, err
+	return b.out.followUp(ctx, i, m)
 }
 
 func (b *Bot) tell(ctx context.Context, i interaction, text string) {

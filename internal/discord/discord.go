@@ -75,7 +75,11 @@ type Panel interface {
 }
 
 // Refusal es un error que se le puede decir tal cual a quien escribió la orden. Los demás solo van al registro.
-type Refusal struct{ Message string }
+type Refusal struct {
+	Message string
+	// English es la misma frase en inglés; vacía, se dice Message.
+	English string
+}
 
 func (r *Refusal) Error() string { return r.Message }
 
@@ -149,6 +153,7 @@ type Bot struct {
 	log      *slog.Logger
 	agent    string
 	client   *http.Client
+	out      transport
 	wsClient *http.Client
 	handles  sync.WaitGroup
 	busy     chan struct{}
@@ -194,7 +199,7 @@ func New(c Config) (*Bot, error) {
 	// La API y el Gateway no redirigen: seguir una redirección podría llevar el token a otra parte.
 	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	version := cleanHeader(c.Version)
-	return &Bot{
+	b := &Bot{
 		token: c.Token, panel: c.Panel, links: c.Links, log: c.Log,
 		agent: "DiscordBot (" + projectURL + ", " + version + ")",
 		client: &http.Client{
@@ -213,7 +218,9 @@ func New(c Config) (*Bot, error) {
 		identifyGap:  5 * time.Second,
 		minHeartbeat: time.Second,
 		healthyAfter: 30 * time.Second,
-	}, nil
+	}
+	b.out = restTransport{b}
+	return b, nil
 }
 
 func cleanHeader(s string) string {
