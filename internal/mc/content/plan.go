@@ -366,7 +366,7 @@ func name(deps []Dependency, known map[string]Project) []Dependency {
 // raro se cambia por uno propio.
 func fileName(t Target, x Project, v Version) string {
 	name := t.Dir + "/" + v.File.Name
-	if !strings.ContainsAny(v.File.Name, `/\`) && isJar(name) && validFile(name, t.Dir) {
+	if !strings.ContainsAny(v.File.Name, `/\`) && isJar(name) && validFile(name+offSuffix, t.Dir) { // que también quepa al desactivarlo
 		return name
 	}
 	safe := strings.Map(func(r rune) rune {

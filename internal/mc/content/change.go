@@ -51,6 +51,8 @@ type staged struct{ tmp, file string }
 type moved struct {
 	File   string `json:"file"`
 	Stored string `json:"stored"`
+	// SHA512 es la huella de lo que se guardó, que puede no ser la anotada: algunos plugins se actualizan solos.
+	SHA512 string `json:"sha512,omitempty"`
 }
 
 // renamed es un jar que se activa o se desactiva: cambia de nombre sin moverse de la carpeta.
@@ -117,25 +119,47 @@ func apply(root *os.Root, c change, after []Entry, add []staged) error {
 	// Lo que alguien ya borró a mano no se puede guardar ni devolver.
 	c.Moved = slices.DeleteFunc(slices.Clone(c.Moved), func(m moved) bool { _, err := root.Lstat(m.File); return err != nil })
 	for i, m := range c.Moved {
-		c.Moved[i] = moved{m.File, path.Join(dir, strconv.Itoa(i)+jarSuffix)}
+		sum, _ := hashFile(root, m.File) // sin huella se compara con la anotada
+		c.Moved[i] = moved{File: m.File, Stored: path.Join(dir, strconv.Itoa(i)+jarSuffix), SHA512: sum.sha512}
 	}
 	for _, s := range add {
 		c.Added = append(c.Added, s.file)
 	}
-	data, err := json.Marshal(c)
-	if err == nil {
-		err = root.WriteFile(path.Join(dir, changeFile), data, filePerm)
-	}
-	if err != nil {
+	if err := c.write(root, dir); err != nil {
 		return files.Explain(errors.Join(err, root.RemoveAll(dir)))
 	}
 	placed, err := swap(root, c, after, add)
 	if err != nil {
 		c.Added = placed // lo demás no es nuestro
-		return errors.Join(files.Explain(err), revert(root, c), root.RemoveAll(dir))
+		if back := revert(root, c); back != nil {
+			// Lo que no volvió a su sitio solo está en dir: se queda, para poder deshacerlo cuando se arregle lo que estorba.
+			return errors.Join(files.Explain(err), back, c.write(root, dir))
+		}
+		return errors.Join(files.Explain(err), root.RemoveAll(dir))
 	}
 	prune(root)
 	return nil
+}
+
+// write guarda c en su carpeta de la historia, sin dejar a medias el que hubiera.
+func (c change) write(root *os.Root, dir string) error {
+	data, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	tmp := path.Join(dir, changeFile+".tmp")
+	if err := root.WriteFile(tmp, data, filePerm); err != nil {
+		return err
+	}
+	return root.Rename(tmp, path.Join(dir, changeFile))
+}
+
+// relocate mueve un jar a un sitio libre: Rename a secas pisaría lo que hubiera.
+func relocate(root *os.Root, from, to string) error {
+	if _, err := root.Lstat(to); err == nil {
+		return fault.Conflict("ya hay un archivo %s; muévelo o bórralo antes", to)
+	}
+	return root.Rename(from, to)
 }
 
 // nextID nombra un cambio de forma que ordene después de los que ya hay.
@@ -156,7 +180,7 @@ func swap(root *os.Root, c change, after []Entry, add []staged) (placed []string
 		}
 	}
 	for _, r := range c.Renamed {
-		if err := root.Rename(r.From, r.To); err != nil {
+		if err := relocate(root, r.From, r.To); err != nil {
 			return nil, err
 		}
 	}
@@ -164,7 +188,7 @@ func swap(root *os.Root, c change, after []Entry, add []staged) (placed []string
 		if err := root.MkdirAll(path.Dir(s.file), dirPerm); err != nil {
 			return placed, err
 		}
-		if err := root.Rename(s.tmp, s.file); err != nil {
+		if err := relocate(root, s.tmp, s.file); err != nil {
 			return placed, err
 		}
 		placed = append(placed, s.file)
@@ -264,17 +288,17 @@ func lastChange(root *os.Root, t Target) (id string, c change, ok bool) {
 
 func (c change) valid(id, dir string) bool {
 	for _, name := range c.Added {
-		if !validFile(name, dir) {
+		if !jarIn(name, dir) {
 			return false
 		}
 	}
 	for i, m := range c.Moved {
-		if !validFile(m.File, dir) || m.Stored != path.Join(historyDir, id, strconv.Itoa(i)+jarSuffix) {
+		if !jarIn(m.File, dir) || m.Stored != path.Join(historyDir, id, strconv.Itoa(i)+jarSuffix) {
 			return false
 		}
 	}
 	for _, r := range c.Renamed {
-		if !validFile(r.From, dir) || !validFile(r.To, dir) || r.To == r.From || r.To != turned(r.From, isOff(r.From)) {
+		if !jarIn(r.From, dir) || !jarIn(r.To, dir) || r.To == r.From || r.To != turned(r.From, isOff(r.From)) {
 			return false
 		}
 	}

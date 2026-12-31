@@ -1,6 +1,7 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -535,12 +536,15 @@ func (s *Service) Rollback(ctx context.Context, place Place) (Undo, error) {
 	undo := *undoOf(root, t)
 	// Un jar guardado que ya no es el que se guardó no vuelve al servidor.
 	for _, m := range c.Moved {
-		i := slices.IndexFunc(c.Before, func(e Entry) bool { return e.File == m.File })
-		if i < 0 {
-			continue // lo copió alguien a mano: no hay con qué comparar
+		name, want := path.Base(m.File), m.SHA512
+		if i := slices.IndexFunc(c.Before, func(e Entry) bool { return e.File == m.File }); i >= 0 {
+			name, want = c.Before[i].Name, cmp.Or(want, c.Before[i].SHA512)
 		}
-		if sum, err := hashFile(root, m.Stored); err == nil && sum.sha512 != c.Before[i].SHA512 {
-			return Undo{}, fault.Conflict("la copia guardada de «%s» cambió o está dañada; instálalo otra vez desde la tienda", c.Before[i].Name)
+		if want == "" {
+			continue // un cambio de antes de guardar huellas, de algo copiado a mano: no hay con qué comparar
+		}
+		if sum, err := hashFile(root, m.Stored); err == nil && sum.sha512 != want {
+			return Undo{}, fault.Conflict("la copia guardada de «%s» cambió o está dañada; instálalo otra vez desde la tienda", name)
 		}
 	}
 	if err := ctx.Err(); err != nil {
