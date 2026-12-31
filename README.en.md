@@ -71,7 +71,7 @@ Download from the [latest release](https://github.com/skulls562/colmena/releases
 | Ubuntu or Debian | `colmena_<version>_amd64.deb` (or `arm64`) | `sudo apt install ./colmena_<version>_amd64.deb` |
 | Other Linux | `colmena-linux-amd64` (or `arm64`) | `chmod +x colmena-linux-amd64 && ./colmena-linux-amd64 serve` (no automatic service) |
 
-**macOS** is untested and has no downloads; you can [build from source](docs/INSTALACION.md#compilar-desde-el-código).
+**macOS** is in beta from 1.3: it passes the automated tests but has not been tried on a real Mac and is not signed by Apple ([how to install](docs/INSTALACION.md)).
 
 **First run:** open <http://127.0.0.1:8420> and create your account with a username and a password. Do it right away:
 no code is asked, and until then whoever reaches the page first owns the panel. To look for a new version use "Check for

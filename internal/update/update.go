@@ -192,6 +192,9 @@ func (u *Updater) Command() string {
 	}) {
 		exe = "'" + strings.ReplaceAll(exe, "'", `'\''`) + "'"
 	}
+	if u.goos == "darwin" { // en Mac se instala en la carpeta del usuario: con sudo quedaría en manos de root
+		return exe + " update"
+	}
 	return "sudo " + exe + " update"
 }
 

@@ -74,7 +74,7 @@ Descarga de la [última versión](https://github.com/skulls562/colmena/releases/
 | Ubuntu o Debian | `colmena_<versión>_amd64.deb` (o `arm64`) | `sudo apt install ./colmena_<versión>_amd64.deb` |
 | Otros Linux | `colmena-linux-amd64` (o `arm64`) | `chmod +x colmena-linux-amd64 && ./colmena-linux-amd64 serve` (sin servicio automático) |
 
-**macOS** pasa las pruebas automáticas, pero no se ha probado en un Mac real y no hay descargas; puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
+**macOS** está en beta desde la 1.3: pasa las pruebas automáticas, pero no se ha probado en un Mac real y no lleva firma de Apple ([cómo instalarlo](docs/INSTALACION.md)); puedes [compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código).
 
 **Primer arranque:** abre <http://127.0.0.1:8420> y crea la primera cuenta (la dueña del equipo) con un usuario y una contraseña, o con Google. Hazlo nada más
 arrancar: no se pide ningún código, y hasta entonces el primero que llegue a la página se queda con el panel. Para actualizar,

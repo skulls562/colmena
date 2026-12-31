@@ -386,6 +386,7 @@ func TestCommand(t *testing.T) {
 	for _, c := range [][3]string{
 		{"windows", `C:\Users\O'Brien\Colmena\colmena.exe`, `& 'C:\Users\O''Brien\Colmena\colmena.exe' update`},
 		{"linux", "/usr/local/bin/colmena", "sudo /usr/local/bin/colmena update"},
+		{"darwin", "/Users/ana/.local/bin/colmena", "/Users/ana/.local/bin/colmena update"},
 		{"linux", "/home/ana/mis cosas/colmena", "sudo '/home/ana/mis cosas/colmena' update"},
 	} {
 		if u.goos, u.exe = c[0], c[1]; u.Command() != c[2] {

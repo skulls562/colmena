@@ -4,7 +4,16 @@ Todos los cambios importantes de Colmena se anotan aquí. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
-Al publicar una versión, la sección `## [Sin publicar]
+Al publicar una versión, la sección `## [Sin publicar]` se renombra con su número y fecha.
+
+## [Sin publicar]
+
+### Añadido
+- Descargar un servidor como un solo archivo e importarlo en otro equipo, sin contraseñas ni claves.
+- macOS en beta: paquete `.tar.gz` para Apple Silicon e Intel, con instalador sin permisos de administrador y arranque al iniciar sesión. Sin firma de Apple y sin probar en un Mac real.
+
+### Seguridad
+- Importar trata el archivo como no confiable: no toma ajustes de arranque ni de Java, apaga el control remoto de `server.properties` y rechaza enlaces, rutas que salen de la carpeta y archivos comprimidos tramposos.
 
 ## [1.2.0] - 2026-12-30
 
@@ -15,9 +24,6 @@ Al publicar una versión, la sección `## [Sin publicar]
 - Pedir códigos de registro ya no deja a nadie sin poder recuperar su contraseña.
 - La cookie de sesión funciona al entrar por HTTP en la red local aunque haya dirección pública HTTPS.
 - Los listados de la nube tienen límite de ritmo, y renovar un acceso de Google ya no frena a las demás cuentas.
-` se renombra con su número y fecha.
-
-## [Sin publicar]
 
 ### Arreglado
 - **Sincronizar:** los secretos del servidor ya no pasan sin cifrar por el disco al subir; una descarga que reintenta no llega dañada; una clave de recuperación lista no se sustituye sin comprobarla en Drive; y un dato viejo ya no hace creer que la carpeta se copió.
