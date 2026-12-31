@@ -40,6 +40,19 @@ func TestCodesAreSingleUseExpireAndArePerAccount(t *testing.T) {
 	}
 }
 
+// La central recibe la huella del código antes que nadie lo escriba. Con 50 bits se podría sacar el código de ella (basta
+// una tabla hecha antes); con 80, no.
+func TestSharedCodesCannotBeGuessedFromTheirHash(t *testing.T) {
+	ctx, l := context.Background(), NewSharedLinks(memSettings{})
+	code, _ := l.NewCode("ana")
+	if n := len(strings.ReplaceAll(code, "-", "")); n < 16 || len(code) > maxCodeInput {
+		t.Fatalf("el código compartido tiene %d letras", n)
+	}
+	if id, err := l.Redeem(ctx, strings.ToLower(code), "d1", "Ana"); err != nil || id != "ana" {
+		t.Fatal(id, err)
+	}
+}
+
 func TestLinksSurviveRestartsAndStayOneToOne(t *testing.T) {
 	ctx, store := context.Background(), memSettings{}
 	l := NewLinks(store)

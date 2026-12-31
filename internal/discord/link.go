@@ -32,6 +32,8 @@ const (
 	maxDiscordName = 64
 	// maxAllTries frena a quien pruebe códigos desde muchas cuentas de Discord.
 	maxAllTries = 200
+	// sharedCodeLength son 80 bits: la central recibe la huella, y con 50 sacaría de ella un código que nadie escribió.
+	sharedCodeLength = 16
 )
 
 // Errores de Redeem, que se pueden enseñar tal cual.
@@ -67,6 +69,7 @@ type pending struct {
 type Links struct {
 	store  Settings
 	prefix string // de los ajustes: los del bot propio y los del compartido no se mezclan nunca
+	length int    // de los códigos
 	now    func() time.Time
 	// wake avisa a quien conecta con la central de que cambió algo; solo lo escucha Shared.
 	wake chan struct{}
@@ -77,13 +80,13 @@ type Links struct {
 }
 
 // NewLinks usa store para recordar los vínculos del bot propio.
-func NewLinks(store Settings) *Links { return newLinks(store, ownPrefix) }
+func NewLinks(store Settings) *Links { return newLinks(store, ownPrefix, codeLength) }
 
 // NewSharedLinks son los del bot compartido, aparte: la central no puede usar los del bot propio, ni al revés.
-func NewSharedLinks(store Settings) *Links { return newLinks(store, sharedPrefix) }
+func NewSharedLinks(store Settings) *Links { return newLinks(store, sharedPrefix, sharedCodeLength) }
 
-func newLinks(store Settings, prefix string) *Links {
-	return &Links{store: store, prefix: prefix, now: time.Now, wake: make(chan struct{}, 1),
+func newLinks(store Settings, prefix string, length int) *Links {
+	return &Links{store: store, prefix: prefix, length: length, now: time.Now, wake: make(chan struct{}, 1),
 		codes: map[[sha256.Size]byte]pending{}, tries: map[string][]time.Time{}}
 }
 
@@ -109,11 +112,11 @@ func (l *Links) NewCode(accountID string) (string, time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.dropCodes(accountID)
-	code := rand.Text()[:codeLength]
+	code := rand.Text()[:l.length]
 	expires := l.now().Add(codeTTL)
 	l.codes[normalize(code)] = pending{accountID, expires}
 	l.poke()
-	return code[:codeLength/2] + "-" + code[codeLength/2:], expires
+	return code[:l.length/2] + "-" + code[l.length/2:], expires
 }
 
 // dropCodes quita los códigos de una cuenta y los caducados.
