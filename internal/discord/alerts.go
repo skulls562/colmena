@@ -218,17 +218,14 @@ func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 	channel := b.follow.dms[person]
 	b.follow.mu.Unlock()
 	if channel == "" {
-		var out struct {
-			ID string `json:"id"`
-		}
-		body := map[string]string{"recipient_id": person}
-		if err := b.request(ctx, "POST", "/users/@me/channels", "abrir un mensaje directo", true, body, &out); err != nil {
+		id, err := b.out.openDM(ctx, person)
+		if err != nil {
 			return err
 		}
-		if !safeID(out.ID) {
+		if !safeID(id) {
 			return &Refusal{"Discord no abrió el mensaje directo"}
 		}
-		channel = out.ID
+		channel = id
 		b.follow.mu.Lock()
 		if len(b.follow.dms) >= maxFollow {
 			clear(b.follow.dms)
@@ -236,7 +233,7 @@ func (b *Bot) dm(ctx context.Context, person string, m reply) error {
 		b.follow.dms[person] = channel
 		b.follow.mu.Unlock()
 	}
-	return b.request(ctx, "POST", "/channels/"+channel+"/messages", "mandar un mensaje directo", true, m, nil)
+	return b.out.send(ctx, channel, m)
 }
 
 // toggleAlerts activa o quita los avisos de quien pulsa. Al activarlos le escribe: así se sabe que Discord le deja.

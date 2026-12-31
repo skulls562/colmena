@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -70,7 +69,7 @@ func definitions() []definition {
 
 // register deja en Discord exactamente estas órdenes.
 func (b *Bot) register(ctx context.Context, applicationID string) {
-	err := b.request(ctx, "PUT", "/applications/"+applicationID+"/commands", "registrar las órdenes", true, definitions(), nil)
+	err := b.out.register(ctx, applicationID, definitions())
 	if err != nil {
 		b.registerState.Store(0)
 		b.log.Warn("registrar las órdenes de Discord", "error", err)
@@ -158,18 +157,17 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 	if !safeID(i.ID) || !safeID(i.ApplicationID) || !safeID(who.ID) || !safeToken(i.Token) {
 		return
 	}
-	callback := "/interactions/" + i.ID + "/" + url.PathEscape(i.Token) + "/callback"
 	switch i.Type {
 	case kindComponent:
 		b.component(ctx, who, i)
 	case kindAutocomplete:
 		body := map[string]any{"type": answerChoices, "data": map[string]any{"choices": b.choices(ctx, who, i)}}
-		if err := b.request(ctx, "POST", callback, "sugerir servidores", false, body, nil); err != nil {
+		if err := b.out.admit(ctx, i, "sugerir servidores", body); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 		}
 	case kindCommand:
 		body := map[string]any{"type": answerDeferred, "data": map[string]any{"flags": ephemeral}}
-		if err := b.request(ctx, "POST", callback, "admitir la orden", false, body, nil); err != nil {
+		if err := b.out.admit(ctx, i, "admitir la orden", body); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 			return
 		}
@@ -182,7 +180,7 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 			text = b.explain(i.Data.Name, err)
 		}
 		edit := map[string]any{"content": clip(text, maxContent), "allowed_mentions": noMentions}
-		if err := b.request(ctx, "PATCH", original(i), "contestar la orden", false, edit, nil); err != nil {
+		if err := b.out.edit(ctx, i, "contestar la orden", edit); err != nil {
 			b.log.Warn("contestar a Discord", "error", err)
 		}
 	}

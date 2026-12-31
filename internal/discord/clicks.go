@@ -3,7 +3,6 @@ package discord
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -84,8 +83,7 @@ func (b *Bot) component(ctx context.Context, who discordUser, i interaction) {
 	} else if (c.kind == "y" || c.kind == "x") && !private {
 		return
 	}
-	callback := "/interactions/" + i.ID + "/" + url.PathEscape(i.Token) + "/callback"
-	if err := b.request(ctx, "POST", callback, "admitir la pulsación", false, answer, nil); err != nil {
+	if err := b.out.admit(ctx, i, "admitir la pulsación", answer); err != nil {
 		b.log.Warn("contestar a Discord", "error", err)
 		return
 	}
