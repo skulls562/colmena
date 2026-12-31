@@ -9,6 +9,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 ## [Sin publicar]
 
 ### Arreglado
+- **Sincronizar:** los secretos del servidor ya no pasan sin cifrar por el disco al subir; una descarga que reintenta no llega dañada; una clave de recuperación lista no se sustituye sin comprobarla en Drive; y un dato viejo ya no hace creer que la carpeta se copió.
+- En Windows, desinstalar con `uninstall.ps1` fallaba siempre sin `-Destino`.
 - **Instalar en Linux con `install.sh` no funcionaba:** la descarga no traía las unidades de systemd. Ahora van en la release, con el desinstalador, y `colmena update` avisa si a tu instalación le faltan.
 - «Hoy» ya no dice que no hay servidores o solicitudes cuando en realidad falló la consulta; avisa y deja reintentar.
 - Jugadores conserva la lista ante un fallo puntual, y la ficha y la página de error distinguen «no existe» de otros fallos.
@@ -24,6 +26,8 @@ Al publicar una versión, la sección `## [Sin publicar]` se renombra con su nú
 - Soporte de Mac en preparación: rclone para macOS y pruebas automáticas en Mac.
 
 ### Cambiado
+- El bot de Discord contesta en español o inglés según el idioma de cada persona.
+- En la app se dice «servidor» y «pedir permiso para entrar» en vez de «instancia» y «portería»; el inglés está completo.
 - Los fallos se muestran como fallos, con «Reintentar», en vez de «Llega pronto».
 
 ## [1.1.0] - 2026-12-30
