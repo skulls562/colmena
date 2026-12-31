@@ -141,7 +141,7 @@ func (c *Client) Run(ctx context.Context, h Handler) error {
 			}
 			c.mu.Lock()
 			if ch := c.waiting[f.ID]; ch != nil {
-				ch <- r.Error
+				ch <- r.Error.known()
 				delete(c.waiting, f.ID)
 			}
 			c.mu.Unlock()

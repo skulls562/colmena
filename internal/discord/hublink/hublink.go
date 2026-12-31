@@ -180,6 +180,15 @@ const (
 	Failed   Refusal = "failed"   // Discord o la central no pudieron
 )
 
+// known cambia por Failed un motivo inventado: acaba en el registro de Colmena.
+func (r Refusal) known() Refusal {
+	switch r {
+	case "", Expired, Unlinked, Refused, Busy, Failed:
+		return r
+	}
+	return Failed
+}
+
 func (r Refusal) Error() string { return "la central no lo hizo: " + string(r) }
 
 // ErrProtocol es un mensaje que no se entiende: la conexión se cierra.
