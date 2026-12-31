@@ -136,10 +136,12 @@ func (s *Service) SetGoogleCredential(ctx context.Context, c google.Credential) 
 		return err
 	}
 	s.pending.clear()
+	err := s.store.BreakDrive(ctx)
 	s.driveMu.Lock()
 	s.drive = nil
+	s.driveGen++
 	s.driveMu.Unlock()
-	return s.store.BreakDrive(ctx)
+	return err
 }
 
 // KnownBrowser devuelve el valor de la cookie que recuerda un navegador donde u entró con contraseña. Va atada
