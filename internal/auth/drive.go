@@ -87,10 +87,12 @@ func (s *Service) DriveToken(ctx context.Context, userID string) (DriveAccess, e
 		return DriveAccess{}, ErrGoogleOff
 	}
 	s.driveMu.Lock()
-	defer s.driveMu.Unlock()
 	if c := s.drive[userID]; c.sealed == g.SealedRefresh && c.access.Credential == cred && c.access.Expires.Sub(s.Google.Now()) > driveMargin {
+		s.driveMu.Unlock()
 		return c.access, nil
 	}
+	gen := s.driveGen
+	s.driveMu.Unlock()
 	tokens, err := s.Google.Refresh(ctx, cred, refresh)
 	if errors.Is(err, google.ErrInvalidGrant) {
 		return broken()
@@ -98,15 +100,23 @@ func (s *Service) DriveToken(ctx context.Context, userID string) (DriveAccess, e
 	if err != nil {
 		return DriveAccess{}, fmt.Errorf("%w: %w", ErrGoogleUnreachable, err)
 	}
-	// Se relee: pudo desconectarse mientras Google contestaba.
-	if now, err := s.driveAccount(ctx, userID); err != nil || now.SealedRefresh != g.SealedRefresh {
+	// Se relee: pudo desconectarse o cambiar la credencial mientras Google contestaba.
+	now, err := s.driveAccount(ctx, userID)
+	if err != nil || now.SealedRefresh != g.SealedRefresh {
 		return DriveAccess{}, ErrNoDrive
 	}
-	out := DriveAccess{Credential: cred, Access: tokens.Access, Refresh: refresh, Expires: s.Google.Now().Add(tokens.ExpiresIn)}
-	if s.drive == nil {
-		s.drive = map[string]cachedDrive{}
+	if now.DriveState != store.DriveOK {
+		return DriveAccess{}, ErrDriveBroken
 	}
-	s.drive[userID] = cachedDrive{g.SealedRefresh, out}
+	out := DriveAccess{Credential: cred, Access: tokens.Access, Refresh: refresh, Expires: s.Google.Now().Add(tokens.ExpiresIn)}
+	s.driveMu.Lock()
+	if s.driveGen == gen {
+		if s.drive == nil {
+			s.drive = map[string]cachedDrive{}
+		}
+		s.drive[userID] = cachedDrive{g.SealedRefresh, out}
+	}
+	s.driveMu.Unlock()
 	return out, nil
 }
 
@@ -114,14 +124,16 @@ func (s *Service) DriveToken(ctx context.Context, userID string) (DriveAccess, e
 // ninguno lo vuelva a conectar después.
 func (s *Service) DisconnectDrive(ctx context.Context, userID string) error {
 	s.pending.cancelDrive(userID)
+	err := s.store.DisconnectDrive(ctx, userID)
 	s.forgetDrive(userID)
-	return s.store.DisconnectDrive(ctx, userID)
+	return err
 }
 
 func (s *Service) forgetDrive(userID string) {
 	s.driveMu.Lock()
 	defer s.driveMu.Unlock()
 	delete(s.drive, userID)
+	s.driveGen++
 }
 
 // UnlinkGoogle olvida el vínculo de una cuenta con Google e indica si existía. Anula antes sus intentos a medias, para que

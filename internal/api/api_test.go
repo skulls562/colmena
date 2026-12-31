@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -288,9 +289,17 @@ func creds(user, pass string) string {
 }
 
 // admin crea la primera cuenta, la dueña del equipo, y devuelve su sesión.
+// Con PublicURL o TrustProxy la primera cuenta se crea como con «colmena init».
 func (h *harness) admin() *client {
 	h.t.Helper()
 	c := &client{h: h}
+	if h.api.PublicURL != nil || h.api.TrustProxy {
+		if _, err := h.api.Auth.Setup(ctx, "admin", password); err != nil {
+			h.t.Fatal(err)
+		}
+		c.want(200, "POST", "/api/login", creds("admin", password))
+		return c
+	}
 	c.want(201, "POST", "/api/setup", creds("admin", password))
 	return c
 }
@@ -722,14 +731,20 @@ func TestSetupOnlyFromThisSite(t *testing.T) {
 			t.Errorf("Origin %q = %d %s", origin, r.status, r.body)
 		}
 	}
-	rebound := c.request("POST", "/api/setup", body, func(r *http.Request) { r.Host = "evil.example" })
-	if rebound.status != 421 {
-		t.Errorf("Host ajeno = %d %s", rebound.status, rebound.body)
-	}
 	if has, err := h.api.Store.HasUsers(ctx); err != nil || has {
 		t.Fatalf("se creó una cuenta: %v %v", has, err)
 	}
 	c.want(201, "POST", "/api/setup", body)
+
+	h2 := setup(t, "")
+	c2 := &client{h: h2}
+	rebound := c2.request("POST", "/api/setup", body, func(r *http.Request) { r.Host = "evil.example" })
+	if rebound.status != 421 {
+		t.Errorf("Host ajeno = %d %s", rebound.status, rebound.body)
+	}
+	if has, err := h2.api.Store.HasUsers(ctx); err != nil || has {
+		t.Fatalf("se creó una cuenta con Host ajeno: %v %v", has, err)
+	}
 }
 
 // TestSetupOnlyOnce: dos altas a la vez no dejan dos administradores.
@@ -793,9 +808,12 @@ func TestBehindAProxy(t *testing.T) {
 	h := setup(t, "https://juegos.example")
 	c := &client{h: h}
 	via := func(r *http.Request) { r.Host = "juegos.example"; r.Header.Set("Origin", "https://juegos.example") }
-	// Desde la dirección pública también se puede configurar.
-	if r := c.request("POST", "/api/setup", creds("admin", password), via); r.status != 201 {
+	// Detrás de un proxy no se crea la primera cuenta por la web: se usa colmena init.
+	if r := c.request("POST", "/api/setup", creds("admin", password), via); r.status != 403 || !strings.Contains(r.body, "api.setup_local") {
 		t.Fatalf("%d %s", r.status, r.body)
+	}
+	if _, err := h.api.Auth.Setup(ctx, "admin", password); err != nil {
+		t.Fatal(err)
 	}
 	r := c.request("POST", "/api/login", creds("admin", password), via)
 	if r.status != 200 || !strings.Contains(r.header.Get("Set-Cookie"), "Secure") {
@@ -807,12 +825,33 @@ func TestBehindAProxy(t *testing.T) {
 }
 
 // TestCookieBehindHTTPS: con HTTPS la cookie lleva el prefijo __Host-, que ningún otro subdominio
-// puede poner, y no vale con el nombre corriente. Entrando por la IP, sin HTTPS, sigue el de siempre.
+// puede poner, y no vale con el nombre corriente. Entrando por la IP, sin HTTPS, sigue el de siempre
+// y sin la marca Secure para que funcione por HTTP en la red local.
 func TestCookieBehindHTTPS(t *testing.T) {
 	h := setup(t, "https://juegos.example")
+	if _, err := h.api.Auth.Setup(ctx, "admin", password); err != nil {
+		t.Fatal(err)
+	}
 	c := &client{h: h}
-	c.want(201, "POST", "/api/setup", creds("admin", password))
+	loopReply := c.want(200, "POST", "/api/login", creds("admin", password))
+	if set := loopReply.header.Get("Set-Cookie"); !strings.HasPrefix(set, cookieName+"=") || strings.Contains(set, "Secure") {
+		t.Fatalf("cookie en loopback HTTP con PublicURL HTTPS: %s", set)
+	}
 	c.want(200, "GET", "/api/me", "")
+
+	lanReply := (&client{h: h}).request("POST", "/api/login", creds("admin", password), func(r *http.Request) {
+		r.Host = "192.168.1.20:8420"
+		r.Header.Set("Origin", "http://192.168.1.20:8420")
+	})
+	if set := lanReply.header.Get("Set-Cookie"); lanReply.status != 200 || !strings.HasPrefix(set, cookieName+"=") || strings.Contains(set, "Secure") {
+		t.Fatalf("cookie en red local HTTP: %d %s", lanReply.status, set)
+	}
+
+	tlsReq := httptest.NewRequest("GET", "https://192.168.1.20:8420/api/me", nil)
+	tlsReq.TLS = &tls.ConnectionState{}
+	if ck := h.api.sessionCookie(tlsReq, "tok", 60); ck.Name != hostCookieName || !ck.Secure {
+		t.Fatalf("cookie con TLS directo: %+v", ck)
+	}
 
 	as := func(name, value string) func(*http.Request) {
 		return func(r *http.Request) {

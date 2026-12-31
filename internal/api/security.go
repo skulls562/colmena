@@ -187,10 +187,14 @@ func (s *Server) https() bool { return s.PublicURL != nil && s.PublicURL.Scheme 
 // knownCookiePrefix, seguido del id de la cuenta, recuerda un navegador que ya entró con su contraseña.
 const knownCookiePrefix = "colmena_known_"
 
+func (s *Server) secureRequest(r *http.Request) bool {
+	return r.TLS != nil || (s.https() && strings.EqualFold(r.Host, s.PublicURL.Host))
+}
+
 // cookieNameFor depende de por dónde se entra: por la IP de este equipo, sin HTTPS, el navegador
 // rechazaría una cookie con el prefijo.
 func (s *Server) cookieNameFor(r *http.Request, base string) string {
-	if r.TLS != nil || (s.https() && strings.EqualFold(r.Host, s.PublicURL.Host)) {
+	if s.secureRequest(r) {
 		return "__Host-" + base
 	}
 	return base
@@ -201,7 +205,7 @@ func (s *Server) sessionCookieName(r *http.Request) string { return s.cookieName
 func (s *Server) cookie(r *http.Request, name, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name: name, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil || s.https(),
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: s.secureRequest(r),
 	}
 }
 

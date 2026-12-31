@@ -149,3 +149,65 @@ func TestSignupSwitch(t *testing.T) {
 		t.Error("no se cerró")
 	}
 }
+
+// Sin cuentas todavía, la primera solo se crea desde este equipo (o por túnel SSH en el mismo puerto),
+// nunca desde la red ni detrás de un proxy, tampoco con Google.
+func TestFirstAccountOnlyAtHome(t *testing.T) {
+	header := func(key, value string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set(key, value) }
+	}
+	host := func(host string) func(*http.Request) {
+		return func(r *http.Request) {
+			r.Host = host
+			r.Header.Set("Origin", "http://"+host)
+		}
+	}
+	for name, edit := range map[string]func(*http.Request){
+		"tailscale serve": header("Tailscale-User-Login", "ana@ejemplo.com"),
+		"cloudflare":      header("CF-Connecting-IP", "203.0.113.7"),
+		"nginx o caddy":   header("X-Forwarded-For", "203.0.113.7"),
+		"red local":       host("192.168.1.20:8420"),
+		"puerto cambiado": host("127.0.0.1:1"),
+	} {
+		h := setup(t, "")
+		h.openSignup() // incluso si existiera el ajuste, la primera cuenta solo desde el equipo
+		c := &client{h: h}
+		if offersSignup(c, edit) {
+			t.Errorf("%s: ofrece el alta inicial desde fuera", name)
+		}
+		for _, path := range []string{"/api/setup", "/api/register/google", "/api/register/google/finish"} {
+			if r := c.request("POST", path, creds("admin", password), edit); r.status != 403 || !strings.Contains(r.body, "api.setup_local") {
+				t.Errorf("%s, %s: %d %s", name, path, r.status, r.body)
+			}
+		}
+		if has, err := h.api.Store.HasUsers(ctx); err != nil || has {
+			t.Fatalf("%s creó una cuenta: %v %v", name, has, err)
+		}
+	}
+
+	// Con --public-url o --trust-proxy tampoco se crea la primera cuenta por la web.
+	for name, set := range map[string]func(*Server){
+		"--public-url":  func(s *Server) { s.PublicURL = &url.URL{Scheme: "https", Host: "juegos.ejemplo.com"} },
+		"--trust-proxy": func(s *Server) { s.TrustProxy = true },
+	} {
+		h := setup(t, "")
+		set(h.api)
+		c := &client{h: h}
+		if offersSignup(c, nil) {
+			t.Errorf("%s: ofrece el alta inicial", name)
+		}
+		for _, path := range []string{"/api/setup", "/api/register/google", "/api/register/google/finish"} {
+			if r := c.do("POST", path, creds("admin", password)); r.status != 403 || !strings.Contains(r.body, "api.setup_local") {
+				t.Errorf("%s, %s: %d %s", name, path, r.status, r.body)
+			}
+		}
+	}
+
+	// Desde el propio equipo (y por túnel SSH al mismo puerto) sí funciona.
+	h := setup(t, "")
+	c := &client{h: h}
+	if !offersSignup(c, nil) {
+		t.Fatal("en local debe ofrecer crear la primera cuenta")
+	}
+	c.want(201, "POST", "/api/setup", creds("admin", password))
+}

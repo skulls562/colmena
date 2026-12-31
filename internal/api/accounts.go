@@ -193,8 +193,11 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	} else if has {
 		return store.ErrAlreadySetup
 	}
-	// Sin usuarios, quien llegue primero crea la cuenta dueña del equipo. Lo que protege la ruta es el Host y el Origin
-	// (secure): otra web abierta en el navegador no puede hacerlo por nadie.
+	if !s.atHome(r) {
+		return errSetupLocal
+	}
+	// Sin usuarios, la primera cuenta solo se crea desde este equipo (o en la terminal con «colmena init»).
+	// Host y Origin (secure) impiden además que otra web abierta en el navegador la cree por nadie.
 	var in credentials
 	if err := readJSON(w, r, &in); err != nil {
 		return err

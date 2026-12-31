@@ -241,7 +241,7 @@ func TestDiscordLinkFromMyAccount(t *testing.T) {
 	adm.want(200, "PUT", "/api/settings/discord", setToken(botToken, password))
 
 	var code discordCodeView
-	ana.want(200, "POST", "/api/me/discord/code", "").into(t, &code)
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": password})).into(t, &code)
 	if code.Code == "" || code.ExpiresAt.IsZero() {
 		t.Fatalf("código: %+v", code)
 	}
@@ -415,9 +415,9 @@ func TestDiscordUnlinksWhenTheAccountChanges(t *testing.T) {
 	h.serveDiscord(d)
 	adm.want(200, "PUT", "/api/settings/discord", setToken(botToken, password))
 
-	link := func(c *client, discordID string) {
+	link := func(c *client, pass, discordID string) {
 		var code discordCodeView
-		c.want(200, "POST", "/api/me/discord/code", "").into(t, &code)
+		c.want(200, "POST", "/api/me/discord/code", body(m{"password": pass})).into(t, &code)
 		if _, err := d.links.Redeem(ctx, code.Code, discordID, "x"); err != nil {
 			t.Fatal(err)
 		}
@@ -429,12 +429,12 @@ func TestDiscordUnlinksWhenTheAccountChanges(t *testing.T) {
 		}
 		return id
 	}
-	link(ana, "1")
+	link(ana, password, "1")
 	ana.want(204, "POST", "/api/me/password", body(m{"password": password, "new_password": "otra clave bien larga"}))
 	if linked("1") != "" {
 		t.Fatal("sigue unido tras cambiar la contraseña")
 	}
-	link(ana, "1")
+	link(ana, "otra clave bien larga", "1")
 	adm.want(204, "DELETE", "/api/users/id-ana", body(m{"servers": 0, "admin_password": password}))
 	if linked("1") != "" {
 		t.Fatal("sigue unido tras quitar la cuenta")
@@ -518,12 +518,12 @@ func TestDiscordUnlinksOnRecoveryOutOfBandResetAndNilService(t *testing.T) {
 	ana.want(201, "POST", "/api/register", emailBody("ana@ejemplo.com", password, lastCode(t, s, "ana@ejemplo.com")))
 
 	var code discordCodeView
-	ana.want(200, "POST", "/api/me/discord/code", "").into(t, &code)
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": password})).into(t, &code)
 	if _, err := d.links.Redeem(ctx, code.Code, "dc-ana", "Ana"); err != nil {
 		t.Fatal(err)
 	}
 	var pending discordCodeView
-	ana.want(200, "POST", "/api/me/discord/code", "").into(t, &pending)
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": password})).into(t, &pending)
 
 	// Recuperar contraseña por correo quita el vínculo y anula el código pendiente.
 	(&client{h: h}).want(202, "POST", "/api/recover/code", body(m{"username": "ana@ejemplo.com"}))
@@ -541,7 +541,7 @@ func TestDiscordUnlinksOnRecoveryOutOfBandResetAndNilService(t *testing.T) {
 	// sin tocar los códigos en memoria: al canjearlo, AccountName lo rechaza y borra el vínculo.
 	ana.want(200, "POST", "/api/login", creds("ana@ejemplo.com", "una clave nueva y larga"))
 	var stale discordCodeView
-	ana.want(200, "POST", "/api/me/discord/code", "").into(t, &stale)
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": "una clave nueva y larga"})).into(t, &stale)
 	u, err := h.api.Store.UserByName(ctx, "ana@ejemplo.com")
 	if err != nil {
 		t.Fatal(err)
@@ -564,7 +564,7 @@ func TestDiscordUnlinksOnRecoveryOutOfBandResetAndNilService(t *testing.T) {
 	// Incluso con s.Discord == nil, cambiar la contraseña borra el vínculo guardado en la base.
 	ana.want(200, "POST", "/api/login", creds("ana@ejemplo.com", "clave cambiada por terminal"))
 	var fresh discordCodeView
-	ana.want(200, "POST", "/api/me/discord/code", "").into(t, &fresh)
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": "clave cambiada por terminal"})).into(t, &fresh)
 	if _, err := d.links.Redeem(ctx, fresh.Code, "dc-ana", "Ana"); err != nil {
 		t.Fatal(err)
 	}
@@ -767,4 +767,44 @@ func TestDiscordReportsWrappedRefusedCode(t *testing.T) {
 	if v.ProblemCode != "refused" {
 		t.Fatalf("ProblemCode = %q; quería refused (%+v)", v.ProblemCode, v)
 	}
+}
+
+func TestDiscordCodeRequiresReauthAndIsRateLimited(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	ana := h.owner("ana")
+	beto := h.owner("beto")
+	d, _ := h.discord()
+	h.serveDiscord(d)
+	adm.want(200, "PUT", "/api/settings/discord", setToken(botToken, password))
+
+	// Sin cuerpo o sin contraseña correcta no se entrega código.
+	ana.want(415, "POST", "/api/me/discord/code", "")
+	if r := ana.want(400, "POST", "/api/me/discord/code", `{}`); !strings.Contains(r.body, `"field":"password"`) {
+		t.Fatalf("sin contraseña: %s", r.body)
+	}
+	if r := ana.want(400, "POST", "/api/me/discord/code", body(m{"password": "otra clave larga"})); !strings.Contains(r.body, `"field":"password"`) {
+		t.Fatalf("contraseña mala: %s", r.body)
+	}
+
+	// Con segundo factor activo, también lo exige.
+	var begin struct{ Secret string }
+	ana.want(200, "POST", "/api/me/totp", body(m{"password": password})).into(t, &begin)
+	ana.want(200, "POST", "/api/me/totp/confirm", body(m{"code": appCode(t, begin.Secret, 0)}))
+	if r := ana.want(400, "POST", "/api/me/discord/code", body(m{"password": password})); !strings.Contains(r.body, `"field":"code"`) {
+		t.Fatalf("sin 2FA: %s", r.body)
+	}
+	if r := ana.want(400, "POST", "/api/me/discord/code", body(m{"password": password, "code": "000000"})); !strings.Contains(r.body, `"field":"code"`) {
+		t.Fatalf("2FA malo: %s", r.body)
+	}
+	ana.want(200, "POST", "/api/me/discord/code", body(m{"password": password, "code": appCode(t, begin.Secret, 1)}))
+
+	// Límite de ritmo por usuario: 5 códigos por minuto para beto, sin bloquear a la dueña.
+	for range discordCodesPerMinute {
+		beto.want(200, "POST", "/api/me/discord/code", body(m{"password": password}))
+	}
+	if r := beto.want(429, "POST", "/api/me/discord/code", body(m{"password": password})); r.header.Get("Retry-After") == "" || !strings.Contains(r.body, "api.discord_code_rate_limit") {
+		t.Fatalf("sin límite de ritmo: %v %s", r.header, r.body)
+	}
+	adm.want(200, "POST", "/api/me/discord/code", body(m{"password": password}))
 }

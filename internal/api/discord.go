@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,8 +22,9 @@ import (
 // persona puede hacer desde Discord es lo que puede hacer desde la API: aquí no se decide nada aparte.
 
 const (
-	discordTokenSetting = "discord.token"
-	discordDetail       = "desde Discord"
+	discordTokenSetting   = "discord.token"
+	discordDetail         = "desde Discord"
+	discordCodesPerMinute = 5
 )
 
 // discordRunner es lo que se usa de discord.Bot; las pruebas ponen uno que no se conecta.
@@ -426,9 +428,28 @@ func (d *DiscordService) newCode(s *Server, w http.ResponseWriter, r *http.Reque
 	if !set {
 		return errDiscordOff
 	}
+	var in reauthInput
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
 	u := currentUser(r)
+	if ok, wait := s.discordCodes.allow(u.ID); !ok {
+		secs := strconv.Itoa(int(wait/time.Second) + 1)
+		w.Header().Set("Retry-After", secs)
+		return &apiError{
+			Status:        http.StatusTooManyRequests,
+			Code:          "too_many_requests",
+			Message:       "has pedido demasiados códigos de Discord; espera " + secs + " s y vuelve a probar",
+			MessageCode:   "api.discord_code_rate_limit",
+			MessageParams: map[string]string{"seconds": secs},
+		}
+	}
+	err = s.Auth.Reauth(r.Context(), s.clientIP(r), u, in.Password, in.Code)
+	s.recordAuth(r, "discord.code", err)
+	if err != nil {
+		return err
+	}
 	code, expires := d.newCodeFor(u)
-	s.audited(r, "discord.code", u.Username, "", nil)
 	s.writeJSON(w, http.StatusOK, discordCodeView{code, expires})
 	return nil
 }

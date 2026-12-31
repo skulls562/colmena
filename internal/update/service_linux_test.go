@@ -81,13 +81,42 @@ func TestCheckRootOwnedRejectsSymlink(t *testing.T) {
 	if err := os.Symlink(dir, link); err != nil {
 		t.Fatal(err)
 	}
-	account := &syscall.Credential{Uid: 1000, Gid: 1000}
-	if err := checkRootOwned(link, account, true); err == nil {
+	if err := checkRootOwned(link, true); err == nil {
 		t.Error("aceptó un enlace simbólico")
 	}
 	if os.Geteuid() != 0 {
-		if err := checkRootOwned(dir, account, true); err == nil {
+		if err := checkRootOwned(dir, true); err == nil {
 			t.Error("aceptó una carpeta que no es de root")
+		}
+	}
+}
+
+func TestCheckRootOwnedMode(t *testing.T) {
+	cases := []struct {
+		name    string
+		mode    os.FileMode
+		uid     uint32
+		gid     uint32
+		wantDir bool
+		wantOK  bool
+	}{
+		{"binario root:root 0755", 0o755, 0, 0, false, true},
+		{"binario root:root 0775", 0o775, 0, 0, false, true},
+		{"binario root:staff 0755", 0o755, 0, 50, false, true},
+		{"binario root:staff 0775", 0o775, 0, 50, false, false},
+		{"carpeta root:staff 2775", os.ModeDir | os.ModeSetgid | 0o775, 0, 50, true, false},
+		{"carpeta root:colmena 0775", os.ModeDir | 0o775, 0, 1000, true, false},
+		{"carpeta root:root 0755", os.ModeDir | 0o755, 0, 0, true, true},
+		{"carpeta root:root 0777", os.ModeDir | 0o777, 0, 0, true, false},
+		{"binario no root", 0o755, 1000, 0, false, false},
+		{"enlace simbólico", os.ModeSymlink | 0o777, 0, 0, false, false},
+		{"carpeta cuando se pide archivo", os.ModeDir | 0o755, 0, 0, false, false},
+		{"archivo cuando se pide carpeta", 0o755, 0, 0, true, false},
+	}
+	for _, c := range cases {
+		err := checkRootOwnedMode("/usr/local/bin/colmena", c.mode, c.uid, c.gid, c.wantDir)
+		if (err == nil) != c.wantOK {
+			t.Errorf("%s: err=%v, quería ok=%v", c.name, err, c.wantOK)
 		}
 	}
 }

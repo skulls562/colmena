@@ -18,6 +18,7 @@ type fakePlatform struct {
 	ready string
 	calls []string
 	fail  map[string]error
+	skip  map[string]int // cuántas veces dejar pasar un paso antes de aplicar fail
 	busy  bool
 	// deaf son las versiones que nunca atienden.
 	deaf string
@@ -25,6 +26,10 @@ type fakePlatform struct {
 
 func (f *fakePlatform) step(name string) error {
 	f.calls = append(f.calls, name)
+	if f.skip[name] > 0 {
+		f.skip[name]--
+		return nil
+	}
 	return f.fail[name]
 }
 func (f *fakePlatform) running() string            { return f.ready }
@@ -155,15 +160,46 @@ func TestHelperStopsBeforeChanging(t *testing.T) {
 }
 
 func TestHelperCannotGoBack(t *testing.T) {
-	u, _, _ := installed(t, github{}, "0.1.0", "0.2.0")
-	f := &fakePlatform{deaf: "0.2.0", fail: map[string]error{"devolver base": errors.New("disco lleno")}}
-	h := newHelper(t, u, f)
-	if err := h.run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
-		t.Errorf("%v", err)
-	}
-	if p := outcome(t, h); p.State != StateBroken || f.calls[len(f.calls)-1] != "atiende 0.1.0" {
-		t.Errorf("%s: %q; aun así tenía que encenderla", p.State, f.calls)
-	}
+	t.Run("falla parar en vuelta atrás", func(t *testing.T) {
+		u, _, exe := installed(t, github{}, "0.1.0", "0.2.0")
+		f := &fakePlatform{deaf: "0.2.0", fail: map[string]error{"parar": errors.New("no para")}, skip: map[string]int{"parar": 1}}
+		h := newHelper(t, u, f)
+		if err := h.run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
+			t.Errorf("%v", err)
+		}
+		want := []string{"parar", "copiar base", "encender", "muda 0.2.0", "parar"}
+		if p := outcome(t, h); p.State != StateBroken || !slices.Equal(f.calls, want) {
+			t.Errorf("%s: %q; quería %q", p.State, f.calls, want)
+		}
+		if isOld(t, exe) {
+			t.Error("no debía deshacer el programa si no se paró el servicio")
+		}
+	})
+	t.Run("falla deshacer paquete", func(t *testing.T) {
+		const fresh, old = "instalar colmena_0.2.0_amd64.deb", "instalar colmena_0.1.0_amd64.deb"
+		h, f := packaged(t, github{})
+		f.deaf = "0.2.0"
+		f.fail = map[string]error{old: errors.New("dpkg roto")}
+		if err := h.run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
+			t.Errorf("%v", err)
+		}
+		want := []string{"parar", "copiar base", fresh, "encender", "muda 0.2.0", "parar", old, "soltar"}
+		if p := outcome(t, h); p.State != StateBroken || !slices.Equal(f.calls, want) {
+			t.Errorf("%s: %q; quería %q", p.State, f.calls, want)
+		}
+	})
+	t.Run("falla devolver base", func(t *testing.T) {
+		u, _, _ := installed(t, github{}, "0.1.0", "0.2.0")
+		f := &fakePlatform{deaf: "0.2.0", fail: map[string]error{"devolver base": errors.New("disco lleno")}}
+		h := newHelper(t, u, f)
+		if err := h.run(t.Context()); !errors.Is(err, ErrRestoreFailed) {
+			t.Errorf("%v", err)
+		}
+		want := []string{"parar", "copiar base", "encender", "muda 0.2.0", "parar", "devolver base"}
+		if p := outcome(t, h); p.State != StateBroken || !slices.Equal(f.calls, want) {
+			t.Errorf("%s: %q; quería %q", p.State, f.calls, want)
+		}
+	})
 }
 
 // TestHelperRefuses: ante cualquier duda ni siquiera se para el servicio.

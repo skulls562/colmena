@@ -48,16 +48,16 @@ func (u *Updater) RunService(ctx context.Context, dataDir string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkRootOwned(u.exe, account, false); err != nil {
+	if err := checkRootOwned(u.exe, false); err != nil {
 		return err
 	}
-	if err := checkRootOwned(filepath.Dir(u.exe), account, true); err != nil {
+	if err := checkRootOwned(filepath.Dir(u.exe), true); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(u.state, 0o755); err != nil { //nolint:gosec // la lee el servicio
 		return err
 	}
-	if err := checkRootOwned(u.state, account, true); err != nil {
+	if err := checkRootOwned(u.state, true); err != nil {
 		return err
 	}
 	unlock, err := lockUpdate(filepath.Join(u.state, serviceLock))
@@ -71,29 +71,33 @@ func (u *Updater) RunService(ctx context.Context, dataDir string) error {
 	return h.run(ctx)
 }
 
-func checkRootOwned(path string, account *syscall.Credential, wantDir bool) error {
+func checkRootOwned(path string, wantDir bool) error {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("%s no puede ser un enlace simbólico", path)
-	}
-	if wantDir && !info.IsDir() {
-		return fmt.Errorf("%s no es una carpeta", path)
-	}
-	if !wantDir && !info.Mode().IsRegular() {
-		return fmt.Errorf("%s no es un archivo normal", path)
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return fmt.Errorf("no se pudo comprobar el dueño de %s", path)
 	}
-	if st.Uid != 0 {
+	return checkRootOwnedMode(path, info.Mode(), st.Uid, st.Gid, wantDir)
+}
+
+func checkRootOwnedMode(path string, mode os.FileMode, uid, gid uint32, wantDir bool) error {
+	if mode&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s no puede ser un enlace simbólico", path)
+	}
+	if wantDir && !mode.IsDir() {
+		return fmt.Errorf("%s no es una carpeta", path)
+	}
+	if !wantDir && !mode.IsRegular() {
+		return fmt.Errorf("%s no es un archivo normal", path)
+	}
+	if uid != 0 {
 		return fmt.Errorf("%s debe pertenecer a root", path)
 	}
-	perm := info.Mode().Perm()
-	if perm&0o002 != 0 || (perm&0o020 != 0 && st.Gid == account.Gid) {
+	perm := mode.Perm()
+	if perm&0o002 != 0 || (perm&0o020 != 0 && gid != 0) {
 		return fmt.Errorf("%s no puede ser escribible por otras cuentas", path)
 	}
 	return nil

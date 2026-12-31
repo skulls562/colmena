@@ -491,3 +491,27 @@ func TestUnlinkGoogleForgetsEverything(t *testing.T) {
 		t.Error("desvinculada y sigue dando acceso")
 	}
 }
+
+func TestCloudListingsAreRateLimitedPerUser(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	f := newFakeGoogle(t, h, adm)
+	id := adm.instance()
+	connectDrive(t, h, f, adm)
+	adm.want(200, "POST", "/api/cloud/key", proof)
+	guest := h.shareWith("invitada", store.Grant{Caps: store.CapView | store.CapBackups, Level: store.LevelViewer})
+
+	for range cloudListsPerMinute {
+		guest.want(200, "GET", "/api/instances/"+id+"/cloud", "")
+	}
+	for _, path := range []string{"/api/instances/" + id + "/cloud", "/api/cloud/backups", "/api/cloud/servers"} {
+		r := guest.want(429, "GET", path, "")
+		if r.header.Get("Retry-After") == "" || !strings.Contains(r.body, "api.cloud_rate_limit") {
+			t.Fatalf("%s: %v %s", path, r.header, r.body)
+		}
+	}
+	// El límite es por usuario: el spam de una invitada no bloquea a la dueña.
+	adm.want(200, "GET", "/api/instances/"+id+"/cloud", "")
+	adm.want(200, "GET", "/api/cloud/backups", "")
+	adm.want(200, "GET", "/api/cloud/servers", "")
+}

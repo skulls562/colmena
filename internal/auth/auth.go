@@ -98,8 +98,9 @@ type Service struct {
 	Mail  mail.Sender
 	codes mailCodes
 	// drive guarda el último token de acceso a Drive de cada cuenta, solo en memoria.
-	driveMu sync.Mutex
-	drive   map[string]cachedDrive
+	driveMu  sync.Mutex
+	drive    map[string]cachedDrive
+	driveGen uint64
 }
 
 // New crea el servicio. key firma las cookies (ver LoadKey).
