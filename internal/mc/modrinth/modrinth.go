@@ -50,6 +50,9 @@ func (s *Source) Info() content.Info {
 // Hosts implementa content.Source.
 func (s *Source) Hosts() []string { return []string{Host} }
 
+// IconHosts implementa content.Illustrated.
+func (s *Source) IconHosts() []string { return []string{Host} }
+
 // loaderTags son las etiquetas de la tienda que son cargadores: en las búsquedas vienen mezcladas
 // con los temas.
 var loaderTags = []string{
@@ -69,6 +72,7 @@ type project struct {
 	Client      string   `json:"client_side"`
 	Server      string   `json:"server_side"`
 	Environment []string `json:"environment"`
+	Icon        string   `json:"icon_url"`
 }
 
 type hit struct {
@@ -159,7 +163,7 @@ func (p project) view() content.Project {
 	return content.Project{
 		ID: p.ID, Slug: p.Slug, Name: p.Title, Summary: p.Description, URL: "https://modrinth.com/project/" + url.PathEscape(p.ID),
 		Downloads: p.Downloads, Kind: kindOf(p.Type, p.Loaders), Loaders: append([]string{}, p.Loaders...),
-		MCVersions: releases(p.GameVers), Side: s,
+		MCVersions: releases(p.GameVers), Side: s, Icon: p.Icon,
 	}
 }
 

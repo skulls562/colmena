@@ -59,6 +59,8 @@ type Request struct {
 	// AllowedHosts, si no está vacío, limita los dominios permitidos en la consulta y en sus
 	// redirecciones (siempre por HTTPS).
 	AllowedHosts []string
+	// MaxBody es lo más que puede ocupar la respuesta; 0, el tope de siempre.
+	MaxBody int64
 }
 
 func (r Request) key() string {
@@ -253,12 +255,13 @@ func (f *Client) once(ctx context.Context, r Request) (body []byte, wait time.Du
 	case resp.StatusCode != http.StatusOK:
 		return nil, -1, fmt.Errorf("respondió %s", resp.Status)
 	}
-	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	limit := cmp.Or(r.MaxBody, maxBody)
+	body, err = io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	switch {
 	case err != nil:
 		return nil, 0, err
-	case len(body) > maxBody:
-		return nil, -1, fmt.Errorf("la respuesta supera %d MB", maxBody>>20)
+	case int64(len(body)) > limit:
+		return nil, -1, fmt.Errorf("la respuesta supera %d KB", limit>>10)
 	}
 	if sum := sha1.Sum(body); r.SHA1 != "" && hex.EncodeToString(sum[:]) != r.SHA1 { //nolint:gosec // ver el import
 		return nil, 0, errors.New("la huella de la respuesta no coincide")

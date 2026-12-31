@@ -83,7 +83,7 @@ func TestVersions(t *testing.T) {
 		}
 	}
 	projects, err := s.Projects(ctx, []string{"12", "31", "99"})
-	if err != nil || len(projects) != 2 || projects[1].Name != "ViaVersion" {
+	if err != nil || len(projects) != 2 || projects[1].Name != "ViaVersion" || projects[0].Icon != "https://"+s.IconHosts()[0]+"/avatars/project/12.webp?v=1" {
 		t.Errorf("%+v, %v", projects, err)
 	}
 	if i := s.Info(); i.ID != ID || i.NeedsKey || len(s.Hosts()) != 1 {

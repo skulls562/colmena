@@ -96,6 +96,8 @@ type Project struct {
 	Loaders    []string
 	MCVersions []string
 	Side       Side
+	// Icon es la dirección del icono que publica la tienda, vacía si no tiene. No sale de Colmena: ver Service.Icon.
+	Icon string
 }
 
 // Version es una versión publicada de un contenido.

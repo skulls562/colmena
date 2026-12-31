@@ -50,6 +50,9 @@ func (s *Source) Info() content.Info {
 // Hosts implementa content.Source.
 func (s *Source) Hosts() []string { return []string{host} }
 
+// IconHosts implementa content.Illustrated.
+func (s *Source) IconHosts() []string { return []string{host} }
+
 type project struct {
 	ID        int    `json:"id"`
 	Name      string `json:"name"`
@@ -61,6 +64,7 @@ type project struct {
 		Downloads int64 `json:"downloads"`
 	} `json:"stats"`
 	Description string `json:"description"`
+	Avatar      string `json:"avatarUrl"`
 	Settings    struct {
 		Tags []string `json:"tags"`
 	} `json:"settings"`
@@ -123,7 +127,7 @@ func (p project) view() content.Project {
 		ID: strconv.Itoa(p.ID), Slug: p.Namespace.Slug, Name: p.Name, Summary: p.Description, Author: p.Namespace.Owner,
 		URL:       "https://hangar.papermc.io/" + url.PathEscape(p.Namespace.Owner) + "/" + url.PathEscape(p.Namespace.Slug),
 		Downloads: p.Stats.Downloads, Kind: content.Plugin, Loaders: p.loaders(), MCVersions: releases(p.Platforms[platform]),
-		Side: content.Side{Client: content.SupportUnsupported, Server: content.SupportRequired},
+		Side: content.Side{Client: content.SupportUnsupported, Server: content.SupportRequired}, Icon: p.Avatar,
 	}
 }
 

@@ -1,6 +1,7 @@
 {
  "id": 12,
  "name": "ViaBackwards",
+ "avatarUrl": "https://hangarcdn.papermc.io/avatars/project/12.webp?v=1",
  "namespace": {
   "owner": "ViaVersion",
   "slug": "ViaBackwards"

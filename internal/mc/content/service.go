@@ -43,6 +43,7 @@ type Service struct {
 	mu    sync.Mutex
 	cache map[string]cached // carpeta, nombre, tamaño y fecha → lo que dice el jar
 	held  int               // letras que ocupa cache, más o menos
+	icons map[string]string // tienda y contenido → dirección de su icono, vacía si no tiene
 }
 
 type cached struct {
@@ -59,7 +60,7 @@ func (j Jar) weight() int {
 		}
 	}
 	for _, d := range j.Descriptors {
-		count(d.ID, d.Name, d.Version, d.API)
+		count(d.ID, d.Name, d.Version, d.API, d.Icon)
 		count(d.Depends...)
 		count(d.ClientDepends...)
 		count(d.Provides...)
@@ -71,7 +72,7 @@ func (j Jar) weight() int {
 
 // New crea un Service con esas tiendas, en el orden en que se enseñan.
 func New(fetcher Fetcher, sources ...Source) *Service {
-	return &Service{sources: sources, fetcher: fetcher, now: time.Now, cache: map[string]cached{}}
+	return &Service{sources: sources, fetcher: fetcher, now: time.Now, cache: map[string]cached{}, icons: map[string]string{}}
 }
 
 // Place es la instancia sobre la que se trabaja y quién lo pide. Quien llama tiene que impedir
@@ -312,7 +313,10 @@ func (s *Service) List(ctx context.Context, dir string, updates bool) (items []I
 	if updates {
 		ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 		defer cancel()
+		var wg sync.WaitGroup
+		wg.Go(func() { s.WarmIcons(ctx, refsOf(items)) })
 		offline = s.updates(ctx, items, t) != nil
+		wg.Wait()
 	}
 	return items, undoOf(root, t), offline, nil
 }
