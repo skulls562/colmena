@@ -329,7 +329,7 @@ func prestado(t *testing.T) (ana, luis *pc, a, b string) {
 	a = ana.create()
 	for name, text := range map[string]string{
 		"world/level.dat": "nivel", "world/region/r.0.0.mca": "v1", "plugins/casa.jar": jar, "plugins/casa/config.yml": "db:\n  password: hunter22\n  user: ana\n",
-		"plugins/casa/datos.yml": "a: 1", "plugins/casa/clave.key": "privada", "ops.json": "[]", "server.properties": "rcon.password=rconrcon\nenable-rcon=true\nwhite-list=true\ndifficulty=easy\n",
+		"plugins/casa/datos.yml": "a: 1", "plugins/casa/clave.key": "privada", "ops.json": "[]", "server.properties": "rcon.password=rconrcon\nenable-rcon=true\nwhite-list=true\nfunction-permission-level=4\ndifficulty=easy\n",
 		"server.jar": "programa", "basura/x": "no sale", "nota.txt": "la clave es s3creta-de-ana",
 	} {
 		ana.write(a, name, text)

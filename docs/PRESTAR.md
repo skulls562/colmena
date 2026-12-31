@@ -33,6 +33,8 @@ Presta y recibe solo con gente de confianza. En particular:
 
 - **Lo que no es un programa entra sin preguntar.** Un paquete de datos puede dar permisos de operador a alguien o romper el mundo, y los
   ajustes de un plugin pueden mandarle ejecutar comandos o conectarse a otro sitio.
+- **Quién puede entrar viene del original.** Si el servidor que te prestan no comprueba las cuentas de Minecraft o no tiene lista
+  blanca, el tuyo tampoco: míralo en Ajustes antes de abrirlo a Internet.
 - **Un plugin aprobado puede hacer lo que quiera** con los permisos del servidor. Colmena no sabe si es bueno: si dudas, bájalo tú.
 - **Pueden irse contraseñas.** Colmena vacía las que reconoce en los ajustes; las que un plugin guarde en su base de datos o con un nombre
   raro van dentro.

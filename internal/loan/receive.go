@@ -263,6 +263,8 @@ func (s *Service) unpack(ctx context.Context, inst *instance.Instance, x *parcel
 			if err != nil {
 				return err
 			}
+			// Con un nivel más alto, un paquete de datos podría nombrar operadores.
+			data = props.Parse(data).Without("function-permission-level").Bytes()
 			r = bytes.NewReader(backup.Harmless(root, data))
 		}
 		return create(root, name, e.ModTime, r)

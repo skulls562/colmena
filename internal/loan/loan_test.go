@@ -26,7 +26,7 @@ func TestLendPlayAndReturn(t *testing.T) {
 		"world/region/r.0.0.mca": "v1", "plugins/casa.jar": none, "ops.json": none, "plugins/casa/clave.key": none, "server.jar": none, "basura/x": none,
 		"plugins/casa/config.yml": "db:\n  password: \"\"\n  user: ana\n", "nota.txt": "la clave es ",
 	})
-	if text := luis.read(b, "server.properties"); strings.Contains(text, "rconrcon") || !strings.Contains(text, "enable-rcon=false") {
+	if text := luis.read(b, "server.properties"); strings.Contains(text, "rconrcon") || !strings.Contains(text, "enable-rcon=false") || strings.Contains(text, "function-permission-level") {
 		t.Errorf("%s", text)
 	}
 	v, secrets := luis.inst(b).Portable()
@@ -64,7 +64,7 @@ func TestLendPlayAndReturn(t *testing.T) {
 		"nota.txt": "la clave es s3creta-de-ana",
 	})
 	text := ana.read(a, "server.properties")
-	for _, line := range []string{"difficulty=hard", "white-list=true", "rcon.password=rconrcon"} {
+	for _, line := range []string{"difficulty=hard", "white-list=true", "function-permission-level=4", "rcon.password=rconrcon"} {
 		if !strings.Contains(text, line) {
 			t.Errorf("falta %s: %s", line, text)
 		}
