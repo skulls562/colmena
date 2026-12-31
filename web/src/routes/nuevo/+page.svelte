@@ -6,6 +6,7 @@
 	import { api } from '#lib/api.ts';
 	import FolderField from '#lib/components/FolderField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ImportServer from '#lib/components/ImportServer.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import VariableField from '#lib/components/VariableField.svelte';
 	import { formatMb, parseTags } from '#lib/format.ts';
@@ -269,6 +270,7 @@
 							{/each}
 						</div>
 					</div>
+					<ImportServer />
 				{:else if step === 2 && tpl}
 					<form class="card pad form" onsubmit={(e) => { e.preventDefault(); next(); }} novalidate>
 						<h2>{t('wizard.resources')}</h2>

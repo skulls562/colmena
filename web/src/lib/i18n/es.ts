@@ -1,6 +1,7 @@
 import actions from './es.actions';
 import account from './es.account';
 import cloud from './es.cloud';
+import transfer from './es.transfer';
 import sync from './es.sync';
 import google from './es.google';
 import hive from './es.hive';
@@ -847,6 +848,7 @@ const es = {
 	...account,
 	...hive,
 	...cloud,
+	...transfer,
 	...sync,
 	...google,
 	...signin

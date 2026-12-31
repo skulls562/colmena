@@ -429,7 +429,7 @@ export interface TrashEntry {
 	deleted_by: string;
 }
 export type TaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'canceled';
-export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore' | 'backup_upload' | 'backup_fetch' | 'backup_recover' | 'instance.move';
+export type TaskKind = 'file.copy' | 'file.compress' | 'file.extract' | 'file.fetch' | 'file.empty_trash' | 'backup' | 'backup_verify' | 'backup_restore' | 'backup_upload' | 'backup_fetch' | 'backup_recover' | 'backup_import' | 'instance.move';
 export interface Task {
 	id: string;
 	kind: TaskKind | string;
@@ -764,7 +764,9 @@ export interface Backend extends MinecraftBackend, DiscordBackend {
 	extract(id: string, b: { path: string; to?: string; overwrite?: boolean }): Promise<Task>;
 	fetchUrl(id: string, b: FetchBody): Promise<Task>;
 	upload(id: string, path: string, files: File[], overwrite: boolean, onProgress: (p: UploadProgress) => void): UploadHandle;
-	download(target: { kind: 'file'; id: string; path: string } | { kind: 'backup'; id: string; backup: string }): void;
+	download(target: { kind: 'file'; id: string; path: string } | { kind: 'backup'; id: string; backup: string } | { kind: 'server'; id: string }): void;
+	/** Importa un servidor descargado de otra Colmena: crea uno nuevo. */
+	importServer(file: File, opts: { name: string; accept: boolean }, onProgress: (p: UploadProgress) => void): { promise: Promise<{ instance: string; task: Task }>; abort(): void };
 	listTrash(id: string): Promise<TrashEntry[]>;
 	restoreTrash(id: string, item: string): Promise<FileEntry>;
 	emptyTrash(id: string): Promise<Task>;

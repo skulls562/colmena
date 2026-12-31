@@ -39,7 +39,7 @@ export function canCancel(task: Pick<Task, 'kind' | 'status'>, access: Access | 
 export const finishedStatus = (s: TaskStatus) => s === 'done' || s === 'failed' || s === 'canceled';
 
 /** Tareas que afectan a los archivos de la carpeta: al terminar conviene recargar el listado. */
-export const touchesFiles = (kind: string) => kind.startsWith('file.') || kind === 'backup_restore' || kind === 'backup_recover';
+export const touchesFiles = (kind: string) => kind.startsWith('file.') || kind === 'backup_restore' || kind === 'backup_recover' || kind === 'backup_import';
 export const isBackupTask = (kind: string) => kind === 'backup' || kind.startsWith('backup_');
 
 /** ¿Hay una restauración en curso? Mientras dura no se puede encender ni cambiar archivos. */

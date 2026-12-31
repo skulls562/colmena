@@ -40,7 +40,8 @@ import type {
 	UploadProgress,
 	InstanceAction,
 	MetricsRange,
-	PatchInstanceBody
+	PatchInstanceBody,
+	Task
 } from './types';
 
 export { ApiError };
@@ -338,8 +339,15 @@ export function createHttpBackend(
 		upload: (id, path, files, overwrite, onProgress) => uploadFn(`${inst(id)}/files/upload?${q(path)}&overwrite=${overwrite}`, files, onProgress),
 		download: (target) =>
 			downloadFn(
-				base + (target.kind === 'file' ? `${inst(target.id)}/files/download?${q(target.path)}` : `${inst(target.id)}/backups/${enc(target.backup)}/download`)
+				base +
+					(target.kind === 'file'
+						? `${inst(target.id)}/files/download?${q(target.path)}`
+						: target.kind === 'backup'
+							? `${inst(target.id)}/backups/${enc(target.backup)}/download`
+							: `${inst(target.id)}/export`)
 			),
+		importServer: (file, opts, onProgress) =>
+			rawUploadFn<{ instance: string; task: Task }>(`${base}/api/instances/import?accept=${opts.accept}&name=${enc(opts.name)}`, file, onProgress),
 		listTrash: async (id) => list(fromApiTrash)(await request('GET', `${inst(id)}/trash`)),
 		restoreTrash: async (id, item) => fromApiFileEntry(await request('POST', `${inst(id)}/trash/${enc(item)}/restore`)),
 		emptyTrash: async (id) => fromApiTask(await request('DELETE', `${inst(id)}/trash`)),
@@ -431,13 +439,13 @@ function backend(): Promise<Backend> {
 	return backendPromise;
 }
 
-type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload'>;
+type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload' | 'importServer'>;
 function lazy<K extends AsyncKeys>(key: K): Backend[K] {
 	return ((...args: unknown[]) => backend().then((b) => (b[key] as (...a: unknown[]) => unknown)(...args))) as unknown as Backend[K];
 }
 
 // Cada método asíncrono del cliente HTTP se expone tal cual; el servidor simulado se carga solo con VITE_MOCK=1.
-const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload'].includes(k)) as AsyncKeys[];
+const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload', 'importServer'].includes(k)) as AsyncKeys[];
 const lazyMethods = Object.fromEntries(ASYNC_KEYS.map((k) => [k, lazy(k)])) as Pick<Backend, AsyncKeys>;
 
 function lazyRawUpload<T>(run: (b: Backend) => { promise: Promise<T>; abort(): void }): { promise: Promise<T>; abort(): void } {
@@ -470,6 +478,9 @@ export const api: Backend = {
 	},
 	mcContentUpload(id, files, opts, onProgress) {
 		return lazyRawUpload((b) => b.mcContentUpload(id, files, opts, onProgress));
+	},
+	importServer(file, opts, onProgress) {
+		return lazyRawUpload((b) => b.importServer(file, opts, onProgress));
 	},
 	mcWorldDownload(id, world) {
 		backend().then((b) => b.mcWorldDownload(id, world));

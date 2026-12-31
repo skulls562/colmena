@@ -336,6 +336,13 @@
 		{#if auditOpen}<AdminAudit id={instance.id} />{/if}
 	</details>
 	{#if instance.template !== MC_TEMPLATE && instance.ports[0]}<section class="card playit-box" aria-label="Playit.gg"><h2>Playit.gg</h2><PlayitCard id={instance.id} port={instance.ports[0].port} /></section>{/if}
+	<section class="card danger-zone export" aria-labelledby="ex">
+		<div>
+			<h2 id="ex">{t('transfer.exportTitle')}</h2>
+			<p class="muted">{stopped ? t('transfer.exportBody') : t('transfer.exportStop')}</p>
+		</div>
+		<button class="btn" disabled={!stopped || saving} onclick={() => api.download({ kind: 'server', id: instance.id })}>{t('transfer.export')}</button>
+	</section>
 	<section class="card danger-zone" aria-labelledby="ra">
 		<div>
 			<h2 id="ra">{t('mc.re.again')}</h2>

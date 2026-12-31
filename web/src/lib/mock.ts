@@ -155,7 +155,7 @@ const playitLinks = new Set<string>();
 
 /** Envío multipart simulado: el de plugins y mods pasa por la maqueta con los nombres; los demás van como siempre. */
 export function mockRawUpload<T>(url: string, files: File | File[], onProgress: (p: UploadProgress) => void): { promise: Promise<T>; abort(): void } {
-	if (!/\/content\/upload(\?|$)/.test(url)) return xhrUploadJson<T>(url, files, onProgress);
+	if (!/\/(content\/upload|instances\/import)(\?|$)/.test(url)) return xhrUploadJson<T>(url, files, onProgress);
 	const list = Array.isArray(files) ? files : [files];
 	let aborted = false;
 	const promise = (async () => {
@@ -202,7 +202,7 @@ export function mockUpload(url: string, files: File[], onProgress: (p: UploadPro
 /** Descarga simulada: un archivo de texto de ejemplo con el nombre pedido. */
 export function mockDownload(href: string) {
 	const u = new URL(href, 'http://x');
-	const name = u.searchParams.get('path')?.split('/').pop() || 'copia.tar.zst';
+	const name = u.searchParams.get('path')?.split('/').pop() || (u.pathname.endsWith('/export') ? 'servidor.colmena.zip' : 'copia.tar.zst');
 	const a = document.createElement('a');
 	a.href = URL.createObjectURL(new Blob([`Archivo de ejemplo de la maqueta: ${name}\n`], { type: 'text/plain' }));
 	a.download = name;

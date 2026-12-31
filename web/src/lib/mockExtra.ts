@@ -543,6 +543,12 @@ export function handleExtra(c: Ctx, templates: any[]): Response | null {
 		return c.json(202, { instance: target.id, task: startTask(c, target.id, 'backup_recover', { total: source.size, steps: ['Bajando de Google Drive'] }) });
 	}
 
+	if (path === '/api/instances/import' && method === 'POST') {
+		const source = c.inst(CLOUD.copies[0]?.server ?? '');
+		if (!source) return c.fail(400, 'invalid_request', 'ese archivo no es un servidor descargado de Colmena', 'file');
+		return c.json(202, { instance: source.id, task: startTask(c, source.id, 'backup_import', { total: 1, steps: ['Extrayendo'] }) });
+	}
+
 	/* instancias */
 	const im = /^\/api\/instances\/([a-z0-9]+)\/(.+)$/.exec(path);
 	if (!im) return null;
