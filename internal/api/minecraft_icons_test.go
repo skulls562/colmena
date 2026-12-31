@@ -99,3 +99,27 @@ func TestContentIcons(t *testing.T) {
 		t.Errorf("%+v", set.Items)
 	}
 }
+
+// Un icono de 1 MB puede dar 4096×4096 píxeles: redibujarlo una y otra vez ocupaba el equipo y la cola de las portadas.
+func TestBigJarIconsAreRationed(t *testing.T) {
+	h := setup(t, "")
+	adm := h.admin()
+	base := "/api/instances/" + adm.minecraft() + "/content"
+	for name, side := range map[string]int{"Grande": 1100, "Chico": 64} {
+		files := map[string]string{"META-INF/mods.toml": "logoFile=\"logo.png\"\n[[mods]]\nmodId=\"" + name + "\"\n", "plugin.yml": "name: " + name + "\nversion: '1'\n", "logo.png": string(pictureOf(t, side))}
+		if r := adm.send(base+"/upload", name+".jar", zipped(t, files)); r.status != 201 {
+			t.Fatalf("%d %s", r.status, r.body)
+		}
+	}
+	var list struct{ Items []itemView }
+	adm.want(200, "GET", base+"?updates=false", "").into(t, &list)
+	icons := map[string]string{}
+	for _, i := range list.Items {
+		icons[i.Name] = i.Icon
+	}
+	for range iconLookupsPerMinute {
+		adm.want(200, "GET", icons["Grande"], "")
+	}
+	adm.want(204, "GET", icons["Grande"], "")
+	adm.want(200, "GET", icons["Chico"], "")
+}

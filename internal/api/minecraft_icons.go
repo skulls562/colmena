@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"image"
 	"net/http"
 	"net/url"
 	"time"
@@ -18,6 +20,9 @@ const (
 	// iconLookupsPerMinute es también por usuario. Lo normal es no necesitarlo, porque las listas preguntan por todos de
 	// una vez; sin este tope, inventar ids gastaría el cupo que las tiendas dan al equipo entero.
 	iconLookupsPerMinute = 60
+	// bigIconPixels es desde cuándo cuesta redibujar el icono de un jar: uno de 1 MB puede dar 4096×4096. Esos gastan
+	// también de iconLookupsPerMinute.
+	bigIconPixels = 1024 * 1024
 	// warmTimeout es lo más que se espera a saber qué iconos hay antes de contestar sin ellos.
 	warmTimeout = 5 * time.Second
 	// jarIconSide es el lado del icono que trae un jar, ya redibujado.
@@ -106,6 +111,15 @@ func (s *Server) jarIcon(w http.ResponseWriter, r *http.Request) error {
 	raw, err := s.Library.Content.JarIcon(r.Context(), inst.Dir(), r.URL.Query().Get("source"), r.PathValue("content"))
 	if err != nil {
 		return noIcon(w)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return noIcon(w)
+	}
+	if cfg.Width*cfg.Height > bigIconPixels {
+		if ok, _ := s.iconLookups.allow(currentUser(r).Username); !ok {
+			return noIcon(w)
+		}
 	}
 	data, err := s.fitPNG(r, raw, jarIconSide, jarIconSide)
 	if err != nil {
