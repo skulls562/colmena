@@ -50,6 +50,9 @@ type Options struct {
 	Detach func(i *instance.Instance) error
 	// Farewell avisa a quien juega de que el servidor se apaga porque sigue en otro equipo. Puede ser nil.
 	Farewell func(ctx context.Context, id string)
+	// Refuse dice por qué un servidor no se puede sincronizar, por ejemplo porque está prestado a otra persona. Se llama con
+	// el servicio bloqueado. Puede ser nil.
+	Refuse func(id string) error
 
 	// Now y Wait solo se cambian en las pruebas.
 	Now  func() time.Time
@@ -538,6 +541,11 @@ func (s *Service) attach(ctx context.Context, inst *instance.Instance, l link) e
 	defer s.mu.Unlock()
 	if s.servers[inst.ID()] != nil {
 		return fault.Conflict("ese servidor ya se sincroniza")
+	}
+	if s.Refuse != nil {
+		if err := s.Refuse(inst.ID()); err != nil {
+			return err
+		}
 	}
 	for _, other := range s.servers {
 		if other.owner == inst.Owner() && other.Server == l.Server {

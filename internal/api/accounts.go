@@ -409,10 +409,10 @@ func (s *Server) deleteServersOf(w http.ResponseWriter, r *http.Request, u store
 var machineActions = []string{
 	"setup", "register", "login", "logout", "password.change", "totp.begin", "totp.enable", "totp.disable", "totp.codes", "totp.reset",
 	"google.link", "google.link.begin", "google.unlink", "user.create", "user.update", "user.delete", "invite.create", "invite.revoke",
-	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.player_heads", "settings.security", "settings.textures",
+	"invite.use", "settings.curseforge", "settings.folders", "settings.google", "settings.loans", "settings.player_heads", "settings.security", "settings.textures",
 	"settings.updates", "update.apply", "firewall.allow", "tunnel.pair", "tunnel.pause", "tunnel.unpair", "cloud.disconnect",
 	"cloud.key.create", "cloud.key.import", "cloud.key.show", "push.enable", "push.disable", "password.recover", "settings.smtp",
-	"settings.discord", "discord.code", "discord.unlink",
+	"settings.discord", "discord.code", "discord.unlink", "friend.add", "friend.remove",
 }
 
 // auditLimit lee cuántas entradas se piden.

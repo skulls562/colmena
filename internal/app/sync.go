@@ -73,7 +73,6 @@ func newSync(ctx context.Context, c *core, log *slog.Logger, m *instance.Manager
 	if err != nil {
 		return nil, err
 	}
-	m.SetKeeper(s)
 	return s, nil
 }
 

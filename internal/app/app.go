@@ -289,6 +289,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	loans, err := newLoans(ctx, c, cfg.Log, manager, jobs, sync)
+	if err != nil {
+		return err
+	}
 	ui, err := web.FS()
 	if err != nil {
 		return err
@@ -311,7 +315,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Doctor: watcher, Tracker: tracker,
 		Manager: manager, Auth: c.auth, Store: c.store, Catalog: games.catalog, UI: ui, Log: cfg.Log,
 		Version: cfg.Version, PublicURL: public, TrustProxy: cfg.TrustProxy, TLS: certs != nil, Context: live,
-		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Sync: sync, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
+		Tasks: jobs.tasks, Backups: jobs.backups, Cloud: copies, Sync: sync, Loans: loans, Schedules: jobs.schedules, Minecraft: games.minecraft, Library: games.library, Access: access, Restarts: jobs.restarts, Push: notices,
 		Warning: c.warning, Confinement: games.isolator.Confinement(), RequireConfined: games.requireConfined,
 		Updates:  updates,
 		Discord:  bot,

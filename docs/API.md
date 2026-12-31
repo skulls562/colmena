@@ -193,6 +193,17 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `DELETE /api/instances/{id}/sync` | dueño | backups | `200` Sync: deja de sincronizarlo en este equipo; no borra nada |
 | `POST /api/instances/{id}/sync/start` | dueño | power | `202` Task (`backup_sync_start`). Cuerpo `{force}`: `takeover` u `offline` |
 | `GET /api/sync` | viewer | global | `200` `{[instancia]: Sync}` de los servidores que ve la cuenta y se sincronizan |
+| `GET /api/loans` | viewer | global | `200` `{on, servers: {[instancia]: Loan}}` (ver *Prestar un servidor*) |
+| `POST /api/loans/receive?accept=true` | viewer | global | `202` `{instance, task, returned}` (`backup_loan_receive`): lo que mandó un amigo. multipart, un solo campo `file` |
+| `GET /api/friends` | viewer | global | `200` `{me: {code, number}, friends: Friend[]}`; `404` `loan.off` si prestar está apagado |
+| `POST /api/friends` | viewer | global | `201` Friend. Cuerpo `{name, code}`; repetir un código cambia el nombre |
+| `DELETE /api/friends/{friend}` | viewer | global | `204`; `409` si hay un servidor a medias con esa persona |
+| `GET /api/instances/{id}/loan` | viewer | view | `200` Loan |
+| `POST /api/instances/{id}/loan` | dueño | backups+files | `202` Task (`backup_loan_lend`): deja de encenderse aquí. Cuerpo `{friend}` |
+| `GET /api/instances/{id}/loan/file` | dueño | backups+files | `200` archivo cifrado para la otra persona, de uno prestado o devuelto |
+| `POST /api/instances/{id}/loan/return` | dueño | backups+files | `202` Task (`backup_loan_return`): quien lo pidió prestado lo devuelve. Sin cuerpo |
+| `POST /api/instances/{id}/loan/recover` | dueño | backups+files | `202` Task (`backup_loan_recover`): vuelve a poder encenderse aquí. Sin cuerpo |
+| `POST /api/instances/{id}/loan/review` | dueño | files | `200` Loan. Cuerpo `{approve: [{path, sha256}]}`: lo que falte se descarta |
 | `GET /api/cloud/device` | viewer | global | `200` `{name, limit_kb}`: cómo se llama este equipo en la nube de la cuenta y su tope de subida (0, automático) |
 | `PUT /api/cloud/device` | viewer | global | `200` igual. Cuerpo `{name, limit_kb}` |
 | `GET /api/cloud/servers` | viewer | global | `200` CloudServer[]: los servidores sincronizados que hay en la nube de la cuenta |
@@ -232,6 +243,8 @@ En la columna *Área* de las rutas: `global` no toca ningún servidor y `filtere
 | `GET /api/settings/updates` | dueña del equipo | global | `200` Updates |
 | `PUT /api/settings/updates` | dueña del equipo | global | `200` Updates. Cuerpo `{"check": false}`. En el `GET`, `?ask=no` no pregunta a GitHub y `?ask=now` pregunta aunque el aviso esté apagado |
 | `POST /api/settings/updates/apply` | dueña del equipo | global | `200` Updates. Pide la prueba de identidad (ver *User*) y no acepta nada más. Misma comprobación que `colmena update`. En Windows responde al terminar, con `installed`, y hay que reiniciar Colmena. En Linux con el ayudante del sistema responde enseguida con `progress`, y Colmena se reinicia sola. `409` si no se puede desde el panel (`api.update_manual`), si ya hay una en marcha (`api.update_busy`) o si el ayudante no respondió (`api.update_no_helper`) |
+| `GET /api/settings/loans` | dueña del equipo | global | `200` `{"on": false}`: si las cuentas de esta Colmena pueden prestarse servidores |
+| `PUT /api/settings/loans` | dueña del equipo | global | `200` igual. Cuerpo `{on}` |
 | `GET /api/settings/heads` | dueña del equipo | global | `200` `{"enabled": true}`: si las cabezas de los jugadores usan su skin |
 | `PUT /api/settings/heads` | dueña del equipo | global | `200` igual. Cuerpo `{"enabled": false}`; apagado, ningún nombre sale hacia Mojang |
 | `GET /api/settings/google` | dueña del equipo | global | `200` `{source, client_id, secret_set}` |
@@ -578,6 +591,32 @@ Pedirlo hace que se mire la nube en segundo plano si hace más de 30 segundos de
 
 CloudServer es `{server, name, instance?, where, device?, saved_at, size}`. Borrarlo da `409` si está encendido en algún equipo o
 si este todavía lo sincroniza.
+
+### Prestar un servidor
+En pruebas y apagado hasta que la dueña del equipo lo encienda. Un servidor pasa entero a otra persona en un archivo
+`.colmena-prestamo` y vuelve igual. Cada cuenta tiene un código de amigo; antes de mandar o recibir hay que apuntar el del otro y
+comparar de viva voz los números (`number`), que son los mismos en los dos lados.
+
+- **Cifrado y firmado.** Solo lo abre la persona elegida (HPKE: X25519, HKDF-SHA256, ChaCha20-Poly1305) y va firmado por quien lo
+  manda (Ed25519) con la huella de cada archivo. Lo que no firma un amigo (`loan.unknown_author`), iba para otra persona, está
+  cortado (`loan.cannot_open`) o no cuadra (`loan.does_not_match`) se rechaza sin crear nada.
+- **Un solo sitio a la vez.** Prestado o devuelto no se enciende: `loan.lent`, `loan.sent`. No se puede prestar lo sincronizado
+  (`loan.synced`) ni sincronizar lo prestado (`loan.no_sync`).
+- **Cuarentena, en los dos sentidos.** Lo que no son datos conocidos espera fuera de la carpeta y el servidor no se enciende
+  (`loan.review_first`) hasta decidir. `kind`: `program`, `script`, `control` (operadores, lista blanca, permisos y ajustes que pueden
+  arrancar programas), `secret` (ajustes que salieron sin sus claves) o `unknown`. `change`: `new`, `changed` o `removed`; rechazar
+  deja lo que hubiera aquí. Las opciones de Java, la memoria, los puertos y las condiciones aceptadas no se toman nunca de fuera.
+- **No viajan** las variables secretas, los archivos que son claves ni el programa del servidor, y se vacían las contraseñas
+  reconocidas, como en *Descargar e importar un servidor*. Al volver, los ajustes que no cambiaron conservan aquí sus claves.
+- **Nunca se pisa nada.** Una devolución solo se coloca en su sitio (`returned: true`) si el préstamo sigue abierto con esa persona y
+  la carpeta de aquí está exactamente como se prestó; antes se guarda una copia. En cualquier otro caso entra como un servidor
+  nuevo, «… (devuelto)». De los ajustes del que vuelve solo se toman la versión instalada y, en `server.properties`, los del juego.
+- Comparte tope con descargar e importar. Con el ajuste apagado sigue pudiéndose recuperar, revisar y recibir una devolución.
+
+Loan es `{role, state, friend?, at?, cleared?, left_out?, review, author?, blocked}`. `role`: `lent`, `borrowed` o vacío. `state`:
+`out`, `here`, `sent`, `arriving` o `placing` (algo se cortó; `recover` lo termina o lo deshace). `review` es
+`{path, kind, change, size, sha256}[]`. `cleared` cuenta los archivos que salieron con claves vaciadas y `left_out` nombra los que no
+salieron. A quien no es el dueño solo le llegan `role`, `state` y `blocked`. Friend es `{id, name, number, added_at}`.
 
 ### Template
 ```json

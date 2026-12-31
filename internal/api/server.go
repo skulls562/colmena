@@ -18,6 +18,7 @@ import (
 	"github.com/skulls562/colmena/internal/host"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/loan"
 	"github.com/skulls562/colmena/internal/mc/doctor"
 	"github.com/skulls562/colmena/internal/mc/heads"
 	"github.com/skulls562/colmena/internal/mc/items"
@@ -52,7 +53,9 @@ type Options struct {
 	// Cloud sube las copias a la nube y las trae.
 	Cloud *cloud.Service
 	// Sync mantiene un servidor igual en varios equipos de la misma cuenta.
-	Sync      *tandem.Service
+	Sync *tandem.Service
+	// Loans presta servidores a otras personas y guarda aparte lo que ellas mandan.
+	Loans     *loan.Service
 	Schedules *schedule.Engine
 	// Minecraft sabe de versiones y del estado de sus servidores.
 	Minecraft *server.Module
@@ -304,6 +307,17 @@ var routes = []route{
 	{"DELETE", "/api/instances/{id}/sync", owner, inBackups, (*Server).disableSync},
 	{"POST", "/api/instances/{id}/sync/start", owner, inPower, (*Server).startSync},
 	{"GET", "/api/sync", viewer, global, (*Server).listSync},
+	{"GET", "/api/loans", viewer, global, (*Server).listLoans},
+	{"POST", "/api/loans/receive", viewer, global, (*Server).receiveLoan},
+	{"GET", "/api/friends", viewer, global, (*Server).listFriends},
+	{"POST", "/api/friends", viewer, global, (*Server).addFriend},
+	{"DELETE", "/api/friends/{friend}", viewer, global, (*Server).removeFriend},
+	{"GET", "/api/instances/{id}/loan", viewer, inView, (*Server).getLoan},
+	{"POST", "/api/instances/{id}/loan", owner, inFiles | inBackups, (*Server).lendServer},
+	{"GET", "/api/instances/{id}/loan/file", owner, inFiles | inBackups, (*Server).downloadLoan},
+	{"POST", "/api/instances/{id}/loan/return", owner, inFiles | inBackups, (*Server).returnServer},
+	{"POST", "/api/instances/{id}/loan/recover", owner, inFiles | inBackups, (*Server).recoverServer},
+	{"POST", "/api/instances/{id}/loan/review", owner, inFiles, (*Server).reviewLoan},
 	{"GET", "/api/cloud", viewer, global, (*Server).getCloud},
 	{"POST", "/api/cloud/key", viewer, global, (*Server).createCloudKey},
 	{"PUT", "/api/cloud/key", viewer, global, (*Server).importCloudKey},
@@ -416,6 +430,8 @@ var routes = []route{
 	{"GET", "/api/settings/folders", machine, global, (*Server).getFolders},
 	{"PUT", "/api/settings/folders", machine, global, (*Server).putFolders},
 	{"GET", "/api/folders", machine, global, (*Server).browseFolders},
+	{"GET", "/api/settings/loans", machine, global, (*Server).getLoansSetting},
+	{"PUT", "/api/settings/loans", machine, global, (*Server).putLoansSetting},
 	{"GET", "/api/settings/updates", machine, global, (*Server).getUpdates},
 	{"PUT", "/api/settings/updates", machine, global, (*Server).putUpdates},
 	{"POST", "/api/settings/updates/apply", machine, global, (*Server).applyUpdate},

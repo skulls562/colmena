@@ -8,6 +8,7 @@ import (
 	"runtime"
 
 	"github.com/skulls562/colmena/internal/mc/props"
+	"github.com/skulls562/colmena/internal/mc/versions"
 )
 
 // HasWorld indica si ya hay un mundo empezado en la carpeta de una instancia.
@@ -28,6 +29,20 @@ func Installation(dir string) (Installed, error) {
 	}
 	defer root.Close()
 	return ReadLock(root)
+}
+
+// Pinned son las variables de la plantilla que dicen qué hay instalado de verdad, sin «latest». Van siempre las tres: sin
+// cargador de mods, la suya va vacía. Es nil si no hay nada instalado.
+func Pinned(dir string) map[string]any {
+	now, err := Installation(dir)
+	if err != nil {
+		return nil
+	}
+	out := map[string]any{"software": now.Software, "mc_version": now.MCVersion, "loader_version": nil}
+	if sw, ok := versions.Find(now.Software); ok && sw.Loader != "" {
+		out["loader_version"] = now.Build
+	}
+	return out
 }
 
 // Ready prepara para este equipo un servidor instalado en otro: baja el Java que anotó su instalación. Con reinstall no

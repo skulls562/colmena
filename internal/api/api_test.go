@@ -28,6 +28,7 @@ import (
 	"github.com/skulls562/colmena/internal/install"
 	"github.com/skulls562/colmena/internal/instance"
 	"github.com/skulls562/colmena/internal/isolate"
+	"github.com/skulls562/colmena/internal/loan"
 	"github.com/skulls562/colmena/internal/mc/library"
 	"github.com/skulls562/colmena/internal/mc/mctest"
 	"github.com/skulls562/colmena/internal/mc/server"
@@ -168,7 +169,14 @@ func setup(t *testing.T, publicURL string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.SetKeeper(tandems)
+	loans, err := loan.New(ctx, loan.Options{Store: db, Manager: m, Backups: backups, Tasks: tasks, Sealer: accounts, Log: log, Dir: filepath.Join(dir, "loans"),
+		Next: tandems, Synced: func(id string) bool { return tandems.Status(id, false).On }, Audit: audit,
+		Pinned: func(i *instance.Instance) map[string]any { return server.Pinned(i.Dir()) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tandems.Refuse = loans.Busy
+	m.SetKeeper(loans)
 	engine := schedule.New(schedule.Options{Store: db, Sealer: accounts, Log: log, Audit: audit,
 		Actions: schedule.Live{Manager: m, Backups: backups, Notifier: schedule.Notifier{Store: db, Sealer: accounts}}})
 	m.Observe(func(e instance.Event) { engine.Handle(e); notices.Observe(e) })
@@ -178,7 +186,7 @@ func setup(t *testing.T, publicURL string) *harness {
 	}
 	c, cancel := context.WithCancel(ctx)
 	s, err := New(Options{
-		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Cloud: copies, Sync: tandems, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
+		Manager: m, Minecraft: minecraft, Library: shop, Auth: accounts, Tasks: tasks, Backups: backups, Cloud: copies, Sync: tandems, Loans: loans, Schedules: engine, MaxUpload: 4 << 20, Access: access, Push: notices,
 		Store: db, Catalog: catalog, Log: log, Version: "prueba", PublicURL: public, Context: c,
 		UI: fstest.MapFS{
 			"index.html":        {Data: []byte("<html><script>\r\nlet a=1\r\n</script><script src=x.js></script></html>")},
