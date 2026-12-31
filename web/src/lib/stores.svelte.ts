@@ -2,7 +2,7 @@ import { ApiError, api } from './api';
 import { actionsFor } from './filters';
 import { t, tSavedError } from './i18n';
 import { canOn, hasAccess, hasCap } from './perms';
-import type { Access, Cap, Instance, InstanceAction, SyncStatus, User } from './types';
+import type { Access, Cap, Instance, InstanceAction, LoanStatus, SyncStatus, User } from './types';
 
 /* ---------- Sesión ---------- */
 export const session = $state<{ status: 'loading' | 'anon' | 'setup' | 'authed'; user: User | null; version: string }>({
@@ -147,6 +147,19 @@ export function setSync(id: string, s: SyncStatus) {
 	syncs.map = s.on ? { ...rest, [id]: s } : rest;
 }
 
+/* ---------- Préstamos a otras personas ---------- */
+/** `on`: esta Colmena los permite. `map`: solo los servidores con algo que contar. */
+export const loans = $state<{ on: boolean; map: Record<string, LoanStatus> }>({ on: false, map: {} });
+export async function refreshLoans() {
+	try {
+		const l = await api.listLoans();
+		loans.on = l.on;
+		loans.map = l.servers;
+	} catch {
+		// Igual que la sincronización: se queda lo último que se supo.
+	}
+}
+
 const waiting = new Set<string>();
 const START_POLL = 2000;
 /**
@@ -195,6 +208,7 @@ export function startPolling(ms = 5000) {
 		if (document.visibilityState !== 'visible') return;
 		refreshInstances();
 		refreshSyncs();
+		refreshLoans();
 	}, ms);
 }
 export function stopPolling() {

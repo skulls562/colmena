@@ -7,6 +7,7 @@ import { translateSavedErrorEn, translateStepTextEn, type TaskTextFn } from './e
 export const BACKUP_NAMES_EN: Record<string, string> = {
 	'Antes de restaurar': 'Before restoring',
 	'Antes de sincronizar': 'Before syncing',
+	'Antes de la devolución': 'Before the return',
 	'Antes de reiniciar el mundo': 'Before resetting the world',
 	'Antes de subir un mundo': 'Before uploading a world',
 	'Copia aparte': 'Separate copy',

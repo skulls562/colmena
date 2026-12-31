@@ -12,6 +12,7 @@
 	import AdminContent from '#lib/components/admin/AdminContent.svelte';
 	import AdminTextures from '#lib/components/admin/AdminTextures.svelte';
 	import AdminGoogle from '#lib/components/admin/AdminGoogle.svelte';
+	import AdminLoans from '#lib/components/admin/AdminLoans.svelte';
 	import AdminHeads from '#lib/components/admin/AdminHeads.svelte';
 	import AdminSMTP from '#lib/components/admin/AdminSMTP.svelte';
 	import AdminFolders from '#lib/components/admin/AdminFolders.svelte';
@@ -67,7 +68,7 @@
 						<div class="comb-panel wide textures" data-hue="wax"><AdminTextures /></div>
 					</div>
 				{:else if section === 'carpetas'}<div class="comb-panel" data-hue="pollen"><AdminFolders /></div>
-				{:else if section === 'conexiones'}<div class="panels"><AdminGoogle /><AdminSMTP /><AdminDiscord /><AdminHeads /></div>
+				{:else if section === 'conexiones'}<div class="panels"><AdminGoogle /><AdminSMTP /><AdminDiscord /><AdminHeads /><AdminLoans /></div>
 				{:else}<div class="panels"><AdminSecurity /><AdminUpdates settings bind:info={updates} /></div>{/if}
 			</div>
 		</div>

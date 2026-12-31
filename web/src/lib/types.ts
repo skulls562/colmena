@@ -494,6 +494,32 @@ export interface SyncDevice {
 	name: string;
 	limit_kb: number;
 }
+/** Un archivo de otra persona que espera a que lo apruebe la dueña del servidor. */
+export interface LoanItem {
+	path: string;
+	kind: 'program' | 'script' | 'control' | 'secret' | 'unknown';
+	change: 'new' | 'changed' | 'removed';
+	size: number;
+	sha256: string;
+}
+/** Préstamo a otra persona (docs/API.md). Quien no es la dueña solo recibe `role`, `state` y `blocked`. */
+export interface LoanStatus {
+	role: '' | 'lent' | 'borrowed';
+	state: '' | 'out' | 'here' | 'sent' | 'arriving' | 'placing';
+	friend?: string;
+	at?: string;
+	cleared?: number;
+	left_out?: string[];
+	review: LoanItem[];
+	author?: string;
+	blocked: boolean;
+}
+export interface Friend {
+	id: string;
+	name: string;
+	number: string;
+	added_at: string;
+}
 export interface CloudServer {
 	server: string;
 	name: string;
@@ -707,6 +733,19 @@ export interface Backend extends MinecraftBackend, DiscordBackend {
 	useCloudServer(server: string): Promise<{ instance: string; task: Task }>;
 	deleteCloudServer(server: string): Promise<void>;
 
+	/* préstamos a otras personas */
+	listLoans(): Promise<{ on: boolean; servers: Record<string, LoanStatus> }>;
+	lendServer(id: string, friend: string): Promise<Task>;
+	returnServer(id: string): Promise<Task>;
+	recoverServer(id: string): Promise<Task>;
+	reviewLoan(id: string, approve: { path: string; sha256: string }[]): Promise<LoanStatus>;
+	receiveLoan(file: File, accept: boolean, onProgress: (p: UploadProgress) => void): { promise: Promise<{ instance: string; task: Task; returned: boolean }>; abort(): void };
+	friends(): Promise<{ me: { code: string; number: string }; friends: Friend[] }>;
+	addFriend(b: { name: string; code: string }): Promise<Friend>;
+	removeFriend(id: string): Promise<void>;
+	getLoansSetting(): Promise<{ on: boolean }>;
+	putLoansSetting(on: boolean): Promise<{ on: boolean }>;
+
 	/* cuenta */
 	/** Clave con la que este navegador reconoce los avisos de esta Colmena. */
 	pushKey(): Promise<string>;
@@ -764,7 +803,7 @@ export interface Backend extends MinecraftBackend, DiscordBackend {
 	extract(id: string, b: { path: string; to?: string; overwrite?: boolean }): Promise<Task>;
 	fetchUrl(id: string, b: FetchBody): Promise<Task>;
 	upload(id: string, path: string, files: File[], overwrite: boolean, onProgress: (p: UploadProgress) => void): UploadHandle;
-	download(target: { kind: 'file'; id: string; path: string } | { kind: 'backup'; id: string; backup: string } | { kind: 'server'; id: string }): void;
+	download(target: { kind: 'file'; id: string; path: string } | { kind: 'backup'; id: string; backup: string } | { kind: 'server'; id: string } | { kind: 'loan'; id: string }): void;
 	/** Importa un servidor descargado de otra Colmena: crea uno nuevo. */
 	importServer(file: File, opts: { name: string; accept: boolean }, onProgress: (p: UploadProgress) => void): { promise: Promise<{ instance: string; task: Task }>; abort(): void };
 	listTrash(id: string): Promise<TrashEntry[]>;

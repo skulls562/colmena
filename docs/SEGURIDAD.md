@@ -141,6 +141,9 @@ Conviene tenerlo claro para no confiarse de más:
   dos equipos pueden tenerlo encendido a la vez. Lo que protege tu mundo es que nada se sobrescribe: al volver a verse, uno de los dos queda como copia aparte.
 - **No hace copias de seguridad de tu carpeta de datos por sí sola** (sí tiene copias de las instancias; mira la
   interfaz). Guarda también `colmena.db`.
+- **Lo que presta un amigo no es de fiar, y Colmena lo trata así.** Prestar servidores viene apagado y solo lo enciende la dueña del
+  equipo. Va cifrado y firmado, y los programas que trae esperan a que los apruebes, pero los paquetes de datos y los ajustes de los
+  plugins entran sin preguntar. Qué cubre y qué no: [PRESTAR.md](PRESTAR.md).
 
 ## Minecraft
 

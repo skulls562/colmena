@@ -12,6 +12,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import DiscordCard from '#lib/components/DiscordCard.svelte';
 	import CloudCard from '#lib/components/CloudCard.svelte';
+	import FriendsCard from '#lib/components/FriendsCard.svelte';
 	import GoogleCard from '#lib/components/GoogleCard.svelte';
 	import Panel from '#lib/components/Panel.svelte';
 	import PasswordCard from '#lib/components/PasswordCard.svelte';
@@ -25,7 +26,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { ROLE_KEY } from '#lib/perms.ts';
 	import { shownName } from '#lib/profile.ts';
-	import { session } from '#lib/stores.svelte.ts';
+	import { loans, session } from '#lib/stores.svelte.ts';
 	import type { Health } from '#lib/types.ts';
 	import { tabFromUrl, type AccountTab } from '#lib/visibility.ts';
 
@@ -94,6 +95,7 @@
 						<p class="note">{t('cloud.needFactor')}</p>
 					{:else}
 						<CloudCard />
+						{#if loans.on}<FriendsCard />{/if}
 					{/if}
 				</div>
 				<div id="acct-panel-avisos" role="tabpanel" aria-labelledby="acct-avisos" hidden={tab !== 'avisos'} class="panels">

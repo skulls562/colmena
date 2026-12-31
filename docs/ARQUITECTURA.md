@@ -67,6 +67,7 @@ devuelve la base de datos para ella); `colmena version`
 | `files` | Explorador de archivos de una instancia: leer, editar, subir, mover, comprimir, extraer, descargar y papelera. |
 | `backup` | Copias de seguridad locales (zip, tar.gz o tar.zst según la plantilla): crear, comprobar, restaurar, fijar, retención. |
 | `cloud`, `tandem` | Copias cifradas por cuenta en Google Drive (vía rclone `crypt` descargado con SHA-256) y sincronización entre equipos (en pruebas, con turno y copias aparte ante conflictos). |
+| `friend`, `loan` | Prestar un servidor a otra persona (en pruebas, apagado): identidad, firma y cifrado por cuenta con la biblioteca de Go, cuarentena de los programas que llegan y devolución sin pisar nada. Decide antes que `tandem` si un servidor se enciende. Ver [PRESTAR.md](PRESTAR.md). |
 | `google`, `mail` | Acceso con Google (código de dispositivo y app de escritorio con PKCE) y envío de correos SMTP siempre cifrado (STARTTLS/TLS). |
 | `discord` | Bot de Discord opcional: Gateway hacia fuera, órdenes de barra (`/panel`, `/estado`, `/jugadores`, `/encender`, `/apagar`, `/vincular`, `/desvincular`), panel fijable y avisos por mensaje directo. `Bot` habla con Discord con el token propio; `Shared` hace lo mismo a través de una central ajena, con sus vínculos aparte. |
 | `discord/hublink`, `discord/hub` | Bot compartido por varias Colmena ([BOT-COMPARTIDO.md](BOT-COMPARTIDO.md)): el protocolo entre una Colmena y la central, con identidad por clave, y la central (`cmd/colmena-bot`), que solo transporta: los permisos los decide cada Colmena. |

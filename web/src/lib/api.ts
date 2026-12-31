@@ -268,6 +268,17 @@ export function createHttpBackend(
 		listCloudServers: () => request('GET', '/api/cloud/servers'),
 		useCloudServer: (server) => request('POST', `/api/cloud/servers/${enc(server)}/use`),
 		deleteCloudServer: (server) => request<void>('DELETE', `/api/cloud/servers/${enc(server)}`),
+		listLoans: () => request('GET', '/api/loans'),
+		lendServer: async (id, friend) => fromApiTask(await request('POST', `${inst(id)}/loan`, { friend })),
+		returnServer: async (id) => fromApiTask(await request('POST', `${inst(id)}/loan/return`)),
+		recoverServer: async (id) => fromApiTask(await request('POST', `${inst(id)}/loan/recover`)),
+		reviewLoan: (id, approve) => request('POST', `${inst(id)}/loan/review`, { approve }),
+		receiveLoan: (file, accept, onProgress) => rawUploadFn<{ instance: string; task: Task; returned: boolean }>(`${base}/api/loans/receive?accept=${accept}`, file, onProgress),
+		friends: () => request('GET', '/api/friends'),
+		addFriend: (b) => request('POST', '/api/friends', b),
+		removeFriend: (id) => request<void>('DELETE', `/api/friends/${enc(id)}`),
+		getLoansSetting: () => request('GET', '/api/settings/loans'),
+		putLoansSetting: (on) => request('PUT', '/api/settings/loans', { on }),
 		me: async () => fromApiUser(await request('GET', '/api/me', undefined, true)),
 		listInstances: async () => (await request<unknown[]>('GET', '/api/instances')).map((r) => fromApiInstance(r as never)),
 		getInstance: async (id) => fromApiInstance(await request('GET', `/api/instances/${enc(id)}`)),
@@ -344,7 +355,7 @@ export function createHttpBackend(
 						? `${inst(target.id)}/files/download?${q(target.path)}`
 						: target.kind === 'backup'
 							? `${inst(target.id)}/backups/${enc(target.backup)}/download`
-							: `${inst(target.id)}/export`)
+							: `${inst(target.id)}/${target.kind === 'loan' ? 'loan/file' : 'export'}`)
 			),
 		importServer: (file, opts, onProgress) =>
 			rawUploadFn<{ instance: string; task: Task }>(`${base}/api/instances/import?accept=${opts.accept}&name=${enc(opts.name)}`, file, onProgress),
@@ -439,13 +450,13 @@ function backend(): Promise<Backend> {
 	return backendPromise;
 }
 
-type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload' | 'importServer'>;
+type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload' | 'importServer' | 'receiveLoan'>;
 function lazy<K extends AsyncKeys>(key: K): Backend[K] {
 	return ((...args: unknown[]) => backend().then((b) => (b[key] as (...a: unknown[]) => unknown)(...args))) as unknown as Backend[K];
 }
 
 // Cada método asíncrono del cliente HTTP se expone tal cual; el servidor simulado se carga solo con VITE_MOCK=1.
-const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload', 'importServer'].includes(k)) as AsyncKeys[];
+const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload', 'importServer', 'receiveLoan'].includes(k)) as AsyncKeys[];
 const lazyMethods = Object.fromEntries(ASYNC_KEYS.map((k) => [k, lazy(k)])) as Pick<Backend, AsyncKeys>;
 
 function lazyRawUpload<T>(run: (b: Backend) => { promise: Promise<T>; abort(): void }): { promise: Promise<T>; abort(): void } {
@@ -481,6 +492,9 @@ export const api: Backend = {
 	},
 	importServer(file, opts, onProgress) {
 		return lazyRawUpload((b) => b.importServer(file, opts, onProgress));
+	},
+	receiveLoan(file, accept, onProgress) {
+		return lazyRawUpload((b) => b.receiveLoan(file, accept, onProgress));
 	},
 	mcWorldDownload(id, world) {
 		backend().then((b) => b.mcWorldDownload(id, world));

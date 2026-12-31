@@ -5,6 +5,7 @@ import hive from './en.hive';
 import cloud from './en.cloud';
 import transfer from './en.transfer';
 import sync from './en.sync';
+import loan from './en.loan';
 import google from './en.google';
 import signin from './en.signin';
 import extra from './en.extra';
@@ -47,6 +48,7 @@ const en: Partial<Record<keyof typeof es, string>> = {
 	...cloud,
 	...transfer,
 	...sync,
+	...loan,
 	...google,
 	...signin
 };

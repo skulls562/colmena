@@ -18,6 +18,7 @@
 	import FormDialog from './FormDialog.svelte';
 	import Menu, { type MenuItem } from './Menu.svelte';
 	import RestoreDialog from './RestoreDialog.svelte';
+	import LoanCard from './LoanCard.svelte';
 	import SyncCard from './SyncCard.svelte';
 	import TaskStrip from './TaskStrip.svelte';
 
@@ -232,6 +233,7 @@
 {/if}
 
 <SyncCard {instance} ready={!!cloud?.ready} />
+<LoanCard {instance} {watcher} />
 
 <section class="settings" aria-labelledby="bk-set">
 	<h2 id="bk-set">{t('backups.settings')}</h2>

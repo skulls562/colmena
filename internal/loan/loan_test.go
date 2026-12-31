@@ -240,7 +240,7 @@ func TestWhatCannotBeLent(t *testing.T) {
 	_, err = ana.Manager.Start(c)
 	must(t, err)
 	must(t, ana.inst(c).AwaitReady(ctx))
-	ana.wantCode(ana.lends(c, luis), "server.stop_first")
+	ana.wantCode(ana.lends(c, luis), "loan.stop_first")
 	if ana.Busy(c) != nil || ana.Busy(a) == nil || luis.Busy(b) == nil {
 		t.Error("Busy")
 	}

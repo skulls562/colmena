@@ -217,7 +217,7 @@ var (
 	errBorrowed = conflict("loan.not_yours", "este servidor te lo prestaron: devuélvelo a su dueña en lugar de prestarlo")
 	errNotLent  = conflict("loan.not_lent", "este servidor no está prestado")
 	errOnLoan   = conflict("loan.no_sync", "un servidor prestado no se puede sincronizar con otros equipos")
-	errRunning  = fault.WithCode(fault.Conflict("apaga el servidor antes"), "server.stop_first", nil)
+	errRunning  = conflict("loan.stop_first", "apaga el servidor antes")
 	errFriend   = fault.WithCode(fault.NotFound("ese amigo no existe"), "loan.no_friend", nil)
 	errSelf     = fault.WithCode(fault.Invalid("code", "ese es tu propio código; pega el de la otra persona"), "loan.own_code", nil)
 	errBusy     = conflict("loan.friend_busy", "tienes un servidor a medias con esa persona; termínalo antes de quitarla")

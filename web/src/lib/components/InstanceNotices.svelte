@@ -3,6 +3,7 @@
 	import { t, tInstanceError, tInstanceWarning, tSavedError, tTaskStep } from '#lib/i18n/index.ts';
 	import { can, errorMessage, toast, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
+	import LoanNotice from './LoanNotice.svelte';
 	import SharedBy from './SharedBy.svelte';
 	import ShortNote from './ShortNote.svelte';
 	import SyncNotice from './SyncNotice.svelte';
@@ -21,6 +22,7 @@
 </script>
 
 <SharedBy {inst} />
+<LoanNotice {inst} />
 <SyncNotice {inst} />
 {#if installing || inst.install.status === 'failed'}
 	<section class="notice" class:bad={inst.install.status === 'failed'} role={inst.install.status === 'failed' ? 'alert' : 'status'}>

@@ -7,12 +7,13 @@
 	import FolderField from '#lib/components/FolderField.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ImportServer from '#lib/components/ImportServer.svelte';
+	import ReceiveLoan from '#lib/components/ReceiveLoan.svelte';
 	import InstanceCard from '#lib/components/InstanceCard.svelte';
 	import VariableField from '#lib/components/VariableField.svelte';
 	import { formatMb, parseTags } from '#lib/format.ts';
 	import { MC_TEMPLATE } from '#lib/minecraft/types.ts';
 	import { t, tSavedError, tTaskStep, tTemplate } from '#lib/i18n/index.ts';
-	import { can, errorMessage, instances, loadTemplates, templates, upsertInstance } from '#lib/stores.svelte.ts';
+	import { can, errorMessage, instances, loadTemplates, loans, templates, upsertInstance } from '#lib/stores.svelte.ts';
 	import type { Instance } from '#lib/types.ts';
 	import { coerceVariables, defaultsFor, validateVariable } from '#lib/variables.ts';
 
@@ -271,6 +272,7 @@
 						</div>
 					</div>
 					<ImportServer />
+					{#if loans.on}<ReceiveLoan />{/if}
 				{:else if step === 2 && tpl}
 					<form class="card pad form" onsubmit={(e) => { e.preventDefault(); next(); }} novalidate>
 						<h2>{t('wizard.resources')}</h2>

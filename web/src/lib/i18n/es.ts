@@ -3,6 +3,7 @@ import account from './es.account';
 import cloud from './es.cloud';
 import transfer from './es.transfer';
 import sync from './es.sync';
+import loan from './es.loan';
 import google from './es.google';
 import hive from './es.hive';
 import signin from './es.signin';
@@ -850,6 +851,7 @@ const es = {
 	...cloud,
 	...transfer,
 	...sync,
+	...loan,
 	...google,
 	...signin
 } as const;

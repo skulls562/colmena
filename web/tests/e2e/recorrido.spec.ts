@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 // Un solo recorrido, en orden: cada paso usa lo que dejó el anterior. Las cuentas se inventan en cada pasada.
@@ -129,6 +130,104 @@ test('entrar y salir', async ({ browser }) => {
 	await expect(p.getByRole('navigation', { name: 'Servidores' }).getByRole('link', { name: new RegExp(SERVER) })).toBeVisible();
 	await p.getByRole('button', { name: 'Cerrar sesión' }).first().click();
 	await expect(p).toHaveURL(/\/login$/);
+	await other.close();
+});
+
+test('presta un servidor, lo revisan, lo devuelven y vuelve a su sitio', async ({ browser }) => {
+	const { other, p } = await anonymous(browser);
+	for (const x of [page, p]) x.setDefaultTimeout(10_000);
+	await p.goto('/login');
+	await p.getByLabel('Usuario', { exact: true }).fill(friend.name);
+	await p.getByLabel('Contraseña', { exact: true }).fill(friend.password);
+	await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+	await expect(p.getByRole('navigation', { name: 'Servidores' }).getByRole('link', { name: new RegExp(SERVER) })).toBeVisible();
+
+	// Viene apagado: ni amigos ni préstamo hasta que lo permite la dueña del equipo.
+	await page.goto('/cuenta?seccion=conexiones');
+	await expect(page.getByRole('heading', { name: 'Google', exact: false }).first()).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Amigos' })).toHaveCount(0);
+	await page.goto('/admin?seccion=conexiones');
+	await page.getByLabel('Permitir préstamos').check();
+	await expect(page.getByText('Guardado').first()).toBeVisible();
+
+	// Cada uno añade el código del otro.
+	const code = async (who: Page) => {
+		await who.goto('/cuenta?seccion=conexiones');
+		return (await who.getByRole('region', { name: 'Amigos' }).locator('.code').textContent())!;
+	};
+	const add = async (who: Page, name: string, value: string) => {
+		const card = who.getByRole('region', { name: 'Amigos' });
+		await card.getByLabel('Nombre').fill(name);
+		await card.getByLabel('Su código').fill(value);
+		await card.getByRole('button', { name: 'Añadir' }).click();
+		await expect(card.getByRole('listitem')).toContainText(name);
+	};
+	const [mine, theirs] = [await code(page), await code(p)];
+	await add(page, 'Luis', theirs);
+	await add(p, 'Ana', mine);
+
+	// Se presta apagado y con un plugin dentro.
+	await page.goto(serverPath);
+	await page.getByRole('button', { name: 'Apagar' }).first().click();
+	const sure = page.getByRole('dialog').getByRole('button', { name: 'Parar' }); // hay gente jugando
+	await expect(sure.or(page.getByRole('button', { name: 'Encender' }).first())).toBeVisible();
+	if (await sure.isVisible()) await sure.click();
+	await expect(page.getByRole('button', { name: 'Encender' }).first()).toBeEnabled();
+	const status = await page.evaluate(async (at) => {
+		const made = await fetch(`/api${at}/files/mkdir`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"path":"plugins"}' });
+		const form = new FormData();
+		form.append('file', new Blob(['PK un plugin']), 'casa.jar');
+		return [made.status, (await fetch(`/api${at}/files/upload?path=plugins&overwrite=true`, { method: 'POST', body: form })).status];
+	}, serverPath.replace('/i/', '/instances/'));
+	expect(status.every((x) => x < 300), String(status)).toBe(true);
+	await page.getByRole('tab', { name: 'Copias' }).click();
+	const card = page.getByRole('region', { name: 'Prestar a otra persona' });
+	await card.getByLabel('Para', { exact: true }).selectOption({ label: 'Luis' });
+	await card.getByRole('button', { name: 'Prestar' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Prestar' }).click();
+	await expect(card).toContainText('Prestado a Luis');
+	const save = async (who: Page) => {
+		const [file] = await Promise.all([who.waitForEvent('download'), who.getByRole('region', { name: 'Prestar a otra persona' }).getByRole('button', { name: 'Descargar el archivo' }).click()]);
+		expect(file.suggestedFilename()).toMatch(/\.colmena-prestamo$/);
+		return { name: file.suggestedFilename(), mimeType: 'application/octet-stream', buffer: await readFile(await file.path()) };
+	};
+	const sent = await save(page);
+
+	// Quien lo recibe tiene que decidir sobre el plugin antes de encenderlo.
+	await p.goto('/nuevo');
+	await p.getByText('Recibir un servidor de un amigo').click();
+	await p.getByLabel(/^Archivo prestado/).setInputFiles(sent);
+	const receive = (who: Page) => who.locator('details', { hasText: 'Archivo prestado' });
+	await receive(p).getByLabel(/Acepto/).check();
+	await receive(p).getByRole('button', { name: 'Recibir' }).click();
+	await expect(p).toHaveURL(/\/i\/[^/]+$/);
+	expect(new URL(p.url()).pathname).not.toBe(serverPath);
+	await p.getByRole('button', { name: 'Revisar' }).click();
+	const review = p.getByRole('dialog');
+	await expect(review.getByRole('checkbox', { name: /plugins\/casa\.jar/ })).not.toBeChecked();
+	await review.getByRole('checkbox', { name: /plugins\/casa\.jar/ }).check();
+	// El sondeo trae la misma lista cada 5 s: no puede borrar lo marcado.
+	await p.waitForResponse((r) => r.url().endsWith('/api/loans'));
+	await expect(review.getByRole('checkbox', { name: /plugins\/casa\.jar/ })).toBeChecked();
+	await review.getByRole('button', { name: /^Poner el marcado/ }).click();
+	await expect(p.getByRole('button', { name: 'Revisar' })).toHaveCount(0);
+
+	// Lo devuelve y vuelve a su sitio, sin nada que revisar: es el mismo plugin.
+	await p.getByRole('tab', { name: 'Copias' }).click();
+	const his = p.getByRole('region', { name: 'Prestar a otra persona' });
+	await his.getByRole('button', { name: 'Devolver' }).click();
+	await p.getByRole('dialog').getByRole('button', { name: 'Devolver' }).click();
+	await expect(his).toContainText('Devuelto a Ana');
+	const back = await save(p);
+	await card.getByText('Recibir la devolución').click();
+	await card.getByLabel(/^Archivo prestado/).setInputFiles(back);
+	await receive(page).getByLabel(/Acepto/).check();
+	await receive(page).getByRole('button', { name: 'Recibir' }).click();
+	await expect(card).toBeHidden(); // lleva al servidor, a su primera pestaña
+	expect(new URL(page.url()).pathname).toBe(serverPath);
+	await page.getByRole('tab', { name: 'Copias' }).click();
+	await expect(card).toContainText('Le mandas el servidor entero', { timeout: 20_000 });
+	await expect(page.getByRole('button', { name: 'Encender' }).first()).toBeEnabled();
 	await other.close();
 });
 
