@@ -297,6 +297,11 @@ export async function mockFetch(input: RequestInfo | URL, init: RequestInit = {}
 	// `?warn` en la dirección enseña el aviso de la carpeta de datos (solo la dueña del equipo), para probar cómo se ve.
 	if (path === '/api/me') return json(200, user.role === 'owner' && /[?&]warn\b/.test(globalThis.location?.search ?? '') ? { ...user, warning: 'Colmena no pudo cerrar la carpeta de datos a las demás cuentas de este equipo: otras personas con sesión en él podrían leerla.' } : user);
 	if (totpBlocked(user) && !path.startsWith('/api/me/')) return fail(403, 'totp_setup_required', 'tu rol exige la verificación en dos pasos: actívala en tu cuenta');
+	if (path === '/api/me/discord') return method === 'DELETE' ? json(204) : json(200, { enabled: true, bot_name: 'Colmena', linked: false, discord_name: '', linked_at: null });
+	if (path === '/api/me/discord/code') {
+		if (!body.password) return fail(400, 'invalid_request', 'la contraseña no es correcta', 'password');
+		return json(200, { code: 'ABCD-2345', expires_at: iso(Date.now() + 6e5) });
+	}
 	if (path === '/api/me/google') {
 		if (method === 'POST') googleDrive = !!body.drive;
 		if (method === 'POST') return body.password ? googleStart() : fail(400, 'invalid_request', 'la contraseña no es correcta', 'password');

@@ -30,7 +30,8 @@ export interface DiscordBackend {
 	discordSaveToken(token: string, proof: AdminProof): Promise<DiscordSettings>;
 	discordRemoveToken(proof: AdminProof): Promise<DiscordSettings>;
 	discordAccount(): Promise<DiscordAccount>;
-	discordNewCode(): Promise<DiscordCode>;
+	/** Con el código se maneja la cuenta desde Discord: pide la contraseña (y el segundo factor, si lo hay). */
+	discordNewCode(proof: { password: string; code?: string }): Promise<DiscordCode>;
 	discordUnlink(): Promise<void>;
 }
 
@@ -42,7 +43,7 @@ export function createDiscordClient(request: Request): DiscordBackend {
 		discordSaveToken: (token, proof) => request('PUT', '/api/settings/discord', { token, ...proof }),
 		discordRemoveToken: (proof) => request('DELETE', '/api/settings/discord', proof),
 		discordAccount: () => request('GET', '/api/me/discord'),
-		discordNewCode: () => request('POST', '/api/me/discord/code'),
+		discordNewCode: (proof) => request('POST', '/api/me/discord/code', proof),
 		discordUnlink: () => request<void>('DELETE', '/api/me/discord')
 	};
 }

@@ -12,14 +12,14 @@ describe('bot de Discord', () => {
 		await c.discordSaveToken('t', proof);
 		await c.discordRemoveToken(proof);
 		await c.discordAccount();
-		await c.discordNewCode();
+		await c.discordNewCode({ password: 'p', code: '123456' });
 		await c.discordUnlink();
 		expect(request.mock.calls).toEqual([
 			['GET', '/api/settings/discord'],
 			['PUT', '/api/settings/discord', { token: 't', ...proof }],
 			['DELETE', '/api/settings/discord', proof],
 			['GET', '/api/me/discord'],
-			['POST', '/api/me/discord/code'],
+			['POST', '/api/me/discord/code', { password: 'p', code: '123456' }],
 			['DELETE', '/api/me/discord']
 		]);
 	});

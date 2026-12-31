@@ -6,13 +6,19 @@
 	import type { DiscordAccount, DiscordCode } from '#lib/discord.ts';
 	import { formatDateTime } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.ts';
-	import { errorMessage, toast } from '#lib/stores.svelte.ts';
+	import { errorMessage, session, toast } from '#lib/stores.svelte.ts';
+	import { focusFirst } from '#lib/focus.ts';
+	import { cleanCode, isSecondFactor } from '#lib/totp.ts';
 
 	/** La tarjeta «Discord» de «Mi cuenta»: pedir el código de /vincular, ver el vínculo y quitarlo. */
 	let account = $state<DiscordAccount | null>(null);
 	let code = $state<DiscordCode | null>(null);
 	let error = $state('');
 	let busy = $state(false);
+	let asking = $state(false);
+	let password = $state('');
+	let totpCode = $state('');
+	const totp = $derived(!!session.user?.totp.enabled);
 	const command = $derived(code ? `/vincular codigo:${code.code}` : '');
 
 	async function load() {
@@ -44,7 +50,16 @@
 			busy = false;
 		}
 	}
-	const ask = () => run(async () => void (code = await api.discordNewCode()));
+	function form(open: boolean) {
+		asking = open;
+		password = totpCode = error = '';
+	}
+	const ask = (e: Event) => (e.preventDefault(), run(async () => {
+		if (!password) return void (error = t('acct.pwCurrentEmpty'));
+		if (totp && !isSecondFactor(totpCode)) return void (error = t('acct.codeInvalid'));
+		code = await api.discordNewCode({ password, ...(totp ? { code: cleanCode(totpCode) } : {}) });
+		form(false);
+	}));
 	const unlink = () =>
 		run(async () => {
 			await api.discordUnlink();
@@ -75,16 +90,38 @@
 				<p class="hint">{t('discord.me.expires', { date: formatDateTime(code.expires_at) })}</p>
 			</div>
 		{/if}
+		{#if asking && account.enabled && !account.linked}
+			<form class="form" onsubmit={ask} novalidate>
+				<div class="field">
+					<label for="dc-pw">{t('acct.pwCurrent')}</label>
+					<input id="dc-pw" class="input" type="password" autocomplete="current-password" {@attach focusFirst} bind:value={password} />
+				</div>
+				{#if totp}
+					<div class="field">
+						<label for="dc-code">{t('acct.codeAny')}</label>
+						<input id="dc-code" class="input mono" autocomplete="one-time-code" bind:value={totpCode} />
+					</div>
+				{/if}
+				<div class="acts">
+					<button type="button" class="btn" onclick={() => form(false)}>{t('common.cancel')}</button>
+					<button class="btn primary" disabled={busy}>{t('wizard.next')}</button>
+				</div>
+			</form>
+		{/if}
 		<div class="acts">
 			{#if account.linked}<button type="button" class="btn danger" onclick={unlink} disabled={busy}>{t('discord.me.unlink')}</button>{/if}
 			{#if code}<button type="button" class="btn" onclick={copy}>{t('discord.me.copy')}</button>{/if}
-			{#if account.enabled && !account.linked}<button type="button" class="btn primary" onclick={ask} disabled={busy}>{t(code ? 'discord.me.newCode' : 'discord.me.askCode')}</button>{/if}
+			{#if account.enabled && !account.linked && !asking}<button type="button" class="btn primary" onclick={() => form(true)}>{t(code ? 'discord.me.newCode' : 'discord.me.askCode')}</button>{/if}
 		</div>
 	{/if}
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 </Panel>
 
 <style>
+	.form {
+		display: grid;
+		gap: 12px;
+	}
 	.command {
 		margin: 8px 0;
 		padding: 10px 12px;
