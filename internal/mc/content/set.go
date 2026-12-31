@@ -434,7 +434,8 @@ func (a *arranging) fits(one plan, src Source) error {
 // wake apunta que algo que iba a sobrar hace falta. Devuelve true si es del propio conjunto y hay que rehacer el plan.
 func (a *arranging) wake(e Entry) bool {
 	for n := range a.members {
-		if m := &a.members[n]; m.why == "" && m.spot() == e.File {
+		// Lo que se descarga desactivado ya va con su nombre definitivo, no con spot.
+		if m := &a.members[n]; m.why == "" && (m.spot() == e.File || m.have == nil && m.Source == e.Source && m.ID == e.ID) {
 			m.forced = true
 			return true
 		}
