@@ -63,8 +63,10 @@ func (p *unixProcess) Kill() error {
 	return ignoreGone(syscall.Kill(-p.pgid, syscall.SIGKILL))
 }
 
+// ignoreGone da por cerrado un grupo que ya no existe. macOS responde EPERM, no ESRCH, cuando solo quedan procesos
+// terminados sin recoger; si de verdad quedara alguno vivo, Close lo dice al esperar a que el grupo desaparezca.
 func ignoreGone(err error) error {
-	if errors.Is(err, syscall.ESRCH) {
+	if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.EPERM) {
 		return nil
 	}
 	return err
