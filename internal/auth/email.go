@@ -181,7 +181,7 @@ func (s *Service) useMailCode(ctx context.Context, ip, purpose, email, code stri
 	if strings.TrimSpace(code) == "" {
 		return &InputError{"code", "escribe el código que te llegó al correo"}
 	}
-	if wait := s.limiter.takeKeys([]limitKey{{key: "mv|" + addressKey(ip), max: maxCodeGuesses}}, s.now()); wait > 0 {
+	if wait := s.limiter.takeKeys([]limitKey{{key: "mv|" + purpose + "|" + addressKey(ip), max: maxCodeGuesses}}, s.now()); wait > 0 {
 		return &ThrottledError{wait}
 	}
 	if !s.spendCode(purpose, email, code) {
@@ -190,11 +190,11 @@ func (s *Service) useMailCode(ctx context.Context, ip, purpose, email, code stri
 	return nil
 }
 
-func (s *Service) takeMail(ip, email string) error {
+func (s *Service) takeMail(purpose, ip, email string) error {
 	wait := s.limiter.takeKeys([]limitKey{
-		{key: "mt|" + email, max: maxMailPerMailbox},
-		{key: "ms|" + addressKey(ip), max: maxMailPerAddress},
-		{key: "ms", max: maxMailGlobal, protected: true},
+		{key: "mt|" + purpose + "|" + email, max: maxMailPerMailbox},
+		{key: "ms|" + purpose + "|" + addressKey(ip), max: maxMailPerAddress},
+		{key: "ms|" + purpose, max: maxMailGlobal, protected: true},
 	}, s.now())
 	if wait > 0 {
 		return &ThrottledError{wait}
@@ -235,7 +235,7 @@ func (s *Service) RegisterCode(ctx context.Context, ip, email, password string) 
 	if err := checkNewAccount(email, password); err != nil {
 		return err
 	}
-	if err := s.takeMail(ip, email); err != nil {
+	if err := s.takeMail(codeSignup, ip, email); err != nil {
 		return err
 	}
 	if _, err := s.store.UserByName(ctx, email); err == nil {
@@ -273,7 +273,7 @@ func (s *Service) RecoverCode(ctx context.Context, ip, email string) (sendErr, e
 	if !isEmail(email) || !validName(email) {
 		return nil, &InputError{"username", "escribe el correo de tu cuenta"}
 	}
-	if err := s.takeMail(ip, email); err != nil {
+	if err := s.takeMail(codeRecover, ip, email); err != nil {
 		return nil, err
 	}
 	if _, err := s.recoverable(ctx, email); errors.Is(err, store.ErrNotFound) {
