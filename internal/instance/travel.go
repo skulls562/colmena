@@ -92,3 +92,36 @@ func (m *Manager) Adopt(ctx context.Context, id string, in Travel) error {
 	_, err = m.Update(ctx, id, Input{Name: &in.Name, Tags: &in.Tags, Variables: vars})
 	return err
 }
+
+// fromStranger deja, de las variables que manda otra persona, las que puede decidir ella. No cuenta de quién es el equipo
+// que las recibe sino quién las escribió: las que cambian cómo se ejecuta el programa, las claves, la memoria y las
+// condiciones aceptadas nunca se toman de fuera, ni siquiera si las trae la dueña del equipo.
+func fromStranger(t *template.Template, vars map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, x := range t.Variables {
+		if value, ok := vars[x.Key]; ok && !x.Trusted && !x.Memory && !x.Accept && x.Type != template.TypeSecret {
+			out[x.Key] = value
+		}
+	}
+	return out
+}
+
+// ForStranger es Portable para dársela a otra persona: solo lo que ella va a poder usar. Los secretos se devuelven aparte
+// para poder taparlos en los archivos.
+func (i *Instance) ForStranger() (Portable, []string) {
+	p, secrets := i.Portable()
+	return Portable{Template: p.Template, Variables: fromStranger(i.Template(), p.Variables)}, secrets
+}
+
+// AdoptFrom cambia en una instancia apagada las variables keys por las que manda otra persona. Las demás se quedan como
+// están.
+func (m *Manager) AdoptFrom(ctx context.Context, id string, vars map[string]any, keys []string) error {
+	i, err := m.Get(id)
+	if err != nil {
+		return err
+	}
+	next := fromStranger(i.Template(), vars)
+	maps.DeleteFunc(next, func(key string, _ any) bool { return !slices.Contains(keys, key) })
+	_, err = m.Update(ctx, id, Input{Variables: next})
+	return err
+}

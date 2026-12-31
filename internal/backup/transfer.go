@@ -220,6 +220,15 @@ func (in *Incoming) Close() {
 	}
 }
 
+// File es lo recibido; vacío si no llegó nada. Está en una carpeta de paso que se borra entera.
+func (in *Incoming) File() string { return in.file }
+
+// Hand deja el borrado a quien llama: Close ya no hace nada.
+func (in *Incoming) Hand() (done func()) {
+	in.handed = true
+	return in.done
+}
+
 // room es lo que aún se puede escribir en dir.
 func room(dir string) (int64, error) {
 	free, err := disk.Free(dir)

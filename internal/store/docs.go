@@ -23,6 +23,8 @@ var (
 	MinecraftStaging = Table{"minecraft_staging"}
 	// SyncServers son los servidores que se sincronizan con otros equipos: cada ficha es de la instancia con su mismo id.
 	SyncServers = Table{"sync_servers"}
+	// Loans son los servidores prestados o que trajo otra persona: cada ficha es de la instancia con su mismo id.
+	Loans = Table{"loans"}
 )
 
 // Doc es un documento guardado.

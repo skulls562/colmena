@@ -55,11 +55,8 @@ func (m *Manager) Import(ctx context.Context, owner, name string, p Portable, ac
 	if !ok || !t.Supported() {
 		return nil, nil, invalid("template", "esta Colmena no tiene la plantilla de ese servidor o no funciona en este sistema")
 	}
-	vars := map[string]any{}
+	vars := fromStranger(t, p.Variables)
 	for _, x := range t.Variables {
-		if value, ok := p.Variables[x.Key]; ok && !x.Trusted && !x.Memory && x.Type != template.TypeSecret {
-			vars[x.Key] = value
-		}
 		if x.Accept {
 			vars[x.Key] = accepted
 		}

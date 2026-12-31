@@ -354,6 +354,27 @@ CREATE TABLE sync_servers (
 	data TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Prestar un servidor a otra persona (paquete loan). La identidad de cada cuenta va cifrada con la clave de Colmena; de los
+-- amigos solo se guardan sus claves públicas. loans dice de cada servidor si está prestado y qué falta por revisar.
+CREATE TABLE friend_keys (
+	user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+	sealed TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE friends (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	code TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE loans (
+	id TEXT PRIMARY KEY,
+	instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+	data TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+) STRICT;
 `}
 
 // firstNote son datos que una migración borra y que hace falta apuntar justo antes de aplicarla. La clave es su índice.
