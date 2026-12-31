@@ -49,8 +49,9 @@ var (
 // notTravelling son elementos de la raíz que ni salen ni entran: el código del propio servidor, que Colmena vuelve
 // a descargar y comprobar, lo que cambia qué se arranca y lo que se rehace solo.
 var notTravelling = []string{
-	"libraries", "versions", ".fabric", ".quilt", ".mixin.out", "cache", "logs", "crash-reports", "eula.txt",
+	"libraries", "versions", "bundler", ".paper-remapped", ".fabric", ".quilt", ".mixin.out", "cache", "logs", "crash-reports", "eula.txt",
 	"user_jvm_args.txt", "fabric-server-launcher.properties", "quilt-server-launcher.properties",
+	"colmena.lock.json", "colmena-log4j2.xml",
 }
 
 // notTravellingExt son, solo en la raíz, programas y bibliotecas: el servidor arranca desde ahí.
@@ -235,7 +236,7 @@ func (in *Incoming) Add(ctx context.Context, r io.Reader, limit int64) error {
 		return err
 	}
 	name := filepath.Join(in.dir, "servidor.zip")
-	out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, filePerm)
+	out, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, backupFilePerm)
 	if err != nil {
 		return files.Explain(err)
 	}
@@ -274,26 +275,38 @@ func inspectServer(ctx context.Context, dir string, f *os.File, size int64) (Ser
 	defer root.Close()
 	var found *ServerFile
 	var total int64
+	seen := map[string]bool{} // true si ya se vio como carpeta
+	limit := min(maxServerContent, archive.MaxBytes(size))
 	limits := archive.Limits{Entries: maxServerEntries, Bytes: math.MaxInt64}
 	_, err = archive.Extract(ctx, root, ".", archive.Zip, f, size, limits, serverName, nil, func(e archive.Entry, name string, r io.Reader) (io.Reader, bool, error) {
-		if total += max(e.Size, 0); total < 0 || total > maxServerContent {
+		if total += max(e.Size, 0); total < 0 || total > limit {
 			return nil, true, errImportBig
 		}
-		if name != serverManifest {
+		if strings.EqualFold(name, serverManifest) {
+			if e.Dir || found != nil {
+				return nil, true, errNotServerFile
+			}
+			data, err := io.ReadAll(io.LimitReader(r, maxServerManifest+1))
+			if err != nil {
+				return nil, true, err
+			}
+			var m ServerFile
+			if len(data) > maxServerManifest || json.Unmarshal(data, &m) != nil || m.Format != serverFormat {
+				return nil, true, errNotServerFile
+			}
+			if m.Schema != serverSchema {
+				return nil, true, fault.WithCode(fault.Invalid("file", "ese archivo lo hizo otra versión de Colmena; actualiza esta"), "server.other_version", nil)
+			}
+			found = &m
 			return nil, true, nil
 		}
-		data, err := io.ReadAll(io.LimitReader(r, maxServerManifest+1))
-		if err != nil {
-			return nil, true, err
-		}
-		var m ServerFile
-		if found != nil || len(data) > maxServerManifest || json.Unmarshal(data, &m) != nil || m.Format != serverFormat {
+		if e.Dir && strings.EqualFold(name, props.FileName) {
 			return nil, true, errNotServerFile
 		}
-		if m.Schema != serverSchema {
-			return nil, true, fault.WithCode(fault.Invalid("file", "ese archivo lo hizo otra versión de Colmena; actualiza esta"), "server.other_version", nil)
+		if wasDir, dup := seen[name]; dup && (!wasDir || !e.Dir) {
+			return nil, true, fault.Invalid("path", "el archivo comprimido tiene elementos repetidos")
 		}
-		found = &m
+		seen[name] = e.Dir
 		return nil, true, nil
 	})
 	switch {
@@ -343,10 +356,12 @@ func (s *Service) ImportServer(ctx context.Context, in *Incoming, owner, name st
 		return Imported{}, err
 	}
 	discard := func() {
-		release()
-		if err := s.Manager.Purge(context.Background(), inst.ID()); err != nil {
+		if err := s.Manager.PurgeHeld(context.Background(), inst.ID()); err != nil {
 			s.Log.Error("borrar un servidor que no se pudo importar", "instance", inst.ID(), "error", err)
+			inst.Block("no se pudo terminar ni limpiar la importación; cierra los programas que usen su carpeta y reinicia Colmena")
+			return
 		}
+		release()
 	}
 	free, err := room(inst.Dir())
 	if err == nil && content > free {
@@ -405,10 +420,13 @@ func placeServer(ctx context.Context, dir string, f *os.File, size, limit int64,
 		if files.IsPrivateAlias(root, first) {
 			return nil, true, errNotServerFile
 		}
-		if name == serverManifest || !travels(name) {
+		if strings.EqualFold(name, serverManifest) || !travels(name) {
 			return nil, true, nil
 		}
-		if !e.Dir && strings.EqualFold(name, props.FileName) {
+		if strings.EqualFold(name, props.FileName) {
+			if e.Dir {
+				return nil, true, errNotServerFile
+			}
 			data, err := io.ReadAll(io.LimitReader(r, maxRedacted+1))
 			if err != nil {
 				return nil, true, err
@@ -416,22 +434,35 @@ func placeServer(ctx context.Context, dir string, f *os.File, size, limit int64,
 			if len(data) > maxRedacted {
 				return nil, true, errNotServerFile
 			}
-			return bytes.NewReader(harmless(data)), false, nil
+			return bytes.NewReader(harmless(root, data)), false, nil
 		}
 		return r, false, nil
 	})
 	return err
 }
 
-// harmless apaga en server.properties lo que abre puertos de control y lo que sacaría el mundo de su carpeta.
-func harmless(data []byte) []byte {
+// harmless apaga en server.properties lo que abre puertos de control, filtra datos fuera o sacaría el mundo de su sitio.
+func harmless(root *os.Root, data []byte) []byte {
 	file := props.Parse(data)
 	changes := map[string]string{
 		"enable-rcon": "false", "rcon.password": "", "enable-query": "false", "enable-jmx-monitoring": "false",
 		"management-server-enabled": "false", props.ServerIP: "",
 	}
+	for key, reset := range map[string]string{
+		"management-server-secret":                "",
+		"management-server-tls-keystore":          "",
+		"management-server-tls-keystore-password": "",
+		"management-server-host":                  "localhost",
+		"management-server-allowed-origins":       "",
+		"text-filtering-config":                   "",
+	} {
+		if _, ok := file.Get(key); ok {
+			changes[key] = reset
+		}
+	}
 	if level, ok := file.Get("level-name"); ok && level != "" {
-		if clean, err := safepath.Clean(level); err != nil || clean != level || clean == "." {
+		if clean, err := safepath.Clean(level); err != nil || clean != level || clean == "." ||
+			strings.Contains(clean, "/") || strings.EqualFold(clean, files.Private) || files.IsPrivateAlias(root, clean) {
 			changes["level-name"] = "world"
 		}
 	}

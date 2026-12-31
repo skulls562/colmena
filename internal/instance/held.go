@@ -175,3 +175,12 @@ func (m *Manager) Purge(ctx context.Context, id string) error {
 	}
 	return os.RemoveAll(trash)
 }
+
+// PurgeHeld borra una instancia apagada que ya reservó quien llama, sin soltar la reserva entre medias.
+func (m *Manager) PurgeHeld(ctx context.Context, id string) error {
+	trash, err := m.discardInstance(ctx, id, true)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(trash)
+}

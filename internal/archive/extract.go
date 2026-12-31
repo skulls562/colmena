@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"runtime"
@@ -47,6 +48,17 @@ type Summary struct {
 	Skipped int // enlaces y archivos especiales que no se crearon
 }
 
+// MaxBytes es lo máximo que puede crecer un archivo ajeno de size bytes comprimidos.
+func MaxBytes(size int64) int64 {
+	if size <= 0 {
+		return freeGrowth
+	}
+	if size > math.MaxInt64/maxRatio {
+		return math.MaxInt64
+	}
+	return max(freeGrowth, size*maxRatio)
+}
+
 // Extract crea en dir, una carpeta nueva dentro de root, el contenido del archivo. clean
 // valida cada nombre. visit, si no es nil, puede quedarse con una entrada (true) para que no
 // se escriba, y envolver lo que se lee de las demás.
@@ -59,7 +71,7 @@ func Extract(ctx context.Context, root *os.Root, dir string, f Format, src io.Re
 		l.Bytes = defaultBytes
 	}
 	if !l.Trusted {
-		l.Bytes = min(l.Bytes, max(freeGrowth, size*maxRatio))
+		l.Bytes = min(l.Bytes, MaxBytes(size))
 	}
 	var s Summary
 	entries := 0

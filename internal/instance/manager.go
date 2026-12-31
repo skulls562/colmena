@@ -469,7 +469,12 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 }
 
 // discard es Delete y además dice dónde quedó su carpeta.
-func (m *Manager) discard(ctx context.Context, id string) (trash string, err error) {
+func (m *Manager) discard(ctx context.Context, id string) (string, error) {
+	return m.discardInstance(ctx, id, false)
+}
+
+// discardInstance es discard; con held, quien llama ya reservó la instancia.
+func (m *Manager) discardInstance(ctx context.Context, id string, held bool) (trash string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	i, ok := m.instances[id]
@@ -484,7 +489,14 @@ func (m *Manager) discard(ctx context.Context, id string) (trash string, err err
 	if i.cfg.Install.Status == InstallInstalling {
 		return "", conflict("espera a que termine la instalación")
 	}
-	if err := i.reservedLocked(); err != nil {
+	if held {
+		if i.exclusive == "" {
+			return "", errors.New("borrar sin haber reservado la instancia")
+		}
+		if i.writers > 0 {
+			return "", conflict("hay una operación con sus archivos en marcha; espera a que termine")
+		}
+	} else if err := i.reservedLocked(); err != nil {
 		return "", err
 	}
 	i.unsleep()

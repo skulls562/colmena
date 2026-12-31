@@ -181,7 +181,8 @@ func readZip(ctx context.Context, src *countingReaderAt, size int64, fn func(Ent
 			return err
 		}
 		mode := f.Mode()
-		e := Entry{Name: f.Name, Dir: mode.IsDir(), Special: !mode.IsDir() && !mode.IsRegular(), Exec: mode&0o100 != 0,
+		typ := mode.Type()
+		e := Entry{Name: f.Name, Dir: typ == fs.ModeDir, Special: typ != 0 && typ != fs.ModeDir, Exec: mode&0o100 != 0,
 			Size: int64(min(f.UncompressedSize64, 1<<62)), ModTime: f.Modified}
 		if e.Dir || e.Special {
 			if err := fn(e, strings.NewReader("")); err != nil {
@@ -316,7 +317,7 @@ func checkZipDirectory(ctx context.Context, r io.ReaderAt, size int64, maxEntrie
 			var loc [20]byte
 			if _, err := r.ReadAt(loc[:], eocdOff-20); err == nil && loc[0] == 0x50 && loc[1] == 0x4b && loc[2] == 0x06 && loc[3] == 0x07 {
 				z64Off := binary.LittleEndian.Uint64(loc[8:16])
-				if z64Off <= uint64(size-56) {
+				if size >= 56 && z64Off <= uint64(size-56) {
 					var z64 [56]byte
 					if _, err := r.ReadAt(z64[:], int64(z64Off)); err == nil && z64[0] == 0x50 && z64[1] == 0x4b && z64[2] == 0x06 && z64[3] == 0x06 {
 						records = binary.LittleEndian.Uint64(z64[32:40])

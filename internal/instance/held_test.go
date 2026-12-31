@@ -139,3 +139,36 @@ func TestSparePortsSkipsOtherPrograms(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestPurgeHeldRequiresReservationAndDeletesAtomically(t *testing.T) {
+	f := setup(t)
+	id := f.create(Input{})
+	i, err := f.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.PurgeHeld(ctx, id); err == nil {
+		t.Fatal("PurgeHeld sin reserva no debe borrar")
+	}
+	release, err := i.Seize("se está importando")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.Use(); !fault.Is(err, fault.KindConflict) {
+		t.Errorf("mientras está reservada nadie puede usarla: %v", err)
+	}
+	dir := i.Dir()
+	if err := f.PurgeHeld(ctx, id); err != nil {
+		t.Fatalf("PurgeHeld falló: %v", err)
+	}
+	release() // seguro llamarlo después
+	if _, err := f.Get(id); !fault.Is(err, fault.KindNotFound) {
+		t.Errorf("la instancia sigue existiendo: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("quedó la carpeta de la instancia: %v", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(f.dir, "trash", id+"*")); len(left) != 0 {
+		t.Errorf("quedaron restos en la papelera: %v", left)
+	}
+}
