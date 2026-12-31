@@ -31,13 +31,44 @@ type identity struct {
 }
 
 type mark struct {
-	Boot string `json:"boot"`
-	N    int    `json:"n"`
+	Boot string    `json:"boot"`
+	N    int       `json:"n"`
+	At   time.Time `json:"at,omitempty"`
 }
 
 // knows dice si ese latido lo dio este equipo.
 func (i identity) knows(b beat) bool {
 	return slices.ContainsFunc(i.Boots, func(m mark) bool { return m.Boot == b.Boot && b.N <= m.N })
+}
+
+// noteAt apunta la primera fecha que puso la nube a un arranque conocido.
+func (i *identity) noteAt(b beat) bool {
+	if b.At.IsZero() {
+		return false
+	}
+	for idx := range i.Boots {
+		if i.Boots[idx].Boot == b.Boot && b.N <= i.Boots[idx].N {
+			if i.Boots[idx].At.IsZero() || b.At.Before(i.Boots[idx].At) {
+				i.Boots = slices.Clone(i.Boots)
+				i.Boots[idx].At = b.At
+				return true
+			}
+			return false
+		}
+	}
+	return false
+}
+
+// forgotten dice si un latido desconocido es anterior al arranque más antiguo retenido en Boots, por lo que pudo
+// haber salido de la ventana de maxBoots sin que exista una copia de la carpeta de datos.
+func (i identity) forgotten(b beat) bool {
+	if len(i.Boots) < maxBoots || b.At.IsZero() || i.Boots[0].At.IsZero() {
+		return false
+	}
+	if slices.ContainsFunc(i.Boots, func(m mark) bool { return m.Boot == b.Boot }) {
+		return false
+	}
+	return b.At.Before(i.Boots[0].At)
 }
 
 // next es la identidad con un latido más.
@@ -46,8 +77,15 @@ func (i identity) next(newBoot bool) identity {
 		i.Boot, i.N = task.NewID(), 0
 	}
 	i.N++
+	var at time.Time
+	for _, m := range i.Boots {
+		if m.Boot == i.Boot {
+			at = m.At
+			break
+		}
+	}
 	boots := slices.DeleteFunc(slices.Clone(i.Boots), func(m mark) bool { return m.Boot == i.Boot })
-	boots = append(boots, mark{i.Boot, i.N})
+	boots = append(boots, mark{Boot: i.Boot, N: i.N, At: at})
 	i.Boots = boots[max(0, len(boots)-maxBoots):]
 	return i
 }
@@ -197,16 +235,34 @@ func (s *Service) passOnce(ctx context.Context, a *account) error {
 	}
 	var old []string
 	slices.SortFunc(st.beats, func(a, b beat) int { return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.N, b.N)) })
+	dated := false
 	for _, b := range st.beats {
 		if b.Device != me.ID {
 			continue
 		}
 		if b == (beat{b.Device, mine.Boot, mine.N, b.At}) {
 			mine.At = b.At
-		} else if !me.knows(b) {
-			return s.rename(ctx, a, me)
-		} else {
+		}
+		if me.noteAt(b) {
+			dated = true
+		}
+	}
+	for _, b := range st.beats {
+		if b.Device != me.ID {
+			continue
+		}
+		if b == (beat{b.Device, mine.Boot, mine.N, b.At}) {
+			continue
+		}
+		if me.knows(b) || me.forgotten(b) {
 			old = append(old, path.Join(stateDir, b.name()))
+			continue
+		}
+		return s.rename(ctx, a, me)
+	}
+	if dated {
+		if err := s.keep(ctx, a, me); err != nil {
+			return err
 		}
 	}
 	now := s.Now()

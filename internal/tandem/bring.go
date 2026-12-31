@@ -346,6 +346,7 @@ func (j *job) unpack(ctx context.Context, remote cloud.Remote, dir, id string, i
 type capped struct {
 	w    io.Writer
 	left int64
+	done int64
 	add  func(int64)
 }
 
@@ -354,9 +355,34 @@ func (c *capped) Write(b []byte) (int, error) {
 		return 0, errPoint
 	}
 	n, err := c.w.Write(b)
+	c.done += int64(n)
 	c.add(int64(n))
 	return n, err
 }
+
+func (c *capped) Reset() error {
+	switch x := c.w.(type) {
+	case interface{ Reset() }:
+		x.Reset()
+	case *os.File:
+		if err := x.Truncate(0); err != nil {
+			return err
+		}
+		if _, err := x.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+	default:
+		return errors.New("el destino no se puede reiniciar")
+	}
+	if c.done > 0 {
+		c.add(-c.done)
+	}
+	c.left += c.done
+	c.done = 0
+	return nil
+}
+
+var _ cloud.Resetter = (*capped)(nil)
 
 func (j *job) download(ctx context.Context, remote cloud.Remote, from, to string, info packInfo) error {
 	f, err := os.OpenFile(to, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, filePerm)

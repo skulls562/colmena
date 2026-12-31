@@ -377,6 +377,48 @@ func TestCopiedDataFolder(t *testing.T) {
 	}
 }
 
+// Un latido antiguo que sobrevivió al límite de 20 arranques no debe disparar un falso «carpeta clonada»,
+// pero una copia real hecha después de muchos arranques sí se sigue detectando.
+func TestOldSurvivingBeatDoesNotTriggerFalseClone(t *testing.T) {
+	d, sala, portatil, a, _ := dos(t, 0)
+	must(t, sala.enciende(a, ""))
+	origID := sala.account(user).me.ID
+	// Los borrados de latidos fallan: el latido inicial sobrevive en Drive mientras pasan más de maxBoots arranques.
+	sala.net.Fail(func(op, name string) (error, bool) {
+		if op == "delete" && contains(name, "beat.") {
+			return errCut, false
+		}
+		return nil, true
+	})
+	for range maxBoots + 2 {
+		d.Advance(time.Minute)
+		sala.account(user).fresh = false
+		if err := sala.pass(ctx, sala.account(user)); err != nil {
+			t.Fatalf("un latido viejo disparó rename: %v", err)
+		}
+	}
+	if got := sala.account(user).me.ID; got != origID {
+		t.Fatalf("cambió la identidad sin haber clonado: %s != %s", got, origID)
+	}
+	if l := sala.Service.read(sala.get(a)); l.Held == nil || l.Evicted || !sala.inst(a).Online() {
+		t.Fatalf("desalojó el servidor por un latido viejo: %+v online=%v", l, sala.inst(a).Online())
+	}
+
+	// Ahora sí se clona la carpeta tras esos >20 arranques: debe detectarse de verdad.
+	sala.net.Fail(nil)
+	me, err := sala.Store.Setting(ctx, store.SyncDeviceSetting(user))
+	must(t, err)
+	portatil.accounts = map[string]*account{}
+	must(t, portatil.Store.SetSetting(ctx, store.SyncDeviceSetting(user), me))
+	d.Advance(time.Minute)
+	_ = portatil.pass(ctx, portatil.account(user))
+	_ = portatil.pass(ctx, portatil.account(user))
+	pasa(4*time.Minute, sala, portatil)
+	if x, y := sala.account(user).me.ID, portatil.account(user).me.ID; x == y || (x == origID && y == origID) {
+		t.Errorf("no detectó la carpeta clonada tras >%d arranques: %s %s", maxBoots, x, y)
+	}
+}
+
 func TestDisable(t *testing.T) {
 	d, sala, portatil, a, b := dos(t, 0)
 	must(t, sala.enciende(a, ""))

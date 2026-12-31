@@ -55,6 +55,11 @@ type Remote interface {
 	Free(ctx context.Context) (free int64, known bool, err error)
 }
 
+// BytesPutter es un Remote que sube datos desde memoria sin escribir un archivo temporal en claro en disco.
+type BytesPutter interface {
+	PutBytes(ctx context.Context, name string, data []byte) error
+}
+
 // Copy es una copia guardada en la nube.
 type Copy struct {
 	// ID es el de la copia local de la que salió.
@@ -433,6 +438,7 @@ func (s *Service) upload(ctx context.Context, owner, instanceID, backupID, name 
 type limit struct {
 	w    io.Writer
 	left int64
+	done int64
 	p    *task.Progress
 }
 
@@ -445,9 +451,28 @@ func (l *limit) Write(b []byte) (int, error) {
 	}
 	n, err := l.w.Write(b)
 	l.left -= int64(n)
+	l.done += int64(n)
 	l.p.Add(int64(n))
 	return n, err
 }
+
+func (l *limit) Reset() error {
+	ok, err := resetWriter(l.w)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("el destino no se puede reiniciar")
+	}
+	if l.done > 0 {
+		l.p.Add(-l.done)
+	}
+	l.left += l.done
+	l.done = 0
+	return nil
+}
+
+var _ Resetter = (*limit)(nil)
 
 // download baja una copia a un archivo de paso. Quien llama lo borra con drop.
 func (s *Service) download(ctx context.Context, remote Remote, c Copy, p *task.Progress) (file string, drop func(), err error) {

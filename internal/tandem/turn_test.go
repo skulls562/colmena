@@ -1,8 +1,10 @@
 package tandem
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +250,85 @@ func (p *modelPC) act(w *world, r *rand.Rand) {
 		if p.holds = h.Nonce == p.mine.Nonce; !p.holds {
 			w.drop(p.mine.name())
 		}
+	}
+}
+
+func TestCappedReset(t *testing.T) {
+	var total int64
+	var buf bytes.Buffer
+	c := &capped{w: &buf, left: 8, add: func(n int64) { total += n }}
+	if _, err := c.Write([]byte("parcial-")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() != 0 || total != 0 || c.left != 8 {
+		t.Fatalf("buffer tras Reset: len=%d total=%d left=%d", buf.Len(), total, c.left)
+	}
+	if _, err := c.Write([]byte("completo")); err != nil {
+		t.Fatal(err)
+	}
+	if buf.String() != "completo" || total != 8 || c.left != 0 {
+		t.Fatalf("buffer tras reescritura: %q total=%d left=%d", buf.String(), total, c.left)
+	}
+
+	f, err := os.CreateTemp(t.TempDir(), "cap-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	total = 0
+	cf := &capped{w: f, left: 8, add: func(n int64) { total += n }}
+	if _, err := cf.Write([]byte("parcial-")); err != nil {
+		t.Fatal(err)
+	}
+	if err := cf.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cf.Write([]byte("completo")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "completo" || total != 8 || cf.left != 0 {
+		t.Fatalf("archivo tras Reset: %q total=%d left=%d", string(got), total, cf.left)
+	}
+}
+
+func TestIdentityForgottenBeat(t *testing.T) {
+	var id identity
+	id.ID = "dev1"
+	for k := range maxBoots - 1 {
+		id = id.next(true)
+		id.noteAt(beat{Device: id.ID, Boot: id.Boot, N: id.N, At: t0.Add(time.Duration(k+1) * time.Minute)})
+	}
+	// Antes de llenar maxBoots ningún arranque salió de Boots: un latido anterior sigue contando como clon.
+	if id.forgotten(beat{Device: id.ID, Boot: "otro", N: 1, At: t0}) {
+		t.Error("sin llenar maxBoots no debe ignorar latidos desconocidos")
+	}
+	// Al llenar maxBoots, un latido de un arranque ausente anterior al más antiguo retenido sí se ignora.
+	id = id.next(true)
+	id.noteAt(beat{Device: id.ID, Boot: id.Boot, N: id.N, At: t0.Add(time.Duration(maxBoots) * time.Minute)})
+	oldest := id.Boots[0]
+	if !id.forgotten(beat{Device: id.ID, Boot: "viejo", N: 5, At: oldest.At.Add(-time.Second)}) {
+		t.Error("debía reconocer como viejo un latido anterior al arranque más antiguo retenido")
+	}
+	// Igual o posterior al más antiguo retenido: debe seguir disparando rename.
+	if id.forgotten(beat{Device: id.ID, Boot: "clon", N: 1, At: oldest.At}) {
+		t.Error("en la misma fecha que el arranque más antiguo retenido no debe ignorarse")
+	}
+	if id.forgotten(beat{Device: id.ID, Boot: "clon", N: 1, At: oldest.At.Add(time.Second)}) {
+		t.Error("posterior al arranque más antiguo retenido no debe ignorarse")
+	}
+	// Mismo Boot ya conocido pero N mayor: clon, aunque la fecha fuese anterior.
+	if id.forgotten(beat{Device: id.ID, Boot: oldest.Boot, N: oldest.N + 1, At: oldest.At.Add(-time.Second)}) {
+		t.Error("un N mayor de un arranque retenido no debe ignorarse")
+	}
+	// Sin fecha de la nube: nunca se ignora.
+	if id.forgotten(beat{Device: id.ID, Boot: "sinfecha", N: 1}) {
+		t.Error("sin fecha de la nube no debe ignorarse")
 	}
 }

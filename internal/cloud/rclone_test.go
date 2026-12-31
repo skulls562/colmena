@@ -343,3 +343,194 @@ func TestDriveLimitsAreRecognized(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestRclonePutBytesUsesRcatOverStdin(t *testing.T) {
+	var attempts int
+	var gotArgs [][]string
+	var payloads []string
+	r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: testBackend}
+	r.run = func(_ context.Context, _ string, a, _ []string, in io.Reader, out io.Writer) error {
+		if a[0] == "obscure" {
+			plain, err := io.ReadAll(in)
+			_, werr := io.WriteString(out, "ofuscado-"+string(plain)+"\n")
+			return errors.Join(err, werr)
+		}
+		attempts++
+		gotArgs = append(gotArgs, slices.Clone(a))
+		data, err := io.ReadAll(in)
+		if err != nil {
+			return err
+		}
+		payloads = append(payloads, string(data))
+		if attempts == 1 {
+			return &exitError{1, "fallo temporal con acceso-secreto"}
+		}
+		return nil
+	}
+	remote, err := r.Connect(context.Background(), "u1", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bp, ok := remote.(BytesPutter)
+	if !ok {
+		t.Fatal("la conexión debe implementar BytesPutter")
+	}
+	const wantPayload = "punto-con-secreto"
+	if err := bp.PutBytes(context.Background(), "sync/data/srv/point.1.json.gz", []byte(wantPayload)); err != nil {
+		t.Fatalf("debía reintentar y terminar bien: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("esperaba 2 intentos, hubo %d", attempts)
+	}
+	for i, a := range gotArgs {
+		if got := strings.Join(a[:len(a)-7], " "); got != "rcat colmena:sync/data/srv/point.1.json.gz" {
+			t.Errorf("intento %d: args %q", i, got)
+		}
+		if idx := slices.Index(a, "--retries"); idx < 0 || idx+1 >= len(a) || a[idx+1] != "1" {
+			t.Errorf("intento %d: debía usar --retries 1, args %v", i, a)
+		}
+		if payloads[i] != wantPayload {
+			t.Errorf("intento %d: stdin %q, quería %q", i, payloads[i], wantPayload)
+		}
+	}
+	// Un error permanente (disco lleno) no reintenta y tapa secretos.
+	attempts = 0
+	r.run = func(_ context.Context, _ string, a, _ []string, _ io.Reader, _ io.Writer) error {
+		attempts++
+		return &exitError{1, "storageQuotaExceeded con acceso-secreto"}
+	}
+	remote, err = r.Connect(context.Background(), "u1", testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = remote.(BytesPutter).PutBytes(context.Background(), "sync/data/srv/point.2.json.gz", []byte("x"))
+	if !errors.Is(err, ErrFull) || attempts != 1 || strings.Contains(err.Error(), "acceso-secreto") {
+		t.Errorf("error permanente: err=%v attempts=%d", err, attempts)
+	}
+}
+
+type plainWriter struct{ buf bytes.Buffer }
+
+func (w *plainWriter) Write(p []byte) (int, error) { return w.buf.Write(p) }
+
+func TestRcloneStdoutCommandsUseSingleRetryAndResetDestination(t *testing.T) {
+	ctx := context.Background()
+	checkSingleRetry := func(t *testing.T, a []string) {
+		t.Helper()
+		idx := slices.Index(a, "--retries")
+		if idx < 0 || idx+1 >= len(a) || a[idx+1] != "1" {
+			t.Errorf("%s debía usar --retries 1, args: %v", a[0], a)
+		}
+	}
+	newRemote := func(fn func(a []string, out io.Writer) error) Remote {
+		r := &Rclone{Dir: t.TempDir(), Fetch: &fakeFetch{}, Backend: testBackend}
+		r.run = func(_ context.Context, _ string, a, _ []string, in io.Reader, out io.Writer) error {
+			if a[0] == "obscure" {
+				plain, err := io.ReadAll(in)
+				_, werr := io.WriteString(out, "ofuscado-"+string(plain)+"\n")
+				return errors.Join(err, werr)
+			}
+			checkSingleRetry(t, a)
+			return fn(a, out)
+		}
+		remote, err := r.Connect(ctx, "u1", testKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return remote
+	}
+
+	// cat hacia un buffer: el fallo a medias se borra antes de reintentar.
+	attempts := 0
+	remote := newRemote(func(_ []string, out io.Writer) error {
+		attempts++
+		if attempts == 1 {
+			_, _ = io.WriteString(out, "parcial-")
+			return &exitError{1, "connection reset"}
+		}
+		_, err := io.WriteString(out, "completo")
+		return err
+	})
+	var buf bytes.Buffer
+	if err := remote.Get(ctx, "a/b", &buf); err != nil {
+		t.Fatalf("cat con buffer: %v", err)
+	}
+	if attempts != 2 || buf.String() != "completo" {
+		t.Errorf("cat con buffer: attempts=%d got=%q", attempts, buf.String())
+	}
+
+	// cat hacia un archivo envuelto en limit: trunca y rebobina el límite.
+	attempts = 0
+	f, err := os.CreateTemp(t.TempDir(), "dl-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	lim := &limit{w: f, left: 8}
+	if err := remote.Get(ctx, "a/b", lim); err != nil {
+		t.Fatalf("cat con archivo+limit: %v", err)
+	}
+	data, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 2 || string(data) != "completo" || lim.left != 0 {
+		t.Errorf("cat con archivo+limit: attempts=%d data=%q left=%d", attempts, string(data), lim.left)
+	}
+
+	// cat hacia un io.Writer no reiniciable que ya recibió bytes: no reintenta para no duplicar.
+	attempts = 0
+	var plain plainWriter
+	if err := remote.Get(ctx, "a/b", &plain); err == nil {
+		t.Fatal("no debía reintentar sobre un Writer no reiniciable con bytes ya escritos")
+	}
+	if attempts != 1 || plain.buf.String() != "parcial-" {
+		t.Errorf("writer no reiniciable: attempts=%d got=%q", attempts, plain.buf.String())
+	}
+
+	// cat hacia un io.Writer no reiniciable sin bytes escritos aún: sí reintenta.
+	attempts = 0
+	remoteZero := newRemote(func(_ []string, out io.Writer) error {
+		attempts++
+		if attempts == 1 {
+			return &exitError{1, "timeout antes de escribir"}
+		}
+		_, err := io.WriteString(out, "ok")
+		return err
+	})
+	plain = plainWriter{}
+	if err := remoteZero.Get(ctx, "a/b", &plain); err != nil || attempts != 2 || plain.buf.String() != "ok" {
+		t.Errorf("writer sin bytes escritos: err=%v attempts=%d got=%q", err, attempts, plain.buf.String())
+	}
+
+	// lsjson con salida parcial en el primer intento.
+	attempts = 0
+	remoteList := newRemote(func(_ []string, out io.Writer) error {
+		attempts++
+		if attempts == 1 {
+			_, _ = io.WriteString(out, `[{"Path":"a"`)
+			return &exitError{1, "EOF"}
+		}
+		_, err := io.WriteString(out, `[{"Path":"a","Size":1}]`)
+		return err
+	})
+	list, err := remoteList.List(ctx)
+	if err != nil || attempts != 2 || len(list) != 1 || list[0].Path != "a" {
+		t.Errorf("lsjson: err=%v attempts=%d list=%+v", err, attempts, list)
+	}
+
+	// about con salida parcial en el primer intento.
+	attempts = 0
+	remoteAbout := newRemote(func(_ []string, out io.Writer) error {
+		attempts++
+		if attempts == 1 {
+			_, _ = io.WriteString(out, `{"free":`)
+			return &exitError{1, "EOF"}
+		}
+		_, err := io.WriteString(out, `{"free":99}`)
+		return err
+	})
+	if free, known, err := remoteAbout.Free(ctx); err != nil || attempts != 2 || !known || free != 99 {
+		t.Errorf("about: err=%v attempts=%d known=%v free=%d", err, attempts, known, free)
+	}
+}
