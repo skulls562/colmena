@@ -246,6 +246,15 @@ func TestEnsureRejects(t *testing.T) {
 	}
 }
 
+func TestNotPublished(t *testing.T) {
+	for arch, want := range map[string]string{"aarch64": "Apple Silicon", "x64": "para este equipo"} {
+		err := notPublished(8, "mac", arch)
+		if !fault.Is(err, fault.KindUnavailable) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", arch, err)
+		}
+	}
+}
+
 // Con las respuestas reales guardadas, cada versión que pide Minecraft tiene descarga.
 func TestAvailable(t *testing.T) {
 	if runtime.GOOS == "darwin" || runtime.GOARCH != "amd64" {

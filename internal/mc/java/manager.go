@@ -137,7 +137,7 @@ func (m *Manager) find(ctx context.Context, major int) (asset, error) {
 		return asset{}, adoptiumErr
 	}
 	if adoptiumErr == nil {
-		return asset{}, fault.Unavailable("Temurin no publica Java %d para este equipo; instálalo a mano o define su carpeta en JAVA_HOME", major)
+		return asset{}, notPublished(major, goos, arch)
 	}
 	a, githubErr := m.findGitHub(ctx, major, goos, arch)
 	if githubErr == nil {
@@ -150,6 +150,15 @@ func (m *Manager) find(ctx context.Context, major int) (asset, error) {
 		"no se pudo descargar Java %d desde Adoptium ni desde los lanzamientos de GitHub; instala Java %d a mano o define su carpeta en JAVA_HOME (%v; respaldo GitHub: %v)",
 		major, major, adoptiumErr, githubErr,
 	)
+}
+
+// notPublished explica que no hay Java que descargar. Pasa con Java 8 y 16 en los Mac con Apple Silicon.
+func notPublished(major int, goos, arch string) error {
+	if goos == "mac" && arch == "aarch64" {
+		return fault.Unavailable("Temurin no publica Java %d para Mac con Apple Silicon; instala a mano un Java %d para arm64 "+
+			"(por ejemplo, Azul Zulu) o usa una versión de Minecraft más nueva", major, major)
+	}
+	return fault.Unavailable("Temurin no publica Java %d para este equipo; instálalo a mano o define su carpeta en JAVA_HOME", major)
 }
 
 func (m *Manager) findAdoptium(ctx context.Context, major int, goos, arch string) (asset, bool, error) {
