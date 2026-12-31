@@ -5,7 +5,7 @@
 # De macOS (beta) arma además un .tar.gz por arquitectura con el programa y los scripts de packaging/macos.
 #
 # Uso: packaging/linux/publicar.sh <versión> <dist> <salida>
-#   dist    lo que dejó scripts/build.sh o build.ps1 (trae además el relay, los .rpm...; eso no se publica)
+#   dist    lo que dejó scripts/build.sh o build.ps1 (trae además el relay, la central del bot, los .rpm...; eso no se publica)
 #   salida  carpeta nueva
 # «colmena update» y los instaladores usan estos mismos nombres.
 set -eu

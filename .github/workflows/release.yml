@@ -82,6 +82,10 @@ jobs:
           COLMENA_GOOGLE_CLIENT_SECRET: ${{ secrets.COLMENA_GOOGLE_CLIENT_SECRET }}
           COLMENA_GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.COLMENA_GOOGLE_DESKTOP_CLIENT_ID }}
           COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET }}
+          # Central del bot de Discord compartido. Vacías, no se ofrece (docs/BOT-COMPARTIDO.md).
+          COLMENA_BOT_ADDRESS: ${{ vars.COLMENA_BOT_ADDRESS }}
+          COLMENA_BOT_KEY: ${{ vars.COLMENA_BOT_KEY }}
+          COLMENA_BOT_INVITE: ${{ vars.COLMENA_BOT_INVITE }}
         run: scripts\build.ps1 -Version $env:VERSION -Instalador -Paquetes
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,0 +1,65 @@
+# Central de un bot de Discord compartido por varias Colmena (docs/BOT-COMPARTIDO.md).
+# Instalado por packaging/bot/install.sh. Se sobrescribe al actualizar: para cambiar algo, usa
+# «sudo systemctl edit colmena-bot».
+[Unit]
+Description=Central del bot de Discord compartido de Colmena
+Documentation=https://github.com/skulls562/colmena/blob/main/docs/BOT-COMPARTIDO.md
+After=network-online.target
+Wants=network-online.target
+# Sin el token no hay nada que arrancar.
+ConditionFileNotEmpty=/etc/colmena-bot/discord-token
+
+[Service]
+Type=simple
+User=colmena-bot
+Group=colmena-bot
+# El token es de root: systemd le da al programa una copia que solo él puede leer.
+LoadCredential=discord-token:/etc/colmena-bot/discord-token
+ExecStart=/usr/local/bin/colmena-bot serve --data /var/lib/colmena-bot
+Restart=always
+RestartSec=10
+# 78: Discord no acepta el token o la aplicación. Insistir haría que bloquease este equipo; hay que cambiar algo antes.
+RestartPreventExitStatus=78
+TimeoutStopSec=20
+LimitNOFILE=4096
+# Una central sana usa mucho menos; si algo se desboca, que no arrastre al servidor entero.
+MemoryMax=256M
+MemorySwapMax=0
+CPUQuota=50%
+TasksMax=128
+
+# Red: Internet (Discord) y este mismo equipo, por donde llegan las Colmena y el DNS. Nada de la red de casa ni de Tailscale.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 224.0.0.0/4 fc00::/7 fe80::/10 ff00::/8
+
+# Endurecimiento: solo necesita su carpeta y la red.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+StateDirectory=colmena-bot
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

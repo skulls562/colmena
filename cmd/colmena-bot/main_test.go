@@ -33,6 +33,9 @@ func TestInitAndManage(t *testing.T) {
 	if err != nil || !strings.Contains(out, "wss://central.red.ts.net/colmena") || !strings.Contains(out, "Clave pública: ") {
 		t.Fatal(out, err)
 	}
+	if again, err := do(t, "info", data); err != nil || strings.Count(again, "\n") != 2 || !strings.Contains(again, "wss://central.red.ts.net/colmena") {
+		t.Error(again, err)
+	}
 	if out, err := do(t, "accounts", data); err != nil || !strings.Contains(out, "Todavía no hay") {
 		t.Error(out, err)
 	}

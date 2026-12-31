@@ -30,6 +30,7 @@ const (
 
 Uso:
   colmena-bot init --address wss://equipo.red.ts.net/colmena   Crea la clave y la configuración
+  colmena-bot info                                             Enseña la dirección y la clave pública
   colmena-bot serve [--token-file ARCHIVO]                     Atiende a Discord y a las Colmena
   colmena-bot accounts                                         Enseña las Colmena vinculadas
   colmena-bot accounts disable|enable|remove ID                Suspende, admite u olvida una Colmena
@@ -128,6 +129,8 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	switch name {
 	case "init":
 		return initialize(args, out, errOut)
+	case "info":
+		return manage(name, args, errOut, func(h *hub.Hub) error { return info(h, out) })
 	case "serve":
 		return serve(ctx, args, out, errOut)
 	case "accounts":
@@ -184,6 +187,12 @@ func initialize(args []string, out, errOut io.Writer) error {
 		"Antes de arrancar, guarda el token del bot en %s, con permisos 600.\n",
 		*c.data, h.Address, h.PublicKey(), filepath.Join(*c.data, tokenName))
 	return nil
+}
+
+// info enseña lo que hay que darle a cada Colmena.
+func info(h *hub.Hub, out io.Writer) error {
+	_, err := fmt.Fprintf(out, "Dirección:     %s\nClave pública: %s\n", h.Address, h.PublicKey())
+	return err
 }
 
 func serve(ctx context.Context, args []string, out, errOut io.Writer) error {

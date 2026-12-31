@@ -2,7 +2,7 @@
 # Compila Colmena y deja en dist/ todo lo compilado; de ahí, packaging/linux/publicar.sh elige lo que se publica:
 #   - binarios: Windows amd64 (con su aplicación, colmena-app), Linux amd64/arm64 y, si compilan, macOS arm64/amd64
 #   - la versión portable de Windows (zip)
-#   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
+#   - el relay (colmena-relay) y la central del bot compartido (colmena-bot) para Linux amd64/arm64, con sus instaladores
 #   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
 #   - con --paquetes, los .deb y .rpm (necesita nfpm)
 #   - SHA256SUMS con la huella de todo lo anterior
@@ -12,6 +12,7 @@
 #   COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET   credencial de Google que lleva colmena
 #   COLMENA_GOOGLE_DESKTOP_CLIENT_ID y COLMENA_GOOGLE_DESKTOP_CLIENT_SECRET   la de «App de escritorio», para elegir la
 #   cuenta sin código en este mismo equipo
+#   COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY y COLMENA_BOT_INVITE   central del bot de Discord compartido (docs/BOT-COMPARTIDO.md)
 #
 # Si web/build existe, la interfaz va incluida; si no, sale con la página de reserva.
 # El instalador de Windows (Inno Setup) solo se genera con scripts/build.ps1 -Instalador.
@@ -70,13 +71,26 @@ else
 	echo "Aviso: sin credencial de escritorio de Google; entrar con Google pedirá siempre un código." >&2
 fi
 
+# La central del bot de Discord compartido, si se quiere incluir una (docs/BOT-COMPARTIDO.md). No es un secreto. Sin ella
+# compila igual y el bot compartido no se ofrece.
+bot=""
+if [ -n "${COLMENA_BOT_ADDRESS:-}${COLMENA_BOT_KEY:-}${COLMENA_BOT_INVITE:-}" ]; then
+	bad="COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY o COLMENA_BOT_INVITE no son válidos (las dos primeras van juntas)"
+	case "${COLMENA_BOT_ADDRESS:-}${COLMENA_BOT_KEY:-}${COLMENA_BOT_INVITE:-}" in *[!A-Za-z0-9:/._-]*) die "$bad" ;; esac
+	printf '%s\n' "${COLMENA_BOT_ADDRESS:-}" | grep -Eqx 'wss://[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?/colmena' || die "$bad"
+	printf '%s\n' "${COLMENA_BOT_KEY:-}" | grep -Eqx '[A-Za-z0-9_-]{43}' || die "$bad"
+	printf '%s\n' "${COLMENA_BOT_INVITE:-}" | grep -Eqx '(https://discord\.gg/[A-Za-z0-9-]{2,64})?' || die "$bad"
+	package=github.com/skulls562/colmena/internal/discord
+	bot=" -X $package.hubAddress=$COLMENA_BOT_ADDRESS -X $package.hubKey=$COLMENA_BOT_KEY -X $package.hubInvite=${COLMENA_BOT_INVITE:-}"
+fi
+
 # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
 for target in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
 	os=${target%/*} arch=${target#*/}
 	name=colmena-$os-$arch
 	[ "$os" = windows ] && name=$name.exe
 	log=$(mktemp)
-	if CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version$google" \
+	if CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version$google$bot" \
 		-o "$dist/$name" ./cmd/colmena 2>"$log"; then
 		add "$name"
 		echo "$dist/$name"
@@ -98,13 +112,15 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H wi
 add "$name"
 echo "$dist/$name"
 
-# El relay solo se publica para servidores Linux.
-for arch in amd64 arm64; do
-	name=colmena-relay-linux-$arch
-	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dist/$name" ./cmd/colmena-relay ||
-		die "falló la compilación del relay para linux/$arch"
-	add "$name"
-	echo "$dist/$name"
+# El relay y la central del bot compartido son solo para servidores Linux.
+for program in colmena-relay colmena-bot; do
+	for arch in amd64 arm64; do
+		name=$program-linux-$arch
+		CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$dist/$name" "./cmd/$program" ||
+			die "falló la compilación de $program para linux/$arch"
+		add "$name"
+		echo "$dist/$name"
+	done
 done
 
 # Los paquetes de macOS los arma publicar.sh, que corre en un sistema con permisos de ejecución de verdad.
@@ -117,12 +133,14 @@ for f in packaging/linux/install.sh packaging/linux/uninstall.sh packaging/linux
 	cp "$f" "$dist/$(basename "$f")"
 	add "$(basename "$f")"
 done
-cp packaging/relay/install.sh "$dist/install-relay.sh"
-cp packaging/relay/uninstall.sh "$dist/uninstall-relay.sh"
-cp packaging/relay/colmena-relay.service "$dist/colmena-relay.service"
-add install-relay.sh
-add uninstall-relay.sh
-add colmena-relay.service
+for program in relay bot; do
+	cp "packaging/$program/install.sh" "$dist/install-$program.sh"
+	cp "packaging/$program/uninstall.sh" "$dist/uninstall-$program.sh"
+	cp "packaging/$program/colmena-$program.service" "$dist/colmena-$program.service"
+	add "install-$program.sh"
+	add "uninstall-$program.sh"
+	add "colmena-$program.service"
+done
 
 # 3. Versión portable de Windows.
 portable=colmena-$version-windows-amd64-portable

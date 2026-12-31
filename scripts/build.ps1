@@ -1,7 +1,7 @@
 ﻿# Compila Colmena y deja en dist\ todo lo que se publica en una release:
 #   - binarios: Windows amd64 (con su aplicación, colmena-app), Linux amd64/arm64 y, si compilan, macOS arm64/amd64
 #   - la versión portable de Windows (zip)
-#   - el relay (colmena-relay) para Linux amd64/arm64, con su instalador
+#   - el relay (colmena-relay) y la central del bot compartido (colmena-bot) para Linux amd64/arm64, con sus instaladores
 #   - los scripts de instalación (install.sh, colmena.service, install.ps1...)
 #   - con -Instalador, el instalador de Windows (necesita Inno Setup 6)
 #   - con -Paquetes, los .deb y .rpm (necesita nfpm)
@@ -11,6 +11,7 @@
 # Si web\build existe, la interfaz va incluida; si no, sale con la página de reserva.
 # Con COLMENA_GOOGLE_CLIENT_ID y COLMENA_GOOGLE_CLIENT_SECRET, colmena lleva la credencial de Google; con las
 # COLMENA_GOOGLE_DESKTOP_CLIENT_ID y _SECRET, además la de «App de escritorio».
+# Con COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY y COLMENA_BOT_INVITE, la central del bot de Discord compartido (docs/BOT-COMPARTIDO.md).
 param(
     [ValidatePattern('^[A-Za-z0-9.+-]+$')][string]$Version = '0.1.0-dev',
     [switch]$Instalador,
@@ -42,6 +43,18 @@ try {
         $google += " -X $paquete.$($c.Id)=$id -X $paquete.$($c.Secreto)=$secreto"
     }
 
+    # La central del bot de Discord compartido, si se quiere incluir una. No es un secreto. Sin ella compila igual y el bot
+    # compartido no se ofrece.
+    $bot = ''
+    if ($env:COLMENA_BOT_ADDRESS -or $env:COLMENA_BOT_KEY -or $env:COLMENA_BOT_INVITE) {
+        if ($env:COLMENA_BOT_ADDRESS -cnotmatch '^wss://[a-z0-9][a-z0-9.-]*(:[0-9]{1,5})?/colmena\z' -or $env:COLMENA_BOT_KEY -cnotmatch '^[A-Za-z0-9_-]{43}\z' -or
+            "$env:COLMENA_BOT_INVITE" -cnotmatch '^(https://discord\.gg/[A-Za-z0-9-]{2,64})?\z') {
+            throw 'COLMENA_BOT_ADDRESS, COLMENA_BOT_KEY o COLMENA_BOT_INVITE no son válidos (las dos primeras van juntas)'
+        }
+        $paquete = 'github.com/skulls562/colmena/internal/discord'
+        $bot = " -X $paquete.hubAddress=$env:COLMENA_BOT_ADDRESS -X $paquete.hubKey=$env:COLMENA_BOT_KEY -X $paquete.hubInvite=$env:COLMENA_BOT_INVITE"
+    }
+
     # 1. Binarios. Windows y Linux son obligatorios; macOS se intenta y se omite si no compila.
     $env:CGO_ENABLED = '0'
     foreach ($objetivo in 'windows/amd64', 'linux/amd64', 'linux/arm64', 'darwin/arm64', 'darwin/amd64') {
@@ -49,7 +62,7 @@ try {
         $nombre = "colmena-$env:GOOS-$env:GOARCH" + $(if ($env:GOOS -eq 'windows') { '.exe' })
         # go escribe los errores en stderr; con 'Stop' PowerShell 5.1 los trataría como excepciones.
         $antes = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version$google" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
+        $registro = & go build -trimpath -ldflags "-s -w -X main.version=$Version$google$bot" -o (Join-Path $dist $nombre) ./cmd/colmena 2>&1
         $codigo = $LASTEXITCODE
         $ErrorActionPreference = $antes
         if ($codigo -eq 0) {
@@ -68,13 +81,15 @@ try {
     & go build -trimpath -ldflags '-s -w -H windowsgui' -o (Join-Path $dist $nombre) ./cmd/colmena-app
     if ($LASTEXITCODE -ne 0) { throw 'falló la compilación de la aplicación de Windows' }
     $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
-    # El relay solo se publica para servidores Linux.
-    foreach ($arch in 'amd64', 'arm64') {
-        $env:GOOS, $env:GOARCH = 'linux', $arch
-        $nombre = "colmena-relay-linux-$arch"
-        & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $dist $nombre) ./cmd/colmena-relay
-        if ($LASTEXITCODE -ne 0) { throw "falló la compilación del relay para linux/$arch" }
-        $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
+    # El relay y la central del bot compartido son solo para servidores Linux.
+    foreach ($programa in 'colmena-relay', 'colmena-bot') {
+        foreach ($arch in 'amd64', 'arm64') {
+            $env:GOOS, $env:GOARCH = 'linux', $arch
+            $nombre = "$programa-linux-$arch"
+            & go build -trimpath -ldflags "-s -w -X main.version=$Version" -o (Join-Path $dist $nombre) "./cmd/$programa"
+            if ($LASTEXITCODE -ne 0) { throw "falló la compilación de $programa para linux/$arch" }
+            $producidos.Add($nombre); Write-Host (Join-Path $Salida $nombre)
+        }
     }
     $env:CGO_ENABLED, $env:GOOS, $env:GOARCH = $entorno
 
@@ -86,9 +101,11 @@ try {
         Copy-Item -LiteralPath $f -Destination $dist -Force
         $producidos.Add((Split-Path $f -Leaf))
     }
-    foreach ($par in @('install.sh', 'install-relay.sh'), @('uninstall.sh', 'uninstall-relay.sh'), @('colmena-relay.service', 'colmena-relay.service')) {
-        Copy-Item -LiteralPath (Join-Path 'packaging/relay' $par[0]) -Destination (Join-Path $dist $par[1]) -Force
-        $producidos.Add($par[1])
+    foreach ($programa in 'relay', 'bot') {
+        foreach ($par in @('install.sh', "install-$programa.sh"), @('uninstall.sh', "uninstall-$programa.sh"), @("colmena-$programa.service", "colmena-$programa.service")) {
+            Copy-Item -LiteralPath (Join-Path "packaging/$programa" $par[0]) -Destination (Join-Path $dist $par[1]) -Force
+            $producidos.Add($par[1])
+        }
     }
 
     # 3. Versión portable de Windows.

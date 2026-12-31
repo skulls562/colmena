@@ -132,7 +132,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - name: Revisar los scripts de Linux
-        run: shellcheck scripts/*.sh packaging/linux/*.sh packaging/linux/scripts/*.sh packaging/macos/*.sh packaging/relay/*.sh
+        run: shellcheck scripts/*.sh packaging/linux/*.sh packaging/linux/scripts/*.sh packaging/macos/*.sh packaging/relay/*.sh packaging/bot/*.sh
       - name: nfpm (paquetes .deb y .rpm)
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
