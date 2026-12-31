@@ -63,7 +63,7 @@
 	title={t('admin.newHook')}
 	lead={t('admin.hookFormLead')}
 	fields={[
-		{ key: 'name', label: t('admin.hookName'), placeholder: 'Discord del servidor' },
+		{ key: 'name', label: t('admin.hookName'), placeholder: t('admin.hookNamePh') },
 		{ key: 'url', label: t('admin.hookUrl'), mono: true, placeholder: 'https://', inputmode: 'url', hint: t('admin.hookUrlHelp') },
 		...(can.machine ? [{ key: 'allow_private', label: t('admin.hookAllowPrivate'), type: 'checkbox' as const, value: false, hint: t('admin.hookAllowPrivateHelp') }] : [])
 	]}

@@ -66,7 +66,7 @@
 		</div>{/if}
 		<div class="field wide">
 			<div class="shead"><label for="bk-ex">{t('backups.exclude')}</label><Help topic={t('backups.exclude')} text={t('backups.excludeHelp')} /></div>
-			<textarea id="bk-ex" class="input mono" rows="4" bind:value={exclude} spellcheck="false" placeholder="mapas/**&#10;*.log" aria-invalid={show && errs.exclude ? 'true' : undefined} aria-describedby={show && errs.exclude ? 'bk-ex-h' : undefined}></textarea>
+			<textarea id="bk-ex" class="input mono" rows="4" bind:value={exclude} spellcheck="false" placeholder={t('backups.excludePh')} aria-invalid={show && errs.exclude ? 'true' : undefined} aria-describedby={show && errs.exclude ? 'bk-ex-h' : undefined}></textarea>
 			{#if show && errs.exclude}<p id="bk-ex-h" class="err">{t('backups.excludeErr')}</p>{/if}
 		</div>
 	</div>

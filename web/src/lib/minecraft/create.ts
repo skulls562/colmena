@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { CreateInstanceBody } from '../types';
 import { MC_TEMPLATE, type McCreateKind, type McSoftware, type McVersion, type ModpackInstallBody } from './types';
 
@@ -47,7 +48,7 @@ export function emptyDraft(): CreateDraft {
 		name: '',
 		ram_mb: 4096,
 		port: DEFAULT_PORT,
-		motd: 'Un servidor de Colmena',
+		motd: t('mc.cr.defaultMotd'),
 		max_players: 20,
 		difficulty: 'normal',
 		gamemode: 'survival',

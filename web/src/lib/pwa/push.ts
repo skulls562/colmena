@@ -3,7 +3,7 @@
  * son, para que otra persona que entre en el mismo navegador ni los herede ni los reciba.
  */
 import { api, MOCK } from '../api';
-import { getLocale } from '../i18n';
+import { getLocale, t } from '../i18n';
 import { openWorker } from './register';
 
 export const PUSH_OWNER_KEY = 'colmena.push';
@@ -87,7 +87,7 @@ export async function readPushState(userId: string): Promise<PushState> {
 
 /** Pone al día la suscripción de este navegador en Colmena. Lanza si no se pudo. */
 async function subscribe(): Promise<void> {
-	if (!(await openWorker())) throw new Error('sin service worker');
+	if (!(await openWorker())) throw new Error(t('push.noWorker'));
 	const { pushManager } = await navigator.serviceWorker.ready;
 	const key = keyBytes(await api.pushKey());
 	let sub = await pushManager.getSubscription();

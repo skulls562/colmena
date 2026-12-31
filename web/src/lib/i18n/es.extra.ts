@@ -74,7 +74,20 @@ const extra = {
 	'rules.weather.clear': 'Despejado',
 	'rules.weather.rain': 'Lluvia',
 	'rules.weather.thunder': 'Tormenta',
-	'sec.advanced': 'Avanzado'
+	'sec.advanced': 'Avanzado',
+	'files.copyName': '{name} (copia)',
+	'files.copyNameNum': '{name} (copia {n})',
+	'totp.file.title': 'Códigos de recuperación de Colmena para {user}',
+	'totp.file.date': 'Generados el {date}',
+	'totp.file.note': 'Cada código vale una sola vez. Guárdalos en un lugar seguro (no en este equipo).',
+	'mc.net.noName': '(sin nombre)',
+	'mc.cr.defaultMotd': 'Un servidor de Colmena',
+	'backups.excludePh': 'mapas/**\n*.log',
+	'folder.placeholder': 'D:\\Servidores',
+	'admin.hookNamePh': 'Discord del servidor',
+	'common.quoted': '«{text}»',
+	'push.noWorker': 'sin service worker',
+	'mc.net.addrPh': 'nombre.playit.gg:12345'
 };
 
 export default extra;

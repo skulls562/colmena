@@ -24,7 +24,7 @@
 	<div class="field">
 		<label for={id}>{label}</label>
 		<div class="line">
-			<input {id} class="input mono" bind:value autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="D:\Servidores" aria-invalid={error ? 'true' : undefined} aria-describedby="{id}-h" />
+			<input {id} class="input mono" bind:value autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={t('folder.placeholder')} aria-invalid={error ? 'true' : undefined} aria-describedby="{id}-h" />
 			<button type="button" class="btn" onclick={() => (picking = true)}><FolderOpen size={18} />{t('folder.choose')}</button>
 		</div>
 		<p id="{id}-h" class={error ? 'err' : 'hint'} aria-live="polite">{error || help}</p>

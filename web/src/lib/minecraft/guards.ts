@@ -1,5 +1,7 @@
 /** Comprobaciones pequeñas de las pantallas de actualizar, probar y medir. Aparte para poder probarlas sin pantalla. */
 
+import { t } from '../i18n';
+
 const SPARK_ORIGIN = 'https://spark.lucko.me/';
 
 /** El enlace de un informe solo se pinta si es de spark.lucko.me por https: el servidor lo da, pero viene de un tercero. */
@@ -29,7 +31,8 @@ const day = (iso: string) => (Number.isNaN(Date.parse(iso)) ? '' : new Date(iso)
  */
 export function revertConfirmation(u: RevertInput, instanceName: string, fallback: string): { head: string; body: string; requireText: string } {
 	const when = day(u.created_at);
-	const head = when ? `«${u.title}» · ${when}` : `«${u.title}»`;
+	const title = t('common.quoted', { text: u.title });
+	const head = when ? `${title} · ${when}` : title;
 	return { head, body: `${head}. ${u.revert_note.trim() || fallback}`, requireText: u.changed ? instanceName : '' };
 }
 

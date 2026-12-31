@@ -1,4 +1,7 @@
 /** Rutas relativas a la carpeta de la instancia, siempre con «/». La raíz es «.». Lógica sin DOM. */
+
+import { t } from './i18n';
+
 export const ROOT = '.';
 
 export function normalize(p: string): string {
@@ -79,7 +82,7 @@ export function copyName(name: string, taken: ReadonlySet<string>): string {
 	const dot = name.lastIndexOf('.');
 	const stem = dot > 0 ? name.slice(0, dot) : name;
 	const ext = dot > 0 ? name.slice(dot) : '';
-	let candidate = `${stem} (copia)${ext}`;
-	for (let n = 2; taken.has(candidate); n++) candidate = `${stem} (copia ${n})${ext}`;
+	let candidate = t('files.copyName', { name: stem }) + ext;
+	for (let n = 2; taken.has(candidate); n++) candidate = t('files.copyNameNum', { name: stem, n }) + ext;
 	return candidate;
 }

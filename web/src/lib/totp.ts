@@ -1,4 +1,5 @@
 import qrcode from 'qrcode-generator';
+import { t } from './i18n';
 
 /** Matriz de módulos del QR (true = oscuro). Se genera en el navegador: el secreto no sale a ningún servicio. */
 // Los datos van en UTF-8: por defecto la librería solo codifica bien ASCII.
@@ -37,10 +38,10 @@ export const groupSecret = (s: string) => s.replace(/\s+/g, '').replace(/(.{4})/
 /** Texto para descargar los códigos de recuperación. */
 export function recoveryFile(username: string, codes: readonly string[], when = new Date()): string {
 	return [
-		`Códigos de recuperación de Colmena para ${username}`,
-		`Generados el ${when.toISOString().slice(0, 10)}`,
+		t('totp.file.title', { user: username }),
+		t('totp.file.date', { date: when.toISOString().slice(0, 10) }),
 		'',
-		'Cada código vale una sola vez. Guárdalos en un lugar seguro (no en este equipo).',
+		t('totp.file.note'),
 		'',
 		...codes,
 		''

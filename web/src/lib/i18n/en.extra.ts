@@ -73,7 +73,20 @@ const extra: Record<string, string> = {
 	'rules.weather.clear': 'Clear',
 	'rules.weather.rain': 'Rain',
 	'rules.weather.thunder': 'Storm',
-	'sec.advanced': 'Advanced'
+	'sec.advanced': 'Advanced',
+	'files.copyName': '{name} (copy)',
+	'files.copyNameNum': '{name} (copy {n})',
+	'totp.file.title': 'Colmena recovery codes for {user}',
+	'totp.file.date': 'Created on {date}',
+	'totp.file.note': 'Each code works only once. Keep them somewhere safe (not on this machine).',
+	'mc.net.noName': '(no name)',
+	'mc.cr.defaultMotd': 'A Colmena server',
+	'backups.excludePh': 'maps/**\n*.log',
+	'folder.placeholder': 'D:\\Servers',
+	'admin.hookNamePh': 'Server Discord',
+	'common.quoted': '“{text}”',
+	'push.noWorker': 'no service worker',
+	'mc.net.addrPh': 'name.playit.gg:12345'
 };
 
 export default extra;

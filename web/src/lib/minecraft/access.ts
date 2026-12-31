@@ -1,4 +1,4 @@
-import { tApiError } from '../i18n';
+import { t, tApiError } from '../i18n';
 import type { AccessEvent, AccessRequest, McAccess, McAccessMode, McOverview, McPublished, McTunnel, McTunnelPhase } from './types';
 
 /* Lógica de «Red y túnel» sin pantalla: normaliza lo que manda el servidor, limpia lo que puede escribir un desconocido y decide los avisos. */
@@ -75,7 +75,7 @@ export const NAME_SHOWN_MAX = 32;
 const LINEBREAKS = /[\t\n\v\f\r\u2028\u2029]/g;
 
 /** El nombre tal como se enseña: sin caracteres invisibles ni de dirección, en una línea y acotado. Nunca se usa para llamar a la API. */
-export function cleanName(raw: unknown, empty = '(sin nombre)'): string {
+export function cleanName(raw: unknown, empty = t('mc.net.noName')): string {
 	const s = String(raw ?? '').replace(LINEBREAKS, ' ').replace(HIDDEN, '').replace(/\s+/g, ' ').trim();
 	if (!s) return empty;
 	const chars = [...s];

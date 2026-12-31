@@ -86,7 +86,7 @@
 				{#if can.owns(inst)}
 					<form class="paste" onsubmit={savePlayit}>
 						<label for="pl-addr">{t('mc.net.g.playitField')}</label>
-						<input id="pl-addr" class="input mono" value={playit ?? access.playit ?? ''} oninput={(e) => (playit = e.currentTarget.value)} placeholder="nombre.playit.gg:12345" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" />
+						<input id="pl-addr" class="input mono" value={playit ?? access.playit ?? ''} oninput={(e) => (playit = e.currentTarget.value)} placeholder={t('mc.net.addrPh')} maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" />
 						<button class="btn sm" type="submit">{t('mc.net.g.save')}</button>
 					</form>
 				{/if}

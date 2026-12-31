@@ -67,7 +67,7 @@ async function navigate(req: Request): Promise<Response> {
 		return await fetch(req);
 	} catch {
 		const cached = await (await caches.open(CACHE)).match(OFFLINE_PATH);
-		return cached ?? new Response('Sin conexión con el servidor', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+		return cached ?? new Response(self.navigator.language.startsWith('en') ? 'Cannot reach Colmena' : 'Sin conexión con Colmena', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 	}
 }
 
