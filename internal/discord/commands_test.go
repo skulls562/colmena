@@ -42,7 +42,7 @@ func (p *fakePanel) AccountName(_ context.Context, id string) (string, error) {
 	if n, ok := p.names[id]; ok {
 		return n, nil
 	}
-	return "", &Refusal{"esa cuenta ya no existe"}
+	return "", &Refusal{Message: "esa cuenta ya no existe"}
 }
 
 func (p *fakePanel) Servers(context.Context) ([]Server, error) {
@@ -62,7 +62,7 @@ func (p *fakePanel) Permit(_ context.Context, account, server string, need Need)
 	case !slices.Contains(r, NeedView):
 		return errors.New("no existe")
 	case !slices.Contains(r, need):
-		return &Refusal{"tu cuenta no tiene permiso para esto en este servidor"}
+		return &Refusal{Message: "tu cuenta no tiene permiso para esto en este servidor"}
 	}
 	return nil
 }
@@ -124,6 +124,8 @@ type session struct {
 	links *Links
 	logs  *syncBuffer
 	seq   int
+	// locale es el idioma de Discord de quien pulsa o escribe.
+	locale string
 }
 
 func connect(t *testing.T, panel Panel, links *Links) *session {
@@ -144,7 +146,7 @@ func (s *session) interaction(kind int, user, name string, opts map[string]strin
 		options = append(options, map[string]any{"name": k, "type": 3, "value": v, "focused": k == focused})
 	}
 	s.c.send(s.t, map[string]any{"op": 0, "s": s.seq, "t": "INTERACTION_CREATE", "d": map[string]any{
-		"id": fmt.Sprint("i", s.seq), "application_id": "app1", "type": kind, "token": fmt.Sprint("itoken", s.seq),
+		"id": fmt.Sprint("i", s.seq), "application_id": "app1", "type": kind, "token": fmt.Sprint("itoken", s.seq), "locale": s.locale,
 		"member": map[string]any{"user": map[string]any{"id": user, "username": "nombre-" + user}},
 		"data":   map[string]any{"name": name, "options": options},
 	}})

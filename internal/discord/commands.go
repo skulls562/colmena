@@ -36,30 +36,40 @@ type option struct {
 	Description  string `json:"description"`
 	Required     bool   `json:"required,omitempty"`
 	Autocomplete bool   `json:"autocomplete,omitempty"`
+
+	Localized map[string]string `json:"description_localizations,omitempty"`
 }
 
 type definition struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	Options     []option `json:"options,omitempty"`
+
+	Localized map[string]string `json:"description_localizations,omitempty"`
 	// Contexts: servidores de Discord (0) y mensajes directos con el bot (1).
 	Contexts     []int `json:"contexts"`
 	Integrations []int `json:"integration_types"`
 }
 
+// inEnglish es la descripción que Discord enseña a quien lo usa en inglés.
+func inEnglish(text string) map[string]string {
+	return map[string]string{"en-US": text, "en-GB": text}
+}
+
 func definitions() []definition {
 	server := func(required bool) []option {
-		return []option{{Type: optionString, Name: "servidor", Description: "Nombre del servidor", Required: required, Autocomplete: true}}
+		return []option{{Type: optionString, Name: "servidor", Description: "Nombre del servidor",
+			Localized: inEnglish("Server name"), Required: required, Autocomplete: true}}
 	}
 	list := []definition{
-		{Name: "panel", Description: "Tu panel de control: estado y botones"},
-		{Name: "estado", Description: "Cómo están tus servidores", Options: server(false)},
-		{Name: "jugadores", Description: "Quién está conectado", Options: server(false)},
-		{Name: "encender", Description: "Enciende un servidor", Options: server(true)},
-		{Name: "apagar", Description: "Apaga un servidor", Options: server(true)},
-		{Name: "vincular", Description: "Une tu Discord a tu cuenta de Colmena", Options: []option{
-			{Type: optionString, Name: "codigo", Description: "El código que te da Colmena en «Mi cuenta»", Required: true}}},
-		{Name: "desvincular", Description: "Separa tu Discord de tu cuenta de Colmena"},
+		{Name: "panel", Description: "Tu panel de control: estado y botones", Localized: inEnglish("Your control panel: status and buttons")},
+		{Name: "estado", Description: "Cómo están tus servidores", Localized: inEnglish("How your servers are doing"), Options: server(false)},
+		{Name: "jugadores", Description: "Quién está conectado", Localized: inEnglish("Who is online"), Options: server(false)},
+		{Name: "encender", Description: "Enciende un servidor", Localized: inEnglish("Start a server"), Options: server(true)},
+		{Name: "apagar", Description: "Apaga un servidor", Localized: inEnglish("Stop a server"), Options: server(true)},
+		{Name: "vincular", Description: "Une tu Discord a tu cuenta de Colmena", Localized: inEnglish("Link your Discord to your Colmena account"), Options: []option{
+			{Type: optionString, Name: "codigo", Description: "El código que te da Colmena en «Mi cuenta»", Localized: inEnglish("The code Colmena gives you under “My account”"), Required: true}}},
+		{Name: "desvincular", Description: "Separa tu Discord de tu cuenta de Colmena", Localized: inEnglish("Unlink your Discord from your Colmena account")},
 	}
 	for i := range list {
 		list[i].Contexts, list[i].Integrations = []int{0, 1}, []int{0}
@@ -89,6 +99,8 @@ type interaction struct {
 	ApplicationID string `json:"application_id"`
 	Type          int    `json:"type"`
 	Token         string `json:"token"`
+	// Locale es el idioma del Discord de quien pulsa o escribe.
+	Locale string `json:"locale"`
 	// Member llega si se escribe en un servidor de Discord y User, por mensaje directo.
 	Member *struct {
 		User discordUser `json:"user"`
@@ -110,6 +122,8 @@ type interaction struct {
 		} `json:"options"`
 	} `json:"data"`
 }
+
+func (i interaction) lang() lang { return langOf(i.Locale) }
 
 func (i interaction) who() discordUser {
 	if i.Member != nil {
@@ -157,6 +171,9 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 	if !safeID(i.ID) || !safeID(i.ApplicationID) || !safeID(who.ID) || !safeToken(i.Token) {
 		return
 	}
+	if i.Locale != "" {
+		b.rememberLang(ctx, who.ID, i.lang())
+	}
 	switch i.Type {
 	case kindComponent:
 		b.component(ctx, who, i)
@@ -177,7 +194,7 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 		}
 		text, err := b.run(ctx, who, i)
 		if err != nil {
-			text = b.explain(i.Data.Name, err)
+			text = b.explain(i.lang(), i.Data.Name, err)
 		}
 		edit := map[string]any{"content": clip(text, maxContent), "allowed_mentions": noMentions}
 		if err := b.out.edit(ctx, i, "contestar la orden", edit); err != nil {
@@ -186,21 +203,33 @@ func (b *Bot) handle(ctx context.Context, i interaction) {
 	}
 }
 
-func (b *Bot) explain(command string, err error) string {
+func (b *Bot) rememberLang(ctx context.Context, discordID string, l lang) {
+	if err := b.links.rememberLang(ctx, discordID, l); err != nil {
+		b.log.Warn("guardar el idioma de una persona de Discord", "error", err)
+	}
+}
+
+func (b *Bot) explain(l lang, command string, err error) string {
 	var refusal *Refusal
 	switch {
 	case errors.As(err, &refusal):
+		if refusal.English != "" {
+			return escape(l.pick(refusal.Message, refusal.English))
+		}
 		return escape(refusal.Message)
-	case errors.Is(err, ErrCode), errors.Is(err, ErrTries):
-		return err.Error()
+	case errors.Is(err, ErrCode):
+		return l.pick(err.Error(), "that code is not valid or has expired; get a new one in Colmena")
+	case errors.Is(err, ErrTries):
+		return l.pick(err.Error(), "too many attempts; wait a few minutes")
 	}
 	b.log.Warn("atender una orden de Discord", "orden", command, "error", err)
-	return "No se pudo hacer. El motivo está en el registro de Colmena."
+	return l.pick("No se pudo hacer. El motivo está en el registro de Colmena.", "That did not work. The reason is in Colmena's log.")
 }
 
 var (
-	errNotLinked = &Refusal{"Tu Discord no está unido a ninguna cuenta. En Colmena abre «Mi cuenta», pide un código y escribe /vincular."}
-	errNoServer  = &Refusal{"No encuentro ese servidor."}
+	errNotLinked = &Refusal{"Tu Discord no está unido a ninguna cuenta. En Colmena abre «Mi cuenta», pide un código y escribe /vincular.",
+		"Your Discord is not linked to any account. In Colmena open “My account”, get a code and type /vincular."}
+	errNoServer = &Refusal{"No encuentro ese servidor.", "I can't find that server."}
 )
 
 // account es la cuenta unida a quien escribe.
@@ -243,26 +272,31 @@ func find(list []Server, wanted string) (Server, error) {
 	case 1:
 		return found[0], nil
 	}
-	return Server{}, &Refusal{"Hay varios servidores con ese nombre: elígelo de la lista que sale al escribir."}
+	return Server{}, &Refusal{"Hay varios servidores con ese nombre: elígelo de la lista que sale al escribir.",
+		"Several servers have that name: pick it from the list shown while you type."}
 }
 
 func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, error) {
+	l := i.lang()
+	unknown := &Refusal{"No conozco esa orden.", "I don't know that command."}
 	switch i.Data.Name {
 	case "vincular":
 		account, err := b.links.Redeem(ctx, i.option("codigo"), who.ID, who.Username)
 		if err != nil {
 			return "", err
 		}
+		b.rememberLang(ctx, who.ID, l)
 		name, err := b.panel.AccountName(ctx, account)
 		if err != nil {
 			return "", err
 		}
-		return "Listo: tu Discord quedó unido a la cuenta **" + escape(name) + "** de Colmena.", nil
+		return fmt.Sprintf(l.pick("Listo: tu Discord quedó unido a la cuenta **%s** de Colmena.",
+			"Done: your Discord is now linked to the Colmena account **%s**."), escape(name)), nil
 	case "desvincular":
 		if err := b.links.UnlinkDiscord(ctx, who.ID); err != nil {
 			return "", err
 		}
-		return "Tu Discord ya no está unido a ninguna cuenta.", nil
+		return l.pick("Tu Discord ya no está unido a ninguna cuenta.", "Your Discord is no longer linked to any account."), nil
 	}
 
 	account, _, err := b.account(ctx, who)
@@ -272,7 +306,7 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 	switch i.Data.Name {
 	case "estado", "jugadores", "encender", "apagar":
 	default:
-		return "", &Refusal{"No conozco esa orden."}
+		return "", unknown
 	}
 	list, err := b.visible(ctx, account)
 	if err != nil {
@@ -289,14 +323,14 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 
 	switch i.Data.Name {
 	case "estado":
-		return b.statusText(ctx, account, list), nil
+		return b.statusText(ctx, l, account, list), nil
 	case "jugadores":
 		if wanted != "" {
 			if err := b.panel.Permit(ctx, account, list[0].ID, NeedPlayers); err != nil {
 				return "", err
 			}
 		}
-		return b.playersText(ctx, account, list), nil
+		return b.playersText(ctx, l, account, list), nil
 	case "encender", "apagar":
 		if wanted == "" {
 			return "", errNoServer
@@ -313,33 +347,34 @@ func (b *Bot) run(ctx context.Context, who discordUser, i interaction) (string, 
 			return "", err
 		}
 		if on {
-			return "Encendiendo **" + escape(s.Name) + "**. Mira cómo va con /estado.", nil
+			return fmt.Sprintf(l.pick("Encendiendo **%s**. Mira cómo va con /estado.", "Starting **%s**. Check on it with /estado."), escape(s.Name)), nil
 		}
-		return "Apagando **" + escape(s.Name) + "**.", nil
+		return fmt.Sprintf(l.pick("Apagando **%s**.", "Stopping **%s**."), escape(s.Name)), nil
 	}
-	return "", &Refusal{"No conozco esa orden."}
+	return "", unknown
 }
 
-var states = map[string]string{
-	"stopped": "apagado", "starting": "encendiéndose", "running": "encendido", "stopping": "apagándose", "crashed": "se cerró con un fallo",
+var states = map[lang]map[string]string{
+	spanish: {"stopped": "apagado", "starting": "encendiéndose", "running": "encendido", "stopping": "apagándose", "crashed": "se cerró con un fallo"},
+	english: {"stopped": "stopped", "starting": "starting", "running": "running", "stopping": "stopping", "crashed": "crashed"},
 }
 
-func (b *Bot) statusText(ctx context.Context, account string, list []Server) string {
+func (b *Bot) statusText(ctx context.Context, l lang, account string, list []Server) string {
 	if len(list) == 0 {
-		return "No tienes ningún servidor."
+		return l.pick("No tienes ningún servidor.", "You don't have any servers.")
 	}
 	var out strings.Builder
 	for _, s := range list {
-		state := states[s.State]
+		state := states[l][s.State]
 		if state == "" {
 			state = escape(s.State)
 		}
 		fmt.Fprintf(&out, "**%s**: %s", escape(s.Name), state)
 		if s.State == "running" && b.panel.Permit(ctx, account, s.ID, NeedPlayers) == nil {
 			if n := len(s.Players); n == 1 {
-				out.WriteString(", 1 jugador")
+				out.WriteString(l.pick(", 1 jugador", ", 1 player"))
 			} else {
-				fmt.Fprintf(&out, ", %d jugadores", n)
+				fmt.Fprintf(&out, l.pick(", %d jugadores", ", %d players"), n)
 			}
 		}
 		out.WriteByte('\n')
@@ -347,7 +382,7 @@ func (b *Bot) statusText(ctx context.Context, account string, list []Server) str
 	return out.String()
 }
 
-func (b *Bot) playersText(ctx context.Context, account string, list []Server) string {
+func (b *Bot) playersText(ctx context.Context, l lang, account string, list []Server) string {
 	var out strings.Builder
 	for _, s := range list {
 		if b.panel.Permit(ctx, account, s.ID, NeedPlayers) != nil {
@@ -360,14 +395,14 @@ func (b *Bot) playersText(ctx context.Context, account string, list []Server) st
 		who := strings.Join(names, ", ")
 		switch {
 		case s.State != "running":
-			who = "apagado"
+			who = l.pick("apagado", "offline")
 		case who == "":
-			who = "no hay nadie"
+			who = l.pick("no hay nadie", "nobody is on")
 		}
 		fmt.Fprintf(&out, "**%s**: %s\n", escape(s.Name), who)
 	}
 	if out.Len() == 0 {
-		return "No tienes servidores en los que puedas ver los jugadores."
+		return l.pick("No tienes servidores en los que puedas ver los jugadores.", "You have no servers where you can see the players.")
 	}
 	return out.String()
 }

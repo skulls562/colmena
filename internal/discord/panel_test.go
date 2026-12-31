@@ -92,6 +92,7 @@ func (s *session) click(user, customID string, on message, values ...string) {
 	}
 	s.c.send(s.t, map[string]any{"op": 0, "s": s.seq, "t": "INTERACTION_CREATE", "d": map[string]any{
 		"id": fmt.Sprint("i", s.seq), "application_id": "app1", "type": 3, "token": fmt.Sprint("itoken", s.seq),
+		"locale":  s.locale,
 		"member":  map[string]any{"user": map[string]any{"id": user, "username": "nombre-" + user}},
 		"message": map[string]any{"id": on.id, "flags": on.flags},
 		"data":    data,
@@ -226,7 +227,7 @@ func TestAddressLines(t *testing.T) {
 		{Details{LocalAddress: "127.0.0.1:25565"}, []string{"En este equipo: `127.0.0.1:25565`"}},
 		{Details{Address: "a.example:1"}, []string{"Para tus amigos: `a.example:1`"}},
 	} {
-		if got := addressLines(c.d); !slices.Equal(got, c.want) {
+		if got := addressLines("es", c.d); !slices.Equal(got, c.want) {
 			t.Errorf("%+v = %q", c.d, got)
 		}
 	}

@@ -3,6 +3,7 @@ package discord
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -48,15 +49,18 @@ func (b *Bot) Observe(e Event) {
 	}
 }
 
-// drawer vuelve a pintar un mensaje con una línea sobre cómo va lo pedido.
-type drawer func(ctx context.Context, notice string)
+// drawer vuelve a pintar un mensaje con una línea, en su idioma, sobre cómo va lo pedido.
+type drawer struct {
+	lang lang
+	draw func(ctx context.Context, notice string)
+}
 
 // following es un mensaje pendiente de una acción.
 type following struct {
-	server  string
-	name    string
-	action  Action
-	draw    drawer
+	server string
+	name   string
+	action Action
+	drawer
 	got     EventKind // llegó antes de estar listo para pintar
 	armed   bool
 	expires time.Time
@@ -205,7 +209,7 @@ func (b *Bot) settle(ctx context.Context, e Event) {
 		case b.follow.draws <- struct{}{}:
 			b.handles.Go(func() {
 				defer func() { <-b.follow.draws }()
-				w.draw(ctx, outcome(w.name, w.action, e.Kind))
+				w.draw(ctx, outcome(w.lang, w.name, w.action, e.Kind))
 			})
 		case <-ctx.Done():
 			return
@@ -219,7 +223,7 @@ func (b *Bot) settle(ctx context.Context, e Event) {
 func (b *Bot) power(ctx context.Context, account string, s Server, action Action, shown []drawer) error {
 	list := make([]*following, len(shown))
 	for i, draw := range shown {
-		list[i] = &following{server: s.ID, name: s.Name, action: action, draw: draw, expires: time.Now().Add(tokenLife)}
+		list[i] = &following{server: s.ID, name: s.Name, action: action, drawer: draw, expires: time.Now().Add(tokenLife)}
 		b.follow.add(list[i]) // antes de actuar: el suceso puede llegar enseguida
 	}
 	if err := b.panel.Power(ctx, account, s.ID, action); err != nil {
@@ -229,7 +233,7 @@ func (b *Bot) power(ctx context.Context, account string, s Server, action Action
 		return err
 	}
 	for _, w := range list {
-		w.draw(ctx, outcome(s.Name, action, ""))
+		w.draw(ctx, outcome(w.lang, s.Name, action, ""))
 		b.follow.mu.Lock()
 		got := w.got
 		if got != "" {
@@ -239,37 +243,38 @@ func (b *Bot) power(ctx context.Context, account string, s Server, action Action
 		}
 		b.follow.mu.Unlock()
 		if got != "" {
-			w.draw(ctx, outcome(s.Name, action, got))
+			w.draw(ctx, outcome(w.lang, s.Name, action, got))
 		}
 	}
 	return nil
 }
 
-func outcome(name string, action Action, done EventKind) string {
-	n := "**" + clip(escape(name), 200) + "**"
+func outcome(l lang, name string, action Action, done EventKind) string {
+	text := l.pick("❌ %s se cerró con un fallo. Mira la consola en Colmena.", "❌ %s crashed. Check the console in Colmena.")
 	switch done {
 	case "":
 		switch action {
 		case ActionStart:
-			return "⏳ Encendiendo " + n + "…"
+			text = l.pick("⏳ Encendiendo %s…", "⏳ Starting %s…")
 		case ActionStop:
-			return "⏳ Apagando " + n + "…"
+			text = l.pick("⏳ Apagando %s…", "⏳ Stopping %s…")
+		default:
+			text = l.pick("⏳ Reiniciando %s…", "⏳ Restarting %s…")
 		}
-		return "⏳ Reiniciando " + n + "…"
 	case EventReady:
-		return "✅ " + n + " ya está encendido."
+		text = l.pick("✅ %s ya está encendido.", "✅ %s is now running.")
 	case EventStopped:
+		text = l.pick("⚠️ %s se apagó antes de estar listo.", "⚠️ %s stopped before it was ready.")
 		if action == ActionStop {
-			return "✅ " + n + " ya está apagado."
+			text = l.pick("✅ %s ya está apagado.", "✅ %s is now stopped.")
 		}
-		return "⚠️ " + n + " se apagó antes de estar listo."
 	}
-	return "❌ " + n + " se cerró con un fallo. Mira la consola en Colmena."
+	return fmt.Sprintf(text, "**"+clip(escape(name), 200)+"**")
 }
 
 // panelTarget repinta el panel en el que se pulsó, comprobando de nuevo vínculo y permisos.
 func (b *Bot) panelTarget(i interaction, v viewer, server string) drawer {
-	return func(ctx context.Context, notice string) {
+	return drawer{v.lang, func(ctx context.Context, notice string) {
 		ctx, cancel := context.WithTimeout(ctx, drawWithin)
 		defer cancel()
 		cur := v
@@ -287,7 +292,8 @@ func (b *Bot) panelTarget(i interaction, v viewer, server string) drawer {
 		} else {
 			account, _, err := b.account(ctx, discordUser{ID: v.discordID})
 			if err != nil || account != v.account {
-				b.edit(ctx, i, textReply("Tu sesión en Colmena cambió. Abre un panel nuevo con /panel."))
+				b.edit(ctx, i, textReply(v.lang.pick("Tu sesión en Colmena cambió. Abre un panel nuevo con /panel.",
+					"Your Colmena session changed. Open a new panel with /panel.")))
 				return
 			}
 		}
@@ -298,13 +304,13 @@ func (b *Bot) panelTarget(i interaction, v viewer, server string) drawer {
 		if err := b.redraw(ctx, i, cur, sel, notice); err != nil {
 			b.log.Warn("actualizar un panel de Discord", "error", err)
 		}
-	}
+	}}
 }
 
 // textTarget sustituye el mensaje (una confirmación o la respuesta a un aviso) por cómo va,
 // siempre que esa cuenta siga vinculada y pudiendo ver el servidor.
-func (b *Bot) textTarget(i interaction, discordID, account, server string) drawer {
-	return func(ctx context.Context, notice string) {
+func (b *Bot) textTarget(i interaction, l lang, discordID, account, server string) drawer {
+	return drawer{l, func(ctx context.Context, notice string) {
 		ctx, cancel := context.WithTimeout(ctx, drawWithin)
 		defer cancel()
 		cur, _, err := b.account(ctx, discordUser{ID: discordID})
@@ -312,5 +318,5 @@ func (b *Bot) textTarget(i interaction, discordID, account, server string) drawe
 			return
 		}
 		b.edit(ctx, i, textReply(notice))
-	}
+	}}
 }

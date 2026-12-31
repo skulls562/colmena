@@ -16,12 +16,14 @@ import (
 type viewer struct {
 	account, discordID, panelID string
 	shared, guild               bool
+	lang                        lang
 }
 
 var stateIcons = map[string]string{"stopped": "⚪", "starting": "🟡", "running": "🟢", "stopping": "🟠", "crashed": "🔴"}
 
-var stateNames = map[string]string{
-	"stopped": "Apagado", "starting": "Encendiéndose", "running": "Encendido", "stopping": "Apagándose", "crashed": "Se cerró con un fallo",
+var stateNames = map[lang]map[string]string{
+	spanish: {"stopped": "Apagado", "starting": "Encendiéndose", "running": "Encendido", "stopping": "Apagándose", "crashed": "Se cerró con un fallo"},
+	english: {"stopped": "Stopped", "starting": "Starting", "running": "Running", "stopping": "Stopping", "crashed": "Crashed"},
 }
 
 func byID(list []Server, id string) int {
@@ -51,7 +53,9 @@ func code(s string) string {
 }
 
 func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
-	state := stateNames[s.State]
+	l := v.lang
+	// El cero de lang (un panel fijado antes de guardar el idioma) es español.
+	state := stateNames[langOf(string(l))][s.State]
 	if state == "" {
 		state = clip(escape(s.State), 100)
 	}
@@ -64,12 +68,12 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		lines = append(lines, clip(escape(what), 100))
 	}
 	if s.State == "running" && b.panel.Permit(ctx, v.account, s.ID, NeedPlayers) == nil {
-		line := fmt.Sprintf("%d conectados", len(s.Players))
+		line := fmt.Sprintf(l.pick("%d conectados", "%d online"), len(s.Players))
 		if n := len(s.Players); n == 1 {
-			line = "1 conectado"
+			line = l.pick("1 conectado", "1 online")
 		}
 		if d.PlayersMax > 0 {
-			line = fmt.Sprintf("%d / %d conectados", len(s.Players), d.PlayersMax)
+			line = fmt.Sprintf(l.pick("%d / %d conectados", "%d / %d online"), len(s.Players), d.PlayersMax)
 		}
 		if len(s.Players) > 0 && !v.shared {
 			names := make([]string, len(s.Players))
@@ -80,14 +84,14 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 		}
 		lines = append(lines, line)
 	}
-	lines = append(lines, addressLines(d)...)
+	lines = append(lines, addressLines(l, d)...)
 	if s.State == "running" {
 		if !d.StartedAt.IsZero() {
-			lines = append(lines, fmt.Sprintf("En marcha desde <t:%d:R>", d.StartedAt.Unix()))
+			lines = append(lines, fmt.Sprintf(l.pick("En marcha desde <t:%d:R>", "Up since <t:%d:R>"), d.StartedAt.Unix()))
 		}
 		var health []string
 		if d.RAMMB > 0 && d.RAMMaxMB > 0 {
-			health = append(health, fmt.Sprintf("Memoria %.1f / %.1f GB", float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
+			health = append(health, fmt.Sprintf(l.pick("Memoria %.1f / %.1f GB", "Memory %.1f / %.1f GB"), float64(d.RAMMB)/1024, float64(d.RAMMaxMB)/1024))
 		}
 		if d.TPS != nil {
 			health = append(health, fmt.Sprintf("%.0f TPS", *d.TPS))
@@ -100,16 +104,16 @@ func (b *Bot) card(ctx context.Context, v viewer, s Server) string {
 }
 
 // addressLines dice para quién sirve cada dirección; la de fuera va primero.
-func addressLines(d Details) []string {
+func addressLines(l lang, d Details) []string {
 	var out []string
 	if d.Address != "" {
-		out = append(out, "Para tus amigos: "+code(d.Address))
+		out = append(out, l.pick("Para tus amigos: ", "For your friends: ")+code(d.Address))
 	}
 	if d.LocalAddress != "" {
-		label := "En tu red: "
+		label := l.pick("En tu red: ", "On your network: ")
 		host, _, err := net.SplitHostPort(d.LocalAddress)
 		if ip := net.ParseIP(host); err == nil && (strings.EqualFold(host, "localhost") || ip.IsLoopback()) {
-			label = "En este equipo: "
+			label = l.pick("En este equipo: ", "On this computer: ")
 		}
 		out = append(out, label+code(d.LocalAddress))
 	}
@@ -122,9 +126,10 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 	if err != nil {
 		return reply{}, err
 	}
+	l := v.lang
 	e := embed{Title: "Colmena", Description: notice}
 	if len(list) == 0 {
-		e.Description = strings.TrimSpace(notice + "\nNo tienes ningún servidor.")
+		e.Description = strings.TrimSpace(notice + l.pick("\nNo tienes ningún servidor.", "\nYou don't have any servers."))
 		return embedReply(e), nil
 	}
 	at := max(byID(list, selected), 0)
@@ -143,10 +148,10 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 		e.Fields = append(e.Fields, f)
 	}
 	if hidden := len(list) - len(e.Fields); hidden > 0 {
-		e.Fields = append(e.Fields, field{"…", fmt.Sprintf("y %d más: elígelos en el menú", hidden)})
+		e.Fields = append(e.Fields, field{"…", fmt.Sprintf(l.pick("y %d más: elígelos en el menú", "and %d more: pick them from the menu"), hidden)})
 	}
 
-	menu := component{Type: componentSelect, CustomID: "p:sel", Placeholder: "Elige un servidor"}
+	menu := component{Type: componentSelect, CustomID: "p:sel", Placeholder: l.pick("Elige un servidor", "Pick a server")}
 	for _, s := range window(list, at, maxOptions) {
 		label := clip(strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ").Replace(s.Name)), maxChoice)
 		if label == "" {
@@ -160,24 +165,24 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 	people := v.shared || b.panel.Permit(ctx, v.account, chosen.ID, NeedPlayers) == nil
 	state, id := chosen.State, chosen.ID
 	actions := row(
-		btn(styleSuccess, "Encender", "p:start:"+id, !power || (state != "stopped" && state != "crashed")),
-		btn(styleDanger, "Apagar", "p:stop:"+id, !power || (state != "running" && state != "starting")),
-		btn(styleSecondary, "Reiniciar", "p:restart:"+id, !power || state != "running"),
+		btn(styleSuccess, l.pick("Encender", "Start"), "p:start:"+id, !power || (state != "stopped" && state != "crashed")),
+		btn(styleDanger, l.pick("Apagar", "Stop"), "p:stop:"+id, !power || (state != "running" && state != "starting")),
+		btn(styleSecondary, l.pick("Reiniciar", "Restart"), "p:restart:"+id, !power || state != "running"),
 	)
-	alerts := "Avisos"
+	alerts := l.pick("Avisos", "Alerts")
 	if !v.shared {
-		alerts = "Activar avisos"
+		alerts = l.pick("Activar avisos", "Turn alerts on")
 		if b.links.AlertsOn(ctx, v.discordID) {
-			alerts = "Desactivar avisos"
+			alerts = l.pick("Desactivar avisos", "Turn alerts off")
 		}
 	}
 	more := row(
-		btn(styleSecondary, "Jugadores", "p:players:"+id, !people || state != "running"),
-		btn(styleSecondary, "Actualizar", "p:refresh:"+id, false),
+		btn(styleSecondary, l.pick("Jugadores", "Players"), "p:players:"+id, !people || state != "running"),
+		btn(styleSecondary, l.pick("Actualizar", "Refresh"), "p:refresh:"+id, false),
 		btn(styleSecondary, alerts, "p:alerts:"+id, false),
 	)
 	if !v.shared && v.guild {
-		more.Components = append(more.Components, btn(styleSecondary, "Fijar", "p:pin:"+id, false))
+		more.Components = append(more.Components, btn(styleSecondary, l.pick("Fijar", "Pin"), "p:pin:"+id, false))
 	}
 	return embedReply(e, row(menu), actions, more), nil
 }
@@ -186,16 +191,16 @@ func (b *Bot) render(ctx context.Context, v viewer, selected, notice string) (re
 func (b *Bot) openPanel(ctx context.Context, who discordUser, i interaction) reply {
 	account, _, err := b.account(ctx, who)
 	if err != nil {
-		return textReply(b.explain("panel", err))
+		return textReply(b.explain(i.lang(), "panel", err))
 	}
-	v := viewer{account: account, discordID: who.ID, guild: i.Member != nil}
+	v := viewer{account: account, discordID: who.ID, guild: i.Member != nil, lang: i.lang()}
 	selected := ""
 	if c, ok := parseClick(i.Data.CustomID, nil); ok {
 		selected = c.server
 	}
 	m, err := b.render(ctx, v, selected, "")
 	if err != nil {
-		return textReply(b.explain("panel", err))
+		return textReply(b.explain(i.lang(), "panel", err))
 	}
 	return m
 }

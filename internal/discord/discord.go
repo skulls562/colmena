@@ -75,7 +75,11 @@ type Panel interface {
 }
 
 // Refusal es un error que se le puede decir tal cual a quien escribió la orden. Los demás solo van al registro.
-type Refusal struct{ Message string }
+type Refusal struct {
+	Message string
+	// English es la misma frase en inglés; vacía, se dice Message.
+	English string
+}
 
 func (r *Refusal) Error() string { return r.Message }
 
