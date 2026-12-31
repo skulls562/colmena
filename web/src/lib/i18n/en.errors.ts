@@ -188,6 +188,15 @@ const PARAM_LABELS_EN: Record<string, string> = {
 };
 
 export const EXACT_API_ERRORS_EN: Record<string, string> = {
+	// importar un perfil
+	'el archivo del perfil es demasiado grande': 'The profile file is too large',
+	'ese archivo no es un perfil de Colmena': 'That file is not a Colmena profile',
+	'ese perfil es de una versión de Colmena que esta no entiende': 'That profile comes from a Colmena version this one does not understand',
+	'el perfil trae un identificador que no es válido': 'The profile contains an invalid identifier',
+	'envía un solo archivo': 'Send a single file',
+	'ese archivo no es un .mrpack de Modrinth': 'That file is not a Modrinth .mrpack',
+	'el modpack trae dos veces modrinth.index.json': 'The modpack contains modrinth.index.json twice',
+	'esa tienda no reconoce archivos por su huella': 'That store cannot recognise files by their hash',
 	// respond.go, server.go, security.go, console.go, seal.go, store
 	'error interno': 'Internal error',
 	'tu rol no permite hacer esto': 'Your role does not allow this',

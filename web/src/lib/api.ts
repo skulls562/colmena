@@ -456,13 +456,13 @@ function backend(): Promise<Backend> {
 	return backendPromise;
 }
 
-type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcWorldDownload' | 'mcContentUpload' | 'importServer' | 'receiveLoan'>;
+type AsyncKeys = Exclude<keyof Backend, 'openConsole' | 'upload' | 'download' | 'mcWorldUpload' | 'mcDatapackAdd' | 'mcModpackUpload' | 'mcSetImport' | 'mcWorldDownload' | 'mcContentUpload' | 'importServer' | 'receiveLoan'>;
 function lazy<K extends AsyncKeys>(key: K): Backend[K] {
 	return ((...args: unknown[]) => backend().then((b) => (b[key] as (...a: unknown[]) => unknown)(...args))) as unknown as Backend[K];
 }
 
 // Cada método asíncrono del cliente HTTP se expone tal cual; el servidor simulado se carga solo con VITE_MOCK=1.
-const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcWorldDownload', 'mcContentUpload', 'importServer', 'receiveLoan'].includes(k)) as AsyncKeys[];
+const ASYNC_KEYS = Object.keys(createHttpBackend()).filter((k) => !['openConsole', 'upload', 'download', 'mcWorldUpload', 'mcDatapackAdd', 'mcModpackUpload', 'mcSetImport', 'mcWorldDownload', 'mcContentUpload', 'importServer', 'receiveLoan'].includes(k)) as AsyncKeys[];
 const lazyMethods = Object.fromEntries(ASYNC_KEYS.map((k) => [k, lazy(k)])) as Pick<Backend, AsyncKeys>;
 
 function lazyRawUpload<T>(run: (b: Backend) => { promise: Promise<T>; abort(): void }): { promise: Promise<T>; abort(): void } {
@@ -492,6 +492,9 @@ export const api: Backend = {
 	},
 	mcModpackUpload(file, onProgress) {
 		return lazyRawUpload((b) => b.mcModpackUpload(file, onProgress));
+	},
+	mcSetImport(file, onProgress) {
+		return lazyRawUpload((b) => b.mcSetImport(file, onProgress));
 	},
 	mcContentUpload(id, files, opts, onProgress) {
 		return lazyRawUpload((b) => b.mcContentUpload(id, files, opts, onProgress));

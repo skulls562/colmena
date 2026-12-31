@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Editor de un perfil: la tienda a un lado, el perfil al otro. Cada cambio se ve al momento y se guarda en cola.
 	import ArrowLeft from 'phosphor-svelte/lib/ArrowLeft';
+	import DownloadSimple from 'phosphor-svelte/lib/DownloadSimple';
 	import PencilSimple from 'phosphor-svelte/lib/PencilSimple';
 	import RocketLaunch from 'phosphor-svelte/lib/RocketLaunch';
 	import Trash from 'phosphor-svelte/lib/Trash';
@@ -142,6 +143,11 @@
 			</div>
 			<div class="acts">
 				<button type="button" class="btn ghost" disabled={saving} onclick={() => ((newName = set!.name), (renaming = true))}><PencilSimple size={18} />{t('sets.rename')}</button>
+				{#if saving}
+					<button type="button" class="btn ghost" disabled><DownloadSimple size={18} />{t('sets.export')}</button>
+				{:else}
+					<a class="btn ghost" href="/api/minecraft/sets/{encodeURIComponent(set.id)}/export" download><DownloadSimple size={18} />{t('sets.export')}</a>
+				{/if}
 				<button type="button" class="btn ghost danger" onclick={() => (removing = true)}><Trash size={18} />{t('sets.delete')}</button>
 				<button type="button" class="btn primary" disabled={saving || !items.length} onclick={() => (applying = true)}><RocketLaunch size={18} />{t('sets.apply')}</button>
 			</div>

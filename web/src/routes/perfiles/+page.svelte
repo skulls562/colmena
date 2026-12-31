@@ -3,6 +3,7 @@
 	// Refero 1383e2df-8a27-4b20-868e-40286effd350 (Playdate): sombra de «printed card stack» y color en láminas enteras.
 	import FloppyDisk from 'phosphor-svelte/lib/FloppyDisk';
 	import Plus from 'phosphor-svelte/lib/Plus';
+	import UploadSimple from 'phosphor-svelte/lib/UploadSimple';
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
@@ -12,6 +13,7 @@
 	import Bee from '#lib/components/Bee.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import ImportDialog from '#lib/components/sets/ImportDialog.svelte';
 	import McVersionSelect from '#lib/components/mc/McVersionSelect.svelte';
 	import ModIcon from '#lib/components/sets/ModIcon.svelte';
 	import { hashString } from '#lib/covers.ts';
@@ -48,6 +50,24 @@
 	const servers = $derived(instances.list.filter((i) => i.template === MC_TEMPLATE && i.variables.software !== 'vanilla'));
 	const from = $derived(servers.find((s) => s.id === server) ?? servers[0]);
 
+	/** El archivo elegido o soltado: mientras lo haya, se ve su vista previa. */
+	let incoming = $state<File | null>(null);
+	let dragging = $state(false);
+	let picker: HTMLInputElement | undefined = $state();
+	const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+
+	function over(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		dragging = !incoming && !dialog;
+	}
+	function drop(e: DragEvent) {
+		if (!hasFiles(e)) return;
+		e.preventDefault();
+		dragging = false;
+		if (!incoming && !dialog) incoming = e.dataTransfer?.files[0] ?? null;
+	}
+
 	function show(which: 'new' | 'server') {
 		name = '';
 		formError = '';
@@ -79,18 +99,33 @@
 
 <svelte:head><title>{t('tab.profiles')} · Colmena</title></svelte:head>
 
-<div class="page profiles">
+<svelte:window ondragover={over} ondrop={drop} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondragend={() => (dragging = false)} />
+
+<div class="page profiles" class:drop={dragging}>
 	<header>
 		<div>
 			<h1>{t('tab.profiles')}</h1>
 			<p class="muted">{t('sets.lead')}</p>
 		</div>
 		<div class="acts">
+			<button type="button" class="btn" onclick={() => picker?.click()} aria-describedby="import-hint"><UploadSimple size={18} />{t('sets.import')}</button>
 			<button type="button" class="btn" onclick={() => show('server')} disabled={!servers.length}><FloppyDisk size={18} />{t('sets.fromServer')}</button>
 			<button type="button" class="btn primary" onclick={() => show('new')}><Plus size={18} />{t('sets.new')}</button>
 		</div>
+		<input
+			bind:this={picker}
+			type="file"
+			accept=".json,.mrpack"
+			hidden
+			onchange={(e) => {
+				incoming = e.currentTarget.files?.[0] ?? null;
+				e.currentTarget.value = '';
+			}}
+		/>
 		<span class="drift" aria-hidden="true"><Bee mode="fly" variant="bumble" /></span>
 	</header>
+	<p class="hint" id="import-hint">{t('sets.importHint')}</p>
+	{#if dragging}<div class="dropnote" role="status"><Bee mode="fly" /><strong>{t('sets.importDrop')}</strong></div>{/if}
 
 	{#if error}
 		<EmptyState tone="error" title={t('sets.listError')} body={error}><button class="btn" onclick={load}>{t('common.retry')}</button></EmptyState>
@@ -124,6 +159,8 @@
 		<p class="hint">{t('sets.used', { n: data.sets.length, max: data.max_sets })}</p>
 	{/if}
 </div>
+
+<ImportDialog bind:file={incoming} />
 
 <Dialog bind:open={() => !!dialog, (v) => !v && (dialog = '')} label={t(dialog === 'server' ? 'sets.fromServer' : 'sets.new')}>
 	<form class="box" onsubmit={create}>
@@ -178,6 +215,27 @@
 		padding-bottom: 16px;
 		border-bottom: 2px solid var(--rule);
 		overflow: hidden;
+	}
+	.profiles.drop {
+		outline: 3px dashed var(--accent);
+		outline-offset: -3px;
+	}
+	.dropnote {
+		position: fixed;
+		z-index: var(--z-toast);
+		left: 50%;
+		bottom: calc(16px + var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom));
+		translate: -50% 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		width: min(420px, calc(100vw - 24px));
+		min-height: 84px;
+		border-radius: var(--r-card);
+		background: var(--accent-fill);
+		color: var(--on-accent);
+		pointer-events: none;
 	}
 	.acts {
 		display: flex;

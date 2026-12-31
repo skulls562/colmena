@@ -341,3 +341,55 @@ test('arma un perfil arrastrando, con el dedo y con el teclado', async ({ browse
 	await phone.close();
 	await desk.close();
 });
+
+// Exportar e importar contra el programa de verdad. Con el perfil vacío no hace falta preguntar nada a las tiendas.
+test('exporta un perfil y lo vuelve a importar, eligiendo el archivo o soltándolo', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: DESKTOP, serviceWorkers: 'block' });
+	const p = await context.newPage();
+	watch(p, true);
+	p.setDefaultTimeout(10_000);
+	await p.route('**/api/minecraft/versions?*', (r) => r.fulfill({ json: { versions: [{ id: '1.21.4', stable: true, java_major: 21, released_at: null }], cached_at: '', offline: false } }));
+	await p.goto('/login');
+	await p.getByLabel('Usuario', { exact: true }).fill(owner.name);
+	await p.getByLabel('Contraseña', { exact: true }).fill(owner.password);
+	await p.getByRole('button', { name: 'Entrar', exact: true }).click();
+	await expect(p).not.toHaveURL(/\/login$/);
+
+	const dialog = p.getByRole('dialog');
+	await p.goto('/perfiles');
+	await p.getByRole('button', { name: 'Nuevo perfil' }).first().click();
+	await dialog.getByLabel('Nombre del perfil').fill('Viajero');
+	await dialog.getByRole('button', { name: 'Crear perfil' }).click();
+	await expect(p.getByRole('heading', { name: 'Viajero', level: 1 })).toBeVisible();
+
+	const [download] = await Promise.all([p.waitForEvent('download'), p.getByRole('link', { name: 'Exportar' }).click()]);
+	expect(download.suggestedFilename()).toBe('Viajero.colmena.json');
+	const chunks: Buffer[] = [];
+	for await (const c of await download.createReadStream()) chunks.push(c as Buffer);
+	const text = Buffer.concat(chunks).toString('utf8');
+	expect(JSON.parse(text)).toEqual({ format: 'colmena-profile', version: 1, name: 'Viajero', software: 'fabric', mc_version: '1.21.4', items: [] });
+
+	await p.getByRole('button', { name: 'Borrar perfil' }).click();
+	await dialog.getByRole('button', { name: 'Borrar perfil' }).click();
+	await expect(p.getByRole('heading', { name: 'Todavía no hay perfiles' })).toBeVisible();
+
+	// Soltando el archivo sobre la página.
+	const data = await p.evaluateHandle((body) => {
+		const d = new DataTransfer();
+		d.items.add(new File([body], 'viajero.colmena.json', { type: 'application/json' }));
+		return d;
+	}, text);
+	await p.dispatchEvent('.profiles', 'drop', { dataTransfer: data });
+	await expect(dialog.getByLabel('Nombre del perfil')).toHaveValue('Viajero');
+	await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+	// Eligiéndolo, y creando el perfil.
+	const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Importar' }).click()]);
+	await chooser.setFiles({ name: 'viajero.colmena.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+	await dialog.getByRole('button', { name: 'Crear perfil' }).click();
+	await expect(p.getByRole('heading', { name: 'Viajero', level: 1 })).toBeVisible();
+	await p.getByRole('button', { name: 'Borrar perfil' }).click();
+	await dialog.getByRole('button', { name: 'Borrar perfil' }).click();
+	await expect(p.getByRole('heading', { name: 'Todavía no hay perfiles' })).toBeVisible();
+	await context.close();
+});

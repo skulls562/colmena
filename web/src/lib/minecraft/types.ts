@@ -1030,10 +1030,21 @@ export interface SetPlan {
 	installed?: ContentItem[];
 }
 
+/** Lo que saldría de importar un archivo de perfil o un .mrpack. No crea nada. */
+export interface SetImport {
+	format: 'colmena' | 'mrpack';
+	name: string;
+	software: string;
+	mc_version: string;
+	items: SetItem[];
+	left_out: { source: string; name: string; reason: 'missing' | 'incompatible' | 'version' | 'store' | 'client' | 'unknown' }[];
+}
+
 export interface MinecraftBackend {
 	mcSets(): Promise<SetList>;
 	mcSet(id: string): Promise<ModSet>;
-	mcSetCreate(b: { name: string; software: string; mc_version: string }): Promise<ModSet>;
+	mcSetCreate(b: { name: string; software: string; mc_version: string; items?: SetItemInput[] }): Promise<ModSet>;
+	mcSetImport(file: File, onProgress: (p: { loaded: number; total: number }) => void): McWorldUploadHandle<SetImport>;
 	mcSetPatch(id: string, b: { rev: number; name?: string; items?: SetItemInput[] }): Promise<ModSet>;
 	mcSetDelete(id: string): Promise<void>;
 	mcSetSave(instance: string, name: string): Promise<{ set: ModSet; left_out: SetPresent[] }>;

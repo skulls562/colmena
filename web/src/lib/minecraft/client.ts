@@ -27,7 +27,7 @@ import type {
 	McWorld,
 	McWorldUploadHandle,
 	McWorldsView,
-	ModpackPreview,
+	ModpackPreview, SetImport,
 	MinecraftBackend,
 	PlanGuide
 } from './types';
@@ -130,6 +130,10 @@ export function createMinecraftClient(request: Request, uploadRaw?: RawUploadFn,
 		mcSets: () => request('GET', '/api/minecraft/sets'),
 		mcSet: (id) => request('GET', `/api/minecraft/sets/${enc(id)}`),
 		mcSetCreate: (b) => request('POST', '/api/minecraft/sets', b),
+		mcSetImport: (file, onProgress) => {
+			if (!uploadRaw) return { promise: Promise.reject(noUpload()), abort: () => {} };
+			return uploadRaw<SetImport>('/api/minecraft/sets/import', file, onProgress);
+		},
 		mcSetPatch: (id, b) => request('PATCH', `/api/minecraft/sets/${enc(id)}`, b),
 		mcSetDelete: (id) => request<void>('DELETE', `/api/minecraft/sets/${enc(id)}`),
 		mcSetSave: (id, name) => request('POST', `/api/instances/${enc(id)}/content/save-set`, { name }),
