@@ -138,7 +138,8 @@
 		versions = [];
 		showErrors = false;
 		if (!ramTouched) d.ram_mb = recommendedRam(k, d.max_players);
-		if (!advanced && k !== 'modpack') pickDefaultSoftware();
+		// En avanzado se deja elegir, salvo que solo haya una opción (Vanilla).
+		if (k !== 'modpack' && (!advanced || softwareForKind(software, k).length === 1)) pickDefaultSoftware();
 	}
 	/** En modo fácil: el primer software estable del tipo (Vanilla, Paper o Fabric) y su versión estable más nueva. */
 	async function pickDefaultSoftware() {
