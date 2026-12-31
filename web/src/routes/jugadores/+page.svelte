@@ -61,10 +61,12 @@
 				</span>
 				<a class="btn sm" href="/i/{i.id}?tab=jugadores" aria-label={t('sec.players.manageFor', { name: i.name })}>{t('sec.players.manage')}</a>
 			</div>
+			<!-- Un fallo puntual no borra lo que ya se sabía: el aviso va encima de la lista. -->
 			{#if errors[i.id]}
 				<p class="note bad" role="alert">{errors[i.id]} <button type="button" class="btn sm" onclick={() => load(i.id)}>{t('common.retry')}</button></p>
-			{:else if !players}
-				<div class="skeleton" style="height:60px" aria-busy="true"></div>
+			{/if}
+			{#if !players}
+				{#if !errors[i.id]}<div class="skeleton" style="height:60px" aria-busy="true"></div>{/if}
 			{:else if !rows.length}
 				<p class="muted">{t('sec.players.none')}</p>
 			{:else}
