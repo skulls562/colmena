@@ -73,6 +73,8 @@ GPL ni AGPL en ningún árbol de dependencias.
   **No es la MIT del código:** pide atribución y compartir las obras derivadas con la misma licencia. Lo mismo vale para el
   bloque `cesped.png`, compuesto a partir de ellas. Detalle en
   [web/static/arte/CREDITOS.md](web/static/arte/CREDITOS.md).
+- **Abejas (`web/static/bees/buzzy-bees.png`):** «Buzzy Bees», de sovietshnuckums, <https://sovietshnuckums.itch.io/buzzy-bees>,
+  «Royalty Free». **No está cubierto por la licencia MIT** del código.
 - **Mojang:** el repositorio y los ejecutables no llevan ninguna textura, logotipo ni arte de Mojang o Minecraft. 
   la dueña del equipo puede pedir que su servidor descargue las originales para su propio uso, bajo el EULA de Mojang; no se
   redistribuyen.
